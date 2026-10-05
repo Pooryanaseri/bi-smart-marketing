@@ -244,15 +244,22 @@ test('kavenegar adapter: parses success and failure without throwing', async () 
 });
 
 test('rollbacks that would destroy the audit trail or send state are refused (F2, audit)', { skip }, () => {
-  const down = (...extra) => spawnSync(process.execPath, ['scripts/migrate.mjs', 'down', '--steps=1', ...extra], {
+  const run = (...args) => spawnSync(process.execPath, ['scripts/migrate.mjs', ...args], {
     env: { ...process.env, MIGRATE_DATABASE_URL: url }, encoding: 'utf8',
   });
-  const audit = down();                                 // 0010 holds audit rows from this suite
+  // Revert (unguarded) migrations until `version` is the newest one applied.
+  const downTo = (version) => {
+    const applied = run('status').stdout.split('\n').filter((l) => l.startsWith('[x]')).map((l) => l.slice(4, 18));
+    const steps = applied.filter((v) => v > version).length;
+    if (steps > 0) assert.equal(run('down', `--steps=${steps}`).status, 0);
+  };
+  downTo('20261005000010');
+  const audit = run('down', '--steps=1');               // 0010 holds audit rows from this suite
   assert.notEqual(audit.status, 0);
   assert.match(audit.stderr, /refusing to roll back 0010/);
-  assert.equal(down('--allow-data-loss').status, 0);    // explicitly accepted
-  migrate('down', '--steps=2');                         // 0009 and 0008 have no data guard
-  const outbox = down();
+  assert.equal(run('down', '--steps=1', '--allow-data-loss').status, 0);   // explicitly accepted
+  downTo('20261005000007');
+  const outbox = run('down', '--steps=1');
   assert.notEqual(outbox.status, 0);
   assert.match(outbox.stderr, /refusing to roll back 0007/);
 });

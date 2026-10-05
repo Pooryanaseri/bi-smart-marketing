@@ -1,6 +1,7 @@
 // Customer Intelligence (RFM) — public contract of the module (GR-02).
 // Segment rules live in SQL (public.customer_rfm); every row carries evidence.
 import type { PoolClient } from 'pg';
+import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
 
 export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned';
 
@@ -38,8 +39,26 @@ export interface RfmRow {
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-export async function getCustomerRfm(db: PoolClient, asOf: string): Promise<RfmRow[]> {
-  const { rows } = await db.query('SELECT * FROM public.customer_rfm($1::date)', [asOf]);
+// Latest nightly snapshot on or before asOf; names and consent are always read
+// live from customers (an opt-out must never hide behind a snapshot).
+const SNAPSHOT_SQL = `
+  SELECT m.*, m.as_of::text AS as_of_text, cu.code AS customer_code,
+         nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') AS full_name,
+         (cu.marketing_consent AND NOT cu.archived_for_marketing) AS marketing_consent
+  FROM public.customer_metrics_daily m
+  JOIN public.customers cu ON cu.seller_id = m.seller_id AND cu.id = m.customer_id
+  WHERE m.as_of = (SELECT max(as_of) FROM public.customer_metrics_daily WHERE as_of <= $1::date)
+  ORDER BY m.monetary DESC, cu.code`;
+
+/** Snapshot first; live computation only when no snapshot exists yet. */
+export async function getCustomerRfm(db: PoolClient, asOf: string): Promise<{ rows: RfmRow[]; source: AnalyticsSource }> {
+  let { rows } = await db.query(SNAPSHOT_SQL, [asOf]);
+  if (rows.length === 0) rows = (await db.query('SELECT * FROM public.customer_rfm($1::date)', [asOf])).rows;
+  return { rows: mapRfm(rows), source: sourceFrom(rows) };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapRfm(rows: any[]): RfmRow[] {
   return rows.map((r) => ({
     customerId: r.customer_id,
     code: r.customer_code,

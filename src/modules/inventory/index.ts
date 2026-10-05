@@ -2,6 +2,7 @@
 // The rules themselves live in SQL (public.inventory_intelligence); this module
 // only reads them through a tenant-scoped connection and adds presentation.
 import type { PoolClient } from 'pg';
+import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
 
 export type InventorySignal = 'restock' | 'dead_stock' | 'low_velocity' | 'healthy';
 export type Trend = 'up' | 'flat' | 'down';
@@ -41,8 +42,22 @@ export interface InventoryEvidence {
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-export async function getInventoryIntelligence(db: PoolClient, asOf: string): Promise<InventoryRow[]> {
-  const { rows } = await db.query('SELECT * FROM public.inventory_intelligence($1::date)', [asOf]);
+const SNAPSHOT_SQL = `
+  SELECT m.*, m.as_of::text AS as_of_text, p.sku, p.name AS product_name
+  FROM public.inventory_metrics_daily m
+  JOIN public.products p ON p.seller_id = m.seller_id AND p.id = m.product_id
+  WHERE m.as_of = (SELECT max(as_of) FROM public.inventory_metrics_daily WHERE as_of <= $1::date)
+  ORDER BY p.sku`;
+
+/** Snapshot first; live computation only when no snapshot exists yet. */
+export async function getInventoryIntelligence(db: PoolClient, asOf: string): Promise<{ rows: InventoryRow[]; source: AnalyticsSource }> {
+  let { rows } = await db.query(SNAPSHOT_SQL, [asOf]);
+  if (rows.length === 0) rows = (await db.query('SELECT * FROM public.inventory_intelligence($1::date)', [asOf])).rows;
+  return { rows: mapInventory(rows), source: sourceFrom(rows) };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapInventory(rows: any[]): InventoryRow[] {
   return rows.map((r) => ({
     productId: r.product_id,
     sku: r.sku,

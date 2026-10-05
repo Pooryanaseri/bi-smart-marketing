@@ -19,7 +19,9 @@
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
     "job:affinity": "node --env-file-if-exists=.env.local scripts/jobs/refresh-affinity.mjs",
     "demo:campaigns": "node --env-file-if-exists=.env.local scripts/demo-campaigns.mjs",
-    "job:outbox": "node --env-file-if-exists=.env.local scripts/jobs/send-outbox.mjs"
+    "job:outbox": "node --env-file-if-exists=.env.local scripts/jobs/send-outbox.mjs",
+    "job:analytics": "node --env-file-if-exists=.env.local scripts/jobs/refresh-analytics.mjs",
+    "job:nightly": "npm run job:analytics && npm run job:affinity"
   },
   "dependencies": {
     "next": "15.5.27",

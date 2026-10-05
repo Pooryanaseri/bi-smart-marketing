@@ -84,7 +84,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
   //  - log_consent_event appends history on behalf of writers without INSERT rights
   const systemPaths = ['custom_access_token_hook(jsonb)', 'opt_out_by_log(uuid)',
     'record_delivery_status(text,text,boolean,timestamp with time zone)',
-    'app.claimed_membership_role()', 'app.log_consent_event()'];
+    'app.claimed_membership_role()', 'app.log_consent_event()',
+    // audit triggers append on behalf of every writer; tenants cannot call them directly
+    'app.audit_append(uuid,text,text,uuid,jsonb,jsonb)', 'app.audit_row()'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

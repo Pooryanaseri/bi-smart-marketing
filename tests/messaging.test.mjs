@@ -243,11 +243,16 @@ test('kavenegar adapter: parses success and failure without throwing', async () 
   assert.match((await down.send({ to: '0912', text: 'x', idempotencyKey: 'k3' })).error, /ECONNRESET/);
 });
 
-test('rolling back the outbox migration is refused while send state exists (review F2)', { skip }, () => {
-  migrate('down', '--steps=2');                         // 0009 and 0008 have no data guard
-  const r = spawnSync(process.execPath, ['scripts/migrate.mjs', 'down', '--steps=1'], {
+test('rollbacks that would destroy the audit trail or send state are refused (F2, audit)', { skip }, () => {
+  const down = (...extra) => spawnSync(process.execPath, ['scripts/migrate.mjs', 'down', '--steps=1', ...extra], {
     env: { ...process.env, MIGRATE_DATABASE_URL: url }, encoding: 'utf8',
   });
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /refusing to roll back 0007/);
+  const audit = down();                                 // 0010 holds audit rows from this suite
+  assert.notEqual(audit.status, 0);
+  assert.match(audit.stderr, /refusing to roll back 0010/);
+  assert.equal(down('--allow-data-loss').status, 0);    // explicitly accepted
+  migrate('down', '--steps=2');                         // 0009 and 0008 have no data guard
+  const outbox = down();
+  assert.notEqual(outbox.status, 0);
+  assert.match(outbox.stderr, /refusing to roll back 0007/);
 });

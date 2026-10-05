@@ -43,3 +43,14 @@ export function faDate(v: Date | string | null | undefined): string {
   const d = typeof v === 'string' ? new Date(v.length === 10 ? `${v}T12:00:00Z` : v) : v;
   return Number.isNaN(d.getTime()) ? '—' : dateFmt.format(d);
 }
+
+const dateTimeFmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran',
+});
+
+/** Jalali date + Tehran time, e.g. «۱۳ مهر ۱۴۰۵، ۲۰:۴۵». */
+export function faDateTime(v: Date | string | null | undefined): string {
+  if (!v) return '—';
+  const d = typeof v === 'string' ? new Date(v) : v;
+  return Number.isNaN(d.getTime()) ? '—' : dateTimeFmt.format(d);
+}

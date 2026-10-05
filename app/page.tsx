@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDate, faDateTime, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import {
   explainInventory, getInventoryIntelligence, SIGNAL_META, summarizeInventory, TREND_LABEL,
@@ -14,6 +14,7 @@ import {
 import { explainRule, getBasketRules } from '@/modules/recommender';
 import { getCampaigns, getMessagingEnabled } from '@/modules/action-engine';
 import { CampaignsSection } from './campaigns-section';
+import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,6 +68,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       basket: await getBasketRules(db, asOf),
       campaigns: await getCampaigns(db),
       messagingEnabled: await getMessagingEnabled(db),
+      // RLS returns audit rows to owners only; staff get an empty trail.
+      audit: claims.seller_role === 'owner' ? await getAuditTrail(db) : null,
     };
   });
 
@@ -275,6 +278,40 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </div>
       </section>
+      {data.audit && (
+        <section className="section">
+          <div className="section-head">
+            <h2>رویدادهای اخیر (ثبت ممیزی)</h2>
+            <span className={`badge ${data.audit.chain.ok ? 'success' : 'danger'}`}>
+              {data.audit.chain.ok
+                ? `زنجیره ممیزی سالم است (${faInt(data.audit.chain.rows)} رویداد)`
+                : `هشدار: رویداد شماره ${faInt(data.audit.chain.firstBrokenSeq)} دست‌کاری شده است`}
+            </span>
+          </div>
+          <div className="card">
+            {data.audit.entries.length === 0 ? (
+              <div className="empty">هنوز رویدادی ثبت نشده است.</div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th className="num">#</th><th>زمان</th><th>انجام‌دهنده</th><th>رویداد</th></tr></thead>
+                  <tbody>
+                    {data.audit.entries.map((e) => (
+                      <tr key={e.seq}>
+                        <td className="num">{faInt(e.seq)}</td>
+                        <td>{faDateTime(e.createdAt)}</td>
+                        <td>{ROLE_LABEL[e.actorRole] ?? e.actorRole}</td>
+                        <td className="wrap">{describeAudit(e)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+          <p className="muted">این فهرست فقط‌افزودنی است؛ هیچ‌کس، حتی مدیر پایگاه داده، نمی‌تواند رویدادی را بی‌ردپا تغییر دهد.</p>
+        </section>
+      )}
     </main>
   );
 }

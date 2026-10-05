@@ -1,0 +1,88 @@
+# پلتفرم هوش تجاری و بازاریابی هوشمند (Multi-tenant)
+
+پلتفرم BI برای فروشندگان با جداسازی کامل مستأجر (RLS روی `seller_id`) و خروجی‌های قابل‌توضیح.
+قانون اساسی پروژه: [`CLAUDE.md`](CLAUDE.md) (GR-01 تا GR-10). کیت Claude در `.claude/` نصب است.
+
+## وضعیت فاز ۱
+
+| بخش | وضعیت |
+|---|---|
+| اسکیمای هسته + RLS + ایندکس (`20261005000001_core_schema`) | ✅ |
+| Inventory Intelligence — سرعت فروش، روز پوشش، موجودی راکد، هشدار تأمین، گردش کند (`…0002`) | ✅ |
+| RFM قابل‌توضیح — سگمنت، احتمال ریزش، CLV، خرید بعدی (`…0003`) | ✅ |
+| داشبورد فارسی RTL (تاریخ جلالی، ارقام فارسی، حالت تیره) | ✅ |
+| Market Basket، Action Engine، کمپین و گروه کنترل | ⏳ فاز بعد |
+
+## راه‌اندازی محلی
+
+پیش‌نیاز: Node 22 و PostgreSQL 15+ (یا Supabase).
+
+```bash
+npm install
+cp .env.example .env.local      # DATABASE_URL و JWT_SECRET را پر کنید
+npm run db:shim                 # فقط Postgres محلی: نقش‌ها و auth.jwt() مثل Supabase
+npm run migrate                 # اعمال migrationها
+npm run seed                    # داده نمونه فارسی (idempotent)
+npm run audit:rls               # ممیزی RLS — باید RESULT: PASS بدهد
+npm test                        # آزمون‌های جداسازی، تحلیل، seed و migration
+DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
+```
+
+داده نمونه به تاریخ **۲۰۲۶-۱۰-۰۱** (۹ مهر ۱۴۰۵) لنگر شده است؛ برای دیدن همان سناریوها `ANALYTICS_AS_OF=2026-10-01` را تنظیم کنید.
+
+| فرمان | کار |
+|---|---|
+| `npm run migrate` / `migrate:down` / `migrate:status` | اعمال / برگرداندن آخرین / وضعیت migrationها |
+| `npm run seed` | upsert داده نمونه؛ فقط روی پایگاه داده محلی |
+| `npm run audit:rls` / `audit:rls:json` | ممیزی فقط‌خواندنی RLS |
+| `npm test` | همه آزمون‌ها (`tests/*.test.mjs`) |
+| `npm run lint` / `typecheck` / `build` | کیفیت کد و build |
+
+## معماری (Modular Monolith)
+
+```
+supabase/migrations/   قواعد کسب‌وکار و امنیت در SQL (منبع واحد حقیقت)
+supabase/local/        shim محلی Supabase (فقط توسعه؛ migration نیست)
+src/modules/inventory/              قرارداد ماژول هوش موجودی
+src/modules/customer-intelligence/  قرارداد ماژول RFM
+src/lib/db.ts          تنها مسیر دسترسی runtime به پایگاه داده (withTenant)
+src/lib/auth.ts        اعتبارسنجی JWT (HS256)
+app/                   داشبورد Next.js (App Router)
+scripts/               migrate، seed، audit-rls
+tests/                 node:test روی پایگاه داده واقعی
+```
+
+### جداسازی مستأجر (GR-03)
+- هر جدول دامنه `seller_id NOT NULL`، RLS و چهار policy جدا (select/insert/update/delete) دارد که فقط به `app.current_seller_id()` — یعنی claim امضاشده `seller_id` در JWT — وابسته است.
+- trigger `app.enforce_seller_id` هنگام INSERT مقدار ارسالی کلاینت را با claim جایگزین می‌کند و تغییر `seller_id` در UPDATE را رد می‌کند.
+- کلیدهای خارجی ترکیبی `(seller_id, …_id)` ارجاع بین مستأجرها را حتی برای نویسنده‌های ممتاز غیرممکن می‌کنند.
+- runtime هرگز با دسترسی اتصال کار نمی‌کند: `withTenant` در هر تراکنش `SET LOCAL ROLE authenticated` و claimهای تأییدشده را نصب می‌کند.
+- در Supabase، claim `seller_id` باید با **Custom Access Token Hook** (سمت سرور) اضافه شود؛ هرگز از `user_metadata` که کاربر می‌تواند تغییر دهد.
+- `anon` به هیچ جدول یا تابع تحلیلی دسترسی ندارد.
+
+### فاکتور معتبر (GR-08)
+`v_valid_invoices` (با `security_invoker`) تنها تعریف «فاکتور معتبر» است: `cancelled`، `fraudulent` و `invalid` حذف می‌شوند. تحلیل‌ها فقط `completed` را خرید حساب می‌کنند؛ `returned` فقط در نرخ مرجوعی می‌آید.
+
+### قواعد هوش موجودی (پیش‌فرض‌ها در `analytics_settings` قابل تنظیم برای هر فروشنده)
+
+| قاعده | شرط |
+|---|---|
+| موجودی راکد | `on_hand > 0` و `days_no_sale ≥ 60` |
+| هشدار تأمین | `velocity > 0` و (`on_hand ≤ 0` یا `days_of_cover ≤ 14`) و روند صعودی/ثابت |
+| گردش کند | `on_hand > 0`، راکد نیست و `velocity` < صدک ۲۰ فروشگاه |
+
+### سگمنت‌های RFM (اولین قاعده منطبق)
+
+| ترتیب | سگمنت | شرط پیش‌فرض |
+|---|---|---|
+| ۱ | Churned | recency > ۱۸۰ روز |
+| ۲ | At Risk | recency > ۹۰ روز |
+| ۳ | New | حداکثر ۲ خرید معتبر |
+| ۴ | VIP | recency ≤ ۴۵ و frequency ≥ ۴ در سال و monetary ≥ صدک ۷۵ فروشگاه |
+| ۵ | Opportunity | سایر مشتریان فعال |
+
+هر ردیف خروجی هر دو موتور ستون `evidence` (JSON) دارد: آستانه‌ها، اعداد و قاعده‌ای که فعال شد (GR-09). داشبورد همین شواهد را به فارسی نشان می‌دهد.
+
+## Rollback (GR-10)
+هر migration بخش `-- +migrate Up` و `-- +migrate Down` دارد و در یک تراکنش اجرا می‌شود.
+`npm run migrate:down` آخرین migration را برمی‌گرداند (`--steps=N` یا `--all`). `down` و `seed` فقط روی پایگاه داده محلی اجرا می‌شوند مگر با `--allow-nonlocal` صریح، و در `NODE_ENV=production` همیشه رد می‌شوند. آزمون `tests/migrations.test.mjs` چرخه up → down → up را روی `TEST_MIGRATIONS_DATABASE_URL` جداگانه بررسی می‌کند.

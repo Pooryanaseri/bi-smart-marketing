@@ -1,0 +1,251 @@
+import Link from 'next/link';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { DEV_SELLERS } from '@/lib/dev-sellers';
+import {
+  explainInventory, getInventoryIntelligence, SIGNAL_META, summarizeInventory, TREND_LABEL,
+  type InventoryRow, type InventorySignal,
+} from '@/modules/inventory';
+import {
+  explainSegment, getCustomerRfm, SEGMENT_META, SEGMENT_ORDER, summarizeSegments, type Segment,
+} from '@/modules/customer-intelligence';
+
+export const dynamic = 'force-dynamic';
+
+const SIGNAL_RANK: Record<InventorySignal, number> = { restock: 0, dead_stock: 1, low_velocity: 2, healthy: 3 };
+const fmt = (n: number | null) => faDec(n);
+
+function devLoginEnabled() {
+  return process.env.NODE_ENV !== 'production' && process.env.DEV_LOGIN_ENABLED === 'true';
+}
+
+function SignedOut() {
+  return (
+    <main className="shell">
+      <div className="card login">
+        <div className="card-body">
+          <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود به داشبورد</h1>
+          <p className="muted">
+            شناسه فروشنده فقط از توکن امضاشده سرور خوانده می‌شود. در محیط توسعه یکی از فروشگاه‌های نمونه را انتخاب کنید.
+          </p>
+          {devLoginEnabled() ? (
+            <form action="/api/dev-login" method="post">
+              {Object.entries(DEV_SELLERS).map(([key, s]) => (
+                <button key={key} className="btn btn-primary" name="account" value={key} type="submit">
+                  ورود به‌عنوان «{s.label}»
+                </button>
+              ))}
+            </form>
+          ) : (
+            <p className="notice">ورود آزمایشی غیرفعال است. برای توسعه محلی DEV_LOGIN_ENABLED=true را تنظیم کنید.</p>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ segment?: string }> }) {
+  const claims = await getSessionClaims();
+  if (!claims) return <SignedOut />;
+
+  const asOf = analyticsAsOf();
+  const { segment: segParam } = await searchParams;
+  const activeSegment = SEGMENT_ORDER.find((s) => s === segParam) ?? null;
+
+  const data = await withTenant(claims, async (db) => {
+    const seller = await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1');
+    return {
+      sellerName: seller.rows[0]?.name ?? '—',
+      inventory: await getInventoryIntelligence(db, asOf),
+      rfm: await getCustomerRfm(db, asOf),
+    };
+  });
+
+  const inv = summarizeInventory(data.inventory);
+  const segs = summarizeSegments(data.rfm);
+  const maxSeg = Math.max(1, ...segs.map((s) => s.customers));
+  const segCount = (s: Segment) => segs.find((x) => x.segment === s)?.customers ?? 0;
+  const atRiskValue = segs.find((x) => x.segment === 'At Risk')?.monetary ?? 0;
+  const inventoryRows = [...data.inventory].sort(
+    (a, b) => SIGNAL_RANK[a.signal] - SIGNAL_RANK[b.signal] || a.sku.localeCompare(b.sku)
+  );
+  const customers = (activeSegment ? data.rfm.filter((r) => r.segment === activeSegment) : data.rfm).slice(0, 25);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark" aria-hidden>ه</div>
+          <div>
+            <h1>{data.sellerName}</h1>
+            <div className="muted">هوش تجاری · تحلیل تا {faDate(asOf)} · فقط فاکتورهای معتبر</div>
+          </div>
+        </div>
+        <form action="/api/logout" method="post">
+          <button className="btn" type="submit">خروج</button>
+        </form>
+      </header>
+
+      <section className="kpis" aria-label="شاخص‌های کلیدی">
+        <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از آستانه و تقاضای غیرنزولی" />
+        <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد موجودی بدون فروش`} />
+        <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(data.rfm.length)} مشتری خریدار`} />
+        <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h2>هوش موجودی</h2>
+          <span className="muted">سرعت فروش در {faInt(inventoryRows[0]?.windowDays ?? 30)} روز اخیر · مرتب‌شده بر اساس فوریت</span>
+        </div>
+        <div className="card">
+          {inventoryRows.length === 0 ? (
+            <div className="empty">هنوز کالایی ثبت نشده است.</div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>کالا</th>
+                    <th>وضعیت</th>
+                    <th className="num">موجودی</th>
+                    <th className="num">سرعت (روزانه)</th>
+                    <th className="num">روز پوشش</th>
+                    <th>روند</th>
+                    <th className="num">روز بدون فروش</th>
+                    <th>شواهد و اقدام</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inventoryRows.map((r) => <InventoryTr key={r.productId} r={r} />)}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="section grid-2">
+        <div>
+          <div className="section-head">
+            <h2>سگمنت‌های RFM</h2>
+            {activeSegment && <Link href="/" className="muted">نمایش همه</Link>}
+          </div>
+          <div className="card"><div className="card-body seg-bars">
+            {segs.map((s) => {
+              const meta = SEGMENT_META[s.segment];
+              return (
+                <Link
+                  key={s.segment}
+                  href={`/?segment=${encodeURIComponent(s.segment)}`}
+                  className={`seg-row${activeSegment === s.segment ? ' active' : ''}`}
+                  aria-label={`${meta.label}: ${faInt(s.customers)} مشتری`}
+                >
+                  <span>{meta.label}</span>
+                  <span className="seg-track"><span className={`seg-fill ${meta.tone}`} style={{ inlineSize: `${(s.customers / maxSeg) * 100}%`, display: 'block' }} /></span>
+                  <span className="seg-count">{faInt(s.customers)} نفر</span>
+                </Link>
+              );
+            })}
+            <p className="muted" style={{ margin: 0 }}>
+              {activeSegment ? SEGMENT_META[activeSegment].action : 'روی هر سگمنت بزنید تا مشتریان و دلیل قرارگیری‌شان را ببینید.'}
+            </p>
+          </div></div>
+        </div>
+
+        <div>
+          <div className="section-head">
+            <h2>{activeSegment ? SEGMENT_META[activeSegment].label : 'مشتریان با بیشترین خرید'}</h2>
+            <span className="muted">{faInt(customers.length)} مورد</span>
+          </div>
+          <div className="card">
+            {customers.length === 0 ? (
+              <div className="empty">مشتری‌ای در این سگمنت نیست.</div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>مشتری</th>
+                      <th>سگمنت</th>
+                      <th className="num">آخرین خرید</th>
+                      <th className="num">دفعات (سال)</th>
+                      <th className="num">مبلغ (سال)</th>
+                      <th className="num">احتمال ریزش</th>
+                      <th>چرا؟</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map((c) => (
+                      <tr key={c.customerId}>
+                        <td>
+                          <div>{c.fullName ?? c.code}</div>
+                          <div className="muted">{c.code}{c.contactable ? '' : ' · بدون رضایت پیام'}</div>
+                        </td>
+                        <td><span className={`badge ${SEGMENT_META[c.segment].tone}`}>{SEGMENT_META[c.segment].label}</span></td>
+                        <td className="num">{faInt(c.recencyDays)} روز پیش</td>
+                        <td className="num">{faInt(c.frequency)}</td>
+                        <td className="num">{faTomanCompact(c.monetary)}</td>
+                        <td className="num">{faPct(c.churnProbability)}</td>
+                        <td className="wrap">
+                          <details className="evidence">
+                            <summary>{explainSegment(c, fmt)}</summary>
+                            <ul>
+                              <li>میانگین فاصله خرید: {faDec(c.ipiDays)} روز{c.evidence.values.ipi_is_seller_median_fallback ? ' (میانه فروشگاه، چون یک خرید دارد)' : ''}</li>
+                              <li>خرید بعدی مورد انتظار: {faDate(c.expectedNextPurchase)}</li>
+                              <li>میانگین سبد: {faTomanCompact(c.aov)} · سود خالص سال: {faTomanCompact(c.netProfit)}</li>
+                              <li>CLV تخمینی (با فرض ادامه رابطه): {faTomanCompact(c.clv)}</li>
+                              <li>نرخ مرجوعی: {faPct(c.returnRate)} · سهم خرید تخفیف‌دار: {faPct(c.discountRatio)}</li>
+                              <li>اقدام پیشنهادی: {SEGMENT_META[c.segment].action}</li>
+                            </ul>
+                          </details>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Kpi({ tone, label, value, note }: { tone: string; label: string; value: string; note: string }) {
+  return (
+    <div className={`kpi ${tone}`}>
+      <div className="kpi-label">{label}</div>
+      <div className="kpi-value">{value}</div>
+      <div className="kpi-note">{note}</div>
+    </div>
+  );
+}
+
+function InventoryTr({ r }: { r: InventoryRow }) {
+  const meta = SIGNAL_META[r.signal];
+  return (
+    <tr>
+      <td>
+        <div>{r.name}</div>
+        <div className="muted">{r.sku}</div>
+      </td>
+      <td><span className={`badge ${meta.tone}`}>{meta.label}</span></td>
+      <td className="num">{faInt(r.onHand)}</td>
+      <td className="num">{faDec(r.velocity)}</td>
+      <td className="num">{r.daysOfCover === null ? '—' : faInt(r.daysOfCover)}</td>
+      <td>{TREND_LABEL[r.trend]}</td>
+      <td className="num">{faInt(r.daysNoSale)}</td>
+      <td className="wrap">
+        <details className="evidence">
+          <summary>{meta.action}</summary>
+          <ul>{explainInventory(r, fmt).map((l) => <li key={l}>{l}</li>)}</ul>
+        </details>
+      </td>
+    </tr>
+  );
+}

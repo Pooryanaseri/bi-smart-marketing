@@ -1,0 +1,120 @@
+// Customer Intelligence (RFM) — public contract of the module (GR-02).
+// Segment rules live in SQL (public.customer_rfm); every row carries evidence.
+import type { PoolClient } from 'pg';
+
+export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned';
+
+export const SEGMENT_ORDER: Segment[] = ['VIP', 'Opportunity', 'New', 'At Risk', 'Churned'];
+
+export interface RfmRow {
+  customerId: string;
+  code: string;
+  fullName: string | null;
+  contactable: boolean;
+  firstPurchaseAt: string;
+  lastPurchaseAt: string;
+  lifetimeOrders: number;
+  recencyDays: number;
+  frequency: number;
+  monetary: number;
+  netProfit: number;
+  aov: number | null;
+  ipiDays: number | null;
+  returnRate: number;
+  discountRatio: number;
+  expectedNextPurchase: string | null;
+  churnProbability: number | null;
+  clv: number | null;
+  satisfactionScore: number;
+  monetaryThreshold: number | null;
+  segment: Segment;
+  evidence: {
+    segment: { name: Segment; rule: string };
+    values: Record<string, number | string | boolean | null>;
+    thresholds: Record<string, number | null>;
+    notes: string[];
+  };
+}
+
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+export async function getCustomerRfm(db: PoolClient, asOf: string): Promise<RfmRow[]> {
+  const { rows } = await db.query('SELECT * FROM public.customer_rfm($1::date)', [asOf]);
+  return rows.map((r) => ({
+    customerId: r.customer_id,
+    code: r.customer_code,
+    fullName: r.full_name,
+    contactable: r.marketing_consent,
+    firstPurchaseAt: new Date(r.first_purchase_at).toISOString(),
+    lastPurchaseAt: new Date(r.last_purchase_at).toISOString(),
+    lifetimeOrders: r.lifetime_orders,
+    recencyDays: r.recency_days,
+    frequency: r.frequency,
+    monetary: Number(r.monetary),
+    netProfit: Number(r.net_profit),
+    aov: num(r.aov),
+    ipiDays: num(r.ipi_days),
+    returnRate: Number(r.return_rate),
+    discountRatio: Number(r.discount_ratio),
+    expectedNextPurchase: r.expected_next_purchase
+      ? new Date(r.expected_next_purchase).toISOString().slice(0, 10)
+      : null,
+    churnProbability: num(r.churn_probability),
+    clv: num(r.clv),
+    satisfactionScore: r.satisfaction_score,
+    monetaryThreshold: num(r.monetary_threshold),
+    segment: r.segment,
+    evidence: r.evidence,
+  }));
+}
+
+/** Persian labels + the suggested action from CLAUDE.md §5 (no discounts by default — GR-06). */
+export const SEGMENT_META: Record<Segment, { label: string; action: string; tone: string }> = {
+  VIP: {
+    label: 'ویژه (VIP)',
+    action: 'نگهداری و تجربه ویژه؛ تخفیف فقط با سود خالص افزایشی مثبت.',
+    tone: 'primary',
+  },
+  Opportunity: { label: 'فرصت رشد', action: 'پیشنهاد مرتبط و فروش مکمل (cross-sell).', tone: 'info' },
+  New: { label: 'تازه‌وارد', action: 'خوشامد و معرفی دسته‌های محصول.', tone: 'success' },
+  'At Risk': {
+    label: 'در معرض ریزش',
+    action: 'کمپین بازگشت با سنجش گروه آزمون/کنترل.',
+    tone: 'warning',
+  },
+  Churned: {
+    label: 'ریزش‌کرده',
+    action: 'فعال‌سازی مجدد سنجیده؛ تکرار کورکورانه ممنوع.',
+    tone: 'danger',
+  },
+};
+
+export function summarizeSegments(rows: RfmRow[]) {
+  return SEGMENT_ORDER.map((segment) => {
+    const inSeg = rows.filter((r) => r.segment === segment);
+    return {
+      segment,
+      customers: inSeg.length,
+      monetary: inSeg.reduce((a, r) => a + r.monetary, 0),
+      netProfit: inSeg.reduce((a, r) => a + r.netProfit, 0),
+      contactable: inSeg.filter((r) => r.contactable).length,
+    };
+  });
+}
+
+/** Plain-Persian reason for the segment, built from the same numbers as the SQL rule (GR-09). */
+export function explainSegment(r: RfmRow, fmt: (n: number | null) => string): string {
+  const t = r.evidence.thresholds;
+  switch (r.segment) {
+    case 'Churned':
+      return `${fmt(r.recencyDays)} روز از آخرین خرید گذشته است؛ بیشتر از آستانه ریزش (${fmt(t.r_churned_days)} روز).`;
+    case 'At Risk':
+      return `${fmt(r.recencyDays)} روز از آخرین خرید گذشته است؛ بیشتر از آستانه خطر (${fmt(t.r_at_risk_days)} روز).`;
+    case 'New':
+      return `فقط ${fmt(r.lifetimeOrders)} خرید معتبر دارد (حداکثر مشتری تازه: ${fmt(t.new_max_orders)}).`;
+    case 'VIP':
+      return `خرید اخیر (${fmt(r.recencyDays)} روز ≤ ${fmt(t.r_recent_days)})، ${fmt(r.frequency)} خرید در سال (≥ ${fmt(t.f_high)}) و مبلغ بالاتر از صدک ${fmt(Number(t.m_high_percentile) * 100)} فروشگاه.`;
+    default:
+      return `فعال است (${fmt(r.recencyDays)} روز از آخرین خرید) اما هنوز همه شرط‌های VIP را ندارد.`;
+  }
+}

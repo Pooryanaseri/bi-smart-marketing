@@ -1,0 +1,42 @@
+const intFmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
+const decFmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
+const pctFmt = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 0 });
+const dateFmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Tehran' });
+
+const toNum = (v: number | string | null | undefined) => (v === null || v === undefined ? null : Number(v));
+
+export function faInt(v: number | string | null | undefined): string {
+  const n = toNum(v);
+  return n === null || Number.isNaN(n) ? '—' : intFmt.format(n);
+}
+
+export function faDec(v: number | string | null | undefined): string {
+  const n = toNum(v);
+  return n === null || Number.isNaN(n) ? '—' : decFmt.format(n);
+}
+
+export function faPct(v: number | string | null | undefined): string {
+  const n = toNum(v);
+  return n === null || Number.isNaN(n) ? '—' : pctFmt.format(n);
+}
+
+/** Amounts are stored in Toman. */
+export function faToman(v: number | string | null | undefined): string {
+  const s = faInt(v);
+  return s === '—' ? s : `${s} تومان`;
+}
+
+/** Compact Toman: ۴۵٫۱ میلیون تومان */
+export function faTomanCompact(v: number | string | null | undefined): string {
+  const n = toNum(v);
+  if (n === null || Number.isNaN(n)) return '—';
+  if (Math.abs(n) >= 1e9) return `${decFmt.format(Math.round(n / 1e8) / 10)} میلیارد تومان`;
+  if (Math.abs(n) >= 1e6) return `${decFmt.format(Math.round(n / 1e5) / 10)} میلیون تومان`;
+  return faToman(n);
+}
+
+export function faDate(v: Date | string | null | undefined): string {
+  if (!v) return '—';
+  const d = typeof v === 'string' ? new Date(v.length === 10 ? `${v}T12:00:00Z` : v) : v;
+  return Number.isNaN(d.getTime()) ? '—' : dateFmt.format(d);
+}

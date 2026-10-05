@@ -1,0 +1,113 @@
+// Inventory Intelligence — public contract of the module (GR-02).
+// The rules themselves live in SQL (public.inventory_intelligence); this module
+// only reads them through a tenant-scoped connection and adds presentation.
+import type { PoolClient } from 'pg';
+
+export type InventorySignal = 'restock' | 'dead_stock' | 'low_velocity' | 'healthy';
+export type Trend = 'up' | 'flat' | 'down';
+
+export interface InventoryRow {
+  productId: string;
+  sku: string;
+  name: string;
+  onHand: number;
+  unitsSoldWindow: number;
+  windowDays: number;
+  velocity: number;
+  daysOfCover: number | null;
+  lastSaleAt: string | null;
+  daysNoSale: number | null;
+  trend: Trend;
+  velocityThreshold: number | null;
+  isDeadStock: boolean;
+  needsRestock: boolean;
+  isLowVelocity: boolean;
+  signal: InventorySignal;
+  evidence: InventoryEvidence;
+}
+
+export interface InventoryEvidence {
+  as_of: string;
+  window: { days: number; from: string; to: string };
+  values: Record<string, number | string | null>;
+  thresholds: {
+    dead_stock_days: number;
+    restock_cover_days: number;
+    low_velocity_percentile: number;
+    low_velocity_cutoff: number | null;
+  };
+  rules: { rule: string; fired: boolean; condition: string }[];
+}
+
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+export async function getInventoryIntelligence(db: PoolClient, asOf: string): Promise<InventoryRow[]> {
+  const { rows } = await db.query('SELECT * FROM public.inventory_intelligence($1::date)', [asOf]);
+  return rows.map((r) => ({
+    productId: r.product_id,
+    sku: r.sku,
+    name: r.product_name,
+    onHand: r.on_hand,
+    unitsSoldWindow: r.units_sold_window,
+    windowDays: r.window_days,
+    velocity: Number(r.velocity),
+    daysOfCover: num(r.days_of_cover),
+    lastSaleAt: r.last_sale_at ? new Date(r.last_sale_at).toISOString() : null,
+    daysNoSale: r.days_no_sale,
+    trend: r.trend,
+    velocityThreshold: num(r.velocity_threshold),
+    isDeadStock: r.is_dead_stock,
+    needsRestock: r.needs_restock,
+    isLowVelocity: r.is_low_velocity,
+    signal: r.primary_signal,
+    evidence: r.evidence,
+  }));
+}
+
+export const SIGNAL_META: Record<InventorySignal, { label: string; tone: 'danger' | 'warning' | 'info' | 'success'; action: string }> = {
+  restock: {
+    label: 'نیاز به تأمین',
+    tone: 'danger',
+    action: 'موجودی کمتر از آستانه پوشش است و تقاضا رو به افزایش یا ثابت است؛ سفارش تأمین را بررسی کنید.',
+  },
+  dead_stock: {
+    label: 'موجودی راکد',
+    tone: 'warning',
+    action: 'کالا مدتی فروش نداشته است. کمپین تخلیه فقط در صورتی که سود خالص افزایشی مثبت باشد (GR-06).',
+  },
+  low_velocity: {
+    label: 'گردش کند',
+    tone: 'info',
+    action: 'سرعت فروش زیر صدک فروشگاه است؛ قیمت، نمایش یا جایگاه کالا را بازبینی کنید.',
+  },
+  healthy: { label: 'سالم', tone: 'success', action: 'اقدامی لازم نیست.' },
+};
+
+export const TREND_LABEL: Record<Trend, string> = { up: 'صعودی', flat: 'ثابت', down: 'نزولی' };
+
+export function summarizeInventory(rows: InventoryRow[]) {
+  return {
+    total: rows.length,
+    restock: rows.filter((r) => r.needsRestock).length,
+    deadStock: rows.filter((r) => r.isDeadStock).length,
+    lowVelocity: rows.filter((r) => r.isLowVelocity).length,
+    deadStockUnits: rows.filter((r) => r.isDeadStock).reduce((a, r) => a + r.onHand, 0),
+  };
+}
+
+/** Plain-Persian evidence lines for one product (GR-09). */
+export function explainInventory(r: InventoryRow, fmt: (n: number | null) => string): string[] {
+  const t = r.evidence.thresholds;
+  const lines = [
+    `فروش ${fmt(r.unitsSoldWindow)} واحد در ${fmt(r.windowDays)} روز گذشته ← سرعت ${fmt(r.velocity)} واحد در روز.`,
+    r.daysOfCover === null
+      ? 'بدون فروش در بازه؛ روزهای پوشش تعریف‌نشده است.'
+      : `موجودی ${fmt(r.onHand)} ÷ سرعت ${fmt(r.velocity)} = ${fmt(r.daysOfCover)} روز پوشش (آستانه تأمین: ${fmt(t.restock_cover_days)} روز).`,
+    `فروش نیمه دوم بازه ${fmt(Number(r.evidence.values.units_recent_half))} در برابر نیمه اول ${fmt(Number(r.evidence.values.units_earlier_half))} ← روند ${TREND_LABEL[r.trend]}.`,
+    `${fmt(r.daysNoSale)} روز از آخرین فروش (آستانه راکد: ${fmt(t.dead_stock_days)} روز).`,
+  ];
+  if (t.low_velocity_cutoff !== null) {
+    lines.push(`مرز گردش کند (صدک ${fmt(t.low_velocity_percentile * 100)}): ${fmt(t.low_velocity_cutoff)} واحد در روز.`);
+  }
+  return lines;
+}

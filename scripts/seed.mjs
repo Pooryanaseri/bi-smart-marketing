@@ -259,8 +259,10 @@ export function buildDataset() {
         ds.expectations.customers[customerId] = { code, archetype, sellerKey: s.key };
 
         days.forEach((daysAgo, n) => {
-          // ~1 in 9 completed purchases of VIP/opportunity customers is later returned
-          const returned = (archetype === 'vip' || archetype === 'opportunity') && daysAgo > 6 && between(rng, 1, 9) === 1;
+          // ~1 in 9 purchases of VIP/opportunity customers is later returned
+          // (never the latest one, so the archetype's recency is preserved)
+          const isLatest = n === days.length - 1;
+          const returned = (archetype === 'vip' || archetype === 'opportunity') && !isLatest && between(rng, 1, 9) === 1;
           addInvoice({ customerId, archetype, daysAgo, status: returned ? 'returned' : 'completed', key: `${code}:${n}` });
         });
 

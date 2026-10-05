@@ -15,7 +15,7 @@
 
 -- +migrate Up
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- gen_random_uuid() is built into PostgreSQL 13+; no extension needed.
 
 -- ---------------------------------------------------------------------------
 -- app schema: tenant helpers (not exposed as API tables)

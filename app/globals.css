@@ -157,3 +157,8 @@ details.evidence ul { margin: 8px 0 0; padding-inline-start: 18px; color: var(--
 table.ab { border: 1px solid var(--border); border-radius: var(--radius-md); }
 table.ab th, table.ab td { white-space: normal; }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.topbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.import-form { display: grid; gap: 8px; max-inline-size: 520px; }
+.import-form .btn { justify-self: start; margin-block-start: 6px; }
+.import-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }

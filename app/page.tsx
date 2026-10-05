@@ -17,6 +17,7 @@ import { getCampaigns, getMessagingEnabled } from '@/modules/action-engine';
 import { CampaignsSection } from './campaigns-section';
 import { eraseCustomerAction } from './actions';
 import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
+import { getDataQuality, type DataQuality } from '@/modules/ingestion';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,6 +74,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       messagingEnabled: await getMessagingEnabled(db),
       // RLS returns audit rows to owners only; staff get an empty trail.
       audit: claims.seller_role === 'owner' ? await getAuditTrail(db) : null,
+      quality: await getDataQuality(db),
     };
   });
 
@@ -109,10 +111,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
           </div>
         </div>
-        <form action="/api/logout" method="post">
-          <button className="btn" type="submit">خروج</button>
-        </form>
+        <div className="topbar-actions">
+          <Link href="/import" className="btn">ورود داده</Link>
+          <form action="/api/logout" method="post">
+            <button className="btn" type="submit">خروج</button>
+          </form>
+        </div>
       </header>
+
+      <QualityNotice q={data.quality} />
 
       <section className="kpis" aria-label="شاخص‌های کلیدی">
         <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از آستانه و تقاضای غیرنزولی" />
@@ -355,6 +362,25 @@ function AccessInactive() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** PDF §4: analytics on incomplete or inconsistent data are shown only with a warning. */
+function QualityNotice({ q }: { q: DataQuality }) {
+  const items = [
+    q.products_without_cost > 0 && `${faInt(q.products_without_cost)} کالای فعال بدون بهای تمام‌شده (سود آن‌ها بیش از واقع نشان داده می‌شود)`,
+    q.products_negative_margin > 0 && `${faInt(q.products_negative_margin)} کالا با قیمت فروش کمتر از بها`,
+    q.invoices_total_mismatch > 0 && `${faInt(q.invoices_total_mismatch)} فاکتور که جمع کلش با اجزا نمی‌خواند`,
+    q.invoices_without_items > 0 && `${faInt(q.invoices_without_items)} فاکتور بدون ردیف کالا`,
+    q.open_import_errors > 0 && `${faInt(q.open_import_errors)} ردیف ردشده در ورودهای ۳۰ روز اخیر`,
+  ].filter(Boolean) as string[];
+  if (items.length === 0) return null;
+  return (
+    <div className="notice warn-notice" role="status" style={{ marginBlockEnd: 16 }}>
+      <strong>کیفیت داده:</strong> تحلیل‌ها با این داده‌ها محاسبه شده‌اند؛ پیش از تصمیم بررسی کنید.
+      <ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{items.map((t) => <li key={t}>{t}</li>)}</ul>
+      <Link href="/import">مشاهده ورودها و خطاها</Link>
+    </div>
   );
 }
 

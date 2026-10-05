@@ -1,0 +1,145 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { faDateTime, faInt } from '@/lib/format';
+import { getBatchIssues, getRecentBatches, ISSUE_LABEL, KIND_LABEL, type ImportIssue } from '@/modules/ingestion';
+import { importCsvAction } from './actions';
+
+export const dynamic = 'force-dynamic';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ERRORS: Record<string, string> = {
+  input: 'نوع داده و فایل را انتخاب کنید.',
+  size: 'فایل خالی است یا از ۲ مگابایت بزرگ‌تر است.',
+  parse: 'فایل CSV خوانا نیست (مثلاً یک گیومه باز مانده) یا بیش از ۵۰۰۰ ردیف دارد.',
+  empty: 'فایل ردیف داده‌ای ندارد.',
+};
+
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ batch?: string; error?: string; reused?: string }> }) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const { batch, error, reused } = await searchParams;
+  const isOwner = claims.seller_role === 'owner';
+  const selected = batch && UUID_RE.test(batch) ? batch : null;
+  const data = await withTenant(claims, async (db) => ({
+    batches: await getRecentBatches(db),
+    issues: selected ? await getBatchIssues(db, selected) : [],
+  }));
+  const current = data.batches.find((b) => b.id === selected) ?? null;
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>ورود داده</h1>
+          <div className="muted">مشتریان، کالاها و فاکتورها از فایل CSV · هر ردیف بررسی و خطاها جدا گزارش می‌شوند</div>
+        </div>
+        <Link href="/" className="btn">بازگشت به داشبورد</Link>
+      </header>
+
+      {error && ERRORS[error] && <p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}
+
+      <section className="section">
+        <div className="card"><div className="card-body">
+          {isOwner ? (
+            <form action={importCsvAction} className="import-form">
+              <label htmlFor="kind">نوع داده</label>
+              <select id="kind" name="kind" className="input" defaultValue="customers" required>
+                <option value="customers">مشتریان</option>
+                <option value="products">کالاها</option>
+                <option value="invoices">فاکتورها (هر خط یک ردیف کالا)</option>
+              </select>
+              <label htmlFor="file">فایل CSV (UTF-8، حداکثر ۲ مگابایت)</label>
+              <input id="file" name="file" type="file" accept=".csv,text/csv" className="input" required />
+              <button className="btn btn-primary" type="submit">بررسی و ورود</button>
+            </form>
+          ) : (
+            <p className="notice">فقط مالک فروشگاه می‌تواند داده وارد کند. شما نتیجه ورودهای قبلی را می‌بینید.</p>
+          )}
+          <p className="muted" style={{ marginBlockStart: 12 }}>
+            نمونه فایل:{' '}
+            {(['customers', 'products', 'invoices'] as const).map((k, n) => (
+              <span key={k}>{n > 0 && ' · '}<a href={`/import/template/${k}`} download>{KIND_LABEL[k]}</a></span>
+            ))}.
+            ستون‌ها انگلیسی یا فارسی (مثل «شماره فاکتور»، «کد کالا») پذیرفته می‌شوند. ارقام فارسی، شماره موبایل با هر قالب، و مبالغ ریالی (ستون «واحد پول») یکسان‌سازی می‌شوند.
+            زمانِ بدون منطقه زمانی به وقت تهران خوانده می‌شود. ورود دوباره همان فایل کاری انجام نمی‌دهد.
+          </p>
+        </div></div>
+      </section>
+
+      {current?.summary && (
+        <section className="section" aria-labelledby="result-h">
+          <div className="section-head">
+            <h2 id="result-h">نتیجه ورود {KIND_LABEL[current.kind]}</h2>
+            <span className={`badge ${current.summary.rejected ? 'warning' : 'success'}`}>
+              {current.summary.rejected ? `${faInt(current.summary.rejected)} ردیف رد شد` : 'همه ردیف‌ها پذیرفته شد'}
+            </span>
+          </div>
+          {reused && <p className="notice" role="status">این فایل قبلاً وارد شده بود؛ چیزی تغییر نکرد و نتیجه قبلی نمایش داده می‌شود.</p>}
+          <div className="import-stats">
+            <Stat label="ردیف‌ها" value={current.summary.rows} />
+            <Stat label="جدید" value={current.summary.inserted} />
+            <Stat label="به‌روزشده" value={current.summary.updated} />
+            <Stat label="نادیده" value={current.summary.skipped} />
+            <Stat label="رد شده" value={current.summary.rejected} />
+            <Stat label="هشدار" value={current.summary.warnings} />
+          </div>
+          {data.issues.length > 0 && <IssueTable issues={data.issues} />}
+        </section>
+      )}
+
+      <section className="section" aria-labelledby="hist-h">
+        <div className="section-head"><h2 id="hist-h">ورودهای اخیر</h2></div>
+        <div className="card">
+          {data.batches.length === 0 ? (
+            <div className="empty">هنوز داده‌ای وارد نشده است.</div>
+          ) : (
+            <div className="table-wrap"><table>
+              <thead><tr><th>زمان</th><th>نوع</th><th className="num">ردیف</th><th className="num">رد شده</th><th className="num">هشدار</th><th /></tr></thead>
+              <tbody>
+                {data.batches.map((b) => (
+                  <tr key={b.id}>
+                    <td>{faDateTime(b.finishedAt ?? b.startedAt)}</td>
+                    <td>{KIND_LABEL[b.kind]}</td>
+                    <td className="num">{faInt(b.summary?.rows ?? 0)}</td>
+                    <td className="num">{faInt(b.summary?.rejected ?? 0)}</td>
+                    <td className="num">{faInt(b.summary?.warnings ?? 0)}</td>
+                    <td><Link href={`/import?batch=${b.id}`}>جزئیات</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="kpi"><div className="kpi-label">{label}</div><div className="kpi-value">{faInt(value)}</div></div>
+  );
+}
+
+function IssueTable({ issues }: { issues: ImportIssue[] }) {
+  return (
+    <div className="card" style={{ marginBlockStart: 12 }}>
+      <div className="table-wrap"><table>
+        <thead><tr><th className="num">ردیف</th><th>کلید</th><th>نوع</th><th>توضیح</th><th>مقدار</th></tr></thead>
+        <tbody>
+          {issues.map((i, n) => (
+            <tr key={n}>
+              <td className="num">{faInt(i.rowNumber)}</td>
+              <td><bdi dir="ltr">{i.recordKey ?? '—'}</bdi></td>
+              <td><span className={`badge ${i.severity === 'error' ? 'danger' : 'warning'}`}>{i.severity === 'error' ? 'رد شد' : 'هشدار'}</span></td>
+              <td className="wrap">{ISSUE_LABEL[i.code] ?? i.code}</td>
+              <td><bdi dir="ltr">{i.value ?? ''}</bdi></td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </div>
+  );
+}

@@ -1,0 +1,50 @@
+# هم‌راستاسازی با پرامپت کامل پروژه (PDF، ۲۲ بخش)
+
+مرجع: «پرامپت Claude Code — ساخت پلتفرم هوش تجاری و بازاریابی هوشمند». کار تا مایگریشن `0016` طبق `CLAUDE.md` (نسخه فشرده همین PDF) پیش رفته بود. از این پس کار فاز به فاز طبق PDF انجام می‌شود و هر فاز با گزارش «تأییدشده با اجرا / فرض» بسته می‌شود.
+
+## وضعیت بخش‌ها
+
+| بخش PDF | وضعیت | کجا |
+|---|---|---|
+| ۱. قوانین بررسی و اجرا | رعایت می‌شود | گزارش هر مرحله؛ migration برگشت‌پذیر؛ آستانه‌ها قابل تنظیم (`analytics_settings`، `messaging_settings`) |
+| ۲. معماری | Modular Monolith | `src/modules/*`؛ Job‌ها در `scripts/jobs`؛ Kill Switch |
+| ۳. مدل داده | فاز ۰ کامل شد (`0017`) | جدول‌های هسته + ستون‌های PDF؛ جدول‌های فازهای بعد هنوز نه (پایین) |
+| ۴. کیفیت داده و Ingestion | فاز ۰ کامل شد (`0017`) | `public.import_batch`، `/import`، `data_quality_summary` |
+| ۵. Customer Intelligence | فاز ۱ — هم‌راستاسازی امتیاز ۱ تا ۵ مانده | `public.customer_rfm` |
+| ۶. Inventory Intelligence | فاز ۱ — هم‌راستاسازی Dead Stock ۹۰ روز و reorder_point مانده | `public.inventory_intelligence` |
+| ۷. Market Basket | انجام شده | `public.market_basket_rules` |
+| ۸. سودآوری و Price Intelligence | فقط دروازه GR-06 | فاز ۳ |
+| ۹. Referral | — | فاز ۳ |
+| ۱۰. Tone | — | فاز ۲ |
+| ۱۱. Urgency و Calendar | ضد فوریت جعلی و اتصال به تقویم انجام شده؛ فعال‌سازی خودکار نه | فاز ۲ |
+| ۱۲. Wallet و Loyalty | — | فاز ۲ (کیف پول) و ۳ (وفاداری) |
+| ۱۳. Campaign و Control Group | انجام شده | `campaigns`، `campaign_assignments`، `measure_campaign` |
+| ۱۴. Decision و Action Engine | کمپین‌ها انجام شده؛ Smart Suggestions نه | فاز ۲ |
+| ۱۵. Learning Loop | سنجش نتیجه انجام شده؛ تشدید مرحله‌ای نه | فاز ۲ |
+| ۱۶. Internal Benchmark | — | فاز ۱ |
+| ۱۷. رقبا و Ghost Shopper | — | فاز ۵ (آخر، پس از بررسی قانونی) |
+| ۱۸. KPI | بخشی | فاز ۱ و ۲ |
+| ۱۹. امنیت و حریم خصوصی | عمده موارد انجام شده | RLS، نقش‌ها، کاربر کم‌امتیاز، ممیزی، رضایت، حذف داده، ورود واقعی |
+| ۲۰. API و Job | Job‌ها بخشی؛ REST API نه | فاز ۲ |
+| ۲۱. مدل‌سازی، UI، تست، Observability | فاز ۱ مدل‌سازی؛ داشبورد واحد | — |
+
+## فاز ۰ (این مرحله) — نگاشت مدل داده PDF
+
+| موجودیت PDF | وضعیت |
+|---|---|
+| Sellers | `industry, city, region, timezone, currency` اضافه شد؛ `active` همان `status` است |
+| Customers | `region, referral_code, referred_by_customer_id` اضافه شد. `consent_for_sms/email` جدا: فاز ۲ (همراه منطق ارسال). امتیازهای مشتق (`r_score`…`churn_probability`, `lifecycle_segment`) عمداً ستون نیستند و در `customer_metrics_daily` (عکس شبانه) نگه داشته می‌شوند تا یک مرجع محاسبه باشد |
+| Invoices | `campaign_id` اضافه شد؛ `referral_id` با جدول رفرال در فاز ۳ |
+| Invoice Items | `unit_cost` = `cost_price`؛ `total_price` محاسبه‌پذیر است (`quantity × unit_price − discount`) |
+| Products | `season, reorder_point, target_stock` اضافه شد؛ `purchase_price/selling_price` = `cost_price/sale_price`؛ `stock_quantity` از `inventory_events` محاسبه می‌شود؛ `last_sold_at` در تحلیل موجودی |
+| Inventory Events | `unit_cost, source, invoice_id` اضافه شد |
+| Customer Events | جدول ساخته شد (فقط‌افزودنی برای مستأجر) |
+| Smart Suggestions، Wallet، Loyalty، Referral Logs، Market Stats، Competitor Tracking | فازهای ۱ تا ۵ |
+| Audit Logs | `audit_log` (زنجیره هش)؛ `ip_address/user_agent` در فاز ۲ با API |
+| Events Calendar | موجود؛ ستون‌های `region, activation_offset_days…` در فاز ۲ |
+| Action Outcome Logs | موجود برای کمپین؛ ستون‌های سطح پیشنهاد در فاز ۲ |
+
+## تصمیم‌های باز (نیاز به تأیید)
+1. **RFM:** PDF امتیاز ۱ تا ۵ (Quantile) و تعریف سگمنت‌ها با امتیاز را می‌خواهد. پیشنهاد: جایگزینی با `cume_dist` به‌تفکیک فروشنده (ارزش‌های برابر امتیاز برابر می‌گیرند). قواعد PDF همه مشتریان را پوشش نمی‌دهند (مثلاً R=3, F=2, M=2)؛ پیشنهاد سگمنت «سایر» برای این‌ها.
+2. **تاریخ شمسی در ورود داده:** فعلاً فقط تاریخ میلادی ISO پذیرفته می‌شود.
+3. **ارز:** مبالغ به واحد فروشنده (پیش‌فرض تومان) ذخیره می‌شوند؛ ورودی ریالی تبدیل می‌شود.

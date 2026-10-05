@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: lint · typecheck · RLS audit · tests · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: bi_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci -d bi_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Throwaway CI-only database credentials (not secrets).
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/bi_ci
+      TEST_MIGRATIONS_DATABASE_URL: postgresql://ci:ci@localhost:5432/bi_ci_migrations
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Create migration round-trip database
+        run: psql "postgresql://ci:ci@localhost:5432/bi_ci" -c 'CREATE DATABASE bi_ci_migrations'
+
+      - name: Local Supabase shim (roles + auth.jwt)
+        run: npm run db:shim
+
+      - name: Migrate
+        run: npm run migrate
+
+      - name: RLS audit
+        run: npm run audit:rls
+
+      - name: Seed
+        run: npm run seed
+
+      - name: Seed is idempotent (second run)
+        run: npm run seed
+
+      - name: Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build

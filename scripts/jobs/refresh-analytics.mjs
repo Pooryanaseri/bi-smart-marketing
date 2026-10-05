@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { databaseUrl } from '../lib/db-guard.mjs';
+import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0b2';
 const MAX_ATTEMPTS = 3;
@@ -47,11 +47,11 @@ export async function refreshSeller(client, sellerId, asOf, force = false) {
 async function main() {
   const asOf = asOfArg();
   const force = process.argv.includes('--force');
-  const client = new pg.Client({ connectionString: databaseUrl() });
+  const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
   await client.connect();
   let failed = 0;
   try {
-    const { rows: sellers } = await client.query("SELECT id, name FROM public.sellers WHERE status = 'active' ORDER BY name");
+    const sellers = await activeSellers(client);
     for (const s of sellers) {
       for (let attempt = 1; ; attempt++) {
         try {

@@ -5,15 +5,55 @@ import type { TenantClaims } from './auth';
 declare global {
   // eslint-disable-next-line no-var
   var __biPool: Pool | undefined;
+  // eslint-disable-next-line no-var
+  var __biDevAdminPool: Pool | undefined;
 }
 
+/**
+ * Runtime pool. Logs in as app_runtime (migration 0015, review M-05): a role
+ * that can only SET ROLE to authenticated / app_public_actions. In production
+ * RUNTIME_DATABASE_URL is required, and a privileged login is refused.
+ */
 function pool(): Pool {
   if (!globalThis.__biPool) {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) throw new Error('DATABASE_URL is not set');
-    globalThis.__biPool = new Pool({ connectionString, max: 5 });
+    const prod = process.env.NODE_ENV === 'production';
+    const connectionString = process.env.RUNTIME_DATABASE_URL || (prod ? undefined : process.env.DATABASE_URL);
+    if (!connectionString) throw new Error(prod ? 'RUNTIME_DATABASE_URL is not set' : 'RUNTIME_DATABASE_URL / DATABASE_URL is not set');
+    const p = new Pool({ connectionString, max: 5 });
+    globalThis.__biPool = p;
   }
   return globalThis.__biPool;
+}
+
+class PrivilegedLoginError extends Error {}
+let loginChecked: Promise<void> | undefined;
+/**
+ * Defence in depth, once per process: never serve requests over a privileged
+ * login (superuser / BYPASSRLS / CREATEROLE). Refused in production, warned in dev.
+ */
+async function connect(): Promise<PoolClient> {
+  const client = await pool().connect();
+  loginChecked ??= client
+    .query<{ privileged: boolean; name: string }>(
+      'SELECT rolsuper OR rolbypassrls OR rolcreaterole AS privileged, rolname AS name FROM pg_roles WHERE rolname = current_user'
+    )
+    .then(({ rows }) => {
+      if (!rows[0]?.privileged) return;
+      const msg = `runtime database login "${rows[0].name}" is privileged; log in as app_runtime (RUNTIME_DATABASE_URL)`;
+      if (process.env.NODE_ENV === 'production') throw new PrivilegedLoginError(msg);
+      console.warn(`⚠ ${msg}`);
+    })
+    .catch((e) => {
+      if (!(e instanceof PrivilegedLoginError)) loginChecked = undefined; // transient: check again next time
+      throw e;
+    });
+  try {
+    await loginChecked;
+  } catch (e) {
+    client.release();
+    throw e;
+  }
+  return client;
 }
 
 /**
@@ -23,7 +63,7 @@ function pool(): Pool {
  * connection's own privileges are never used to read tenant data.
  */
 export async function withTenant<T>(claims: TenantClaims, fn: (db: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool().connect();
+  const client = await connect();
   try {
     await client.query('BEGIN');
     await client.query('SET LOCAL ROLE authenticated');
@@ -45,7 +85,14 @@ export async function withTenant<T>(claims: TenantClaims, fn: (db: PoolClient) =
  * supabase_auth_admin — the only role allowed to call the hook.
  */
 export async function claimsFromAccessTokenHook(userId: string): Promise<Record<string, unknown>> {
-  const client = await pool().connect();
+  // Dev login only (the route refuses in production). The runtime login cannot
+  // become supabase_auth_admin, so this uses the local admin connection.
+  if (process.env.NODE_ENV === 'production') throw new Error('dev login is disabled in production');
+  if (!globalThis.__biDevAdminPool) {
+    if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
+    globalThis.__biDevAdminPool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  }
+  const client = await globalThis.__biDevAdminPool.connect();
   try {
     await client.query('BEGIN');
     await client.query('SET LOCAL ROLE supabase_auth_admin');
@@ -67,7 +114,7 @@ export async function claimsFromAccessTokenHook(userId: string): Promise<Record<
  * a role that can execute exactly opt_out_by_log and record_delivery_status.
  */
 export async function withPublicActions<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool().connect();
+  const client = await connect();
   try {
     await client.query('BEGIN');
     await client.query('SET LOCAL ROLE app_public_actions');

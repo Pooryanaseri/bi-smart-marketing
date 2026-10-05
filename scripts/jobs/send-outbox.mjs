@@ -13,7 +13,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { databaseUrl } from '../lib/db-guard.mjs';
+import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { renderMessage } from '../../src/lib/opt-out-token.mjs';
 
@@ -41,7 +41,7 @@ async function asTenant(client, sellerId, fn) {
  *           baseUrl: string, secret: string, sellerIds?: string[], limit?: number }} o
  */
 export async function runOutbox({ client, provider, now = new Date().toISOString(), baseUrl, secret, sellerIds, limit = 100 }) {
-  const ids = sellerIds ?? (await client.query("SELECT id FROM public.sellers WHERE status = 'active' ORDER BY id")).rows.map((r) => r.id);
+  const ids = sellerIds ?? (await activeSellers(client)).map((r) => r.id);
   const summary = {};
   for (const sellerId of ids) {
     const counts = { claimed: 0, sent: 0, retry: 0, failed: 0, skipped: 0, errors: 0 };
@@ -96,7 +96,7 @@ async function main() {
   if (!secret || !baseUrl) throw new Error('OPT_OUT_SECRET and APP_BASE_URL are required (every message carries an opt-out link)');
   const nowArg = process.argv.find((a) => a.startsWith('--now='))?.slice('--now='.length);
   const provider = providerFromEnv();
-  const client = new pg.Client({ connectionString: databaseUrl() });
+  const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
   await client.connect();
   try {
     const summary = await runOutbox({ client, provider, now: nowArg, baseUrl, secret });

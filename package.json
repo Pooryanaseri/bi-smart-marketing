@@ -17,6 +17,7 @@
     "seed": "node --env-file-if-exists=.env.local scripts/seed.mjs",
     "test": "node --env-file-if-exists=.env.local --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
+    "db:login-roles": "node --env-file-if-exists=.env.local scripts/db-login-roles.mjs",
     "job:affinity": "node --env-file-if-exists=.env.local scripts/jobs/refresh-affinity.mjs",
     "demo:campaigns": "node --env-file-if-exists=.env.local scripts/demo-campaigns.mjs",
     "job:outbox": "node --env-file-if-exists=.env.local scripts/jobs/send-outbox.mjs",

@@ -36,6 +36,11 @@ jobs:
       # Throwaway CI-only database credentials (not secrets).
       DATABASE_URL: postgresql://ci:ci@localhost:5432/bi_ci
       TEST_MIGRATIONS_DATABASE_URL: postgresql://ci:ci@localhost:5432/bi_ci_migrations
+      # Least-privilege logins (migration 0015). Throwaway CI-only values.
+      APP_RUNTIME_DB_PASSWORD: ci-runtime-throwaway-password-0001
+      APP_JOBS_DB_PASSWORD: ci-jobs-throwaway-password-00000001
+      RUNTIME_DATABASE_URL: postgresql://app_runtime:ci-runtime-throwaway-password-0001@localhost:5432/bi_ci
+      JOBS_DATABASE_URL: postgresql://app_jobs:ci-jobs-throwaway-password-00000001@localhost:5432/bi_ci
       NEXT_TELEMETRY_DISABLED: '1'
 
     steps:
@@ -62,6 +67,9 @@ jobs:
 
       - name: Migrate
         run: npm run migrate
+
+      - name: Login role passwords (app_runtime, app_jobs)
+        run: npm run db:login-roles
 
       - name: RLS audit
         run: npm run audit:rls

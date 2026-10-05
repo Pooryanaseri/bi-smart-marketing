@@ -86,7 +86,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'record_delivery_status(text,text,boolean,timestamp with time zone)',
     'app.claimed_membership_role()', 'app.log_consent_event()',
     // audit triggers append on behalf of every writer; tenants cannot call them directly
-    'app.audit_append(uuid,text,text,uuid,jsonb,jsonb)', 'app.audit_row()'];
+    'app.audit_append(uuid,text,text,uuid,jsonb,jsonb)', 'app.audit_row()',
+    // jobs list active sellers before they have a seller claim (id + name only, app_worker only)
+    'job_active_sellers()'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

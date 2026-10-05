@@ -22,6 +22,7 @@
 | عکس شبانه تحلیل‌ها (RFM و موجودی) و بهینه‌سازی جست‌وجوی مستأجر (`…0011`، `…0012`) | ✅ |
 | مرز روز تحلیل به وقت تهران (`…0013`) | ✅ |
 | حذف و ناشناس‌سازی داده شخصی مشتری (`…0014`) | ✅ |
+| کاربران ورود کم‌امتیاز برای برنامه و Jobها (`…0015`) | ✅ |
 | پرداخت، استقرار روی Vercel/Supabase، موارد باز گزارش بازبینی | ⏳ فاز بعد |
 
 ## راه‌اندازی محلی
@@ -33,6 +34,7 @@ npm install
 cp .env.example .env.local      # DATABASE_URL و JWT_SECRET را پر کنید
 npm run db:shim                 # فقط Postgres محلی: نقش‌ها و auth.jwt() مثل Supabase
 npm run migrate                 # اعمال migrationها
+npm run db:login-roles          # رمز کاربران ورود app_runtime و app_jobs (از APP_*_DB_PASSWORD در .env.local)
 npm run seed                    # داده نمونه فارسی (idempotent)
 npm run job:affinity -- --as-of=2026-10-01   # ذخیره قواعد فعال سبد خرید
 npm run demo:campaigns          # اجرای سه کمپین نمونه از مسیر واقعی گردش کار
@@ -142,6 +144,10 @@ tests/                 node:test روی پایگاه داده واقعی
 | `app_worker` | Jobهای مورد اعتماد (صف ارسال، سبد خرید، دمو)؛ تنها نقشی که `claim_outbox_batch`، `report_send_result`، `refresh_product_affinity_rules` و `app.*_at` را اجرا می‌کند |
 | `app_public_actions` | پیوند لغو اشتراک و رسید تحویل، پس از بررسی امضا در سرور |
 | `supabase_auth_admin` | فقط قلاب صدور توکن |
+| `app_runtime` (ورود) | اتصال برنامه وب (`RUNTIME_DATABASE_URL`). به‌تنهایی به هیچ جدولی دسترسی ندارد؛ فقط می‌تواند به `authenticated` یا `app_public_actions` تغییر نقش دهد |
+| `app_jobs` (ورود) | اتصال Jobها (`JOBS_DATABASE_URL`). فقط می‌تواند به `app_worker` تغییر نقش دهد؛ فهرست فروشندگان فعال را از `job_active_sellers()` می‌گیرد |
+
+**اتصال‌ها (بازبینی M-05):** برنامه و Jobها دیگر با کاربر مدیر (superuser) وصل نمی‌شوند. هر دو کاربر ورود `NOINHERIT` هستند، مالک هیچ شیئی نیستند و نمی‌توانند به `app_definer`، `supabase_auth_admin` یا مالک migration تبدیل شوند. در production، `RUNTIME_DATABASE_URL` و `JOBS_DATABASE_URL` الزامی‌اند و برنامه اگر اتصالش superuser، BYPASSRLS یا CREATEROLE باشد درخواستی سرویس نمی‌دهد (در توسعه فقط هشدار). `DATABASE_URL` (مدیر) فقط برای migrate، seed، ممیزی، تنظیم رمزها و ورود آزمایشی محلی است. روی Supabase رمزها را با `ALTER ROLE app_runtime PASSWORD '…'` در SQL Editor تنظیم و رشته اتصال را با همان کاربر بسازید. برگرداندن `0015` فقط تابع این پایگاه داده را حذف می‌کند و به نقش‌ها دست نمی‌زند، چون نقش‌ها در کل خوشه مشترک‌اند و برگرداندن در یک پایگاه داده نباید ورود بقیه را قطع کند؛ دستور حذف دستی نقش‌ها در سربرگ همان migration آمده است.
 
 برگرداندن migration صف ارسال (`0007`) وقتی وضعیت ارسال وجود دارد رد می‌شود؛ پس از بایگانی `campaign_logs`: `node scripts/migrate.mjs down --allow-data-loss`.
 

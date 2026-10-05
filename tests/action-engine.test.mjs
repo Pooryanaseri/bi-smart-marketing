@@ -5,13 +5,14 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDataset, campaignBucket, SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, tenant } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
 const ds = buildDataset();
 const C = ds.expectations.campaigns;
-const owner = (sellerId) => ({ ...tenant(sellerId), seller_role: 'owner' });
+// The human role comes from seller_members, not from the token (migration 0009).
+const owner = ownerOf;
 const DAY = 86_400_000;
 let db;
 

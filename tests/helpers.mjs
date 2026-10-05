@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { seedUuid } from '../scripts/seed.mjs';
 
 export function client(url = process.env.DATABASE_URL) {
   if (!url) throw new Error('DATABASE_URL is not set — run with .env.local (see README)');
@@ -20,7 +21,17 @@ export async function asClaims(db, claims, fn, role = 'authenticated') {
   }
 }
 
-export const tenant = (sellerId) => ({ sub: '00000000-0000-4000-8000-000000000001', role: 'authenticated', seller_id: sellerId });
+// End-user sessions need a REAL active membership (migration 0009), so test
+// sessions use the seeded demo users. tenant() = a staff member of the seller;
+// owners come from ownerOf().
+const SELLER_KEYS = ['negarin', 'arian'];
+const keyOf = (sellerId) => {
+  const k = SELLER_KEYS.find((x) => seedUuid(`seller:${x}`) === sellerId);
+  if (!k) throw new Error(`unknown seller ${sellerId}`);
+  return k;
+};
+export const tenant = (sellerId) => ({ sub: seedUuid(`user:${keyOf(sellerId)}:staff`), role: 'authenticated', seller_id: sellerId });
+export const ownerOf = (sellerId) => ({ sub: seedUuid(`user:${keyOf(sellerId)}:owner`), role: 'authenticated', seller_id: sellerId, seller_role: 'owner' });
 
 export const TENANT_TABLES = [
   'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events', 'analytics_settings',

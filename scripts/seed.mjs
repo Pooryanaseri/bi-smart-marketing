@@ -129,7 +129,7 @@ const SELLERS = [
       ['P10', 'شمع معطر', 1, 70_000, 180_000, 'steady'],
     ],
     complements: { P02: 'P08', P05: 'P03' }, // pot -> cutlery set, bedspread -> velvet cushion
-    members: [['owner', 'owner', true]],
+    members: [['owner', 'owner', true], ['staff', 'staff', true]],
     customers: { vip: 4, opportunity: 8, new: 5, at_risk: 5, churned: 5, oneoff_old: 2, no_purchase: 3 },
   },
 ];
@@ -405,12 +405,16 @@ const TABLE_ORDER = [
 // Insert-once tables: a re-seed must not rewind campaign workflow state or settings.
 const INSERT_ONCE = new Set(['events_calendar', 'messaging_settings', 'campaigns']);
 const KEY_COLUMN = { messaging_settings: 'seller_id' };
+// Consent is owned by the customer once stored: a re-seed must never re-grant it
+// (the database refuses consent re-grants without evidence anyway).
+const KEEP_ON_UPDATE = { customers: ['marketing_consent', 'archived_for_marketing'] };
 
 async function upsert(client, table, rows) {
   if (rows.length === 0) return;
   const cols = Object.keys(rows[0]);
   const key = KEY_COLUMN[table] ?? 'id';
-  const updates = cols.filter((c) => c !== key).map((c) => `${c} = EXCLUDED.${c}`).join(', ');
+  const keep = KEEP_ON_UPDATE[table] ?? [];
+  const updates = cols.filter((c) => c !== key && !keep.includes(c)).map((c) => `${c} = EXCLUDED.${c}`).join(', ');
   const onConflict = INSERT_ONCE.has(table) ? `ON CONFLICT (${key}) DO NOTHING` : `ON CONFLICT (${key}) DO UPDATE SET ${updates}`;
   for (let i = 0; i < rows.length; i += 250) {
     const chunk = rows.slice(i, i + 250);

@@ -244,7 +244,7 @@ test('kavenegar adapter: parses success and failure without throwing', async () 
 });
 
 test('rolling back the outbox migration is refused while send state exists (review F2)', { skip }, () => {
-  migrate('down', '--steps=1');                         // 0008 has no data guard
+  migrate('down', '--steps=2');                         // 0009 and 0008 have no data guard
   const r = spawnSync(process.execPath, ['scripts/migrate.mjs', 'down', '--steps=1'], {
     env: { ...process.env, MIGRATE_DATABASE_URL: url }, encoding: 'utf8',
   });

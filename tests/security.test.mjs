@@ -4,11 +4,11 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDataset, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, tenant } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
-const owner = (s) => ({ ...tenant(s), sub: seedUuid(`user:${s === A ? 'negarin' : 'arian'}:owner`), seller_role: 'owner' });
+const owner = ownerOf;
 const staff = { sub: seedUuid('user:negarin:staff'), role: 'authenticated', seller_id: A, seller_role: 'staff' };
 const C = buildDataset().expectations.campaigns;
 let db;
@@ -77,9 +77,14 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     SELECT p.oid::regprocedure::text AS fn, r.rolname, r.rolsuper, r.rolbypassrls
     FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE p.prosecdef AND n.nspname IN ('public', 'app')`);
-  // These intentionally work without a tenant claim (auth hook, signed public links).
+  // These intentionally run as the system owner:
+  //  - auth hook and signed public links work without a tenant claim
+  //  - claimed_membership_role reads seller_members without recursing into its RLS
+  //    (no arguments: it only answers for the caller's own claims)
+  //  - log_consent_event appends history on behalf of writers without INSERT rights
   const systemPaths = ['custom_access_token_hook(jsonb)', 'opt_out_by_log(uuid)',
-    'record_delivery_status(text,text,boolean,timestamp with time zone)'];
+    'record_delivery_status(text,text,boolean,timestamp with time zone)',
+    'app.claimed_membership_role()', 'app.log_consent_event()'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

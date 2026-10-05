@@ -70,6 +70,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     };
   });
 
+  // A valid token without an active membership (revoked user / suspended seller)
+  // sees no seller row at all: say so instead of rendering an empty dashboard.
+  if (data.sellerName === '—') return <AccessInactive />;
+
   const inv = summarizeInventory(data.inventory);
   const segs = summarizeSegments(data.rfm);
   const maxSeg = Math.max(1, ...segs.map((s) => s.customers));
@@ -271,6 +275,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </div>
       </section>
+    </main>
+  );
+}
+
+function AccessInactive() {
+  return (
+    <main className="shell">
+      <div className="card login">
+        <div className="card-body">
+          <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>دسترسی شما فعال نیست</h1>
+          <p className="muted">
+            عضویت شما در این فروشگاه لغو شده یا فروشگاه موقتاً غیرفعال است. اگر فکر می‌کنید اشتباهی رخ داده، با مالک فروشگاه تماس بگیرید.
+          </p>
+          <form action="/api/logout" method="post">
+            <button className="btn" type="submit">خروج</button>
+          </form>
+        </div>
+      </div>
     </main>
   );
 }

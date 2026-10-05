@@ -36,7 +36,7 @@ export async function getAuditTrail(db: PoolClient, limit = 15): Promise<{ entri
 
 const ENTITY_LABEL: Record<string, string> = {
   campaign: 'کمپین', messaging_settings: 'تنظیمات پیام‌رسانی', analytics_settings: 'تنظیمات تحلیل',
-  calendar_event: 'رویداد تقویم', membership: 'عضویت', seller: 'فروشگاه',
+  calendar_event: 'رویداد تقویم', membership: 'عضویت', seller: 'فروشگاه', customer: 'مشتری',
 };
 const VERB_LABEL: Record<string, string> = {
   created: 'ایجاد شد', updated: 'تغییر کرد', deleted: 'حذف شد', status_changed: 'وضعیت تغییر کرد',
@@ -64,6 +64,10 @@ export function describeAudit(e: AuditEntry): string {
     typeof r?.name === 'string' ? r.name : typeof r?.title === 'string' ? r.title : null;
   const nm = label(e.after) ?? label(e.before);
   const name = nm ? `«${nm}»` : '';
+  if (e.action === 'customer.erased') {
+    const reason = typeof e.after?.reason === 'string' ? ` — دلیل: ${e.after.reason}` : '';
+    return `داده‌های شخصی یک مشتری حذف و ناشناس شد${reason}`;
+  }
   if (verb === 'status_changed') {
     const from = STATUS_LABEL[String(e.before?.status)] ?? String(e.before?.status);
     const to = STATUS_LABEL[String(e.after?.status)] ?? String(e.after?.status);

@@ -13,6 +13,8 @@ export interface RfmRow {
   code: string;
   fullName: string | null;
   contactable: boolean;
+  /** Anonymised by erase_customer (migration 0014): no name or contact data left. */
+  erased: boolean;
   firstPurchaseAt: string;
   lastPurchaseAt: string;
   lifetimeOrders: number;
@@ -45,7 +47,8 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const SNAPSHOT_SQL = `
   SELECT m.*, m.as_of::text AS as_of_text, cu.code AS customer_code,
          nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') AS full_name,
-         (cu.marketing_consent AND NOT cu.archived_for_marketing) AS marketing_consent
+         (cu.marketing_consent AND NOT cu.archived_for_marketing) AS marketing_consent,
+         (cu.erased_at IS NOT NULL) AS erased
   FROM public.customer_metrics_daily m
   JOIN public.customers cu ON cu.seller_id = m.seller_id AND cu.id = m.customer_id
   WHERE m.as_of = (SELECT max(as_of) FROM public.customer_metrics_daily WHERE as_of <= $1::date)
@@ -65,6 +68,8 @@ function mapRfm(rows: any[]): RfmRow[] {
     code: r.customer_code,
     fullName: r.full_name,
     contactable: r.marketing_consent,
+    // the live fallback has no erased_at; erase_customer() sets this code pattern
+    erased: r.erased ?? /^erased-[0-9a-f]{12}$/.test(r.customer_code),
     firstPurchaseAt: new Date(r.first_purchase_at).toISOString(),
     lastPurchaseAt: new Date(r.last_purchase_at).toISOString(),
     lifetimeOrders: r.lifetime_orders,
@@ -85,6 +90,20 @@ function mapRfm(rows: any[]): RfmRow[] {
     evidence: r.evidence,
   }));
 }
+
+/**
+ * Irreversible anonymisation (owner only, reason required — enforced in SQL).
+ * Invoices and analytics stay; name, contact data and consent are removed.
+ */
+export async function eraseCustomer(db: PoolClient, customerId: string, reason: string): Promise<'erased' | 'already_erased'> {
+  const { rows } = await db.query('SELECT public.erase_customer($1, $2) AS r', [customerId, reason]);
+  return rows[0].r.status;
+}
+
+export const ERASE_NOTICE: Record<string, string> = {
+  erased: 'داده‌های شخصی مشتری برای همیشه حذف شد. فاکتورها و آمار بدون نام باقی می‌مانند و پیام‌های در صف لغو شدند.',
+  already_erased: 'داده‌های این مشتری قبلاً حذف شده بود.',
+};
 
 /** Persian labels + the suggested action from CLAUDE.md §5 (no discounts by default — GR-06). */
 export const SEGMENT_META: Record<Segment, { label: string; action: string; tone: string }> = {

@@ -408,6 +408,8 @@ const KEY_COLUMN = { messaging_settings: 'seller_id' };
 // Consent is owned by the customer once stored: a re-seed must never re-grant it
 // (the database refuses consent re-grants without evidence anyway).
 const KEEP_ON_UPDATE = { customers: ['marketing_consent', 'archived_for_marketing'] };
+// An erased customer (migration 0014) stays anonymised: a re-seed never restores PII.
+const UPDATE_WHERE = { customers: 'public.customers.erased_at IS NULL' };
 
 async function upsert(client, table, rows) {
   if (rows.length === 0) return;
@@ -415,7 +417,8 @@ async function upsert(client, table, rows) {
   const key = KEY_COLUMN[table] ?? 'id';
   const keep = KEEP_ON_UPDATE[table] ?? [];
   const updates = cols.filter((c) => c !== key && !keep.includes(c)).map((c) => `${c} = EXCLUDED.${c}`).join(', ');
-  const onConflict = INSERT_ONCE.has(table) ? `ON CONFLICT (${key}) DO NOTHING` : `ON CONFLICT (${key}) DO UPDATE SET ${updates}`;
+  const where = UPDATE_WHERE[table] ? ` WHERE ${UPDATE_WHERE[table]}` : '';
+  const onConflict = INSERT_ONCE.has(table) ? `ON CONFLICT (${key}) DO NOTHING` : `ON CONFLICT (${key}) DO UPDATE SET ${updates}${where}`;
   for (let i = 0; i < rows.length; i += 250) {
     const chunk = rows.slice(i, i + 250);
     const params = [];

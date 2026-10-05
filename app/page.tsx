@@ -9,11 +9,12 @@ import {
   type InventoryRow, type InventorySignal,
 } from '@/modules/inventory';
 import {
-  explainSegment, getCustomerRfm, SEGMENT_META, SEGMENT_ORDER, summarizeSegments, type Segment,
+  ERASE_NOTICE, explainSegment, getCustomerRfm, SEGMENT_META, SEGMENT_ORDER, summarizeSegments, type Segment,
 } from '@/modules/customer-intelligence';
 import { explainRule, getBasketRules } from '@/modules/recommender';
 import { getCampaigns, getMessagingEnabled } from '@/modules/action-engine';
 import { CampaignsSection } from './campaigns-section';
+import { eraseCustomerAction } from './actions';
 import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
 
 export const dynamic = 'force-dynamic';
@@ -236,6 +237,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <h2>{activeSegment ? SEGMENT_META[activeSegment].label : 'مشتریان با بیشترین خرید'}</h2>
             <span className="muted">{faInt(customers.length)} مورد</span>
           </div>
+          {notice && ERASE_NOTICE[notice] && (
+            <p className="notice" role="status" style={{ marginBlockEnd: 12 }}>{ERASE_NOTICE[notice]}</p>
+          )}
           <div className="card">
             {customers.length === 0 ? (
               <div className="empty">مشتری‌ای در این سگمنت نیست.</div>
@@ -257,8 +261,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {customers.map((c) => (
                       <tr key={c.customerId}>
                         <td>
-                          <div>{c.fullName ?? c.code}</div>
-                          <div className="muted">{c.code}{c.contactable ? '' : ' · بدون رضایت پیام'}</div>
+                          <div>{c.erased ? 'مشتری ناشناس‌شده' : (c.fullName ?? c.code)}</div>
+                          <div className="muted">{c.code}{c.erased ? ' · داده شخصی حذف شده' : c.contactable ? '' : ' · بدون رضایت پیام'}</div>
                         </td>
                         <td><span className={`badge ${SEGMENT_META[c.segment].tone}`}>{SEGMENT_META[c.segment].label}</span></td>
                         <td className="num">{faInt(c.recencyDays)} روز پیش</td>
@@ -276,6 +280,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                               <li>نرخ مرجوعی: {faPct(c.returnRate)} · سهم خرید تخفیف‌دار: {faPct(c.discountRatio)}</li>
                               <li>اقدام پیشنهادی: {SEGMENT_META[c.segment].action}</li>
                             </ul>
+                            {claims.seller_role === 'owner' && !c.erased && (
+                              <form action={eraseCustomerAction} className="erase-form">
+                                <input type="hidden" name="customerId" value={c.customerId} />
+                                <label htmlFor={`erase-${c.customerId}`}>حذف داده‌های شخصی (برگشت‌ناپذیر)</label>
+                                <input id={`erase-${c.customerId}`} name="reason" className="input" required minLength={5} maxLength={200} placeholder="دلیل، مثلاً: درخواست کتبی مشتری" />
+                                <button className="btn btn-danger" type="submit">حذف و ناشناس‌سازی</button>
+                                <p className="muted">نام، تلفن، ایمیل، تاریخ تولد و شهر پاک می‌شود؛ فاکتورها و آمار بدون نام می‌مانند.</p>
+                              </form>
+                            )}
                           </details>
                         </td>
                       </tr>

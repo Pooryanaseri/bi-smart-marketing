@@ -74,6 +74,11 @@ a { color: var(--primary); }
 .btn:hover { border-color: var(--primary); }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--surface); }
 .btn-primary:hover { background: var(--primary-hover); }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+.erase-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px dashed var(--border); }
+.erase-form label { flex-basis: 100%; font-weight: 600; color: var(--danger); }
+.erase-form .muted { flex-basis: 100%; margin: 0; }
 
 .section { margin-block-start: 32px; }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-block-end: 12px; }

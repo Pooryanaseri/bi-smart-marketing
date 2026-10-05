@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
+import { eraseCustomer } from '@/modules/customer-intelligence';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,4 +31,17 @@ export async function dispatchCampaignAction(formData: FormData) {
   const reason = await withTenant(claims, (db) => dispatchCampaign(db, campaignId));
   revalidatePath('/');
   redirect(`/?notice=${reason ?? 'queued'}`);
+}
+
+/** Owner erases a customer's personal data (irreversible). The database re-checks owner + reason. */
+export async function eraseCustomerAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند داده مشتری را حذف کند.');
+  const customerId = String(formData.get('customerId') ?? '');
+  const reason = String(formData.get('reason') ?? '').trim();
+  if (!UUID_RE.test(customerId)) throw new Error('درخواست نامعتبر');
+  if (reason.length < 5) throw new Error('برای حذف داده مشتری دلیل لازم است (دست‌کم ۵ نویسه).');
+  const status = await withTenant(claims, (db) => eraseCustomer(db, customerId, reason));
+  revalidatePath('/');
+  redirect(`/?notice=${status}`);
 }

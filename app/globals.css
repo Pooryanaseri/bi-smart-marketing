@@ -16,6 +16,9 @@
   --danger-soft: #fee2e2;
   --info: #1d4ed8;
   --info-soft: #dbeafe;
+  /* chart series (validated: CVD + contrast, light and dark) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -42,6 +45,8 @@
     --danger-soft: #450a0a;
     --info: #93c5fd;
     --info-soft: #172554;
+    --series-1: #3987e5;
+    --series-2: #d95926;
     --shadow-sm: none;
     --shadow-md: none;
     color-scheme: dark;
@@ -162,3 +167,21 @@ table.ab th, table.ab td { white-space: normal; }
 .import-form { display: grid; gap: 8px; max-inline-size: 520px; }
 .import-form .btn { justify-self: start; margin-block-start: 6px; }
 .import-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+
+.chart { display: grid; gap: 8px; }
+.chart-legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); }
+.chart-legend i, .chart-tip i { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
+.chart-frame { position: relative; }
+.chart-frame svg { inline-size: 100%; block-size: auto; display: block; touch-action: pan-y; }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-crosshair { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-axis { fill: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-tip { position: absolute; top: 4px; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; font-size: 12px; box-shadow: var(--shadow-md); pointer-events: none; white-space: nowrap; }
+.sales-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 860px) { .sales-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sales-stats .kpi-value { font-size: 22px; }
+.delta { font-size: 12px; font-variant-numeric: tabular-nums; }
+.delta.up { color: var(--success); }
+.delta.down { color: var(--danger); }
+.two-col { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .two-col { grid-template-columns: minmax(0, 1fr); } }

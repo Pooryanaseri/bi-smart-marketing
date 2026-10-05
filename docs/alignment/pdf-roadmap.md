@@ -21,9 +21,9 @@
 | ۱۳. Campaign و Control Group | انجام شده | `campaigns`، `campaign_assignments`، `measure_campaign` |
 | ۱۴. Decision و Action Engine | کمپین‌ها انجام شده؛ Smart Suggestions نه | فاز ۲ |
 | ۱۵. Learning Loop | سنجش نتیجه انجام شده؛ تشدید مرحله‌ای نه | فاز ۲ |
-| ۱۶. Internal Benchmark | — | فاز ۱ |
+| ۱۶. Internal Benchmark | انجام شد (`0019`): تجمیع شبانه، قاعده حداقل ۵ فروشگاه با RLS | `market_stats`، `my_benchmark` |
 | ۱۷. رقبا و Ghost Shopper | — | فاز ۵ (آخر، پس از بررسی قانونی) |
-| ۱۸. KPI | بخشی | فاز ۱ و ۲ |
+| ۱۸. KPI | فروش و سود، مشتری جدید/بازگشتی، خرید تکراری، مرجوعی (`0019`)؛ KPIهای کمپین در کارت هر کمپین؛ بقیه در فاز ۲ و ۳ | `sales_summary` |
 | ۱۹. امنیت و حریم خصوصی | عمده موارد انجام شده | RLS، نقش‌ها، کاربر کم‌امتیاز، ممیزی، رضایت، حذف داده، ورود واقعی |
 | ۲۰. API و Job | Job‌ها بخشی؛ REST API نه | فاز ۲ |
 | ۲۱. مدل‌سازی، UI، تست، Observability | فاز ۱ مدل‌سازی؛ داشبورد واحد | — |

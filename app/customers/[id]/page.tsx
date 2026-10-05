@@ -1,0 +1,104 @@
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { explainSegment, SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
+
+export const dynamic = 'force-dynamic';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STATUS: Record<string, { label: string; tone: string; counted: boolean }> = {
+  completed: { label: 'تکمیل‌شده', tone: 'success', counted: true },
+  returned: { label: 'مرجوعی', tone: 'warning', counted: false },
+  cancelled: { label: 'لغوشده', tone: 'danger', counted: false },
+  fraudulent: { label: 'تقلبی', tone: 'danger', counted: false },
+  invalid: { label: 'نامعتبر', tone: 'danger', counted: false },
+};
+
+/** One customer's purchase history (PDF phase 1); RLS keeps it inside the caller's seller. */
+export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const { id } = await params;
+  if (!UUID_RE.test(id)) notFound();
+  const asOf = analyticsAsOf();
+
+  const data = await withTenant(claims, async (db) => {
+    const c = (await db.query(
+      `SELECT id, code, nullif(btrim(concat_ws(' ', first_name, last_name)), '') AS name, city, region,
+              marketing_consent AND NOT archived_for_marketing AS contactable, erased_at IS NOT NULL AS erased, created_at
+         FROM public.customers WHERE id = $1`, [id])).rows[0];
+    if (!c) return null;
+    const rfm = (await db.query('SELECT * FROM public.customer_rfm($1::date) WHERE customer_id = $2', [asOf, id])).rows[0] ?? null;
+    const invoices = (await db.query(
+      `SELECT i.id, i.order_number, i.status, i.purchased_at, i.total_amount, i.net_profit, i.discount_amount,
+              coalesce(json_agg(json_build_object('sku', p.sku, 'name', p.name, 'quantity', it.quantity, 'unit_price', it.unit_price)
+                       ORDER BY p.sku) FILTER (WHERE it.id IS NOT NULL), '[]') AS items
+         FROM public.invoices i
+         LEFT JOIN public.invoice_items it ON it.seller_id = i.seller_id AND it.invoice_id = i.id
+         LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
+        WHERE i.customer_id = $1
+        GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
+    return { c, rfm, invoices };
+  });
+  if (!data) notFound();
+  const { c, rfm, invoices } = data;
+  const seg = rfm?.segment as Segment | undefined;
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>{c.erased ? 'مشتری ناشناس‌شده' : (c.name ?? c.code)}</h1>
+          <div className="muted"><bdi dir="ltr">{c.code}</bdi>{c.city ? ` · ${c.city}` : ''} · مشتری از {faDate(c.created_at)} · {c.contactable ? 'رضایت پیام دارد' : 'بدون رضایت پیام'}</div>
+        </div>
+        <Link href="/" className="btn">بازگشت به داشبورد</Link>
+      </header>
+
+      {rfm && seg ? (
+        <section className="section">
+          <div className="sales-stats">
+            <div className="kpi"><div className="kpi-label">سگمنت</div><div className="kpi-value" style={{ fontSize: 20 }}>{SEGMENT_META[seg].label}</div><div className="kpi-note" dir="ltr">R{faInt(rfm.r_score)} F{faInt(rfm.f_score)} M{faInt(rfm.m_score)}</div></div>
+            <div className="kpi"><div className="kpi-label">آخرین خرید</div><div className="kpi-value">{faInt(rfm.recency_days)} روز</div></div>
+            <div className="kpi"><div className="kpi-label">خرید در بازه / کل</div><div className="kpi-value">{faInt(rfm.frequency)} / {faInt(rfm.lifetime_orders)}</div></div>
+            <div className="kpi"><div className="kpi-label">سود خالص (بازه)</div><div className="kpi-value">{faTomanCompact(rfm.net_profit)}</div></div>
+            <div className="kpi"><div className="kpi-label">احتمال ریزش</div><div className="kpi-value">{faPct(rfm.churn_probability)}</div></div>
+            <div className="kpi"><div className="kpi-label">خرید بعدی مورد انتظار</div><div className="kpi-value" style={{ fontSize: 18 }}>{faDate(rfm.expected_next_purchase)}</div></div>
+          </div>
+          <p className="muted" style={{ marginBlockStart: 8 }}>
+            {explainSegment({ segment: seg, rScore: rfm.r_score, fScore: rfm.f_score, mScore: rfm.m_score, recencyDays: rfm.recency_days, frequency: rfm.frequency }, faInt)}
+            {' '}اقدام پیشنهادی: {SEGMENT_META[seg].action}
+          </p>
+        </section>
+      ) : (
+        <p className="notice">این مشتری هنوز خرید معتبری ندارد، پس سگمنت ندارد.</p>
+      )}
+
+      <section className="section" aria-labelledby="hist-h">
+        <div className="section-head"><h2 id="hist-h">تاریخچه خرید</h2><span className="muted">{faInt(invoices.length)} فاکتور</span></div>
+        <div className="card">
+          {invoices.length === 0 ? <div className="empty">فاکتوری ثبت نشده است.</div> : (
+            <div className="table-wrap"><table>
+              <thead><tr><th>زمان</th><th>شماره</th><th>وضعیت</th><th className="num">مبلغ</th><th className="num">سود خالص</th><th>اقلام</th></tr></thead>
+              <tbody>{invoices.map((i) => {
+                const st = STATUS[i.status] ?? { label: i.status, tone: 'info', counted: false };
+                return (
+                  <tr key={i.id}>
+                    <td>{faDateTime(i.purchased_at)}</td>
+                    <td><bdi dir="ltr">{i.order_number}</bdi></td>
+                    <td><span className={`badge ${st.tone}`}>{st.label}</span>{!st.counted && <div className="muted" style={{ fontSize: 12 }}>در تحلیل خرید حساب نمی‌شود</div>}</td>
+                    <td className="num">{faTomanCompact(i.total_amount)}</td>
+                    <td className="num">{faTomanCompact(i.net_profit)}</td>
+                    <td className="wrap">{(i.items as { name: string; quantity: number }[]).map((it) => `${it.name} × ${faInt(it.quantity)}`).join('، ')}</td>
+                  </tr>
+                );
+              })}</tbody>
+            </table></div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}

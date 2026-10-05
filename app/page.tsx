@@ -18,6 +18,8 @@ import { CampaignsSection } from './campaigns-section';
 import { eraseCustomerAction } from './actions';
 import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
 import { getDataQuality, type DataQuality } from '@/modules/ingestion';
+import { getBenchmark, getSalesSummary } from '@/modules/profitability';
+import { SalesSection } from './sales-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,6 +77,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       // RLS returns audit rows to owners only; staff get an empty trail.
       audit: claims.seller_role === 'owner' ? await getAuditTrail(db) : null,
       quality: await getDataQuality(db),
+      sales: await getSalesSummary(db, asOf, 30),
+      benchmark: await getBenchmark(db, asOf),
     };
   });
 
@@ -127,6 +131,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(rfm.length)} مشتری خریدار`} />
         <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
+
+      <SalesSection s={data.sales} bench={data.benchmark} />
 
       <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} canDecide={claims.seller_role === 'owner'} notice={notice} />
 
@@ -270,7 +276,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {customers.map((c) => (
                       <tr key={c.customerId}>
                         <td>
-                          <div>{c.erased ? 'مشتری ناشناس‌شده' : (c.fullName ?? c.code)}</div>
+                          <div><Link href={`/customers/${c.customerId}`}>{c.erased ? 'مشتری ناشناس‌شده' : (c.fullName ?? c.code)}</Link></div>
                           <div className="muted">{c.code}{c.erased ? ' · داده شخصی حذف شده' : c.contactable ? '' : ' · بدون رضایت پیام'}</div>
                         </td>
                         <td>

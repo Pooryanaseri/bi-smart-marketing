@@ -86,6 +86,9 @@ jobs:
       - name: Analytics snapshots are idempotent (second run reuses)
         run: npm run job:analytics -- --as-of=2026-10-01 | tee /tmp/an2.log && ! grep -q computed /tmp/an2.log
 
+      - name: Internal benchmark job (aggregates only; groups under 5 sellers stay hidden)
+        run: npm run job:benchmark -- --as-of=2026-10-01
+
       - name: Market Basket job (persist rules)
         run: npm run job:affinity -- --as-of=2026-10-01
 

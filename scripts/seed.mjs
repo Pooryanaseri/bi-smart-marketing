@@ -63,6 +63,7 @@ const SELLERS = [
   {
     key: 'negarin',
     name: 'پوشاک نگارین',
+    profile: { industry: 'پوشاک', city: 'تهران', region: 'تهران' },
     prefix: 'NG',
     categories: ['پیراهن و شومیز', 'شلوار و مانتو', 'اکسسوری', 'کفش'],
     products: [
@@ -115,6 +116,7 @@ const SELLERS = [
   {
     key: 'arian',
     name: 'خانه و آشپزخانه آرین',
+    profile: { industry: 'لوازم خانه', city: 'اصفهان', region: 'اصفهان' },
     prefix: 'AR',
     categories: ['آشپزخانه', 'دکوراسیون', 'منسوجات'],
     products: [
@@ -203,7 +205,7 @@ export function buildDataset() {
 
   for (const s of SELLERS) {
     const sellerId = seedUuid(`seller:${s.key}`);
-    ds.sellers.push({ id: sellerId, name: s.name, status: 'active', created_at: at(HISTORY_DAYS + 30, rngFor(s.key)) });
+    ds.sellers.push({ id: sellerId, name: s.name, status: 'active', ...s.profile, created_at: at(HISTORY_DAYS + 30, rngFor(s.key)) });
     for (const [name, role, isDefault] of s.members ?? []) {
       const userId = seedUuid(`user:${s.key}:${name}`);
       ds.seller_members.push({ id: seedUuid(`member:${s.key}:${name}`), seller_id: sellerId, user_id: userId, role, is_default: isDefault });

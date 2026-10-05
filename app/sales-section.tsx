@@ -1,0 +1,104 @@
+import { faDate, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { change, GROUPING_LABEL, type Benchmark, type SalesSummary } from '@/modules/profitability';
+import { SalesChart } from './sales-chart';
+
+function Delta({ cur, prev, invert = false }: { cur: number | null; prev: number | null; invert?: boolean }) {
+  const d = change(cur, prev);
+  if (d === null) return <span className="delta muted">بدون مبنای مقایسه</span>;
+  const good = invert ? d < 0 : d > 0;
+  return (
+    <span className={`delta ${d === 0 ? '' : good ? 'up' : 'down'}`}>
+      {d > 0 ? '▲' : d < 0 ? '▼' : '■'} {faPct(Math.abs(d))} نسبت به دوره قبل
+    </span>
+  );
+}
+
+function Stat({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
+  return (
+    <div className="kpi">
+      <div className="kpi-label">{label}</div>
+      <div className="kpi-value">{value}</div>
+      {children}
+    </div>
+  );
+}
+
+/** Sales and net profit (PDF §18 KPIs, phase 1): current period vs the previous one. */
+export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }) {
+  const c = s.current, p = s.previous;
+  return (
+    <section className="section" aria-labelledby="sales-h">
+      <div className="section-head">
+        <h2 id="sales-h">فروش و سود خالص در {faInt(s.days)} روز منتهی به {faDate(s.as_of)}</h2>
+        <span className="muted">فقط فاکتورهای معتبر</span>
+      </div>
+      <div className="sales-stats">
+        <Stat label="درآمد" value={faTomanCompact(c.revenue)}><Delta cur={c.revenue} prev={p.revenue} /></Stat>
+        <Stat label="سود خالص" value={faTomanCompact(c.net_profit)}><Delta cur={c.net_profit} prev={p.net_profit} /></Stat>
+        <Stat label="حاشیه سود خالص" value={faPct(c.margin)}><Delta cur={c.margin} prev={p.margin} /></Stat>
+        <Stat label="سفارش" value={faInt(c.orders)}><Delta cur={c.orders} prev={p.orders} /></Stat>
+        <Stat label="میانگین سبد" value={faTomanCompact(c.aov)}><Delta cur={c.aov} prev={p.aov} /></Stat>
+        <Stat label="سهم مشتری بازگشتی" value={faPct(c.returning_share)}>
+          <span className="delta muted">{faInt(c.returning_customers)} بازگشتی · {faInt(c.new_customers)} جدید</span>
+        </Stat>
+        <Stat label="نرخ خرید تکراری" value={faPct(s.repeat_purchase_rate)}>
+          <span className="delta muted">از {faInt(s.buyers_lifetime)} خریدار تا امروز</span>
+        </Stat>
+        <Stat label="نرخ مرجوعی" value={faPct(c.return_rate)}><Delta cur={c.return_rate} prev={p.return_rate} invert /></Stat>
+      </div>
+      <div className="two-col" style={{ marginBlockStart: 16 }}>
+        <div className="card"><div className="card-body"><SalesChart points={s.daily} /></div></div>
+        <div className="card"><div className="card-body">
+          <h3 style={{ marginBlockStart: 0, fontSize: 15 }}>سودآورترین دسته‌ها</h3>
+          {(s.top_categories ?? []).length === 0 ? <div className="empty">داده‌ای نیست.</div> : (
+            <div className="table-wrap"><table>
+              <thead><tr><th>دسته</th><th className="num">سود خالص</th><th className="num">درآمد</th></tr></thead>
+              <tbody>{(s.top_categories ?? []).map((t) => (
+                <tr key={t.category}><td>{t.category}</td><td className="num">{faTomanCompact(t.net_profit)}</td><td className="num">{faTomanCompact(t.revenue)}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+          <h3 style={{ fontSize: 15 }}>مقایسه با هم‌صنف‌ها</h3>
+          <BenchmarkCard b={bench} />
+        </div></div>
+      </div>
+      <details className="evidence" style={{ marginBlockStart: 8 }}>
+        <summary>تعریف شاخص‌ها</summary>
+        <ul>
+          <li>سود خالص: جمع سود ردیف‌ها (تعداد × قیمت − تخفیف − تعداد × بها) منهای تخفیف فاکتور؛ هزینه پیام کمپین جداگانه در هر کمپین آمده است.</li>
+          <li>مشتری جدید: اولین خرید معتبرش در همین دوره است؛ بقیه بازگشتی‌اند.</li>
+          <li>نرخ خرید تکراری: سهم خریدارانی که دست‌کم ۲ خرید معتبر داشته‌اند.</li>
+          <li>نرخ مرجوعی: فاکتورهای مرجوعی ÷ (تکمیل‌شده + مرجوعی) در دوره.</li>
+          <li>روزها به وقت تهران؛ فاکتورهای لغو، تقلبی و نامعتبر کنار گذاشته می‌شوند.</li>
+        </ul>
+      </details>
+    </section>
+  );
+}
+
+function BenchmarkCard({ b }: { b: Benchmark }) {
+  if (!b.available) {
+    return (
+      <p className="muted">
+        {b.reason === 'industry_not_set'
+          ? 'صنف فروشگاه ثبت نشده است؛ بدون آن مقایسه ممکن نیست.'
+          : `برای حفظ حریم خصوصی، آمار هم‌صنف‌ها فقط وقتی نمایش داده می‌شود که دست‌کم ${faInt(b.min_sellers ?? 5)} فروشگاه فعال در گروه باشند. هنوز چنین گروهی برای شما وجود ندارد.`}
+      </p>
+    );
+  }
+  return (
+    <table>
+      <thead><tr><th>گروه</th><th className="num">فروش روزانه</th><th className="num">میانگین سبد</th></tr></thead>
+      <tbody>
+        <tr><td><strong>فروشگاه شما</strong></td><td className="num">{faTomanCompact(b.mine.daily_sales)}</td><td className="num">{faTomanCompact(b.mine.average_order_value)}</td></tr>
+        {b.groups.map((g) => (
+          <tr key={g.grouping}>
+            <td>{GROUPING_LABEL[g.grouping]} ({faInt(g.sellers)} فروشگاه)</td>
+            <td className="num">{faTomanCompact(g.average_daily_sales)}</td>
+            <td className="num">{faTomanCompact(g.average_order_value)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

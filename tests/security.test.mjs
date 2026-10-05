@@ -88,7 +88,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // audit triggers append on behalf of every writer; tenants cannot call them directly
     'app.audit_append(uuid,text,text,uuid,jsonb,jsonb)', 'app.audit_row()',
     // jobs list active sellers before they have a seller claim (id + name only, app_worker only)
-    'job_active_sellers()'];
+    'job_active_sellers()',
+    // internal benchmark: aggregates across sellers, stores no seller-level row, app_worker only (PDF §16)
+    'refresh_market_stats(date,integer)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

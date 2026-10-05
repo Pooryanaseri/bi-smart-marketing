@@ -152,7 +152,10 @@ export function summarizeSegments(rows: RfmRow[]) {
 }
 
 /** Plain-Persian reason for the segment, from the same scores as the SQL rule (GR-09, PDF §5). */
-export function explainSegment(r: RfmRow, fmt: (n: number | null) => string): string {
+export function explainSegment(
+  r: Pick<RfmRow, 'segment' | 'rScore' | 'fScore' | 'mScore' | 'recencyDays' | 'frequency'>,
+  fmt: (n: number | null) => string,
+): string {
   const scores = `R=${fmt(r.rScore)}، F=${fmt(r.fScore)}، M=${fmt(r.mScore)}`;
   const rule: Record<Segment, string> = {
     VIP: 'هر سه امتیاز ۴ یا بیشتر',

@@ -6,7 +6,8 @@ import { asClaims, client, tenant } from './helpers.mjs';
 
 const SELLERS = { negarin: seedUuid('seller:negarin'), arian: seedUuid('seller:arian') };
 const DAY = 86_400_000;
-const CUTOFF = Date.parse(`${SEED_ANCHOR}T00:00:00Z`);
+// Analysis days end at 00:00 Tehran (migration 0013; Iran has no DST).
+const CUTOFF = Date.parse(`${SEED_ANCHOR}T00:00:00+03:30`);
 const ds = buildDataset();
 let db;
 const inventory = {};

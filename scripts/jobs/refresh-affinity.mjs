@@ -22,7 +22,8 @@ function asOfArg() {
   const arg = process.argv.find((a) => a.startsWith('--as-of='))?.split('=')[1];
   const v = arg ?? process.env.ANALYTICS_AS_OF?.trim() ?? '';
   if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`invalid as-of date: ${v}`);
-  return v || new Date().toISOString().slice(0, 10);
+  // default: today on the business calendar (Asia/Tehran), like the dashboard
+  return v || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
 }
 
 async function refreshSeller(client, sellerId, asOf) {

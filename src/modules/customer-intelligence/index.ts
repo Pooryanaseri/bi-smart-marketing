@@ -2,6 +2,7 @@
 // Segment rules live in SQL (public.customer_rfm); every row carries evidence.
 import type { PoolClient } from 'pg';
 import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
+import { pgDateToIso } from '@/lib/as-of';
 
 export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned';
 
@@ -75,9 +76,7 @@ function mapRfm(rows: any[]): RfmRow[] {
     ipiDays: num(r.ipi_days),
     returnRate: Number(r.return_rate),
     discountRatio: Number(r.discount_ratio),
-    expectedNextPurchase: r.expected_next_purchase
-      ? new Date(r.expected_next_purchase).toISOString().slice(0, 10)
-      : null,
+    expectedNextPurchase: pgDateToIso(r.expected_next_purchase),
     churnProbability: num(r.churn_probability),
     clv: num(r.clv),
     satisfactionScore: r.satisfaction_score,

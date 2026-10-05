@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# secrets — never commit
+.env
+.env.local
+.env.*.local
+.env.production
+
+# kit archive (already installed into .claude/)
+bi-claude-starter.zip
+.claude.bak.*

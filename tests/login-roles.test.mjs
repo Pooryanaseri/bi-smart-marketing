@@ -67,7 +67,11 @@ test('the runtime login reaches tenant data only through authenticated + RLS', a
 
 test('the runtime login cannot become a privileged role', async () => {
   const adminUser = (await q1(admin, 'SELECT current_user AS u')).u;
-  for (const role of ['app_definer', 'app_worker', 'supabase_auth_admin', 'service_role', 'postgres', adminUser, 'app_jobs']) {
+  // 'postgres' does not exist on every cluster (CI's superuser is 'ci'); adminUser always does
+  const candidates = ['app_definer', 'app_worker', 'supabase_auth_admin', 'service_role', 'postgres', adminUser, 'app_jobs'];
+  const existing = (await admin.query('SELECT rolname FROM pg_roles WHERE rolname = ANY($1)', [candidates])).rows.map((r) => r.rolname);
+  assert.ok(existing.includes(adminUser) && existing.includes('app_definer'));
+  for (const role of existing) {
     await inTx(runtime, () => expectSqlError(runtime, `SET LOCAL ROLE "${role}"`, [], '42501'));
   }
   await inTx(runtime, () => expectSqlError(runtime, 'CREATE TABLE public.x_m05 (id int)', [], '42501'));

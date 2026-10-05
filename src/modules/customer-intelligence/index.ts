@@ -4,9 +4,9 @@ import type { PoolClient } from 'pg';
 import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
 import { pgDateToIso } from '@/lib/as-of';
 
-export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned';
+export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned' | 'Others';
 
-export const SEGMENT_ORDER: Segment[] = ['VIP', 'Opportunity', 'New', 'At Risk', 'Churned'];
+export const SEGMENT_ORDER: Segment[] = ['VIP', 'Opportunity', 'New', 'At Risk', 'Churned', 'Others'];
 
 export interface RfmRow {
   customerId: string;
@@ -31,6 +31,10 @@ export interface RfmRow {
   clv: number | null;
   satisfactionScore: number;
   monetaryThreshold: number | null;
+  /** PDF §5 scores, 1..5 per seller */
+  rScore: number;
+  fScore: number;
+  mScore: number;
   segment: Segment;
   evidence: {
     segment: { name: Segment; rule: string };
@@ -86,6 +90,9 @@ function mapRfm(rows: any[]): RfmRow[] {
     clv: num(r.clv),
     satisfactionScore: r.satisfaction_score,
     monetaryThreshold: num(r.monetary_threshold),
+    rScore: Number(r.r_score),
+    fScore: Number(r.f_score),
+    mScore: Number(r.m_score),
     segment: r.segment,
     evidence: r.evidence,
   }));
@@ -124,6 +131,11 @@ export const SEGMENT_META: Record<Segment, { label: string; action: string; tone
     action: 'فعال‌سازی مجدد سنجیده؛ تکرار کورکورانه ممنوع.',
     tone: 'danger',
   },
+  Others: {
+    label: 'سایر',
+    action: 'با هیچ قاعده سگمنت پرامپت پروژه جور نیست؛ پایش بدون اقدام خاص.',
+    tone: 'info',
+  },
 };
 
 export function summarizeSegments(rows: RfmRow[]) {
@@ -139,19 +151,16 @@ export function summarizeSegments(rows: RfmRow[]) {
   });
 }
 
-/** Plain-Persian reason for the segment, built from the same numbers as the SQL rule (GR-09). */
+/** Plain-Persian reason for the segment, from the same scores as the SQL rule (GR-09, PDF §5). */
 export function explainSegment(r: RfmRow, fmt: (n: number | null) => string): string {
-  const t = r.evidence.thresholds;
-  switch (r.segment) {
-    case 'Churned':
-      return `${fmt(r.recencyDays)} روز از آخرین خرید گذشته است؛ بیشتر از آستانه ریزش (${fmt(t.r_churned_days)} روز).`;
-    case 'At Risk':
-      return `${fmt(r.recencyDays)} روز از آخرین خرید گذشته است؛ بیشتر از آستانه خطر (${fmt(t.r_at_risk_days)} روز).`;
-    case 'New':
-      return `فقط ${fmt(r.lifetimeOrders)} خرید معتبر دارد (حداکثر مشتری تازه: ${fmt(t.new_max_orders)}).`;
-    case 'VIP':
-      return `خرید اخیر (${fmt(r.recencyDays)} روز ≤ ${fmt(t.r_recent_days)})، ${fmt(r.frequency)} خرید در سال (≥ ${fmt(t.f_high)}) و مبلغ بالاتر از صدک ${fmt(Number(t.m_high_percentile) * 100)} فروشگاه.`;
-    default:
-      return `فعال است (${fmt(r.recencyDays)} روز از آخرین خرید) اما هنوز همه شرط‌های VIP را ندارد.`;
-  }
+  const scores = `R=${fmt(r.rScore)}، F=${fmt(r.fScore)}، M=${fmt(r.mScore)}`;
+  const rule: Record<Segment, string> = {
+    VIP: 'هر سه امتیاز ۴ یا بیشتر',
+    Opportunity: 'ارزش خرید در بالاترین پنجک (M=۵)، خرید اخیر و فقط یک خرید در بازه',
+    'At Risk': 'ارزش و دفعات متوسط تا بالا (۳ تا ۵) اما مدتی است خرید نکرده (R=۲ یا ۳)',
+    Churned: 'ارزش بالا (M≥۴) ولی دیرتر از همه خرید کرده (R=۱)',
+    New: 'خرید بسیار اخیر (R=۵) و فقط یک خرید در بازه',
+    Others: 'با هیچ قاعده سگمنت جور نیست',
+  };
+  return `${scores}: ${rule[r.segment]} (${fmt(r.recencyDays)} روز از آخرین خرید، ${fmt(r.frequency)} خرید در بازه).`;
 }

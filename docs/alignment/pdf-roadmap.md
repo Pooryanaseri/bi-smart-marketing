@@ -10,8 +10,8 @@
 | ۲. معماری | Modular Monolith | `src/modules/*`؛ Job‌ها در `scripts/jobs`؛ Kill Switch |
 | ۳. مدل داده | فاز ۰ کامل شد (`0017`) | جدول‌های هسته + ستون‌های PDF؛ جدول‌های فازهای بعد هنوز نه (پایین) |
 | ۴. کیفیت داده و Ingestion | فاز ۰ کامل شد (`0017`) | `public.import_batch`، `/import`، `data_quality_summary` |
-| ۵. Customer Intelligence | فاز ۱ — هم‌راستاسازی امتیاز ۱ تا ۵ مانده | `public.customer_rfm` |
-| ۶. Inventory Intelligence | فاز ۱ — هم‌راستاسازی Dead Stock ۹۰ روز و reorder_point مانده | `public.inventory_intelligence` |
+| ۵. Customer Intelligence | هم‌راستا شد (`0018`): امتیاز ۱ تا ۵ و سگمنت‌های PDF + «سایر» | `public.customer_rfm` |
+| ۶. Inventory Intelligence | هم‌راستا شد (`0018`): Dead Stock ۹۰ روز، Restock با reorder_point، ارزش موجودی؛ ارتباط فصلی با تقویم در فاز ۲ | `public.inventory_intelligence` |
 | ۷. Market Basket | انجام شده | `public.market_basket_rules` |
 | ۸. سودآوری و Price Intelligence | فقط دروازه GR-06 | فاز ۳ |
 | ۹. Referral | — | فاز ۳ |
@@ -45,6 +45,6 @@
 | Action Outcome Logs | موجود برای کمپین؛ ستون‌های سطح پیشنهاد در فاز ۲ |
 
 ## تصمیم‌های باز (نیاز به تأیید)
-1. **RFM:** PDF امتیاز ۱ تا ۵ (Quantile) و تعریف سگمنت‌ها با امتیاز را می‌خواهد. پیشنهاد: جایگزینی با `cume_dist` به‌تفکیک فروشنده (ارزش‌های برابر امتیاز برابر می‌گیرند). قواعد PDF همه مشتریان را پوشش نمی‌دهند (مثلاً R=3, F=2, M=2)؛ پیشنهاد سگمنت «سایر» برای این‌ها.
+1. **RFM:** طبق PDF پیاده شد (`0018`). نتیجه در داده نمونه: حدود نیمی از مشتریان «سایر» هستند و بیشتر مشتریان تازه (خرید ۱ تا ۲ ماه پیش یا دو خرید) «New» نمی‌شوند، چون PDF برای New، R=5 و F=1 می‌خواهد. اگر فروشنده بخواهد، آستانه‌های F و دامنه M قابل تنظیم‌اند.
 2. **تاریخ شمسی در ورود داده:** فعلاً فقط تاریخ میلادی ISO پذیرفته می‌شود.
 3. **ارز:** مبالغ به واحد فروشنده (پیش‌فرض تومان) ذخیره می‌شوند؛ ورودی ریالی تبدیل می‌شود.

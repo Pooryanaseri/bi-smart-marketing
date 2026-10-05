@@ -215,9 +215,9 @@ test('GR-06: a discount for "valuable" customers is refused when expected ΔNetP
 test('GR-07: a discount campaign waits for a human owner; machines cannot approve or skip', async () => {
   await asClaims(db, tenant(A), async () => {
     const future = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('حراج', '2026-10-15', 'promotion') RETURNING id")).id;
-    const id = await newCampaign({ objective: 'cross_sell', audience: { segments: ['Opportunity'] }, incentive_type: 'discount',
-      incentive_discount_pct: 10, expected_uplift_pct: 10, calendar_event_id: future,
-      message: 'در حراج پاییزه خرید بعدی شما ۱۰٪ تخفیف دارد.' });
+    const id = await newCampaign({ objective: 'cross_sell', audience: { segments: ['At Risk'] }, incentive_type: 'discount',
+      incentive_discount_pct: 5, expected_uplift_pct: 10, calendar_event_id: future,
+      message: 'در حراج پاییزه خرید بعدی شما ۵٪ تخفیف دارد.' });
     const sub = await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]);
     assert.equal(sub.status, 'pending_approval');
     assert.ok(sub.approval_triggers.includes('incentive'));

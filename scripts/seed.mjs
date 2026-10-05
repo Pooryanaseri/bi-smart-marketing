@@ -90,7 +90,8 @@ const SELLERS = [
     campaigns: [
       {
         key: 'winback', name: 'بازگشت مشتریان در معرض ریزش', objective: 'winback',
-        audience: { segments: ['At Risk', 'Churned'] }, channel: 'sms', control_group_pct: 30,
+        // PDF §5 segments leave many lapsed low-value customers in 'Others'; a win-back reaches them too
+        audience: { segments: ['At Risk', 'Churned', 'Others'] }, channel: 'sms', control_group_pct: 30,
         attribution_window_days: 21, incentive_type: 'none', incentive_discount_pct: 0, expected_uplift_pct: 0,
         message: 'سلام، مدتی است از شما خبری نداریم. مجموعه پاییزه نگارین رسیده است؛ هر وقت فرصت داشتید خوشحال می‌شویم سری بزنید.',
         // synthetic post-campaign behaviour used ONLY to give the measurement something real to measure
@@ -105,11 +106,11 @@ const SELLERS = [
       {
         key: 'autumn-cross-sell', name: 'پیشنهاد حراج پاییزه به مشتریان فرصت رشد', objective: 'cross_sell',
         audience: { segments: ['Opportunity'] }, channel: 'sms', control_group_pct: 20, attribution_window_days: 14,
-        incentive_type: 'discount', incentive_discount_pct: 10, expected_uplift_pct: 10, event: 'autumn-sale',
-        message: 'در حراج پاییزه نگارین (۱۸ تا ۲۸ مهر) خرید بعدی شما ۱۰٪ تخفیف دارد؛ فقط تا پایان حراج.',
+        incentive_type: 'discount', incentive_discount_pct: 5, expected_uplift_pct: 10, event: 'autumn-sale',
+        message: 'در حراج پاییزه نگارین (۱۸ تا ۲۸ مهر) خرید بعدی شما ۵٪ تخفیف دارد؛ فقط تا پایان حراج.',
       },
     ],
-    customers: { vip: 6, opportunity: 14, new: 8, at_risk: 30, churned: 30, oneoff_old: 4, no_purchase: 6 },
+    customers: { vip: 6, opportunity: 14, new: 8, at_risk: 30, churned: 30, oneoff_old: 4, no_purchase: 6, big_first: 4 },
   },
   {
     key: 'arian',
@@ -130,7 +131,7 @@ const SELLERS = [
     ],
     complements: { P02: 'P08', P05: 'P03' }, // pot -> cutlery set, bedspread -> velvet cushion
     members: [['owner', 'owner', true], ['staff', 'staff', true]],
-    customers: { vip: 4, opportunity: 8, new: 5, at_risk: 5, churned: 5, oneoff_old: 2, no_purchase: 3 },
+    customers: { vip: 4, opportunity: 8, new: 5, at_risk: 5, churned: 5, oneoff_old: 2, no_purchase: 3, big_first: 2 },
   },
 ];
 
@@ -159,6 +160,8 @@ function schedule(archetype, rng) {
     case 'churned': walk(between(rng, 420, 520), 30, 60, between(rng, 200, 300)); break;
     case 'oneoff_old': days.push(between(rng, 250, 350)); break;
     case 'no_purchase': break;
+    // one large, recent first purchase: the PDF's Opportunity segment (M=5, R>=4, F=1)
+    case 'big_first': days.push(between(rng, 3, 20)); break;
     default: throw new Error(`unknown archetype ${archetype}`);
   }
   return days;
@@ -238,8 +241,9 @@ export function buildDataset() {
     const unitsSoldTotal = new Map(products.map((p) => [p.id, 0]));
 
     // One invoice; `only` pins the basket to a single product (walk-in sales).
-    function addInvoice({ customerId, archetype: basket, daysAgo, status, key, inflate = 1, only = null, fixedQty = null }) {
-      orderNo++;
+    // orderNumber: own numbering for customers added later, so existing order numbers never shift on re-seed
+    function addInvoice({ customerId, archetype: basket, daysAgo, status, key, inflate = 1, only = null, fixedQty = null, orderNumber = null }) {
+      if (!orderNumber) orderNo++;
       const irng = rngFor(`invoice:${s.key}:${key}`);
       const invoiceId = seedUuid(`invoice:${s.key}:${key}`);
       const purchasedAt = at(daysAgo, irng);
@@ -285,7 +289,7 @@ export function buildDataset() {
       const tax = money((subtotal - discount) * 0.1);
       ds.invoices.push({
         id: invoiceId, seller_id: sellerId, customer_id: customerId ?? null,
-        order_number: `${s.prefix}-${String(orderNo).padStart(5, '0')}`, status,
+        order_number: orderNumber ?? `${s.prefix}-${String(orderNo).padStart(5, '0')}`, status,
         subtotal, discount_amount: discount, shipping_cost: shipping, tax_amount: tax,
         total_amount: subtotal - discount + shipping + tax, net_profit: netProfit, purchased_at: purchasedAt,
       });
@@ -319,6 +323,11 @@ export function buildDataset() {
           // (never the latest one, so the archetype's recency is preserved)
           const isLatest = n === days.length - 1;
           const returned = (archetype === 'vip' || archetype === 'opportunity') && !isLatest && between(rng, 1, 9) === 1;
+          if (archetype === 'big_first') {
+            addInvoice({ customerId, archetype: 'vip', daysAgo, status: 'completed', key: `${code}:${n}`, inflate: 8,
+                         orderNumber: `${s.prefix}-B${String(i + 1).padStart(3, '0')}` });
+            return;
+          }
           addInvoice({ customerId, archetype, daysAgo, status: returned ? 'returned' : 'completed', key: `${code}:${n}` });
         });
 

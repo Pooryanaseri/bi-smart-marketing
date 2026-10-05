@@ -36,6 +36,7 @@ export interface InventoryEvidence {
     restock_cover_days: number;
     low_velocity_percentile: number;
     low_velocity_cutoff: number | null;
+    reorder_point?: number | null;
   };
   rules: { rule: string; fired: boolean; condition: string }[];
 }
@@ -107,6 +108,9 @@ export function summarizeInventory(rows: InventoryRow[]) {
     deadStock: rows.filter((r) => r.isDeadStock).length,
     lowVelocity: rows.filter((r) => r.isLowVelocity).length,
     deadStockUnits: rows.filter((r) => r.isDeadStock).reduce((a, r) => a + r.onHand, 0),
+    // PDF §6: value of stock (on hand x cost); older snapshots have no stock_value -> 0
+    deadStockValue: rows.filter((r) => r.isDeadStock).reduce((a, r) => a + Number(r.evidence.values.stock_value ?? 0), 0),
+    stockValue: rows.reduce((a, r) => a + Number(r.evidence.values.stock_value ?? 0), 0),
   };
 }
 
@@ -121,6 +125,12 @@ export function explainInventory(r: InventoryRow, fmt: (n: number | null) => str
     `فروش نیمه دوم بازه ${fmt(Number(r.evidence.values.units_recent_half))} در برابر نیمه اول ${fmt(Number(r.evidence.values.units_earlier_half))} ← روند ${TREND_LABEL[r.trend]}.`,
     `${fmt(r.daysNoSale)} روز از آخرین فروش (آستانه راکد: ${fmt(t.dead_stock_days)} روز).`,
   ];
+  if (t.reorder_point !== undefined && t.reorder_point !== null) {
+    lines.push(`نقطه سفارش ${fmt(t.reorder_point)} واحد؛ موجودی ${fmt(r.onHand)} ${r.onHand <= t.reorder_point ? '← به نقطه سفارش رسیده است' : 'بالاتر از آن است'}.`);
+  }
+  if (r.evidence.values.stock_value !== undefined && r.evidence.values.stock_value !== null) {
+    lines.push(`ارزش موجودی (موجودی × بها): ${fmt(Number(r.evidence.values.stock_value))} تومان.`);
+  }
   if (t.low_velocity_cutoff !== null) {
     lines.push(`مرز گردش کند (صدک ${fmt(t.low_velocity_percentile * 100)}): ${fmt(t.low_velocity_cutoff)} واحد در روز.`);
   }

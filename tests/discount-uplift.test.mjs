@@ -21,14 +21,14 @@ const est = (r) => r.incentive_estimate ?? r.estimate;
 const submit = (id) => asRole(db, 'app_worker', async () =>
   (await db.query("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id])).rows[0].r);
 
-/** A 10% discount cross-sell that claims a +10 pp uplift (passes the gate when trusted). */
+/** A 5% win-back discount that claims a +10 pp uplift (passes the gate when trusted). */
 async function discountCampaign(uplift = 10) {
   const ev = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('حراج', '2026-10-15', 'promotion') RETURNING id")).id;
   return (await q1(
     `INSERT INTO public.campaigns (name, objective, audience, message, channel, control_group_pct, attribution_window_days,
        incentive_type, incentive_discount_pct, expected_uplift_pct, calendar_event_id)
-     VALUES ('تخفیف آزمون', 'cross_sell', '{"segments":["Opportunity"]}', 'در حراج پاییزه خرید بعدی شما ۱۰٪ تخفیف دارد.',
-       'sms', 25, 14, 'discount', 10, $1, $2) RETURNING id`, [uplift, ev])).id;
+     VALUES ('تخفیف آزمون', 'cross_sell', '{"segments":["At Risk"]}', 'در حراج پاییزه خرید بعدی شما ۵٪ تخفیف دارد.',
+       'sms', 25, 14, 'discount', 5, $1, $2) RETURNING id`, [uplift, ev])).id;
 }
 
 /** A past discount campaign of the current seller with a given measured outcome. */

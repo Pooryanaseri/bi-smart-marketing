@@ -74,7 +74,8 @@ test('inventory: every flag is reproducible from its own evidence', () => {
       const v = row.evidence.values;
       const vel = Number(row.velocity);
       const dead = row.on_hand > 0 && row.days_no_sale >= t.dead_stock_days;
-      const restock = vel > 0 && (row.on_hand <= 0 || Number(row.days_of_cover) <= t.restock_cover_days) && ['up', 'flat'].includes(row.trend);
+      const restockCover = vel > 0 && (row.on_hand <= 0 || Number(row.days_of_cover) <= t.restock_cover_days) && ['up', 'flat'].includes(row.trend);
+      const restock = restockCover || (t.reorder_point != null && row.on_hand <= t.reorder_point && !dead);
       const low = row.on_hand > 0 && !dead && t.low_velocity_cutoff !== null && vel < Number(t.low_velocity_cutoff);
       assert.equal(row.is_dead_stock, dead, `${row.sku} dead`);
       assert.equal(row.needs_restock, restock, `${row.sku} restock`);
@@ -86,20 +87,26 @@ test('inventory: every flag is reproducible from its own evidence', () => {
   }
 });
 
-test('RFM: archetype customers land in the expected segment', () => {
-  const expected = { new: ['New'], at_risk: ['At Risk'], churned: ['Churned'], oneoff_old: ['Churned'], vip: ['VIP', 'Opportunity'], opportunity: ['Opportunity', 'VIP'] };
+test('RFM (PDF §5): archetypes land where the prompt\'s rules put them', () => {
+  // Under the PDF rules a customer matching no rule is "Others".
+  const allowed = {
+    vip: ['VIP'], big_first: ['Opportunity', 'New'], at_risk: ['At Risk', 'Others'],
+    churned: ['Churned', 'At Risk', 'Others'], oneoff_old: ['Others', 'Churned'], new: ['New', 'Others'],
+    opportunity: ['VIP', 'At Risk', 'Others'],
+  };
   for (const key of Object.keys(SELLERS)) {
     for (const row of rfm[key]) {
       const { archetype, code, responder } = ds.expectations.customers[row.customer_id];
       if (responder) {
-        // Came back after the winback campaign: recently active again, so no longer lost.
+        // came back after the winback campaign: recently active again, so not lost
         assert.ok(!['Churned', 'At Risk'].includes(row.segment), `${code} (winback responder) got ${row.segment}`);
         continue;
       }
-      assert.ok(expected[archetype].includes(row.segment), `${code} (${archetype}) got ${row.segment}`);
+      assert.ok(allowed[archetype].includes(row.segment), `${code} (${archetype}) got ${row.segment}`);
     }
-    const vip = rfm[key].filter((r) => r.segment === 'VIP').length;
-    assert.ok(vip > 0, `${key}: at least one VIP`);
+    for (const seg of ['VIP', 'At Risk', 'Churned', 'Opportunity', 'New']) {
+      assert.ok(rfm[key].some((r) => r.segment === seg), `${key}: at least one ${seg}`);
+    }
   }
 });
 
@@ -128,20 +135,30 @@ test('RFM: customers without valid purchases are excluded; negative invoices cha
   }
 });
 
-test('RFM: segment is reproducible from evidence; scores are in range', () => {
+test('RFM (PDF §5): scores and segment are reproducible from the rows alone', () => {
+  // percent_rank = (rank - 1) / (n - 1), rank = 1 + number of strictly "worse" peers
+  const score = (pr) => Math.min(5, 1 + Math.floor(5 * pr));
   for (const key of Object.keys(SELLERS)) {
-    for (const r of rfm[key]) {
+    const rows = rfm[key];
+    const n = rows.length;
+    for (const r of rows) {
       const t = r.evidence.thresholds;
-      const m = Number(r.monetary);
-      const seg =
-        r.recency_days > t.r_churned_days ? 'Churned'
-        : r.recency_days > t.r_at_risk_days ? 'At Risk'
-        : r.lifetime_orders <= t.new_max_orders ? 'New'
-        : r.recency_days <= t.r_recent_days && r.frequency >= t.f_high && t.monetary_threshold !== null && m >= Number(t.monetary_threshold) ? 'VIP'
-        : 'Opportunity';
+      const prR = n > 1 ? rows.filter((o) => o.recency_days > r.recency_days).length / (n - 1) : 0;
+      const prM = n > 1 ? rows.filter((o) => Number(o.m_value) < Number(r.m_value)).length / (n - 1) : 0;
+      const f = 1 + t.f_score_breaks.filter((b) => r.frequency >= b).length;
+      assert.deepEqual([r.r_score, r.f_score, r.m_score], [score(prR), f, score(prM)], r.customer_code);
+      const [R, F, M] = [r.r_score, r.f_score, r.m_score];
+      const seg = R >= 4 && F >= 4 && M >= 4 ? 'VIP'
+        : M === 5 && R >= 4 && F === 1 ? 'Opportunity'
+        : M >= 3 && F >= 3 && R >= 2 && R <= 3 ? 'At Risk'
+        : M >= 4 && R === 1 ? 'Churned'
+        : R === 5 && F === 1 ? 'New'
+        : 'Others';
       assert.equal(r.segment, seg, r.customer_code);
       assert.equal(r.evidence.segment.name, r.segment);
-      assert.ok(r.evidence.segment.rule.length > 0);
+      assert.ok(r.evidence.segment.rule.startsWith(`R=${R} F=${F} M=${M}`));
+      // M defaults to lifetime revenue of valid completed invoices
+      assert.deepEqual([t.m_basis, t.m_scope], ['revenue', 'lifetime']);
       const p = Number(r.churn_probability);
       assert.ok(p >= 0 && p <= 1, `${r.customer_code} churn ${p}`);
       assert.ok(r.satisfaction_score >= 0 && r.satisfaction_score <= 100);

@@ -123,7 +123,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <section className="kpis" aria-label="شاخص‌های کلیدی">
         <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از آستانه و تقاضای غیرنزولی" />
-        <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد موجودی بدون فروش`} />
+        <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد، به ارزش ${faTomanCompact(inv.deadStockValue)}`} />
         <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(rfm.length)} مشتری خریدار`} />
         <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
@@ -273,7 +273,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           <div>{c.erased ? 'مشتری ناشناس‌شده' : (c.fullName ?? c.code)}</div>
                           <div className="muted">{c.code}{c.erased ? ' · داده شخصی حذف شده' : c.contactable ? '' : ' · بدون رضایت پیام'}</div>
                         </td>
-                        <td><span className={`badge ${SEGMENT_META[c.segment].tone}`}>{SEGMENT_META[c.segment].label}</span></td>
+                        <td>
+                          <span className={`badge ${SEGMENT_META[c.segment].tone}`}>{SEGMENT_META[c.segment].label}</span>
+                          {Number.isFinite(c.rScore) && <div className="muted" dir="ltr" style={{ fontSize: 12 }}>R{faInt(c.rScore)} F{faInt(c.fScore)} M{faInt(c.mScore)}</div>}
+                        </td>
                         <td className="num">{faInt(c.recencyDays)} روز پیش</td>
                         <td className="num">{faInt(c.frequency)}</td>
                         <td className="num">{faTomanCompact(c.monetary)}</td>

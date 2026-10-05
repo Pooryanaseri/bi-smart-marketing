@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { SESSION_COOKIE, signJwt } from '@/lib/auth';
+import { cookieOptions, SESSION_COOKIE, signDevJwt } from '@/lib/auth';
 import { claimsFromAccessTokenHook } from '@/lib/db';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 
@@ -22,8 +22,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'this user has no active seller membership' }, { status: 403 });
   }
   const role = claims.seller_role === 'owner' || claims.seller_role === 'staff' ? claims.seller_role : undefined;
-  const token = signJwt({ sub: entry.userId, role: 'authenticated', seller_id: claims.seller_id, seller_role: role });
+  const token = signDevJwt({ sub: entry.userId, seller_id: claims.seller_id, seller_role: role });
   const res = NextResponse.redirect(new URL('/', req.url), 303);
-  res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: false, path: '/', maxAge: 8 * 3600 });
+  res.cookies.set(SESSION_COOKIE, token, cookieOptions(8 * 3600));
   return res;
 }

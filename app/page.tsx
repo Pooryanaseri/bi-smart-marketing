@@ -4,6 +4,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
+import { authConfigFromEnv } from '@/lib/gotrue.mjs';
 import {
   explainInventory, getInventoryIntelligence, SIGNAL_META, summarizeInventory, TREND_LABEL,
   type InventoryRow, type InventorySignal,
@@ -43,9 +44,10 @@ function SignedOut() {
                 </button>
               ))}
             </form>
-          ) : (
+          ) : authConfigFromEnv() ? null : (
             <p className="notice">ورود آزمایشی غیرفعال است. برای توسعه محلی DEV_LOGIN_ENABLED=true را تنظیم کنید.</p>
           )}
+          {authConfigFromEnv() && <Link href="/login" className="btn btn-primary">ورود با ایمیل</Link>}
         </div>
       </div>
     </main>

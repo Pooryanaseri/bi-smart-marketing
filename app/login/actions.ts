@@ -1,0 +1,57 @@
+'use server';
+
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
+import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+const CODE_RE = /^\d{6,10}$/;
+const toLatinDigits = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+
+function config() {
+  const cfg = authConfigFromEnv();
+  if (!cfg) throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY are not set');
+  return cfg;
+}
+
+/** Step 1: email -> one-time code. The same answer for known and unknown emails. */
+export async function requestCodeAction(formData: FormData) {
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) redirect('/login?error=email');
+  const r = await sendCode(config(), email);
+  if (r.rateLimited) redirect('/login?error=rate');
+  if (!r.ok) redirect('/login?error=unavailable');
+  (await cookies()).set(LOGIN_EMAIL_COOKIE, email, cookieOptions(15 * 60));
+  redirect('/login?step=code');
+}
+
+/** Step 2: code -> session. Only users with an active seller membership get in. */
+export async function verifyCodeAction(formData: FormData) {
+  const jar = await cookies();
+  const email = jar.get(LOGIN_EMAIL_COOKIE)?.value;
+  if (!email) redirect('/login?error=expired');
+  const code = toLatinDigits(String(formData.get('code') ?? '').trim());
+  if (!CODE_RE.test(code)) redirect('/login?step=code&error=code');
+
+  const cfg = config();
+  const s = await verifyCode(cfg, email, code);
+  if (!s.ok) redirect(`/login?step=code&error=${s.status === 429 ? 'rate' : 'code'}`);
+
+  const claims = await verifySessionToken(s.accessToken);
+  if (!claims) {
+    // valid Supabase user, but the access token hook gave no seller: no active membership
+    await logout(cfg, s.accessToken).catch(() => null);
+    jar.delete(LOGIN_EMAIL_COOKIE);
+    redirect('/login?error=membership');
+  }
+  jar.set(SESSION_COOKIE, s.accessToken, cookieOptions(s.expiresIn));
+  jar.set(REFRESH_COOKIE, s.refreshToken, cookieOptions(REFRESH_MAX_AGE_S));
+  jar.delete(LOGIN_EMAIL_COOKIE);
+  redirect('/');
+}
+
+export async function restartLoginAction() {
+  (await cookies()).delete(LOGIN_EMAIL_COOKIE);
+  redirect('/login');
+}

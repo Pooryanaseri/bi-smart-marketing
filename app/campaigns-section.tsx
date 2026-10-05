@@ -2,7 +2,7 @@ import { decideCampaignAction, dispatchCampaignAction } from './actions';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import {
   CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
-  type Campaign, type MeasurementEvidence,
+  type Campaign, type IncentiveEstimate, type MeasurementEvidence,
 } from '@/modules/action-engine';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 
@@ -128,11 +128,31 @@ function EstimateDetails({ e }: { e: NonNullable<Campaign['risk']>['incentive_es
       <summary>محاسبه سود خالص افزایشی مورد انتظار: {faTomanCompact(e.expected_delta_net_profit)}</summary>
       <ul>
         <li>{faInt(e.treated_customers)} مشتری در گروه آزمون؛ احتمال خرید بدون پیشنهاد در پنجره: {faPct(e.avg_organic_purchase_probability)}</li>
-        <li>افزایش احتمال خرید فرض‌شده: {faInt(e.expected_uplift_pp)} واحد درصد · تخفیف: {faInt(e.discount_pct)}٪</li>
+        <li>افزایش احتمال خرید به‌کاررفته: {faDec(e.expected_uplift_pp)} واحد درصد · تخفیف: {faInt(e.discount_pct)}٪</li>
+        {e.uplift && <UpliftSource u={e.uplift} />}
         <li>میانگین سبد: {faTomanCompact(e.avg_order_value)} · حاشیه سود: {faPct(e.avg_margin)}</li>
         <li>سود مورد انتظار با پیشنهاد {faTomanCompact(e.expected_profit_with_offer)} − بدون پیشنهاد {faTomanCompact(e.expected_profit_without_offer)} − هزینه پیام {faTomanCompact(e.message_cost)}</li>
       </ul>
     </details>
+  );
+}
+
+/** GR-09: say where the uplift came from — measured history or an unproven claim. */
+function UpliftSource({ u }: { u: NonNullable<IncentiveEstimate['uplift']> }) {
+  if (u.source === 'measured') {
+    return (
+      <li>
+        منبع: {faInt(u.measured_campaigns)} کمپین تخفیفِ سنجیده‌شده همین فروشگاه — خرید گروه آزمون {faPct(u.treatment?.conversion_rate ?? null)} در برابر
+        کنترل {faPct(u.control?.conversion_rate ?? null)} (افزایش {faDec(u.measured_uplift_pp ?? null)} واحد؛ کران پایین ۹۵٪: {faDec(u.lower95_uplift_pp ?? null)}).
+        عدد واردشده ({faDec(u.asserted_uplift_pp)}) فقط می‌تواند آن را کمتر کند.
+      </li>
+    );
+  }
+  return (
+    <li>
+      منبع: هنوز کمپین تخفیفِ سنجیده‌شده‌ای نیست؛ عدد واردشده ({faDec(u.asserted_uplift_pp)}) با سقف {faDec(u.cap_pp ?? null)} واحد محدود شد.
+      اگر این کمپین با گروه کنترل کافی سنجیده شود، کمپین‌های تخفیف بعدی به‌جای این فرض از نتیجه واقعی آن استفاده می‌کنند.
+    </li>
   );
 }
 

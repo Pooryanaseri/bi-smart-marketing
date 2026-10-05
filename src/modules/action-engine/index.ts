@@ -39,6 +39,20 @@ export interface IncentiveEstimate {
   expected_profit_without_offer: number;
   message_cost: number;
   expected_delta_net_profit: number;
+  /** Where the uplift came from (migration 0016, review M-04). Absent on older estimates. */
+  uplift?: UpliftEvidence;
+}
+
+export interface UpliftEvidence {
+  source: 'measured' | 'asserted_unproven';
+  asserted_uplift_pp: number;
+  used_uplift_pp: number;
+  cap_pp?: number;
+  measured_campaigns: number;
+  measured_uplift_pp?: number;
+  lower95_uplift_pp?: number;
+  treatment?: { customers: number; converters: number; conversion_rate: number };
+  control?: { customers: number; converters: number; conversion_rate: number };
 }
 
 export interface Campaign {
@@ -165,4 +179,6 @@ export const REASON_LABEL: Record<string, string> = {
 export const TRIGGER_LABEL: Record<string, string> = {
   risk_score: 'امتیاز ریسک بالا', incentive: 'دارای مشوق یا تخفیف', large_discount: 'تخفیف بزرگ',
   bulk_audience: 'ارسال انبوه', sensitive_content: 'محتوای حساس',
+  unproven_uplift: 'اثر تخفیف هنوز با کمپین سنجیده‌شده اثبات نشده',
+  deadline_claim: 'متن پیام مهلت دارد (به رویداد تقویم وصل است)',
 };

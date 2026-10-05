@@ -16,7 +16,8 @@
 | Action Engine — کمپین، گروه کنترل پایدار، تأیید انسانی، سنجش افزایشی (`…0005`) | ✅ |
 | هویت: `seller_members` + Custom Access Token Hook سوپابیس (`…0006`) | ✅ |
 | ارسال واقعی پیامک: صف خروجی، تلاش مجدد، صف مرده، رسید تحویل، لغو اشتراک (`…0007`) | ✅ (ارائه‌دهنده واقعی خاموش تا تنظیم شما) |
-| پرداخت، استقرار روی Vercel/Supabase | ⏳ فاز بعد |
+| سخت‌سازی امنیتی پس از بازبینی مستقل (`…0008`، [گزارش](docs/reviews/2026-10-05-security-and-database.md)) | ✅ |
+| پرداخت، استقرار روی Vercel/Supabase، موارد باز گزارش بازبینی | ⏳ فاز بعد |
 
 ## راه‌اندازی محلی
 
@@ -124,6 +125,17 @@ tests/                 node:test روی پایگاه داده واقعی
 - **رسید تحویل:** `POST /api/webhooks/sms` با سرآیند `x-webhook-secret`؛ تکراری‌ها بی‌اثرند.
 - مسیرهای عمومی فقط با نقش `app_public_actions` به دو تابع `opt_out_by_log` و `record_delivery_status` دسترسی دارند؛ `anon` و `authenticated` نه.
 - ارائه‌دهنده‌ها: `sandbox` (پیش‌فرض) و `kavenegar` (`SMS_PROVIDER=kavenegar` + `KAVENEGAR_API_KEY`).
+
+### نقش‌های پایگاه داده
+| نقش | کاربرد |
+|---|---|
+| `authenticated` | کاربر نهایی (مالک یا کارمند)؛ فقط از طریق RLS و توابع بدون پارامتر زمان |
+| `app_definer` | مالک توابع گردش کار؛ بدون BYPASSRLS، با policy محدود به فروشنده توکن |
+| `app_worker` | Jobهای مورد اعتماد (صف ارسال، سبد خرید، دمو)؛ تنها نقشی که `claim_outbox_batch`، `report_send_result`، `refresh_product_affinity_rules` و `app.*_at` را اجرا می‌کند |
+| `app_public_actions` | پیوند لغو اشتراک و رسید تحویل، پس از بررسی امضا در سرور |
+| `supabase_auth_admin` | فقط قلاب صدور توکن |
+
+برگرداندن migration صف ارسال (`0007`) وقتی وضعیت ارسال وجود دارد رد می‌شود؛ پس از بایگانی `campaign_logs`: `node scripts/migrate.mjs down --allow-data-loss`.
 
 ### هویت و نقش‌ها
 `seller_members` کاربر را به فروشنده با نقش `owner` یا `staff` وصل می‌کند. تابع `public.custom_access_token_hook` (قرارداد Custom Access Token Hook سوپابیس) هنگام صدور توکن `seller_id` و `seller_role` را از همین جدول می‌گذارد؛ مقدار ارسالی کلاینت دور ریخته می‌شود. فعال‌سازی در سوپابیس: Authentication → Hooks → Custom Access Token → `public.custom_access_token_hook`.

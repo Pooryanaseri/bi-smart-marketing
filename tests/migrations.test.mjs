@@ -36,7 +36,7 @@ async function publicObjects() {
 
 test('up -> down --all -> up round-trip', { skip: !url && 'TEST_MIGRATIONS_DATABASE_URL not set' }, async () => {
   migrate('shim');
-  migrate('down', '--all');
+  migrate('down', '--all', '--allow-data-loss');
   assert.deepEqual(await publicObjects(), { tables: 0, views: 0, policies: 0, functions: 0, no_rls: 0 });
 
   migrate('up');
@@ -44,10 +44,10 @@ test('up -> down --all -> up round-trip', { skip: !url && 'TEST_MIGRATIONS_DATAB
   assert.ok(up1.tables >= 8 && up1.policies >= 25, JSON.stringify(up1));
   assert.equal(up1.no_rls, 0);
 
-  migrate('down', '--all');
+  migrate('down', '--all', '--allow-data-loss');
   assert.deepEqual(await publicObjects(), { tables: 0, views: 0, policies: 0, functions: 0, no_rls: 0 });
 
   migrate('up');
   assert.deepEqual(await publicObjects(), up1);
-  migrate('down', '--all');
+  migrate('down', '--all', '--allow-data-loss');
 });

@@ -5,7 +5,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDataset, campaignBucket, SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, client, expectSqlError, tenant } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -23,6 +23,8 @@ after(() => db.end());
 
 const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 const fn = async (sql, params) => (await db.query(sql, params)).rows[0].r;
+// Dated workflow variants are for the trusted worker role only (review M-01).
+const w = (sql, params) => asRole(db, 'app_worker', () => fn(sql, params));
 
 async function newCampaign(overrides = {}) {
   const c = {
@@ -43,9 +45,9 @@ async function newCampaign(overrides = {}) {
 /** Bring the seeded winback campaign to "measured" (no-op when the demo already did). */
 async function runWinback() {
   const { status } = await q1('SELECT status FROM public.campaigns WHERE id = $1', [C.winback.id]);
-  if (status === 'draft') await fn('SELECT public.submit_campaign($1, $2::date) AS r', [C.winback.id, C.winback.start.slice(0, 10)]);
-  await fn('SELECT public.dispatch_campaign($1, $2::timestamptz) AS r', [C.winback.id, C.winback.start]);
-  return fn('SELECT public.measure_campaign($1, $2::date) AS r', [C.winback.id, SEED_ANCHOR]);
+  if (status === 'draft') await w('SELECT app.submit_campaign_at($1, $2::date) AS r', [C.winback.id, C.winback.start.slice(0, 10)]);
+  await w('SELECT app.dispatch_campaign_at($1, $2::timestamptz) AS r', [C.winback.id, C.winback.start]);
+  return w('SELECT app.measure_campaign_at($1, $2::date) AS r', [C.winback.id, SEED_ANCHOR]);
 }
 
 test('control groups are stable: bucket = md5(campaign:customer) mod 100, share ≈ control %', async () => {
@@ -102,7 +104,7 @@ test('measurement equals an independent intent-to-treat computation', async () =
 test('dispatch: only treatment is messaged, no consent = never messaged, re-dispatch is a no-op', async () => {
   await asClaims(db, tenant(A), async () => {
     const id = await newCampaign();
-    const sub = await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id]);
+    const sub = await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]);
     assert.equal(sub.accepted, true);
     assert.equal(sub.status, 'approved', 'low-risk campaign needs no human');
     // a treatment customer withdraws consent after approval
@@ -110,8 +112,8 @@ test('dispatch: only treatment is messaged, no consent = never messaged, re-disp
       "SELECT customer_id FROM public.campaign_assignments WHERE campaign_id = $1 AND group_name = 'treatment' LIMIT 1", [id]);
     await db.query('UPDATE public.customers SET marketing_consent = false WHERE id = $1', [optOut]);
 
-    const d1 = await fn("SELECT public.dispatch_campaign($1, '2026-10-01T07:00:00Z') AS r", [id]);
-    const d2 = await fn("SELECT public.dispatch_campaign($1, '2026-10-01T07:05:00Z') AS r", [id]);
+    const d1 = await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z') AS r", [id]);
+    const d2 = await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:05:00Z') AS r", [id]);
     assert.equal(d1.dispatched, true);
     assert.equal(d2.new_logs, 0, 'second dispatch must not create messages (GR-04)');
 
@@ -132,14 +134,15 @@ test('dispatch: only treatment is messaged, no consent = never messaged, re-disp
 });
 
 test('frequency cap: the next message on the same local day is suppressed', async () => {
-  await asClaims(db, tenant(A), async () => {
+  // changing messaging settings is owner-only (review H-01)
+  await asClaims(db, owner(A), async () => {
     await db.query('UPDATE public.messaging_settings SET daily_message_cap = 1');
     const first = await newCampaign({ name: 'اول' });
     const second = await newCampaign({ name: 'دوم', control_group_pct: 5 });
-    await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [first]);
-    await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [second]);
-    await fn("SELECT public.dispatch_campaign($1, '2026-10-01T06:00:00Z') AS r", [first]);
-    await fn("SELECT public.dispatch_campaign($1, '2026-10-01T09:00:00Z') AS r", [second]);
+    await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [first]);
+    await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [second]);
+    await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T06:00:00Z') AS r", [first]);
+    await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T09:00:00Z') AS r", [second]);
     const r = await q1(`SELECT count(*)::int AS n FROM public.campaign_logs l2
       JOIN public.campaign_logs l1 ON l1.customer_id = l2.customer_id AND l1.campaign_id = $1 AND l1.status = 'queued'
       WHERE l2.campaign_id = $2 AND NOT (l2.status = 'suppressed' AND l2.suppression_reason = 'daily_cap')`, [first, second]);
@@ -152,13 +155,14 @@ test('frequency cap: the next message on the same local day is suppressed', asyn
 });
 
 test('quiet hours defer dispatch; kill switch blocks it', async () => {
-  await asClaims(db, tenant(A), async () => {
+  // changing messaging settings is owner-only (review H-01)
+  await asClaims(db, owner(A), async () => {
     const id = await newCampaign();
-    await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id]);
-    const night = await fn("SELECT public.dispatch_campaign($1, '2026-10-01T20:00:00Z') AS r", [id]); // 23:30 Tehran
+    await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]);
+    const night = await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T20:00:00Z') AS r", [id]); // 23:30 Tehran
     assert.deepEqual([night.dispatched, night.reason], [false, 'quiet_hours']);
     await db.query('UPDATE public.messaging_settings SET messaging_enabled = false');
-    const off = await fn("SELECT public.dispatch_campaign($1, '2026-10-01T07:00:00Z') AS r", [id]);
+    const off = await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z') AS r", [id]);
     assert.deepEqual([off.dispatched, off.reason], [false, 'kill_switch']);
     assert.equal((await q1('SELECT count(*)::int AS n FROM public.campaign_logs WHERE campaign_id = $1', [id])).n, 0);
     assert.equal((await q1('SELECT status FROM public.campaigns WHERE id = $1', [id])).status, 'approved');
@@ -166,8 +170,8 @@ test('quiet hours defer dispatch; kill switch blocks it', async () => {
   // a seller without messaging settings has the kill switch off by default
   await asClaims(db, tenant(B), async () => {
     const id = await newCampaign();
-    await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id]);
-    const r = await fn("SELECT public.dispatch_campaign($1, '2026-10-01T07:00:00Z') AS r", [id]);
+    await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]);
+    const r = await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z') AS r", [id]);
     assert.equal(r.reason, 'kill_switch');
   });
 });
@@ -176,25 +180,25 @@ test('GR-05: deadline wording needs a real future calendar event; fake social pr
   await asClaims(db, tenant(A), async () => {
     const urgent = 'فقط تا امشب! آخرین فرصت برای خرید.';
     const noEvent = await newCampaign({ message: urgent });
-    assert.equal((await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [noEvent])).reason, 'deadline_without_calendar_event');
+    assert.equal((await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [noEvent])).reason, 'deadline_without_calendar_event');
 
     const past = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('گذشته', '2026-09-01', 'promotion') RETURNING id")).id;
     const pastEvent = await newCampaign({ message: urgent, calendar_event_id: past });
-    assert.equal((await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [pastEvent])).reason, 'deadline_without_calendar_event');
+    assert.equal((await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [pastEvent])).reason, 'deadline_without_calendar_event');
 
     const future = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('آینده', '2026-10-15', 'promotion') RETURNING id")).id;
     const ok = await newCampaign({ message: urgent, calendar_event_id: future });
-    assert.equal((await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [ok])).accepted, true);
+    assert.equal((await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [ok])).accepted, true);
 
     const social = await newCampaign({ message: '۲۳ نفر در حال خرید این محصول هستند!', calendar_event_id: future });
-    assert.equal((await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [social])).reason, 'fake_social_proof_or_timer');
+    assert.equal((await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [social])).reason, 'fake_social_proof_or_timer');
     assert.equal((await q1('SELECT status FROM public.campaigns WHERE id = $1', [social])).status, 'draft');
   });
 });
 
 test('GR-06: a discount for "valuable" customers is refused when expected ΔNetProfit <= 0', async () => {
   await asClaims(db, tenant(A), async () => {
-    const r = await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [C['vip-discount'].id]);
+    const r = await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [C['vip-discount'].id]);
     if (r.reason === 'not_draft') return; // already evaluated by the demo; covered by the row below
     assert.equal(r.accepted, false);
     assert.equal(r.reason, 'non_incremental_profit');
@@ -213,16 +217,17 @@ test('GR-07: a discount campaign waits for a human owner; machines cannot approv
     const id = await newCampaign({ objective: 'cross_sell', audience: { segments: ['Opportunity'] }, incentive_type: 'discount',
       incentive_discount_pct: 10, expected_uplift_pct: 10, calendar_event_id: future,
       message: 'در حراج پاییزه خرید بعدی شما ۱۰٪ تخفیف دارد.' });
-    const sub = await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id]);
+    const sub = await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]);
     assert.equal(sub.status, 'pending_approval');
     assert.ok(sub.approval_triggers.includes('incentive'));
-    await expectSqlError(db, "SELECT public.dispatch_campaign($1, '2026-10-01T07:00:00Z')", [id], '55000');
+    await asRole(db, 'app_worker', () =>
+      expectSqlError(db, "SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z')", [id], '55000'));
     // the session here carries no seller_role -> it is not a human owner
     await expectSqlError(db, 'SELECT public.decide_campaign($1, true)', [id], '42501');
   });
   await asClaims(db, owner(A), async () => {
     const id = await newCampaign({ incentive_type: 'gift', message: 'یک هدیه کوچک برای خرید بعدی شما کنار گذاشته‌ایم.' });
-    await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id]);
+    await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]);
     await expectSqlError(db, "SELECT public.decide_campaign($1, false, '')", [id], '22023');
     const d = await fn("SELECT public.decide_campaign($1, true, 'بررسی شد') AS r", [id]);
     assert.equal(d.status, 'approved');
@@ -243,7 +248,7 @@ test('clients cannot write workflow state, and content is frozen after submissio
       `INSERT INTO public.campaigns (name, objective, audience, message, channel, status)
        VALUES ('x', 'winback', '{"segments":["VIP"]}', 'سلام', 'sms', 'approved')`, [], '42501');
     await expectSqlError(db, "INSERT INTO public.campaign_logs (campaign_id, customer_id, status, queued_at, idempotency_key) VALUES ($1, $1, 'queued', now(), 'x')", [id], '42501');
-    await fn("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id]);
+    await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]);
     await expectSqlError(db, "UPDATE public.campaigns SET message = 'متن دیگر' WHERE id = $1", [id], '42501');
   });
 });
@@ -252,9 +257,9 @@ test('tenant isolation: B can neither see nor drive A campaigns', async () => {
   await asClaims(db, owner(B), async () => {
     assert.equal((await db.query('SELECT 1 FROM public.campaigns WHERE id = $1', [C.winback.id])).rowCount, 0);
     for (const sql of [
-      "SELECT public.submit_campaign($1, '2026-10-01')",
-      "SELECT public.dispatch_campaign($1, '2026-10-01T07:00:00Z')",
-      "SELECT public.measure_campaign($1, '2026-10-01')",
+      'SELECT public.submit_campaign($1)',
+      'SELECT public.dispatch_campaign($1)',
+      'SELECT public.measure_campaign($1)',
       'SELECT public.decide_campaign($1, true)',
     ]) {
       await expectSqlError(db, sql, [C.winback.id], 'P0002');

@@ -84,7 +84,7 @@ test('staff cannot approve campaigns; only owners can (GR-07)', async () => {
     const id = (await db.query(
       `INSERT INTO public.campaigns (name, objective, audience, message, channel, incentive_type)
        VALUES ('هدیه', 'winback', '{"segments":["At Risk"]}', 'یک هدیه کوچک کنار گذاشته‌ایم.', 'sms', 'gift') RETURNING id`)).rows[0].id;
-    const sub = (await db.query("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id])).rows[0].r;
+    const sub = (await db.query('SELECT public.submit_campaign($1) AS r', [id])).rows[0].r;
     assert.equal(sub.status, 'pending_approval');
     await expectSqlError(db, 'SELECT public.decide_campaign($1, true)', [id], '42501');
   });

@@ -93,6 +93,8 @@ END $$;
 
 -- +migrate Down
 
+-- Rollback plan: FIRST disable the hook in Supabase (Authentication → Hooks).
+-- If Auth still calls a dropped hook, every sign-in fails.
 DROP FUNCTION IF EXISTS public.custom_access_token_hook(jsonb);
 DROP POLICY IF EXISTS seller_members_tenant_select ON public.seller_members;
 DROP TABLE IF EXISTS public.seller_members;

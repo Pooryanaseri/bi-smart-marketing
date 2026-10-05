@@ -10,6 +10,7 @@
 //   node scripts/migrate.mjs up                 apply all pending migrations
 //   node scripts/migrate.mjs down [--steps=N]   revert the last N (default 1)
 //   node scripts/migrate.mjs down --all         revert everything
+//   ... down --allow-data-loss                  let a Down that guards live data proceed
 //   node scripts/migrate.mjs status             list applied / pending
 //   node scripts/migrate.mjs shim               apply supabase/local/auth-shim.sql (local only)
 // Every migration runs in its own transaction. Applied versions are tracked in
@@ -143,6 +144,7 @@ async function main() {
         const m = byVersion.get(d.version);
         if (!m) throw new Error(`applied migration ${d.version}_${d.name} has no file; cannot revert`);
         await inTx(client, async () => {
+          if (rest.includes('--allow-data-loss')) await client.query("SET LOCAL migrate.allow_data_loss = 'on'");
           await client.query(m.downSql);
           await client.query('DELETE FROM app_meta.schema_migrations WHERE version = $1', [m.version]);
         });

@@ -4,8 +4,9 @@
 //   node scripts/jobs/refresh-affinity.mjs [--as-of=YYYY-MM-DD]
 //
 // Tenant safety (GR-03): the connection is used only to LIST seller ids. Each
-// seller is then processed inside its own transaction as the `authenticated`
-// role with that seller's claims, so RLS governs every read and write.
+// seller is then processed inside its own transaction as role app_worker with
+// that seller's claims; the refresh function runs as app_definer, where RLS is
+// scoped to the same seller.
 // Idempotency (GR-04): the SQL job keys runs by 'market_basket:<as_of>'; a
 // repeated run for the same day returns the stored result.
 // Retries (GR-07 in the kit): up to 3 attempts with exponential backoff.
@@ -27,7 +28,7 @@ function asOfArg() {
 async function refreshSeller(client, sellerId, asOf) {
   await client.query('BEGIN');
   try {
-    await client.query('SET LOCAL ROLE authenticated');
+    await client.query('SET LOCAL ROLE app_worker');
     await client.query("SELECT set_config('request.jwt.claims', $1, true)", [
       JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId }),
     ]);

@@ -1,0 +1,221 @@
+// Regression tests for the independent security and database reviews
+// (migration 20261005000008_security_hardening). One block per finding.
+// Everything runs inside rolled-back transactions on the dev database.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildDataset, seedUuid } from '../scripts/seed.mjs';
+import { asClaims, asRole, client, expectSqlError, tenant } from './helpers.mjs';
+
+const A = seedUuid('seller:negarin');
+const B = seedUuid('seller:arian');
+const owner = (s) => ({ ...tenant(s), sub: seedUuid(`user:${s === A ? 'negarin' : 'arian'}:owner`), seller_role: 'owner' });
+const staff = { sub: seedUuid('user:negarin:staff'), role: 'authenticated', seller_id: A, seller_role: 'staff' };
+const C = buildDataset().expectations.campaigns;
+let db;
+
+before(async () => {
+  db = client();
+  await db.connect();
+});
+after(() => db.end());
+
+const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
+const newCampaign = async (o = {}) => (await q1(
+  `INSERT INTO public.campaigns (name, objective, audience, message, channel, budget, incentive_type, calendar_event_id)
+   VALUES ($1, 'winback', $2, $3, 'sms', $4, $5, $6) RETURNING id`,
+  [o.name ?? 'آزمون امنیت', o.audience ?? { segments: ['At Risk', 'Churned'] },
+   o.message ?? 'سلام، مجموعه جدید رسیده است.', o.budget ?? null, o.incentive ?? 'none', o.event ?? null])).id;
+
+// ---------------------------------------------------------------- C-01 ------
+test('C-01: outbox and job functions are not callable by end users', async () => {
+  const fns = [
+    'public.claim_outbox_batch(integer,timestamptz,integer)',
+    'public.report_send_result(uuid,boolean,text,text,text,timestamptz)',
+    'public.refresh_product_affinity_rules(date)',
+    'app.submit_campaign_at(uuid,date)',
+    'app.dispatch_campaign_at(uuid,timestamptz)',
+    'app.measure_campaign_at(uuid,date)',
+  ];
+  for (const f of fns) {
+    const r = await q1(`SELECT has_function_privilege('authenticated', $1, 'EXECUTE') AS auth,
+                               has_function_privilege('anon', $1, 'EXECUTE') AS anon,
+                               has_function_privilege('app_worker', $1, 'EXECUTE') AS worker`, [f]);
+    assert.deepEqual(r, { auth: false, anon: false, worker: true }, f);
+  }
+});
+
+test('C-01: a worker for seller B cannot report on seller A\'s outbox message', async () => {
+  const { id } = await q1("SELECT id FROM public.campaign_logs WHERE seller_id = $1 LIMIT 1", [A]);
+  await asClaims(db, tenant(B), () =>
+    expectSqlError(db, "SELECT public.report_send_result($1, true, 'kavenegar', '900000001')", [id], 'P0002'), 'app_worker');
+});
+
+test('C-01: a lease that expires on the last attempt is dead-lettered, not re-sent', async () => {
+  await asClaims(db, owner(A), async () => {
+    const id = await newCampaign();
+    await asRole(db, 'app_worker', async () => {
+      await db.query("SELECT app.submit_campaign_at($1, '2026-10-01')", [id]);
+      await db.query("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z')", [id]);
+    });
+    const { id: logId } = await q1("SELECT id FROM public.campaign_logs WHERE campaign_id = $1 AND status = 'queued' LIMIT 1", [id]);
+    await asRole(db, 'app_worker', () => db.query("SELECT * FROM public.claim_outbox_batch(500, '2026-10-01T07:01:00Z')"));
+    // simulate a worker that crashed on its third attempt
+    await asRole(db, 'app_definer', () =>
+      db.query("UPDATE public.campaign_logs SET attempts = 3, next_attempt_at = '2026-10-01T07:02:00Z' WHERE id = $1", [logId]));
+    const claimed = await asRole(db, 'app_worker', async () =>
+      (await db.query("SELECT log_id FROM public.claim_outbox_batch(500, '2026-10-01T08:00:00Z')")).rows.map((r) => r.log_id));
+    assert.ok(!claimed.includes(logId), 'must not be handed to the provider again');
+    const row = await q1('SELECT status, last_error FROM public.campaign_logs WHERE id = $1', [logId]);
+    assert.equal(row.status, 'failed');
+    assert.match(row.last_error, /lease expired after max attempts/);
+  });
+});
+
+// ---------------------------------------------------------------- F1 --------
+test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS', async () => {
+  const { rows } = await db.query(`
+    SELECT p.oid::regprocedure::text AS fn, r.rolname, r.rolsuper, r.rolbypassrls
+    FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE p.prosecdef AND n.nspname IN ('public', 'app')`);
+  // These intentionally work without a tenant claim (auth hook, signed public links).
+  const systemPaths = ['custom_access_token_hook(jsonb)', 'opt_out_by_log(uuid)',
+    'record_delivery_status(text,text,boolean,timestamp with time zone)'];
+  assert.ok(rows.length >= 14);
+  for (const r of rows) {
+    if (systemPaths.includes(r.fn)) continue;
+    assert.deepEqual([r.rolname, r.rolsuper, r.rolbypassrls], ['app_definer', false, false], r.fn);
+  }
+});
+
+test('F1: inside workflow functions RLS still scopes data to the caller\'s seller', async () => {
+  await asClaims(db, tenant(A), async () => {
+    const r = await q1(`SELECT count(DISTINCT seller_id)::int AS sellers, bool_and(seller_id = $1) AS only_a
+                        FROM public.customers`, [A]);
+    assert.deepEqual(r, { sellers: 1, only_a: true });
+    const rfm = await q1("SELECT count(DISTINCT seller_id)::int AS n FROM public.customer_rfm('2026-10-01')");
+    assert.equal(rfm.n, 1);
+  }, 'app_definer');
+  await asClaims(db, { sub: '00000000-0000-4000-8000-000000000009', role: 'authenticated' }, async () => {
+    assert.equal((await q1('SELECT count(*)::int AS n FROM public.customers')).n, 0, 'no claim, no rows');
+  }, 'app_definer');
+});
+
+// ---------------------------------------------------------------- H-01 ------
+test('H-01: staff cannot change messaging settings; owners can, within platform bounds', async () => {
+  await asClaims(db, staff, async () => {
+    const r = await db.query('UPDATE public.messaging_settings SET bulk_audience_threshold = 900, messaging_enabled = false');
+    assert.equal(r.rowCount, 0, 'staff update matches no row');
+    await expectSqlError(db, "INSERT INTO public.messaging_settings (seller_id) VALUES ($1)", [A], '42501');
+  });
+  await asClaims(db, owner(A), async () => {
+    assert.equal((await db.query('UPDATE public.messaging_settings SET bulk_audience_threshold = 900')).rowCount, 1);
+    await expectSqlError(db, 'UPDATE public.messaging_settings SET bulk_audience_threshold = 1000000', [], '23514');
+    await expectSqlError(db, 'UPDATE public.messaging_settings SET high_risk_threshold = 100', [], '23514');
+    await expectSqlError(db, 'UPDATE public.messaging_settings SET large_discount_pct = 45, max_discount_pct = 50', [], '23514');
+  });
+});
+
+test('H-01: staff cannot start sending; the owner can', async () => {
+  await asClaims(db, owner(A), async () => {
+    const id = await newCampaign();
+    await db.query('SELECT public.submit_campaign($1)', [id]);
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(staff)]);
+    await expectSqlError(db, 'SELECT public.dispatch_campaign($1)', [id], '42501');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(owner(A))]);
+    const r = (await db.query('SELECT public.dispatch_campaign($1) AS r', [id])).rows[0].r;
+    assert.ok(['dispatched', 'reason'].some((k) => k in r), 'owner reaches the dispatch logic');
+  });
+});
+
+// ---------------------------------------------------------------- M-01 ------
+test('M-01: user-callable workflow functions take no time argument', async () => {
+  const { rows } = await db.query(`
+    SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      AND p.proname IN ('submit_campaign', 'dispatch_campaign', 'measure_campaign', 'decide_campaign',
+                        'reopen_campaign', 'claim_outbox_batch', 'report_send_result')`);
+  const sig = Object.fromEntries(rows.map((r) => [r.proname, r.args]));
+  assert.deepEqual(sig, {
+    submit_campaign: 'p_campaign_id uuid',
+    dispatch_campaign: 'p_campaign_id uuid',
+    measure_campaign: 'p_campaign_id uuid',
+    decide_campaign: 'p_campaign_id uuid, p_approve boolean, p_note text',
+    reopen_campaign: 'p_campaign_id uuid',
+  });
+});
+
+// ---------------------------------------------------------------- F3 --------
+test('F3: budget and success KPI are frozen after submission; budget is enforced', async () => {
+  await asClaims(db, owner(A), async () => {
+    const id = await newCampaign();
+    await db.query('SELECT public.submit_campaign($1)', [id]);
+    await expectSqlError(db, 'UPDATE public.campaigns SET budget = 999999999 WHERE id = $1', [id], '42501');
+    await expectSqlError(db, "UPDATE public.campaigns SET success_kpi = 'revenue' WHERE id = $1", [id], '42501');
+    const tight = await newCampaign({ budget: 100 });
+    const r = (await db.query('SELECT public.submit_campaign($1) AS r', [tight])).rows[0].r;
+    assert.deepEqual([r.accepted, r.reason], [false, 'over_budget']);
+  });
+});
+
+// ---------------------------------------------------------------- F10 -------
+test('F10: tenants cannot write the job ledger or the derived rules', async () => {
+  await asClaims(db, owner(A), async () => {
+    await expectSqlError(db, 'DELETE FROM public.job_runs', [], '42501');
+    await expectSqlError(db,
+      "INSERT INTO public.job_runs (job_type, idempotency_key, status) VALUES ('x', 'x', 'succeeded')", [], '42501');
+    await expectSqlError(db, 'UPDATE public.product_affinity_rules SET lift = 99', [], '42501');
+  });
+});
+
+// ---------------------------------------------------------------- H-02 ------
+test('H-02: normalisation defeats Unicode tricks', async () => {
+  const n = async (t) => (await q1('SELECT app.normalize_message($1) AS t', [t])).t;
+  assert.equal(await n('آخرين‌  فرصت'), 'آخرین فرصت');                 // Arabic yeh, ZWNJ, double space
+  assert.equal(await n('عجـــله'), 'عجله');                                   // tatweel
+  assert.equal(await n('ﻋﺠﻠﻪ'), 'عجله');                                      // presentation forms (NFKC)
+  assert.equal(await n('فقط ۲ ساعت'), 'فقط 2 ساعت');                         // Persian digits
+  assert.equal(await n('LAST Chance'), 'last chance');                 // NBSP + case
+});
+
+test('H-02: the reviewers\' bypass strings are all caught without a calendar event', async () => {
+  const bypasses = [
+    'فقط ۲ ساعت مونده!', 'فقط 2 ساعت باقی مانده', 'امروز آخرین روز است', 'فقط ۳ عدد باقی مانده',
+    'Last chance! only today', 'فقط‌تا امروز', 'فقط  تا امروز', 'فقط تا امروز', 'آخرين فرصت',
+    'عجـله کنید', 'ﻋﺠﻠﻪ کنید', '۵۰ نفر همین حالا این را می‌خرند', 'همین الان بخرید', 'موجودی رو به اتمام است',
+    'only 3 left in stock', '12 people are viewing this', 'شمارش معکوس شروع شد',
+  ];
+  for (const m of bypasses) {
+    const r = (await q1('SELECT public.validate_campaign_message($1, false) AS r', [m])).r;
+    assert.ok(r, `not caught: ${m}`);
+  }
+});
+
+test('H-02: scarcity and social proof are refused even with an event; ordinary text passes', async () => {
+  const v = async (m, ev) => (await q1('SELECT public.validate_campaign_message($1, $2) AS r', [m, ev])).r;
+  assert.equal(await v('فقط ۳ عدد باقی مانده', true), 'unverifiable_scarcity_claim');
+  assert.equal(await v('۵۰ نفر همین حالا می‌خرند', true), 'fake_social_proof_or_timer');
+  assert.equal(await v('آخرین فرصت حراج', true), null, 'a real event may back a deadline');
+  for (const ok of [
+    'سلام، مدتی است از شما خبری نداریم. مجموعه پاییزه نگارین رسیده است؛ هر وقت فرصت داشتید خوشحال می‌شویم سری بزنید.',
+    'از همراهی شما سپاسگزاریم؛ برای خرید بعدی‌تان ۲۰٪ تخفیف در نظر گرفته‌ایم.',
+    'سفارش شما ارسال شد و تا ۳ روز کاری می‌رسد.',
+  ]) assert.equal(await v(ok, false), null, `false positive: ${ok}`);
+});
+
+test('H-02: a deadline backed by a real event still needs a human (deadline_claim)', async () => {
+  await asClaims(db, owner(A), async () => {
+    const ev = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('حراج', '2027-01-15', 'promotion') RETURNING id")).id;
+    const id = await newCampaign({ message: 'فقط تا پایان حراج زمستانه', event: ev });
+    const r = (await db.query('SELECT public.submit_campaign($1) AS r', [id])).rows[0].r;
+    assert.equal(r.status, 'pending_approval');
+    assert.ok(r.approval_triggers.includes('deadline_claim'));
+  });
+});
+
+// The seeded demo campaign still evaluates the same way after hardening.
+test('demo cross-sell campaign keeps its deadline-claim approval path', async () => {
+  const { message } = await q1('SELECT message FROM public.campaigns WHERE id = $1', [C['autumn-cross-sell'].id]);
+  const claims = (await q1('SELECT app.message_claims($1) AS c', [message])).c;
+  assert.deepEqual(claims, ['deadline']);
+});

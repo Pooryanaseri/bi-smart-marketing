@@ -8,7 +8,7 @@ import { buildDataset, seed, seedUuid } from '../scripts/seed.mjs';
 import { runOutbox } from '../scripts/jobs/send-outbox.mjs';
 import { kavenegarProvider } from '../scripts/lib/sms-providers.mjs';
 import { createOptOutToken, verifyOptOutToken } from '../src/lib/opt-out-token.mjs';
-import { client, expectSqlError } from './helpers.mjs';
+import { asRole, client, expectSqlError } from './helpers.mjs';
 
 const url = process.env.TEST_MIGRATIONS_DATABASE_URL;
 const skip = !url && 'TEST_MIGRATIONS_DATABASE_URL not set';
@@ -85,9 +85,10 @@ before(async () => {
       `INSERT INTO public.campaigns (name, objective, audience, message, channel, control_group_pct, attribution_window_days)
        VALUES ('آزمون ارسال', 'winback', '{"segments":["At Risk","Churned"]}', 'سلام، مجموعه جدید رسیده است.', 'sms', 20, 7)
        RETURNING id`)).rows[0].id;
-    const sub = (await db.query("SELECT public.submit_campaign($1, '2026-10-01') AS r", [id])).rows[0].r;
+    const sub = await asRole(db, 'app_worker', async () =>
+      (await db.query("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id])).rows[0].r);
     assert.equal(sub.status, 'approved');
-    await db.query('SELECT public.dispatch_campaign($1, $2::timestamptz)', [id, T0]);
+    await asRole(db, 'app_worker', () => db.query('SELECT app.dispatch_campaign_at($1, $2::timestamptz)', [id, T0]));
     return id;
   });
   const queued = await logs();
@@ -97,7 +98,7 @@ before(async () => {
 after(async () => {
   if (skip) return;
   await db.end();
-  migrate('down', '--all');
+  migrate('down', '--all', '--allow-data-loss');        // disposable test database
 });
 
 test('global kill switch: without MESSAGING_ENABLED=true the worker sends nothing', { skip }, () => {
@@ -163,10 +164,12 @@ test('an expired lease is reclaimed after a worker crash', { skip }, async () =>
   assert.equal((await logs()).find((l) => l.id === id).status, 'sent');
 });
 
-test('reporting twice is a no-op', { skip }, async () => {
+test('reporting twice is a no-op; end users cannot report at all (review C-01)', { skip }, async () => {
   const l = (await logs()).find((x) => x.status === 'sent');
-  const r = await asA(async () => (await db.query(
-    "SELECT public.report_send_result($1, false, 'fake', null, 'late error') AS s", [l.id])).rows[0].s);
+  await asA(() => expectSqlError(db,
+    "SELECT public.report_send_result($1, true, 'kavenegar', '900000001')", [l.id], '42501'));
+  const r = await asA(() => asRole(db, 'app_worker', async () => (await db.query(
+    "SELECT public.report_send_result($1, false, 'fake', null, 'late error') AS s", [l.id])).rows[0].s));
   assert.equal(r, 'sent');
 });
 
@@ -196,8 +199,10 @@ test('opt-out: consent off immediately and every pending message of that custome
     const id = (await db.query(
       `INSERT INTO public.campaigns (name, objective, audience, message, channel, control_group_pct)
        VALUES ('دوم', 'winback', '{"segments":["At Risk","Churned"]}', 'پیام دوم', 'sms', 5) RETURNING id`)).rows[0].id;
-    await db.query("SELECT public.submit_campaign($1, '2026-10-01')", [id]);
-    await db.query('SELECT public.dispatch_campaign($1, $2::timestamptz)', [id, at(24 * 60)]);
+    await asRole(db, 'app_worker', async () => {
+      await db.query("SELECT app.submit_campaign_at($1, '2026-10-01')", [id]);
+      await db.query('SELECT app.dispatch_campaign_at($1, $2::timestamptz)', [id, at(24 * 60)]);
+    });
     return id;
   });
   const token = createOptOutToken(target.id, SECRET);
@@ -236,4 +241,13 @@ test('kavenegar adapter: parses success and failure without throwing', async () 
   assert.match(r.error, /418/);
   const down = kavenegarProvider({ apiKey: 'k', fetchImpl: async () => { throw new Error('ECONNRESET'); } });
   assert.match((await down.send({ to: '0912', text: 'x', idempotencyKey: 'k3' })).error, /ECONNRESET/);
+});
+
+test('rolling back the outbox migration is refused while send state exists (review F2)', { skip }, () => {
+  migrate('down', '--steps=1');                         // 0008 has no data guard
+  const r = spawnSync(process.execPath, ['scripts/migrate.mjs', 'down', '--steps=1'], {
+    env: { ...process.env, MIGRATE_DATABASE_URL: url }, encoding: 'utf8',
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /refusing to roll back 0007/);
 });

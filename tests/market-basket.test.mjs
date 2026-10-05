@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDataset, SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, client, expectSqlError, tenant } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, tenant } from './helpers.mjs';
 
 const SELLERS = { negarin: seedUuid('seller:negarin'), arian: seedUuid('seller:arian') };
 const DAY = 86_400_000;
@@ -89,11 +89,11 @@ test('planted complementary pairs are discovered as strong active rules', () => 
 test('refresh job is idempotent and writes only the caller tenant', async () => {
   const A = SELLERS.negarin;
   await asClaims(db, tenant(A), async () => {
-    // Start from a clean slate inside this rolled-back transaction.
-    await db.query("DELETE FROM public.product_affinity_rules WHERE as_of = '2026-09-30'");
-    await db.query("DELETE FROM public.job_runs WHERE idempotency_key = 'market_basket:2026-09-30'");
-    const first = (await db.query("SELECT public.refresh_product_affinity_rules('2026-09-30') AS r")).rows[0].r;
-    const second = (await db.query("SELECT public.refresh_product_affinity_rules('2026-09-30') AS r")).rows[0].r;
+    // The job runs as app_worker (tenants cannot write the ledger, review F10).
+    const refresh = () => asRole(db, 'app_worker', async () =>
+      (await db.query("SELECT public.refresh_product_affinity_rules('2026-09-30') AS r")).rows[0].r);
+    const first = await refresh();
+    const second = await refresh();
     assert.equal(first.reused, false);
     assert.equal(second.reused, true);
     assert.equal(second.job_run_id, first.job_run_id);
@@ -113,8 +113,10 @@ test('refresh job is idempotent and writes only the caller tenant', async () => 
   assert.equal(leaked.rows[0].n, 0);
 });
 
-test('refresh job refuses to run without a tenant claim', async () => {
+test('refresh job: worker-only, and refuses to run without a tenant claim', async () => {
   await asClaims(db, { sub: '00000000-0000-4000-8000-000000000003', role: 'authenticated' }, () =>
-    expectSqlError(db, "SELECT public.refresh_product_affinity_rules('2026-10-01')", [], '42501')
-  );
+    expectSqlError(db, "SELECT public.refresh_product_affinity_rules('2026-10-01')", [], '42501'), 'app_worker');
+  // and end users cannot run it at all
+  await asClaims(db, tenant(SELLERS.negarin), () =>
+    expectSqlError(db, "SELECT public.refresh_product_affinity_rules('2026-10-01')", [], '42501'));
 });

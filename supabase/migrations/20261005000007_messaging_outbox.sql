@@ -236,14 +236,30 @@ GRANT EXECUTE ON FUNCTION public.opt_out_by_log(uuid) TO app_public_actions;
 
 -- +migrate Down
 
+-- Rolling back would forget which messages were already handed to the
+-- provider (provider ids, attempts) and could re-send them after the next Up.
+-- Refuse while such state exists, unless the operator explicitly accepts the
+-- loss: node scripts/migrate.mjs down --allow-data-loss
+-- Rollback plan: stop the outbox worker (MESSAGING_ENABLED=false), let
+-- in-flight leases expire, archive campaign_logs, then run Down.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.campaign_logs
+              WHERE status IN ('sending', 'sent', 'delivered', 'failed') OR provider_message_id IS NOT NULL)
+     AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN
+    RAISE EXCEPTION 'refusing to roll back 0007: campaign_logs holds provider send state (use --allow-data-loss after archiving)';
+  END IF;
+END $$;
+
 DROP FUNCTION IF EXISTS public.opt_out_by_log(uuid);
 DROP FUNCTION IF EXISTS public.record_delivery_status(text, text, boolean, timestamptz);
 DROP FUNCTION IF EXISTS public.report_send_result(uuid, boolean, text, text, text, timestamptz);
 DROP FUNCTION IF EXISTS public.claim_outbox_batch(integer, timestamptz, integer);
 DROP INDEX IF EXISTS public.idx_campaign_logs_seller_due;
 DROP INDEX IF EXISTS public.campaign_logs_provider_message_key;
--- Messages in states the previous version does not know are moved back first.
-UPDATE public.campaign_logs SET status = 'queued' WHERE status = 'sending';
+-- 'sending' is unknown to the previous version; such a message may already have
+-- reached the provider, so it is failed (never re-queued) to avoid a duplicate.
+UPDATE public.campaign_logs SET status = 'failed' WHERE status = 'sending';
 ALTER TABLE public.campaign_logs
   DROP COLUMN IF EXISTS failed_at,
   DROP COLUMN IF EXISTS provider_message_id,

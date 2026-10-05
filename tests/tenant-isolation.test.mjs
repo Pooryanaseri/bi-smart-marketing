@@ -101,7 +101,9 @@ test('analytics functions return only the caller tenant', async () => {
   const r = await asClaims(db, tenant(B), async () => ({
     inv: (await db.query("SELECT DISTINCT seller_id FROM public.inventory_intelligence('2026-10-01')")).rows,
     rfm: (await db.query("SELECT DISTINCT seller_id FROM public.customer_rfm('2026-10-01')")).rows,
+    basket: (await db.query("SELECT DISTINCT seller_id FROM public.market_basket_rules('2026-10-01')")).rows,
   }));
   assert.deepEqual(r.inv.map((x) => x.seller_id), [B]);
   assert.deepEqual(r.rfm.map((x) => x.seller_id), [B]);
+  assert.deepEqual(r.basket.map((x) => x.seller_id), [B]);
 });

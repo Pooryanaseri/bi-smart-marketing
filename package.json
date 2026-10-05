@@ -16,7 +16,8 @@
     "migrate:status": "node --env-file-if-exists=.env.local scripts/migrate.mjs status",
     "seed": "node --env-file-if-exists=.env.local scripts/seed.mjs",
     "test": "node --env-file-if-exists=.env.local --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
-    "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim"
+    "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
+    "job:affinity": "node --env-file-if-exists=.env.local scripts/jobs/refresh-affinity.mjs"
   },
   "dependencies": {
     "next": "15.5.27",

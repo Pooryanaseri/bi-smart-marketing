@@ -24,6 +24,7 @@ export const tenant = (sellerId) => ({ sub: '00000000-0000-4000-8000-00000000000
 
 export const TENANT_TABLES = [
   'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events', 'analytics_settings',
+  'job_runs', 'product_affinity_rules',
 ];
 
 /** Expect a query to fail with a given SQLSTATE inside a savepoint. */

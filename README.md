@@ -10,8 +10,10 @@
 | اسکیمای هسته + RLS + ایندکس (`20261005000001_core_schema`) | ✅ |
 | Inventory Intelligence — سرعت فروش، روز پوشش، موجودی راکد، هشدار تأمین، گردش کند (`…0002`) | ✅ |
 | RFM قابل‌توضیح — سگمنت، احتمال ریزش، CLV، خرید بعدی (`…0003`) | ✅ |
+| Market Basket — Support/Confidence/Lift با حداقل نمونه، Job ایدمپوتنت (`…0004`) | ✅ |
 | داشبورد فارسی RTL (تاریخ جلالی، ارقام فارسی، حالت تیره) | ✅ |
-| Market Basket، Action Engine، کمپین و گروه کنترل | ⏳ فاز بعد |
+| CI در GitHub Actions (lint، typecheck، ممیزی RLS، seed، job، آزمون‌ها، build) | ✅ |
+| Action Engine، کمپین و گروه کنترل | ⏳ فاز بعد |
 
 ## راه‌اندازی محلی
 
@@ -23,6 +25,7 @@ cp .env.example .env.local      # DATABASE_URL و JWT_SECRET را پر کنید
 npm run db:shim                 # فقط Postgres محلی: نقش‌ها و auth.jwt() مثل Supabase
 npm run migrate                 # اعمال migrationها
 npm run seed                    # داده نمونه فارسی (idempotent)
+npm run job:affinity -- --as-of=2026-10-01   # ذخیره قواعد فعال سبد خرید
 npm run audit:rls               # ممیزی RLS — باید RESULT: PASS بدهد
 npm test                        # آزمون‌های جداسازی، تحلیل، seed و migration
 DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
@@ -34,6 +37,7 @@ DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
 |---|---|
 | `npm run migrate` / `migrate:down` / `migrate:status` | اعمال / برگرداندن آخرین / وضعیت migrationها |
 | `npm run seed` | upsert داده نمونه؛ فقط روی پایگاه داده محلی |
+| `npm run job:affinity` | Job ذخیره قواعد Market Basket برای هر فروشنده (با claim همان فروشنده، تا ۳ تلاش) |
 | `npm run audit:rls` / `audit:rls:json` | ممیزی فقط‌خواندنی RLS |
 | `npm test` | همه آزمون‌ها (`tests/*.test.mjs`) |
 | `npm run lint` / `typecheck` / `build` | کیفیت کد و build |
@@ -45,10 +49,11 @@ supabase/migrations/   قواعد کسب‌وکار و امنیت در SQL (من
 supabase/local/        shim محلی Supabase (فقط توسعه؛ migration نیست)
 src/modules/inventory/              قرارداد ماژول هوش موجودی
 src/modules/customer-intelligence/  قرارداد ماژول RFM
+src/modules/recommender/            قرارداد ماژول سبد خرید (Market Basket)
 src/lib/db.ts          تنها مسیر دسترسی runtime به پایگاه داده (withTenant)
 src/lib/auth.ts        اعتبارسنجی JWT (HS256)
 app/                   داشبورد Next.js (App Router)
-scripts/               migrate، seed، audit-rls
+scripts/               migrate، seed، audit-rls، jobs/
 tests/                 node:test روی پایگاه داده واقعی
 ```
 
@@ -81,7 +86,13 @@ tests/                 node:test روی پایگاه داده واقعی
 | ۴ | VIP | recency ≤ ۴۵ و frequency ≥ ۴ در سال و monetary ≥ صدک ۷۵ فروشگاه |
 | ۵ | Opportunity | سایر مشتریان فعال |
 
-هر ردیف خروجی هر دو موتور ستون `evidence` (JSON) دارد: آستانه‌ها، اعداد و قاعده‌ای که فعال شد (GR-09). داشبورد همین شواهد را به فارسی نشان می‌دهد.
+### سبد خرید / فروش مکمل
+برای قاعده A ⇒ B روی فاکتورهای معتبر ۱۸۰ روز اخیر: `Support = n_AB/|T|`، `Confidence = n_AB/n_A`، `Lift = Confidence/(n_B/|T|)`.
+قاعده فقط وقتی **فعال** است که `n_AB ≥ 5` (حداقل حجم نمونه) و `Lift > 1` باشد. رتبه‌بندی:
+`Score = 0.4·(سود واحد B نرمال‌شده) + 0.4·Confidence + 0.2·1[B موجود است]` (وزن‌ها در `analytics_settings`).
+`refresh_product_affinity_rules(as_of)` قواعد فعال را در `product_affinity_rules` ذخیره می‌کند؛ هر اجرا با `idempotency_key = market_basket:<as_of>` در `job_runs` ثبت می‌شود و اجرای تکراری نتیجه قبلی را برمی‌گرداند (GR-04).
+
+هر ردیف خروجی هر سه موتور ستون `evidence` (JSON) دارد: آستانه‌ها، اعداد و قاعده‌ای که فعال شد (GR-09). داشبورد همین شواهد را به فارسی نشان می‌دهد.
 
 ## Rollback (GR-10)
 هر migration بخش `-- +migrate Up` و `-- +migrate Down` دارد و در یک تراکنش اجرا می‌شود.

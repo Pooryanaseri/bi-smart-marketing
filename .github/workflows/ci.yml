@@ -72,6 +72,12 @@ jobs:
       - name: Seed is idempotent (second run)
         run: npm run seed
 
+      - name: Market Basket job (persist rules)
+        run: npm run job:affinity -- --as-of=2026-10-01
+
+      - name: Market Basket job is idempotent (second run reuses)
+        run: npm run job:affinity -- --as-of=2026-10-01 | tee /tmp/job2.log && ! grep -q computed /tmp/job2.log
+
       - name: Tests
         run: npm test
 

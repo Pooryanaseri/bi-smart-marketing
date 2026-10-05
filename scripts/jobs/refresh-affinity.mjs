@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Background job: persist active Market Basket rules for every active seller.
+//
+//   node scripts/jobs/refresh-affinity.mjs [--as-of=YYYY-MM-DD]
+//
+// Tenant safety (GR-03): the connection is used only to LIST seller ids. Each
+// seller is then processed inside its own transaction as the `authenticated`
+// role with that seller's claims, so RLS governs every read and write.
+// Idempotency (GR-04): the SQL job keys runs by 'market_basket:<as_of>'; a
+// repeated run for the same day returns the stored result.
+// Retries (GR-07 in the kit): up to 3 attempts with exponential backoff.
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import { databaseUrl } from '../lib/db-guard.mjs';
+
+const JOB_SUB = '00000000-0000-0000-0000-00000000a0b1';
+const MAX_ATTEMPTS = 3;
+
+function asOfArg() {
+  const arg = process.argv.find((a) => a.startsWith('--as-of='))?.split('=')[1];
+  const v = arg ?? process.env.ANALYTICS_AS_OF?.trim() ?? '';
+  if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`invalid as-of date: ${v}`);
+  return v || new Date().toISOString().slice(0, 10);
+}
+
+async function refreshSeller(client, sellerId, asOf) {
+  await client.query('BEGIN');
+  try {
+    await client.query('SET LOCAL ROLE authenticated');
+    await client.query("SELECT set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId }),
+    ]);
+    const { rows: [r] } = await client.query('SELECT public.refresh_product_affinity_rules($1::date) AS result', [asOf]);
+    await client.query('COMMIT');
+    return r.result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  }
+}
+
+async function main() {
+  const asOf = asOfArg();
+  const client = new pg.Client({ connectionString: databaseUrl() });
+  await client.connect();
+  let failed = 0;
+  try {
+    const { rows: sellers } = await client.query("SELECT id, name FROM public.sellers WHERE status = 'active' ORDER BY name");
+    for (const s of sellers) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const r = await refreshSeller(client, s.id, asOf);
+          console.log(`✓ ${s.name}: ${r.active_rules} active rules (${r.reused ? 'reused' : 'computed'}, key ${r.idempotency_key})`);
+          break;
+        } catch (e) {
+          if (attempt >= MAX_ATTEMPTS) {
+            failed++;
+            console.error(`✗ ${s.name}: giving up after ${attempt} attempts — ${e.message}`);
+            break;
+          }
+          const wait = 500 * 2 ** (attempt - 1);
+          console.warn(`… ${s.name}: attempt ${attempt} failed (${e.message}); retrying in ${wait}ms`);
+          await new Promise((res) => setTimeout(res, wait));
+        }
+      }
+    }
+  } finally {
+    await client.end();
+  }
+  if (failed) process.exit(1);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().catch((e) => {
+    console.error(`❌ refresh-affinity: ${e.message}`);
+    process.exit(1);
+  });
+}

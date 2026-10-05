@@ -11,6 +11,7 @@ import {
 import {
   explainSegment, getCustomerRfm, SEGMENT_META, SEGMENT_ORDER, summarizeSegments, type Segment,
 } from '@/modules/customer-intelligence';
+import { explainRule, getBasketRules } from '@/modules/recommender';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +62,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       sellerName: seller.rows[0]?.name ?? '—',
       inventory: await getInventoryIntelligence(db, asOf),
       rfm: await getCustomerRfm(db, asOf),
+      basket: await getBasketRules(db, asOf),
     };
   });
 
@@ -121,6 +123,57 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 </thead>
                 <tbody>
                   {inventoryRows.map((r) => <InventoryTr key={r.productId} r={r} />)}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h2>فروش مکمل (سبد خرید)</h2>
+          <span className="muted">فقط قواعد با نمونه کافی و بالابری بالاتر از یک، مرتب‌شده بر اساس امتیاز سود، اطمینان و موجودی</span>
+        </div>
+        <div className="card">
+          {data.basket.length === 0 ? (
+            <div className="empty">هنوز الگوی خرید معناداری با نمونه کافی پیدا نشده است.</div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>خریدار این کالا…</th>
+                    <th>…این را هم پیشنهاد دهید</th>
+                    <th className="num">اطمینان</th>
+                    <th className="num">بالابری</th>
+                    <th className="num">نمونه</th>
+                    <th className="num">سود هر واحد</th>
+                    <th className="num">امتیاز</th>
+                    <th>شواهد</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.basket.slice(0, 8).map((r) => (
+                    <tr key={`${r.antecedentId}:${r.consequentId}`}>
+                      <td><div>{r.antecedentName}</div><div className="muted">{r.antecedentSku}</div></td>
+                      <td>
+                        <div>{r.consequentName}</div>
+                        <div className="muted">{r.consequentSku}{r.consequentInStock ? '' : ' · ناموجود'}</div>
+                      </td>
+                      <td className="num">{faPct(r.confidence)}</td>
+                      <td className="num">{faDec(r.lift)} برابر</td>
+                      <td className="num">{faInt(r.pairCount)}</td>
+                      <td className="num">{faTomanCompact(r.consequentUnitProfit)}</td>
+                      <td className="num">{faDec(r.score)}</td>
+                      <td className="wrap">
+                        <details className="evidence">
+                          <summary>چرا این پیشنهاد؟</summary>
+                          <ul>{explainRule(r, faInt, faDec).map((l) => <li key={l}>{l}</li>)}</ul>
+                        </details>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

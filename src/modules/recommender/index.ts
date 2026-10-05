@@ -1,0 +1,66 @@
+// Recommender / Market Basket — public contract of the module (GR-02).
+// Rule metrics and activation live in SQL (public.market_basket_rules).
+import type { PoolClient } from 'pg';
+
+export interface BasketRule {
+  antecedentId: string;
+  antecedentSku: string;
+  antecedentName: string;
+  consequentId: string;
+  consequentSku: string;
+  consequentName: string;
+  transactions: number;
+  antecedentCount: number;
+  consequentCount: number;
+  pairCount: number;
+  support: number;
+  confidence: number;
+  lift: number;
+  consequentUnitProfit: number;
+  consequentInStock: boolean;
+  isActive: boolean;
+  score: number;
+  evidence: {
+    window_days: number;
+    formulas: { support: string; confidence: string; lift: string };
+    activation: { min_pair_count: number; pair_count_ok: boolean; lift_above_1: boolean };
+    score_weights: { profit: number; confidence: number; in_stock: number };
+  };
+}
+
+export async function getBasketRules(db: PoolClient, asOf: string, { activeOnly = true } = {}): Promise<BasketRule[]> {
+  const { rows } = await db.query(
+    `SELECT * FROM public.market_basket_rules($1::date) ${activeOnly ? 'WHERE is_active' : ''}`,
+    [asOf]
+  );
+  return rows.map((r) => ({
+    antecedentId: r.antecedent_product_id,
+    antecedentSku: r.antecedent_sku,
+    antecedentName: r.antecedent_name,
+    consequentId: r.consequent_product_id,
+    consequentSku: r.consequent_sku,
+    consequentName: r.consequent_name,
+    transactions: r.transactions,
+    antecedentCount: r.antecedent_count,
+    consequentCount: r.consequent_count,
+    pairCount: r.pair_count,
+    support: Number(r.support),
+    confidence: Number(r.confidence),
+    lift: Number(r.lift),
+    consequentUnitProfit: Number(r.consequent_unit_profit),
+    consequentInStock: r.consequent_in_stock,
+    isActive: r.is_active,
+    score: Number(r.score),
+    evidence: r.evidence,
+  }));
+}
+
+/** Plain-Persian evidence for one rule (GR-09). */
+export function explainRule(r: BasketRule, fmtInt: (n: number) => string, fmtDec: (n: number) => string): string[] {
+  return [
+    `از ${fmtInt(r.transactions)} فاکتور معتبر در ${fmtInt(r.evidence.window_days)} روز اخیر، ${fmtInt(r.antecedentCount)} فاکتور «${r.antecedentName}» داشتند و ${fmtInt(r.pairCount)} فاکتور هر دو کالا را.`,
+    `اطمینان = ${fmtInt(r.pairCount)} ÷ ${fmtInt(r.antecedentCount)} = ${fmtDec(r.confidence * 100)}٪ · پشتیبانی = ${fmtDec(r.support * 100)}٪.`,
+    `«${r.consequentName}» به‌طور عادی در ${fmtDec((r.consequentCount / r.transactions) * 100)}٪ فاکتورها هست؛ بالابری ${fmtDec(r.lift)} برابر.`,
+    `فعال است چون ${fmtInt(r.pairCount)} ≥ حداقل نمونه ${fmtInt(r.evidence.activation.min_pair_count)} و بالابری > ۱.`,
+  ];
+}

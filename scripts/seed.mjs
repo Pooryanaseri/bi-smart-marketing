@@ -75,6 +75,8 @@ const SELLERS = [
       ['P11', 'تی‌شرت پنبه‌ای', 0, 180_000, 390_000, 'steady'],
       ['P12', 'دستکش چرمی', 2, 200_000, 450_000, 'slow'],
     ],
+    // Market Basket scenario: buyers of the antecedent often add the consequent.
+    complements: { P04: 'P07', P02: 'P11' }, // sneakers -> socks, jeans -> t-shirt
     customers: { vip: 6, opportunity: 14, new: 8, at_risk: 10, churned: 8, oneoff_old: 4, no_purchase: 6 },
   },
   {
@@ -94,6 +96,7 @@ const SELLERS = [
       ['P09', 'فرش دستباف کوچک', 1, 3_500_000, 5_900_000, 'steady'],
       ['P10', 'شمع معطر', 1, 70_000, 180_000, 'steady'],
     ],
+    complements: { P02: 'P08', P05: 'P03' }, // pot -> cutlery set, bedspread -> velvet cushion
     customers: { vip: 4, opportunity: 8, new: 5, at_risk: 5, churned: 5, oneoff_old: 2, no_purchase: 3 },
   },
 ];
@@ -181,6 +184,14 @@ export function buildDataset() {
       return p;
     });
     ds.products.push(...products.map(({ archetype: _a, ...p }) => p));
+    const bySku = new Map(products.map((p) => [p.sku, p]));
+    const complementOf = new Map(
+      Object.entries(s.complements ?? {}).map(([a, b]) => [bySku.get(`${s.prefix}-${a}`).id, bySku.get(`${s.prefix}-${b}`)])
+    );
+    ds.expectations.complements = [
+      ...(ds.expectations.complements ?? []),
+      ...[...complementOf].map(([ant, con]) => ({ seller: s.key, antecedent: ant, consequent: con.id })),
+    ];
 
     // customers + invoices
     let customerNo = 0;
@@ -202,6 +213,13 @@ export function buildDataset() {
         const p = only ?? pickProduct(products, daysAgo, irng);
         const qty = fixedQty ?? between(irng, 1, big ? 2 : 1) * inflate;
         merged.set(p, (merged.get(p) ?? 0) + qty);
+      }
+      // Complementary add-on (70%), never for single-product walk-ins.
+      if (!only) {
+        for (const p of [...merged.keys()]) {
+          const complement = complementOf.get(p.id);
+          if (complement && !merged.has(complement) && irng() < 0.7) merged.set(complement, 1);
+        }
       }
       let subtotal = 0, discount = 0, netProfit = 0, lineNo = 0;
       for (const [p, qty] of merged) {

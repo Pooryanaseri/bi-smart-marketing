@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if echo \"$CLAUDE_FILE_PATH\" | grep -Eq '\\.tsx?$'; then npm run lint -- --fix && npm run typecheck; fi"
+          },
+          {
+            "type": "command",
+            "command": "if echo \"$CLAUDE_FILE_PATH\" | grep -Eq '\\.sql$'; then npm run audit:rls; fi"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm test*)",
+      "Bash(pnpm test*)",
+      "Bash(supabase status)",
+      "Bash(supabase migration list)",
+      "Bash(supabase projects list)",
+      "Bash(supabase db diff*)"
+    ],
+    "deny": [
+      "Bash(supabase db reset --linked*)",
+      "Bash(supabase db reset --project-ref*)",
+      "Write(.env.production)",
+      "Edit(.env.production)",
+      "Bash(grep -iE 'DROP TABLE|TRUNCATE' supabase/migrations/*)"
+    ]
+  },
+  "notes": [
+    "Hook نخست پس از ویرایش یا نوشتن فایل TypeScript، lint و typecheck را اجرا می‌کند؛ فرمان‌ها باید در پروژه تعریف شده باشند.",
+    "Hook دوم پس از تغییر SQL، ممیزی RLS را اجرا می‌کند؛ اسکریپت npm run audit:rls باید در پروژه فراهم باشد.",
+    "فهرست مجاز فقط آزمون‌ها و فرمان‌های خواندنی Supabase را باز می‌گذارد؛ reset غیرمحلی و نوشتن روی اسرار Production ممنوع است.",
+    "عملیات مخرب در Migration تنها با بازبینی انسانی و نشانگر -- destructive-approved مجاز است؛ این تنظیم به‌تنهایی جای بازبینی محتوای Migration را نمی‌گیرد."
+  ]
+}

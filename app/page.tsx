@@ -12,6 +12,8 @@ import {
   explainSegment, getCustomerRfm, SEGMENT_META, SEGMENT_ORDER, summarizeSegments, type Segment,
 } from '@/modules/customer-intelligence';
 import { explainRule, getBasketRules } from '@/modules/recommender';
+import { getCampaigns, getMessagingEnabled } from '@/modules/action-engine';
+import { CampaignsSection } from './campaigns-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +65,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       inventory: await getInventoryIntelligence(db, asOf),
       rfm: await getCustomerRfm(db, asOf),
       basket: await getBasketRules(db, asOf),
+      campaigns: await getCampaigns(db),
+      messagingEnabled: await getMessagingEnabled(db),
     };
   });
 
@@ -97,6 +101,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(data.rfm.length)} مشتری خریدار`} />
         <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
+
+      <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} canDecide={claims.seller_role === 'owner'} />
 
       <section className="section">
         <div className="section-head">

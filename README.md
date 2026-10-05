@@ -13,7 +13,8 @@
 | Market Basket — Support/Confidence/Lift با حداقل نمونه، Job ایدمپوتنت (`…0004`) | ✅ |
 | داشبورد فارسی RTL (تاریخ جلالی، ارقام فارسی، حالت تیره) | ✅ |
 | CI در GitHub Actions (lint، typecheck، ممیزی RLS، seed، job، آزمون‌ها، build) | ✅ |
-| Action Engine، کمپین و گروه کنترل | ⏳ فاز بعد |
+| Action Engine — کمپین، گروه کنترل پایدار، تأیید انسانی، سنجش افزایشی (`…0005`) | ✅ |
+| اتصال واقعی SMS/پرداخت (پشت Kill Switch)، Supabase Auth | ⏳ فاز بعد |
 
 ## راه‌اندازی محلی
 
@@ -26,6 +27,7 @@ npm run db:shim                 # فقط Postgres محلی: نقش‌ها و aut
 npm run migrate                 # اعمال migrationها
 npm run seed                    # داده نمونه فارسی (idempotent)
 npm run job:affinity -- --as-of=2026-10-01   # ذخیره قواعد فعال سبد خرید
+npm run demo:campaigns          # اجرای سه کمپین نمونه از مسیر واقعی گردش کار
 npm run audit:rls               # ممیزی RLS — باید RESULT: PASS بدهد
 npm test                        # آزمون‌های جداسازی، تحلیل، seed و migration
 DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
@@ -37,6 +39,7 @@ DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
 |---|---|
 | `npm run migrate` / `migrate:down` / `migrate:status` | اعمال / برگرداندن آخرین / وضعیت migrationها |
 | `npm run seed` | upsert داده نمونه؛ فقط روی پایگاه داده محلی |
+| `npm run demo:campaigns` | کمپین‌های نمونه: بازگشت (سنجیده‌شده)، تخفیف VIP (رد با GR-06)، فروش مکمل (منتظر تأیید شما) |
 | `npm run job:affinity` | Job ذخیره قواعد Market Basket برای هر فروشنده (با claim همان فروشنده، تا ۳ تلاش) |
 | `npm run audit:rls` / `audit:rls:json` | ممیزی فقط‌خواندنی RLS |
 | `npm test` | همه آزمون‌ها (`tests/*.test.mjs`) |
@@ -50,6 +53,7 @@ supabase/local/        shim محلی Supabase (فقط توسعه؛ migration ن�
 src/modules/inventory/              قرارداد ماژول هوش موجودی
 src/modules/customer-intelligence/  قرارداد ماژول RFM
 src/modules/recommender/            قرارداد ماژول سبد خرید (Market Basket)
+src/modules/action-engine/          قرارداد موتور اقدام و کمپین‌ها
 src/lib/db.ts          تنها مسیر دسترسی runtime به پایگاه داده (withTenant)
 src/lib/auth.ts        اعتبارسنجی JWT (HS256)
 app/                   داشبورد Next.js (App Router)
@@ -91,6 +95,23 @@ tests/                 node:test روی پایگاه داده واقعی
 قاعده فقط وقتی **فعال** است که `n_AB ≥ 5` (حداقل حجم نمونه) و `Lift > 1` باشد. رتبه‌بندی:
 `Score = 0.4·(سود واحد B نرمال‌شده) + 0.4·Confidence + 0.2·1[B موجود است]` (وزن‌ها در `analytics_settings`).
 `refresh_product_affinity_rules(as_of)` قواعد فعال را در `product_affinity_rules` ذخیره می‌کند؛ هر اجرا با `idempotency_key = market_basket:<as_of>` در `job_runs` ثبت می‌شود و اجرای تکراری نتیجه قبلی را برمی‌گرداند (GR-04).
+
+### موتور اقدام و کمپین‌ها
+گردش کار در SQL و با تریگر قفل شده است:
+`draft → pending_approval → approved → running → completed → measured` (و `rejected → draft`، `cancelled`).
+
+| مرحله | قاعده |
+|---|---|
+| ارسال برای تأیید (`submit_campaign`) | مخاطب از RFM ساخته و منجمد می‌شود؛ گروه کنترل پایدار = `md5(campaign:customer)` مود ۱۰۰؛ بدون رضایت/آرشیو → کنار گذاشته |
+| | **GR-05:** واژه‌های مهلت/فوریت فقط با رویداد واقعی آینده در `events_calendar`؛ آمار ساختگی و تایمر همیشه رد |
+| | **GR-06:** برای تخفیف `ΔNetProfit مورد انتظار = Σ[p1·AOV·(m−d) − p0·AOV·m] − هزینه پیام` باید مثبت باشد (`p0 = min(1, W/IPI)`) |
+| | **GR-07:** مشوق، تخفیف بزرگ، ارسال انبوه، محتوای حساس یا ریسک ≥ ۷۰ → تأیید انسانی؛ محتوا پس از ارسال قفل می‌شود |
+| تأیید (`decide_campaign`) | فقط JWT با `seller_role = owner`؛ رد کردن دلیل می‌خواهد؛ Job و ماشین نمی‌توانند تأیید کنند |
+| ارسال (`dispatch_campaign`) | Kill Switch (`messaging_enabled`، پیش‌فرض خاموش)، ساعت سکوت ۲۲ تا ۸ تهران، سقف روزانه، بررسی دوباره رضایت؛ هر (کمپین، مشتری) یک کلید idempotency |
+| سنجش (`measure_campaign`) | Intent-to-treat؛ `ΔNetProfit = n_t·(میانگین آزمون − میانگین کنترل) − هزینه پیام`؛ z نرخ تبدیل؛ نمونه کمتر از ۱۰ در هر گروه → «نمونه ناکافی» |
+
+پیام‌ها فعلاً فقط در صف (`campaign_logs`) قرار می‌گیرند؛ اتصال به ارائه‌دهنده SMS هنوز ساخته نشده است.
+رفتار مشتریان پس از کمپین نمونه «بازگشت» در seed **مصنوعی** است تا سنجش داده واقعی برای محاسبه داشته باشد.
 
 هر ردیف خروجی هر سه موتور ستون `evidence` (JSON) دارد: آستانه‌ها، اعداد و قاعده‌ای که فعال شد (GR-09). داشبورد همین شواهد را به فارسی نشان می‌دهد.
 

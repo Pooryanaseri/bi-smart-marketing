@@ -1,0 +1,156 @@
+import { decideCampaignAction } from './actions';
+import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import {
+  CHANNEL_LABEL, OBJECTIVE_LABEL, OUTCOME_META, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
+  type Campaign, type MeasurementEvidence,
+} from '@/modules/action-engine';
+import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
+
+export function CampaignsSection({ campaigns, messagingEnabled, canDecide }: {
+  campaigns: Campaign[];
+  messagingEnabled: boolean;
+  canDecide: boolean;
+}) {
+  return (
+    <section className="section">
+      <div className="section-head">
+        <h2>کمپین‌ها و موتور اقدام</h2>
+        <span className={`badge ${messagingEnabled ? 'success' : 'danger'}`}>
+          {messagingEnabled ? 'ارسال پیام فعال است' : 'ارسال پیام خاموش است (Kill Switch)'}
+        </span>
+      </div>
+      {campaigns.length === 0 ? (
+        <div className="card"><div className="empty">هنوز کمپینی تعریف نشده است.</div></div>
+      ) : (
+        <div className="campaigns">
+          {campaigns.map((c) => <CampaignCard key={c.id} c={c} canDecide={canDecide} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CampaignCard({ c, canDecide }: { c: Campaign; canDecide: boolean }) {
+  const status = STATUS_META[c.status];
+  const audience = c.risk?.audience;
+  const estimate = c.risk?.incentive_estimate;
+  return (
+    <article className="card campaign">
+      <div className="card-body">
+        <header className="campaign-head">
+          <div>
+            <h3>{c.name}</h3>
+            <div className="muted">
+              {OBJECTIVE_LABEL[c.objective] ?? c.objective} · {CHANNEL_LABEL[c.channel] ?? c.channel} ·
+              مخاطب: {c.segments.map((s) => SEGMENT_META[s as Segment]?.label ?? s).join('، ')}
+              {c.discountPct > 0 ? ` · تخفیف ${faInt(c.discountPct)}٪` : ''}
+            </div>
+          </div>
+          <span className={`badge ${status.tone}`}>{status.label}</span>
+        </header>
+
+        <blockquote className="message">{c.message}</blockquote>
+
+        {audience && (
+          <div className="chips">
+            <span>گروه آزمون: {faInt(audience.treatment)}</span>
+            <span>گروه کنترل ({faInt(c.controlGroupPct)}٪): {faInt(audience.control)}</span>
+            <span>کنار گذاشته (بدون رضایت و…): {faInt(audience.excluded)}</span>
+            {c.risk?.risk_score !== undefined && <span>امتیاز ریسک: {faDec(c.risk.risk_score)} از ۱۰۰</span>}
+          </div>
+        )}
+        {c.risk?.measurable === false && ['pending_approval', 'approved', 'running'].includes(c.status) && (
+          <div className="notice warn-notice">
+            هشدار: هر گروه دست‌کم {faInt(c.risk.thresholds?.min_group_size ?? null)} مشتری لازم دارد تا اثر کمپین قابل‌سنجش باشد.
+            با این مخاطب، نتیجه «نمونه ناکافی» خواهد بود؛ مخاطب یا درصد گروه کنترل را بازبینی کنید.
+          </div>
+        )}
+
+        {c.decisionNote && c.status === 'draft' && (
+          <div className="notice danger-notice">
+            <strong>ارسال برای تأیید رد شد: </strong>{REASON_LABEL[c.decisionNote] ?? c.decisionNote}
+            {estimate && <EstimateDetails e={estimate} />}
+          </div>
+        )}
+
+        {c.status === 'pending_approval' && (
+          <div className="approval">
+            <p className="muted" style={{ margin: 0 }}>
+              نیاز به تأیید انسانی به دلیل: {(c.risk?.approval_triggers ?? []).map((t) => TRIGGER_LABEL[t] ?? t).join('، ')}
+            </p>
+            {estimate && <EstimateDetails e={estimate} />}
+            {canDecide ? (
+              <form action={decideCampaignAction} className="decide">
+                <input type="hidden" name="campaignId" value={c.id} />
+                <label className="sr-only" htmlFor={`note-${c.id}`}>توضیح تصمیم</label>
+                <input id={`note-${c.id}`} name="note" className="input" placeholder="توضیح (برای رد کردن الزامی است)" />
+                <button className="btn btn-primary" name="decision" value="approve" type="submit">تأیید و آماده‌سازی ارسال</button>
+                <button className="btn" name="decision" value="reject" type="submit">رد کمپین</button>
+              </form>
+            ) : (
+              <p className="notice">فقط مالک فروشگاه می‌تواند این کمپین را تأیید کند.</p>
+            )}
+          </div>
+        )}
+
+        {c.measurement && c.outcome && <Measurement m={c.measurement} outcome={c.outcome} />}
+
+        {c.startsAt && (
+          <div className="muted" style={{ marginBlockStart: 8 }}>
+            شروع: {faDate(c.startsAt)} · پیام‌های صف‌شده: {faInt(c.logs.queued)} · مسدودشده (رضایت/سقف): {faInt(c.logs.suppressed)}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function EstimateDetails({ e }: { e: NonNullable<Campaign['risk']>['incentive_estimate'] & object }) {
+  return (
+    <details className="evidence" style={{ marginBlockStart: 8 }}>
+      <summary>محاسبه سود خالص افزایشی مورد انتظار: {faTomanCompact(e.expected_delta_net_profit)}</summary>
+      <ul>
+        <li>{faInt(e.treated_customers)} مشتری در گروه آزمون؛ احتمال خرید بدون پیشنهاد در پنجره: {faPct(e.avg_organic_purchase_probability)}</li>
+        <li>افزایش احتمال خرید فرض‌شده: {faInt(e.expected_uplift_pp)} واحد درصد · تخفیف: {faInt(e.discount_pct)}٪</li>
+        <li>میانگین سبد: {faTomanCompact(e.avg_order_value)} · حاشیه سود: {faPct(e.avg_margin)}</li>
+        <li>سود مورد انتظار با پیشنهاد {faTomanCompact(e.expected_profit_with_offer)} − بدون پیشنهاد {faTomanCompact(e.expected_profit_without_offer)} − هزینه پیام {faTomanCompact(e.message_cost)}</li>
+      </ul>
+    </details>
+  );
+}
+
+function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof typeof OUTCOME_META }) {
+  const meta = OUTCOME_META[outcome];
+  const rows: [string, (g: MeasurementEvidence['treatment']) => string][] = [
+    ['مشتری', (g) => faInt(g.customers)],
+    ['خرید کرده‌اند', (g) => `${faInt(g.converters)} (${faPct(g.conversion_rate)})`],
+    ['سود خالص در پنجره', (g) => faTomanCompact(g.net_profit)],
+    ['میانگین سود هر مشتری', (g) => faTomanCompact(g.mean_net_profit)],
+  ];
+  return (
+    <div className="measure">
+      <div className="measure-head">
+        <span className={`badge ${meta.tone}`}>{meta.label}</span>
+        <span className="delta">سود خالص افزایشی: {faTomanCompact(m.delta_net_profit)}</span>
+      </div>
+      <div className="table-wrap">
+        <table className="ab">
+          <thead><tr><th>شاخص (پنجره {faInt(m.window.days)} روزه)</th><th className="num">گروه آزمون</th><th className="num">گروه کنترل</th></tr></thead>
+          <tbody>
+            {rows.map(([label, f]) => (
+              <tr key={label}><td>{label}</td><td className="num">{f(m.treatment)}</td><td className="num">{f(m.control)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted" style={{ marginBlockEnd: 0 }}>
+        سود افزایشی = {faInt(m.treatment.customers)} × (میانگین آزمون − میانگین کنترل) = {faTomanCompact(m.incremental_net_profit)}،
+        منهای هزینه پیام {faTomanCompact(m.message_cost)}. خریدهای ارگانیک گروه کنترل از اثر کمپین کم شده است.
+        {m.significant_95
+          ? ` تفاوت نرخ خرید در سطح ۹۵٪ معنادار است (z = ${faDec(m.conversion_z_score)}).`
+          : ` تفاوت نرخ خرید هنوز در سطح ۹۵٪ معنادار نیست (z = ${faDec(m.conversion_z_score)})؛ پیش از گسترش، با نمونه بزرگ‌تر تکرار کنید.`}
+        {outcome === 'not_positive' ? ' این اقدام نباید کورکورانه تکرار شود؛ ابتدا علت را بررسی کنید.' : ''}
+      </p>
+    </div>
+  );
+}

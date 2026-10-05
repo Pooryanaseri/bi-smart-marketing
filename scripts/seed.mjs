@@ -42,6 +42,10 @@ function rngFor(key) {
     return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
   };
 }
+/** Same as SQL app.campaign_bucket: first 28 bits of md5("campaign:customer") mod 100. */
+export function campaignBucket(campaignId, customerId) {
+  return parseInt(createHash('md5').update(`${campaignId}:${customerId}`).digest('hex').slice(0, 7), 16) % 100;
+}
 const between = (rng, lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
 const at = (daysAgo, rng) => new Date(ANCHOR_MS - daysAgo * DAY + between(rng, 9, 20) * 3_600_000).toISOString();
 const money = (n) => Math.round(n);
@@ -77,7 +81,34 @@ const SELLERS = [
     ],
     // Market Basket scenario: buyers of the antecedent often add the consequent.
     complements: { P04: 'P07', P02: 'P11' }, // sneakers -> socks, jeans -> t-shirt
-    customers: { vip: 6, opportunity: 14, new: 8, at_risk: 10, churned: 8, oneoff_old: 4, no_purchase: 6 },
+    messaging: { messaging_enabled: true }, // demo only — the kill switch is OFF by default
+    events: [
+      ['autumn-sale', 'حراج پاییزه', '2026-10-10', '2026-10-20', 'promotion'],
+      ['yalda', 'شب یلدا', '2026-12-21', null, 'holiday'],
+    ],
+    campaigns: [
+      {
+        key: 'winback', name: 'بازگشت مشتریان در معرض ریزش', objective: 'winback',
+        audience: { segments: ['At Risk', 'Churned'] }, channel: 'sms', control_group_pct: 30,
+        attribution_window_days: 21, incentive_type: 'none', incentive_discount_pct: 0, expected_uplift_pct: 0,
+        message: 'سلام، مدتی است از شما خبری نداریم. مجموعه پاییزه نگارین رسیده است؛ هر وقت فرصت داشتید خوشحال می‌شویم سری بزنید.',
+        // synthetic post-campaign behaviour used ONLY to give the measurement something real to measure
+        start: '2026-09-01T06:30:00Z', response: { treatment: 0.4, control: 0.08 },
+      },
+      {
+        key: 'vip-discount', name: 'تخفیف ۲۰٪ ویژه مشتریان VIP', objective: 'retention',
+        audience: { segments: ['VIP'] }, channel: 'sms', control_group_pct: 20, attribution_window_days: 14,
+        incentive_type: 'discount', incentive_discount_pct: 20, expected_uplift_pct: 5,
+        message: 'از همراهی شما سپاسگزاریم؛ برای خرید بعدی‌تان ۲۰٪ تخفیف در نظر گرفته‌ایم.',
+      },
+      {
+        key: 'autumn-cross-sell', name: 'پیشنهاد حراج پاییزه به مشتریان فرصت رشد', objective: 'cross_sell',
+        audience: { segments: ['Opportunity'] }, channel: 'sms', control_group_pct: 20, attribution_window_days: 14,
+        incentive_type: 'discount', incentive_discount_pct: 10, expected_uplift_pct: 10, event: 'autumn-sale',
+        message: 'در حراج پاییزه نگارین (۱۸ تا ۲۸ مهر) خرید بعدی شما ۱۰٪ تخفیف دارد؛ فقط تا پایان حراج.',
+      },
+    ],
+    customers: { vip: 6, opportunity: 14, new: 8, at_risk: 30, churned: 30, oneoff_old: 4, no_purchase: 6 },
   },
   {
     key: 'arian',
@@ -161,7 +192,8 @@ export function buildDataset() {
   const ds = {
     sellers: [], product_categories: [], products: [], customers: [],
     invoices: [], invoice_items: [], inventory_events: [],
-    expectations: { customers: {}, products: {} },
+    events_calendar: [], messaging_settings: [], campaigns: [],
+    expectations: { customers: {}, products: {}, campaigns: {} },
   };
 
   for (const s of SELLERS) {
@@ -295,6 +327,36 @@ export function buildDataset() {
       }
     }
 
+    // Calendar, messaging settings and campaigns (all campaigns start as draft;
+    // the workflow functions move them forward — see scripts/demo-campaigns.mjs).
+    const eventIds = {};
+    for (const [key, title, from, to, type] of s.events ?? []) {
+      eventIds[key] = seedUuid(`event:${s.key}:${key}`);
+      ds.events_calendar.push({ id: eventIds[key], seller_id: sellerId, title, event_date: from, end_date: to, type });
+    }
+    if (s.messaging) ds.messaging_settings.push({ seller_id: sellerId, ...s.messaging });
+    for (const camp of s.campaigns ?? []) {
+      const campaignId = seedUuid(`campaign:${s.key}:${camp.key}`);
+      const { key: _k, start, response, event, ...cols } = camp;
+      ds.campaigns.push({ id: campaignId, seller_id: sellerId, ...cols, calendar_event_id: event ? eventIds[event] : null, status: 'draft' });
+      ds.expectations.campaigns[camp.key] = { id: campaignId, sellerId, start: start ?? null };
+      if (!response) continue;
+      // Synthetic behaviour after the campaign start: consenting at-risk/churned
+      // customers buy again with a higher probability in treatment than control.
+      const startDaysAgo = (ANCHOR_MS - Date.parse(start)) / DAY;
+      for (const cust of ds.customers.filter((c) => c.seller_id === sellerId && c.marketing_consent)) {
+        const exp = ds.expectations.customers[cust.id];
+        if (!['churned', 'oneoff_old'].includes(exp.archetype)) continue;
+        const group = campaignBucket(campaignId, cust.id) < camp.control_group_pct ? 'control' : 'treatment';
+        const rrng = rngFor(`response:${campaignId}:${cust.id}`);
+        if (rrng() < response[group]) {
+          const daysAgo = Math.floor(startDaysAgo) - between(rrng, 2, camp.attribution_window_days - 2);
+          addInvoice({ customerId: cust.id, archetype: 'opportunity', daysAgo, status: 'completed', key: `${exp.code}:${camp.key}` });
+          exp.responder = true;
+        }
+      }
+    }
+
     // Anonymous walk-in sales of fast movers: occasional single units until two
     // weeks ago, then three units every day — demand is clearly accelerating
     // (Restock Alert scenario). No customer, so RFM is unaffected.
@@ -330,19 +392,26 @@ export function buildDataset() {
 // ---------------------------------------------------------------------------
 // writer
 // ---------------------------------------------------------------------------
-const TABLE_ORDER = ['sellers', 'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events'];
+const TABLE_ORDER = [
+  'sellers', 'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events',
+  'events_calendar', 'messaging_settings', 'campaigns',
+];
+// Insert-once tables: a re-seed must not rewind campaign workflow state or settings.
+const INSERT_ONCE = new Set(['events_calendar', 'messaging_settings', 'campaigns']);
+const KEY_COLUMN = { messaging_settings: 'seller_id' };
 
 async function upsert(client, table, rows) {
   if (rows.length === 0) return;
   const cols = Object.keys(rows[0]);
-  const updates = cols.filter((c) => c !== 'id').map((c) => `${c} = EXCLUDED.${c}`).join(', ');
+  const key = KEY_COLUMN[table] ?? 'id';
+  const updates = cols.filter((c) => c !== key).map((c) => `${c} = EXCLUDED.${c}`).join(', ');
+  const onConflict = INSERT_ONCE.has(table) ? `ON CONFLICT (${key}) DO NOTHING` : `ON CONFLICT (${key}) DO UPDATE SET ${updates}`;
   for (let i = 0; i < rows.length; i += 250) {
     const chunk = rows.slice(i, i + 250);
     const params = [];
     const tuples = chunk.map((r) => `(${cols.map((c) => { params.push(r[c]); return `$${params.length}`; }).join(', ')})`);
     await client.query(
-      `INSERT INTO public.${table} (${cols.join(', ')}) VALUES ${tuples.join(', ')}
-       ON CONFLICT (id) DO UPDATE SET ${updates}`,
+      `INSERT INTO public.${table} (${cols.join(', ')}) VALUES ${tuples.join(', ')} ${onConflict}`,
       params
     );
   }

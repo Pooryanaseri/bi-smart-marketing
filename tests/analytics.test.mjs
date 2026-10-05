@@ -89,7 +89,12 @@ test('RFM: archetype customers land in the expected segment', () => {
   const expected = { new: ['New'], at_risk: ['At Risk'], churned: ['Churned'], oneoff_old: ['Churned'], vip: ['VIP', 'Opportunity'], opportunity: ['Opportunity', 'VIP'] };
   for (const key of Object.keys(SELLERS)) {
     for (const row of rfm[key]) {
-      const { archetype, code } = ds.expectations.customers[row.customer_id];
+      const { archetype, code, responder } = ds.expectations.customers[row.customer_id];
+      if (responder) {
+        // Came back after the winback campaign: recently active again, so no longer lost.
+        assert.ok(!['Churned', 'At Risk'].includes(row.segment), `${code} (winback responder) got ${row.segment}`);
+        continue;
+      }
       assert.ok(expected[archetype].includes(row.segment), `${code} (${archetype}) got ${row.segment}`);
     }
     const vip = rfm[key].filter((r) => r.segment === 'VIP').length;

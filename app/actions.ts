@@ -1,0 +1,21 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { decideCampaign } from '@/modules/action-engine';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Human approval / rejection of a pending campaign (GR-07). The database re-checks the owner role. */
+export async function decideCampaignAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند کمپین را تأیید یا رد کند.');
+  const campaignId = String(formData.get('campaignId') ?? '');
+  const decision = String(formData.get('decision') ?? '');
+  const note = String(formData.get('note') ?? '').trim() || null;
+  if (!UUID_RE.test(campaignId) || (decision !== 'approve' && decision !== 'reject')) throw new Error('درخواست نامعتبر');
+  if (decision === 'reject' && !note) throw new Error('برای رد کمپین دلیل لازم است.');
+  await withTenant(claims, (db) => decideCampaign(db, campaignId, decision === 'approve', note));
+  revalidatePath('/');
+}

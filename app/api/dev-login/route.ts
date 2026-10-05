@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     : null;
   if (!entry) return NextResponse.json({ error: 'unknown demo account' }, { status: 400 });
 
-  const token = signJwt({ sub: randomUUID(), role: 'authenticated', seller_id: entry.sellerId });
+  const token = signJwt({ sub: randomUUID(), role: 'authenticated', seller_id: entry.sellerId, seller_role: 'owner' });
   const res = NextResponse.redirect(new URL('/', req.url), 303);
   res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: false, path: '/', maxAge: 8 * 3600 });
   return res;

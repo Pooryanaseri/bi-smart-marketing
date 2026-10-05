@@ -1,0 +1,148 @@
+// Action Engine & campaigns — public contract of the module (GR-02).
+// Workflow, guardrails and measurement live in SQL (submit/decide/dispatch/measure_campaign).
+import type { PoolClient } from 'pg';
+
+export type CampaignStatus =
+  | 'draft' | 'pending_approval' | 'approved' | 'rejected' | 'running' | 'completed' | 'measured' | 'cancelled';
+export type Outcome = 'positive' | 'not_positive' | 'insufficient_sample' | 'pending';
+
+interface GroupResult {
+  customers: number;
+  converters: number;
+  conversion_rate: number | null;
+  net_profit: number;
+  revenue: number;
+  mean_net_profit: number | null;
+}
+
+export interface MeasurementEvidence {
+  window: { from: string; to: string; days: number; complete: boolean };
+  treatment: GroupResult;
+  control: GroupResult;
+  incremental_net_profit: number;
+  message_cost: number;
+  delta_net_profit: number;
+  uplift_pct: number | null;
+  conversion_z_score: number | null;
+  significant_95: boolean;
+  min_group_size: number;
+}
+
+export interface IncentiveEstimate {
+  treated_customers: number;
+  avg_organic_purchase_probability: number;
+  expected_uplift_pp: number;
+  discount_pct: number;
+  avg_order_value: number;
+  avg_margin: number;
+  expected_profit_with_offer: number;
+  expected_profit_without_offer: number;
+  message_cost: number;
+  expected_delta_net_profit: number;
+}
+
+export interface Campaign {
+  id: string;
+  name: string;
+  objective: string;
+  status: CampaignStatus;
+  channel: string;
+  message: string;
+  incentiveType: string;
+  discountPct: number;
+  controlGroupPct: number;
+  attributionWindowDays: number;
+  segments: string[];
+  decisionNote: string | null;
+  requiresApproval: boolean | null;
+  risk: {
+    risk_score?: number;
+    approval_triggers?: string[];
+    audience?: { treatment: number; control: number; excluded: number };
+    thresholds?: { min_group_size?: number };
+    measurable?: boolean;
+    incentive_estimate?: IncentiveEstimate | null;
+  } | null;
+  startsAt: string | null;
+  approvedAt: string | null;
+  logs: { queued: number; suppressed: number };
+  outcome: Outcome | null;
+  measurement: MeasurementEvidence | null;
+}
+
+export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
+  const { rows } = await db.query(`
+    SELECT c.*, o.outcome, o.evidence AS outcome_evidence,
+           (SELECT count(*) FILTER (WHERE l.status <> 'suppressed') FROM public.campaign_logs l WHERE l.campaign_id = c.id)::int AS queued,
+           (SELECT count(*) FILTER (WHERE l.status = 'suppressed') FROM public.campaign_logs l WHERE l.campaign_id = c.id)::int AS suppressed
+    FROM public.campaigns c
+    LEFT JOIN public.action_outcome_logs o ON o.action_type = 'campaign' AND o.action_id = c.id
+    ORDER BY CASE c.status WHEN 'pending_approval' THEN 0 WHEN 'running' THEN 1 WHEN 'measured' THEN 2 ELSE 3 END, c.created_at`);
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    objective: r.objective,
+    status: r.status,
+    channel: r.channel,
+    message: r.message,
+    incentiveType: r.incentive_type,
+    discountPct: Number(r.incentive_discount_pct),
+    controlGroupPct: r.control_group_pct,
+    attributionWindowDays: r.attribution_window_days,
+    segments: r.audience?.segments ?? [],
+    decisionNote: r.decision_note,
+    requiresApproval: r.requires_approval,
+    risk: r.risk,
+    startsAt: r.starts_at ? new Date(r.starts_at).toISOString() : null,
+    approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
+    logs: { queued: r.queued, suppressed: r.suppressed },
+    outcome: r.outcome,
+    measurement: r.outcome_evidence,
+  }));
+}
+
+export async function getMessagingEnabled(db: PoolClient): Promise<boolean> {
+  const { rows } = await db.query('SELECT messaging_enabled FROM public.messaging_settings LIMIT 1');
+  return rows[0]?.messaging_enabled ?? false;
+}
+
+export async function decideCampaign(db: PoolClient, campaignId: string, approve: boolean, note: string | null) {
+  await db.query('SELECT public.decide_campaign($1, $2, $3)', [campaignId, approve, note]);
+}
+
+export const STATUS_META: Record<CampaignStatus, { label: string; tone: string }> = {
+  draft: { label: 'پیش‌نویس', tone: 'info' },
+  pending_approval: { label: 'در انتظار تأیید شما', tone: 'warning' },
+  approved: { label: 'تأییدشده', tone: 'success' },
+  rejected: { label: 'ردشده', tone: 'danger' },
+  running: { label: 'در حال اجرا', tone: 'primary' },
+  completed: { label: 'پایان‌یافته', tone: 'info' },
+  measured: { label: 'سنجیده‌شده', tone: 'success' },
+  cancelled: { label: 'لغوشده', tone: 'info' },
+};
+
+export const OBJECTIVE_LABEL: Record<string, string> = {
+  winback: 'بازگرداندن مشتری', cross_sell: 'فروش مکمل', clearance: 'تخلیه موجودی',
+  retention: 'نگهداشت', onboarding: 'خوشامد',
+};
+
+export const CHANNEL_LABEL: Record<string, string> = { sms: 'پیامک', email: 'ایمیل', push: 'اعلان' };
+
+export const OUTCOME_META: Record<Outcome, { label: string; tone: string }> = {
+  positive: { label: 'سود خالص افزایشی مثبت', tone: 'success' },
+  not_positive: { label: 'سود خالص افزایشی منفی', tone: 'danger' },
+  insufficient_sample: { label: 'نمونه ناکافی', tone: 'warning' },
+  pending: { label: 'پنجره سنجش باز است', tone: 'info' },
+};
+
+export const REASON_LABEL: Record<string, string> = {
+  non_incremental_profit: 'سود خالص افزایشی مورد انتظار مثبت نیست (GR-06)؛ تخفیف فقط به مشتریانی می‌رسد که بدون آن هم می‌خریدند.',
+  deadline_without_calendar_event: 'متن پیام مهلت یا فوریت دارد اما به رویداد واقعی آینده در تقویم وصل نیست (GR-05).',
+  fake_social_proof_or_timer: 'متن پیام آمار ساختگی یا شمارش معکوس دارد (GR-05).',
+  discount_above_max: 'درصد تخفیف از سقف مجاز فروشگاه بیشتر است.',
+};
+
+export const TRIGGER_LABEL: Record<string, string> = {
+  risk_score: 'امتیاز ریسک بالا', incentive: 'دارای مشوق یا تخفیف', large_discount: 'تخفیف بزرگ',
+  bulk_audience: 'ارسال انبوه', sensitive_content: 'محتوای حساس',
+};

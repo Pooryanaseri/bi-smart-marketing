@@ -9,6 +9,8 @@ export interface TenantClaims {
   sub: string;
   role: 'authenticated';
   seller_id: string;
+  /** Human role inside the seller. Only 'owner' may approve campaigns (GR-07). */
+  seller_role?: 'owner' | 'staff';
   exp: number;
   iat: number;
 }
@@ -49,6 +51,7 @@ export function verifyJwt(token: string): TenantClaims | null {
     if (typeof c.exp !== 'number' || c.exp <= Math.floor(Date.now() / 1000)) return null;
     if (c.role !== 'authenticated' || typeof c.seller_id !== 'string' || !UUID_RE.test(c.seller_id)) return null;
     if (typeof c.sub !== 'string' || c.sub.length === 0) return null;
+    if (c.seller_role !== undefined && c.seller_role !== 'owner' && c.seller_role !== 'staff') return null;
     return c as TenantClaims;
   } catch {
     return null;

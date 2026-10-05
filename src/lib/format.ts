@@ -22,14 +22,17 @@ export function faPct(v: number | string | null | undefined): string {
 
 /** Amounts are stored in Toman. */
 export function faToman(v: number | string | null | undefined): string {
-  const s = faInt(v);
-  return s === '—' ? s : `${s} تومان`;
+  const n = toNum(v);
+  if (n === null || Number.isNaN(n)) return '—';
+  // A leading minus is easy to misread in RTL text; say it in words.
+  return n < 0 ? `منفی ${intFmt.format(-n)} تومان` : `${intFmt.format(n)} تومان`;
 }
 
 /** Compact Toman: ۴۵٫۱ میلیون تومان */
 export function faTomanCompact(v: number | string | null | undefined): string {
   const n = toNum(v);
   if (n === null || Number.isNaN(n)) return '—';
+  if (n < 0) return `منفی ${faTomanCompact(-n)}`;
   if (Math.abs(n) >= 1e9) return `${decFmt.format(Math.round(n / 1e8) / 10)} میلیارد تومان`;
   if (Math.abs(n) >= 1e6) return `${decFmt.format(Math.round(n / 1e5) / 10)} میلیون تومان`;
   return faToman(n);

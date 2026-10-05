@@ -133,7 +133,7 @@ function productWeight(archetype, daysAgo) {
   switch (archetype) {
     case 'steady': return 2;
     case 'fast_low': return 2 + 8 * progress;
-    case 'slow': return 0.25;
+    case 'slow': return 0.7;
     case 'dead': return daysAgo > 200 ? 2 : 0;
     case 'never_sold': return 0;
     default: return 0;
@@ -188,6 +188,53 @@ export function buildDataset() {
     const unitsSold30 = new Map(products.map((p) => [p.id, 0]));
     const unitsSoldTotal = new Map(products.map((p) => [p.id, 0]));
 
+    // One invoice; `only` pins the basket to a single product (walk-in sales).
+    function addInvoice({ customerId, archetype: basket, daysAgo, status, key, inflate = 1, only = null, fixedQty = null }) {
+      orderNo++;
+      const irng = rngFor(`invoice:${s.key}:${key}`);
+      const invoiceId = seedUuid(`invoice:${s.key}:${key}`);
+      const purchasedAt = at(daysAgo, irng);
+      const big = basket === 'vip';
+      const lines = only ? 1 : between(irng, big ? 2 : 1, big ? 4 : 2);
+      const discounted = irng() < 0.25;
+      const merged = new Map();
+      for (let l = 0; l < lines; l++) {
+        const p = only ?? pickProduct(products, daysAgo, irng);
+        const qty = fixedQty ?? between(irng, 1, big ? 2 : 1) * inflate;
+        merged.set(p, (merged.get(p) ?? 0) + qty);
+      }
+      let subtotal = 0, discount = 0, netProfit = 0, lineNo = 0;
+      for (const [p, qty] of merged) {
+        const gross = qty * p.sale_price;
+        const lineDiscount = discounted ? money(gross * 0.1) : 0;
+        const lineProfit = gross - lineDiscount - qty * p.cost_price;
+        subtotal += gross; discount += lineDiscount; netProfit += lineProfit;
+        const itemId = seedUuid(`item:${invoiceId}:${lineNo++}`);
+        ds.invoice_items.push({
+          id: itemId, seller_id: sellerId, invoice_id: invoiceId, product_id: p.id, quantity: qty,
+          unit_price: p.sale_price, discount_amount: lineDiscount, cost_price: p.cost_price, net_profit: lineProfit,
+        });
+        // Stock moves only for real sales (completed or later returned).
+        if (status === 'completed' || status === 'returned') {
+          ds.inventory_events.push({ id: seedUuid(`inv:sale:${itemId}`), seller_id: sellerId, product_id: p.id, event_type: 'sale', quantity: -qty, occurred_at: purchasedAt });
+          if (status === 'returned') {
+            ds.inventory_events.push({ id: seedUuid(`inv:return:${itemId}`), seller_id: sellerId, product_id: p.id, event_type: 'return', quantity: qty, occurred_at: at(daysAgo - 3, irng) });
+          } else {
+            unitsSoldTotal.set(p.id, unitsSoldTotal.get(p.id) + qty);
+            if (daysAgo <= 30) unitsSold30.set(p.id, unitsSold30.get(p.id) + qty);
+          }
+        }
+      }
+      const shipping = irng() < 0.5 ? 50_000 : 0;
+      const tax = money((subtotal - discount) * 0.1);
+      ds.invoices.push({
+        id: invoiceId, seller_id: sellerId, customer_id: customerId ?? null,
+        order_number: `${s.prefix}-${String(orderNo).padStart(5, '0')}`, status,
+        subtotal, discount_amount: discount, shipping_cost: shipping, tax_amount: tax,
+        total_amount: subtotal - discount + shipping + tax, net_profit: netProfit, purchased_at: purchasedAt,
+      });
+    }
+
     for (const [archetype, count] of Object.entries(s.customers)) {
       for (let i = 0; i < count; i++) {
         customerNo++;
@@ -214,61 +261,28 @@ export function buildDataset() {
         days.forEach((daysAgo, n) => {
           // ~1 in 9 completed purchases of VIP/opportunity customers is later returned
           const returned = (archetype === 'vip' || archetype === 'opportunity') && daysAgo > 6 && between(rng, 1, 9) === 1;
-          addInvoice({ archetype, daysAgo, status: returned ? 'returned' : 'completed', key: `${code}:${n}` });
+          addInvoice({ customerId, archetype, daysAgo, status: returned ? 'returned' : 'completed', key: `${code}:${n}` });
         });
 
         // GR-08 negative data: large, recent, invalid invoices.
         if (archetype === 'churned' && i < 3) {
-          addInvoice({ archetype: 'vip', daysAgo: 4 + i, status: ['cancelled', 'fraudulent', 'invalid'][i], key: `${code}:neg`, inflate: 12 });
+          addInvoice({ customerId, archetype: 'vip', daysAgo: 4 + i, status: ['cancelled', 'fraudulent', 'invalid'][i], key: `${code}:neg`, inflate: 12 });
         }
         if (archetype === 'new' && i === 0) {
-          addInvoice({ archetype: 'vip', daysAgo: 2, status: 'fraudulent', key: `${code}:neg`, inflate: 20 });
+          addInvoice({ customerId, archetype: 'vip', daysAgo: 2, status: 'fraudulent', key: `${code}:neg`, inflate: 20 });
         }
 
-        function addInvoice({ archetype: basket, daysAgo, status, key, inflate = 1 }) {
-          orderNo++;
-          const irng = rngFor(`invoice:${s.key}:${key}`);
-          const invoiceId = seedUuid(`invoice:${s.key}:${key}`);
-          const purchasedAt = at(daysAgo, irng);
-          const big = basket === 'vip';
-          const lines = between(irng, big ? 2 : 1, big ? 4 : 2);
-          const discounted = irng() < 0.25;
-          const merged = new Map();
-          for (let l = 0; l < lines; l++) {
-            const p = pickProduct(products, daysAgo, irng);
-            const qty = between(irng, 1, big ? 2 : 1) * inflate;
-            merged.set(p, (merged.get(p) ?? 0) + qty);
-          }
-          let subtotal = 0, discount = 0, netProfit = 0, lineNo = 0;
-          for (const [p, qty] of merged) {
-            const gross = qty * p.sale_price;
-            const lineDiscount = discounted ? money(gross * 0.1) : 0;
-            const lineProfit = gross - lineDiscount - qty * p.cost_price;
-            subtotal += gross; discount += lineDiscount; netProfit += lineProfit;
-            const itemId = seedUuid(`item:${invoiceId}:${lineNo++}`);
-            ds.invoice_items.push({
-              id: itemId, seller_id: sellerId, invoice_id: invoiceId, product_id: p.id, quantity: qty,
-              unit_price: p.sale_price, discount_amount: lineDiscount, cost_price: p.cost_price, net_profit: lineProfit,
-            });
-            // Stock moves only for real sales (completed or later returned).
-            if (status === 'completed' || status === 'returned') {
-              ds.inventory_events.push({ id: seedUuid(`inv:sale:${itemId}`), seller_id: sellerId, product_id: p.id, event_type: 'sale', quantity: -qty, occurred_at: purchasedAt });
-              if (status === 'returned') {
-                ds.inventory_events.push({ id: seedUuid(`inv:return:${itemId}`), seller_id: sellerId, product_id: p.id, event_type: 'return', quantity: qty, occurred_at: at(daysAgo - 3, irng) });
-              } else {
-                unitsSoldTotal.set(p.id, unitsSoldTotal.get(p.id) + qty);
-                if (daysAgo <= 30) unitsSold30.set(p.id, unitsSold30.get(p.id) + qty);
-              }
-            }
-          }
-          const shipping = irng() < 0.5 ? 50_000 : 0;
-          const tax = money((subtotal - discount) * 0.1);
-          ds.invoices.push({
-            id: invoiceId, seller_id: sellerId, customer_id: customerId,
-            order_number: `${s.prefix}-${String(orderNo).padStart(5, '0')}`, status,
-            subtotal, discount_amount: discount, shipping_cost: shipping, tax_amount: tax,
-            total_amount: subtotal - discount + shipping + tax, net_profit: netProfit, purchased_at: purchasedAt,
-          });
+      }
+    }
+
+    // Anonymous walk-in sales of fast movers: occasional single units until two
+    // weeks ago, then three units every day — demand is clearly accelerating
+    // (Restock Alert scenario). No customer, so RFM is unaffected.
+    for (const p of products.filter((x) => x.archetype === 'fast_low')) {
+      for (let d = 60; d >= 1; d--) {
+        const recent = d <= 14;
+        if (recent || rngFor(`walkin:${p.id}:${d}`)() < 0.5) {
+          addInvoice({ archetype: 'walk_in', daysAgo: d, status: 'completed', key: `walkin:${p.sku}:${d}`, only: p, fixedQty: recent ? 3 : 1 });
         }
       }
     }

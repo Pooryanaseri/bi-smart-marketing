@@ -84,6 +84,9 @@ jobs:
       - name: Demo campaigns are idempotent (second run)
         run: npm run demo:campaigns
 
+      - name: Outbox worker respects the global kill switch (MESSAGING_ENABLED unset)
+        run: npm run job:outbox | tee /tmp/outbox.log && grep -q "global kill switch" /tmp/outbox.log
+
       - name: Tests
         run: npm test
 

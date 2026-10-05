@@ -1,15 +1,16 @@
-import { decideCampaignAction } from './actions';
+import { decideCampaignAction, dispatchCampaignAction } from './actions';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import {
-  CHANNEL_LABEL, OBJECTIVE_LABEL, OUTCOME_META, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
+  CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
   type Campaign, type MeasurementEvidence,
 } from '@/modules/action-engine';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 
-export function CampaignsSection({ campaigns, messagingEnabled, canDecide }: {
+export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notice }: {
   campaigns: Campaign[];
   messagingEnabled: boolean;
   canDecide: boolean;
+  notice?: string | null;
 }) {
   return (
     <section className="section">
@@ -19,6 +20,9 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide }: {
           {messagingEnabled ? 'ارسال پیام فعال است' : 'ارسال پیام خاموش است (Kill Switch)'}
         </span>
       </div>
+      {notice && DISPATCH_NOTICE[notice] && (
+        <p className="notice" role="status" style={{ marginBlockEnd: 12 }}>{DISPATCH_NOTICE[notice]}</p>
+      )}
       {campaigns.length === 0 ? (
         <div className="card"><div className="empty">هنوز کمپینی تعریف نشده است.</div></div>
       ) : (
@@ -93,11 +97,24 @@ function CampaignCard({ c, canDecide }: { c: Campaign; canDecide: boolean }) {
           </div>
         )}
 
+        {c.status === 'approved' && (
+          canDecide ? (
+            <form action={dispatchCampaignAction} className="decide">
+              <input type="hidden" name="campaignId" value={c.id} />
+              <button className="btn btn-primary" type="submit">شروع ارسال به گروه آزمون</button>
+              <span className="muted">گروه کنترل پیامی دریافت نمی‌کند تا اثر واقعی کمپین سنجیده شود.</span>
+            </form>
+          ) : (
+            <p className="notice">فقط مالک فروشگاه می‌تواند ارسال را آغاز کند.</p>
+          )
+        )}
+
         {c.measurement && c.outcome && <Measurement m={c.measurement} outcome={c.outcome} />}
 
         {c.startsAt && (
           <div className="muted" style={{ marginBlockStart: 8 }}>
-            شروع: {faDate(c.startsAt)} · پیام‌های صف‌شده: {faInt(c.logs.queued)} · مسدودشده (رضایت/سقف): {faInt(c.logs.suppressed)}
+            شروع: {faDate(c.startsAt)} · در صف: {faInt(c.logs.queued)} · ارسال‌شده: {faInt(c.logs.sent)} ·
+            تحویل‌شده: {faInt(c.logs.delivered)} · ناموفق: {faInt(c.logs.failed)} · مسدودشده (رضایت/سقف/لغو): {faInt(c.logs.suppressed)}
           </div>
         )}
       </div>

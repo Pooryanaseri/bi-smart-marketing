@@ -1,9 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
-import { decideCampaign } from '@/modules/action-engine';
+import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,4 +19,15 @@ export async function decideCampaignAction(formData: FormData) {
   if (decision === 'reject' && !note) throw new Error('برای رد کمپین دلیل لازم است.');
   await withTenant(claims, (db) => decideCampaign(db, campaignId, decision === 'approve', note));
   revalidatePath('/');
+}
+
+/** Owner starts an approved campaign: queues messages for the treatment group. */
+export async function dispatchCampaignAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند ارسال را آغاز کند.');
+  const campaignId = String(formData.get('campaignId') ?? '');
+  if (!UUID_RE.test(campaignId)) throw new Error('درخواست نامعتبر');
+  const reason = await withTenant(claims, (db) => dispatchCampaign(db, campaignId));
+  revalidatePath('/');
+  redirect(`/?notice=${reason ?? 'queued'}`);
 }

@@ -14,7 +14,9 @@
 | داشبورد فارسی RTL (تاریخ جلالی، ارقام فارسی، حالت تیره) | ✅ |
 | CI در GitHub Actions (lint، typecheck، ممیزی RLS، seed، job، آزمون‌ها، build) | ✅ |
 | Action Engine — کمپین، گروه کنترل پایدار، تأیید انسانی، سنجش افزایشی (`…0005`) | ✅ |
-| اتصال واقعی SMS/پرداخت (پشت Kill Switch)، Supabase Auth | ⏳ فاز بعد |
+| هویت: `seller_members` + Custom Access Token Hook سوپابیس (`…0006`) | ✅ |
+| ارسال واقعی پیامک: صف خروجی، تلاش مجدد، صف مرده، رسید تحویل، لغو اشتراک (`…0007`) | ✅ (ارائه‌دهنده واقعی خاموش تا تنظیم شما) |
+| پرداخت، استقرار روی Vercel/Supabase | ⏳ فاز بعد |
 
 ## راه‌اندازی محلی
 
@@ -28,6 +30,7 @@ npm run migrate                 # اعمال migrationها
 npm run seed                    # داده نمونه فارسی (idempotent)
 npm run job:affinity -- --as-of=2026-10-01   # ذخیره قواعد فعال سبد خرید
 npm run demo:campaigns          # اجرای سه کمپین نمونه از مسیر واقعی گردش کار
+MESSAGING_ENABLED=true npm run job:outbox    # ارسال صف پیام‌ها (پیش‌فرض: sandbox → .outbox/sandbox.jsonl)
 npm run audit:rls               # ممیزی RLS — باید RESULT: PASS بدهد
 npm test                        # آزمون‌های جداسازی، تحلیل، seed و migration
 DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
@@ -40,6 +43,7 @@ DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
 | `npm run migrate` / `migrate:down` / `migrate:status` | اعمال / برگرداندن آخرین / وضعیت migrationها |
 | `npm run seed` | upsert داده نمونه؛ فقط روی پایگاه داده محلی |
 | `npm run demo:campaigns` | کمپین‌های نمونه: بازگشت (سنجیده‌شده)، تخفیف VIP (رد با GR-06)، فروش مکمل (منتظر تأیید شما) |
+| `npm run job:outbox` | کارگر ارسال پیام؛ بدون `MESSAGING_ENABLED=true` هیچ پیامی نمی‌فرستد |
 | `npm run job:affinity` | Job ذخیره قواعد Market Basket برای هر فروشنده (با claim همان فروشنده، تا ۳ تلاش) |
 | `npm run audit:rls` / `audit:rls:json` | ممیزی فقط‌خواندنی RLS |
 | `npm test` | همه آزمون‌ها (`tests/*.test.mjs`) |
@@ -110,7 +114,21 @@ tests/                 node:test روی پایگاه داده واقعی
 | ارسال (`dispatch_campaign`) | Kill Switch (`messaging_enabled`، پیش‌فرض خاموش)، ساعت سکوت ۲۲ تا ۸ تهران، سقف روزانه، بررسی دوباره رضایت؛ هر (کمپین، مشتری) یک کلید idempotency |
 | سنجش (`measure_campaign`) | Intent-to-treat؛ `ΔNetProfit = n_t·(میانگین آزمون − میانگین کنترل) − هزینه پیام`؛ z نرخ تبدیل؛ نمونه کمتر از ۱۰ در هر گروه → «نمونه ناکافی» |
 
-پیام‌ها فعلاً فقط در صف (`campaign_logs`) قرار می‌گیرند؛ اتصال به ارائه‌دهنده SMS هنوز ساخته نشده است.
+### ارسال پیامک و لغو اشتراک
+`campaign_logs` صف خروجی (outbox) است: `queued → sending → sent → delivered`.
+- **دو کلید قطع:** متغیر محیطی سراسری `MESSAGING_ENABLED=true` و `messaging_settings.messaging_enabled` هر فروشنده؛ هر دو پیش‌فرض خاموش‌اند.
+- **ایمن در برابر خرابی:** هر پیام با «اجاره» ۵ دقیقه‌ای برداشته می‌شود؛ اگر کارگر وسط کار از کار بیفتد، پس از انقضا دوباره برداشته می‌شود. گزارش تکراری بی‌اثر است.
+- **تلاش مجدد:** شکست ارائه‌دهنده → ۱، ۲ و ۴ دقیقه بعد؛ پس از ۳ تلاش → `failed` (صف مرده، بدون تکرار خودکار).
+- **هنگام ارسال دوباره بررسی می‌شود:** رضایت، ساعت سکوت و فعال بودن کمپین.
+- **لغو اشتراک:** انتهای هر پیام پیوند `/u/<token>` (امضای HMAC با `OPT_OUT_SECRET`) می‌آید. باز کردن پیوند کاری نمی‌کند؛ با زدن دکمه، رضایت فوراً خاموش و همه پیام‌های در صف آن مشتری لغو می‌شود.
+- **رسید تحویل:** `POST /api/webhooks/sms` با سرآیند `x-webhook-secret`؛ تکراری‌ها بی‌اثرند.
+- مسیرهای عمومی فقط با نقش `app_public_actions` به دو تابع `opt_out_by_log` و `record_delivery_status` دسترسی دارند؛ `anon` و `authenticated` نه.
+- ارائه‌دهنده‌ها: `sandbox` (پیش‌فرض) و `kavenegar` (`SMS_PROVIDER=kavenegar` + `KAVENEGAR_API_KEY`).
+
+### هویت و نقش‌ها
+`seller_members` کاربر را به فروشنده با نقش `owner` یا `staff` وصل می‌کند. تابع `public.custom_access_token_hook` (قرارداد Custom Access Token Hook سوپابیس) هنگام صدور توکن `seller_id` و `seller_role` را از همین جدول می‌گذارد؛ مقدار ارسالی کلاینت دور ریخته می‌شود. فعال‌سازی در سوپابیس: Authentication → Hooks → Custom Access Token → `public.custom_access_token_hook`.
+به جای سیاست `USING (true)` که مستندات سوپابیس پیشنهاد می‌کند (و `CLAUDE.md` ممنوع کرده)، hook از نوع `SECURITY DEFINER` است و فقط `supabase_auth_admin` اجازه اجرایش را دارد.
+ورود آزمایشی (`/api/dev-login`) هم از همین hook استفاده می‌کند؛ هیچ `seller_id` ثابتی در کد برنامه نیست.
 رفتار مشتریان پس از کمپین نمونه «بازگشت» در seed **مصنوعی** است تا سنجش داده واقعی برای محاسبه داشته باشد.
 
 هر ردیف خروجی هر سه موتور ستون `evidence` (JSON) دارد: آستانه‌ها، اعداد و قاعده‌ای که فعال شد (GR-09). داشبورد همین شواهد را به فارسی نشان می‌دهد.

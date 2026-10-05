@@ -65,7 +65,7 @@ export interface Campaign {
   } | null;
   startsAt: string | null;
   approvedAt: string | null;
-  logs: { queued: number; suppressed: number };
+  logs: { queued: number; sent: number; delivered: number; failed: number; suppressed: number };
   outcome: Outcome | null;
   measurement: MeasurementEvidence | null;
 }
@@ -73,10 +73,17 @@ export interface Campaign {
 export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
   const { rows } = await db.query(`
     SELECT c.*, o.outcome, o.evidence AS outcome_evidence,
-           (SELECT count(*) FILTER (WHERE l.status <> 'suppressed') FROM public.campaign_logs l WHERE l.campaign_id = c.id)::int AS queued,
-           (SELECT count(*) FILTER (WHERE l.status = 'suppressed') FROM public.campaign_logs l WHERE l.campaign_id = c.id)::int AS suppressed
+           f.queued, f.sent, f.delivered, f.failed, f.suppressed
     FROM public.campaigns c
     LEFT JOIN public.action_outcome_logs o ON o.action_type = 'campaign' AND o.action_id = c.id
+    CROSS JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE l.status IN ('queued', 'sending'))::int AS queued,
+             count(*) FILTER (WHERE l.status = 'sent')::int AS sent,
+             count(*) FILTER (WHERE l.status IN ('delivered', 'opened', 'clicked', 'converted'))::int AS delivered,
+             count(*) FILTER (WHERE l.status = 'failed')::int AS failed,
+             count(*) FILTER (WHERE l.status = 'suppressed')::int AS suppressed
+      FROM public.campaign_logs l WHERE l.campaign_id = c.id
+    ) f
     ORDER BY CASE c.status WHEN 'pending_approval' THEN 0 WHEN 'running' THEN 1 WHEN 'measured' THEN 2 ELSE 3 END, c.created_at`);
   return rows.map((r) => ({
     id: r.id,
@@ -95,7 +102,7 @@ export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
     risk: r.risk,
     startsAt: r.starts_at ? new Date(r.starts_at).toISOString() : null,
     approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
-    logs: { queued: r.queued, suppressed: r.suppressed },
+    logs: { queued: r.queued, sent: r.sent, delivered: r.delivered, failed: r.failed, suppressed: r.suppressed },
     outcome: r.outcome,
     measurement: r.outcome_evidence,
   }));
@@ -109,6 +116,19 @@ export async function getMessagingEnabled(db: PoolClient): Promise<boolean> {
 export async function decideCampaign(db: PoolClient, campaignId: string, approve: boolean, note: string | null) {
   await db.query('SELECT public.decide_campaign($1, $2, $3)', [campaignId, approve, note]);
 }
+
+/** Queue messages for the treatment group. Returns why nothing was queued, if so. */
+export async function dispatchCampaign(db: PoolClient, campaignId: string): Promise<string | null> {
+  const { rows } = await db.query('SELECT public.dispatch_campaign($1) AS r', [campaignId]);
+  return rows[0].r.dispatched ? null : rows[0].r.reason;
+}
+
+export const DISPATCH_NOTICE: Record<string, string> = {
+  kill_switch: 'ارسال پیام برای این فروشگاه خاموش است (Kill Switch). ابتدا ارسال را در تنظیمات فعال کنید.',
+  quiet_hours: 'اکنون ساعت سکوت (۲۲ تا ۸) است؛ پیامی صف نشد. پس از ساعت ۸ دوباره تلاش کنید.',
+  campaign_finished: 'این کمپین پایان یافته است.',
+  queued: 'پیام‌های گروه آزمون در صف ارسال قرار گرفتند. ارسال واقعی فقط وقتی انجام می‌شود که کلید سراسری MESSAGING_ENABLED هم روشن باشد.',
+};
 
 export const STATUS_META: Record<CampaignStatus, { label: string; tone: string }> = {
   draft: { label: 'پیش‌نویس', tone: 'info' },

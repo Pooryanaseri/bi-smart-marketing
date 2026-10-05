@@ -18,7 +18,8 @@
     "test": "node --env-file-if-exists=.env.local --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
     "job:affinity": "node --env-file-if-exists=.env.local scripts/jobs/refresh-affinity.mjs",
-    "demo:campaigns": "node --env-file-if-exists=.env.local scripts/demo-campaigns.mjs"
+    "demo:campaigns": "node --env-file-if-exists=.env.local scripts/demo-campaigns.mjs",
+    "job:outbox": "node --env-file-if-exists=.env.local scripts/jobs/send-outbox.mjs"
   },
   "dependencies": {
     "next": "15.5.27",

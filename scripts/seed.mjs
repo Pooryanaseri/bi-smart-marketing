@@ -81,6 +81,7 @@ const SELLERS = [
     ],
     // Market Basket scenario: buyers of the antecedent often add the consequent.
     complements: { P04: 'P07', P02: 'P11' }, // sneakers -> socks, jeans -> t-shirt
+    members: [['owner', 'owner', true], ['staff', 'staff', true]], // demo login accounts
     messaging: { messaging_enabled: true }, // demo only — the kill switch is OFF by default
     events: [
       ['autumn-sale', 'حراج پاییزه', '2026-10-10', '2026-10-20', 'promotion'],
@@ -128,6 +129,7 @@ const SELLERS = [
       ['P10', 'شمع معطر', 1, 70_000, 180_000, 'steady'],
     ],
     complements: { P02: 'P08', P05: 'P03' }, // pot -> cutlery set, bedspread -> velvet cushion
+    members: [['owner', 'owner', true]],
     customers: { vip: 4, opportunity: 8, new: 5, at_risk: 5, churned: 5, oneoff_old: 2, no_purchase: 3 },
   },
 ];
@@ -192,13 +194,17 @@ export function buildDataset() {
   const ds = {
     sellers: [], product_categories: [], products: [], customers: [],
     invoices: [], invoice_items: [], inventory_events: [],
-    events_calendar: [], messaging_settings: [], campaigns: [],
+    events_calendar: [], messaging_settings: [], campaigns: [], seller_members: [],
     expectations: { customers: {}, products: {}, campaigns: {} },
   };
 
   for (const s of SELLERS) {
     const sellerId = seedUuid(`seller:${s.key}`);
     ds.sellers.push({ id: sellerId, name: s.name, status: 'active', created_at: at(HISTORY_DAYS + 30, rngFor(s.key)) });
+    for (const [name, role, isDefault] of s.members ?? []) {
+      const userId = seedUuid(`user:${s.key}:${name}`);
+      ds.seller_members.push({ id: seedUuid(`member:${s.key}:${name}`), seller_id: sellerId, user_id: userId, role, is_default: isDefault });
+    }
 
     const catIds = s.categories.map((name, i) => {
       const id = seedUuid(`cat:${s.key}:${i}`);
@@ -393,7 +399,7 @@ export function buildDataset() {
 // writer
 // ---------------------------------------------------------------------------
 const TABLE_ORDER = [
-  'sellers', 'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events',
+  'sellers', 'seller_members', 'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events',
   'events_calendar', 'messaging_settings', 'campaigns',
 ];
 // Insert-once tables: a re-seed must not rewind campaign workflow state or settings.

@@ -3,7 +3,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
-import { DEV_SELLERS } from '@/lib/dev-sellers';
+import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import {
   explainInventory, getInventoryIntelligence, SIGNAL_META, summarizeInventory, TREND_LABEL,
   type InventoryRow, type InventorySignal,
@@ -31,13 +31,13 @@ function SignedOut() {
         <div className="card-body">
           <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود به داشبورد</h1>
           <p className="muted">
-            شناسه فروشنده فقط از توکن امضاشده سرور خوانده می‌شود. در محیط توسعه یکی از فروشگاه‌های نمونه را انتخاب کنید.
+            فروشگاه و نقش شما فقط از عضویت ثبت‌شده در سرور تعیین می‌شود، نه از انتخاب مرورگر. در محیط توسعه یکی از کاربران نمونه را انتخاب کنید.
           </p>
           {devLoginEnabled() ? (
             <form action="/api/dev-login" method="post">
-              {Object.entries(DEV_SELLERS).map(([key, s]) => (
+              {Object.entries(DEV_ACCOUNTS).map(([key, a]) => (
                 <button key={key} className="btn btn-primary" name="account" value={key} type="submit">
-                  ورود به‌عنوان «{s.label}»
+                  ورود به‌عنوان {a.label}
                 </button>
               ))}
             </form>
@@ -50,12 +50,12 @@ function SignedOut() {
   );
 }
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ segment?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ segment?: string; notice?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) return <SignedOut />;
 
   const asOf = analyticsAsOf();
-  const { segment: segParam } = await searchParams;
+  const { segment: segParam, notice } = await searchParams;
   const activeSegment = SEGMENT_ORDER.find((s) => s === segParam) ?? null;
 
   const data = await withTenant(claims, async (db) => {
@@ -102,7 +102,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
 
-      <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} canDecide={claims.seller_role === 'owner'} />
+      <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} canDecide={claims.seller_role === 'owner'} notice={notice} />
 
       <section className="section">
         <div className="section-head">

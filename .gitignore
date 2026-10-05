@@ -12,3 +12,6 @@ out/
 # kit archive (already installed into .claude/)
 bi-claude-starter.zip
 .claude.bak.*
+
+# local sandbox SMS outbox
+.outbox/

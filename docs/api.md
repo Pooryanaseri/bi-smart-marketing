@@ -24,6 +24,8 @@
 | Analytics | `GET /analytics/rfm?segment=` · `segments` · `profitability?days=` · `forecast` · `inventory` · `market-basket?active=` · `campaign-effectiveness` · `benchmark` · `kpi?days=` · `price-sensitivity?band=` | عضو | فقط فاکتورهای معتبر (GR-08)؛ سود پس از تخفیف و کیف پول؛ `kpi` = چارچوب KPI PDF §18 با تعریف و شواهد هر شاخص |
 | | `GET /analytics/churn?min_probability=` | عضو | احتمال ریزش ۹۰ روزه آخرین روز امتیازدهی (مدل یا قاعده) با سه عامل مؤثر |
 | | `GET /analytics/predictions?model=churn_logreg\|next_purchase_30d\|clv_180d&min=` | عضو | مشتریان به ترتیب پیش‌بینی آخرین روز امتیازدهی؛ CLV در `predicted_value` (تومان) |
+| | `GET /analytics/sales-forecast?scope=seller\|category\|product` | عضو | آخرین پیش‌بینی هفتگی با بازه ۸۰٪، آزمون روش‌ها و دلیل انتخاب، سیگنال تأمین، دقت زنده |
+| | `GET /analytics/seasonality` | عضو | شاخص فصل‌های شمسی هر دسته (با تعداد دفعات دیده‌شدن) و اثر رویدادهای تقویم |
 | Models | `GET /models` | عضو | ثبت مدل‌ها (قهرمان اول): معیارهای اعتبارسنجی در برابر قاعده، کالیبراسیون، دلیل تصمیم؛ اجراهای اخیر با تأخیر و PSI |
 | Suggestions | `GET /suggestions?status=` | عضو | |
 | | `POST /suggestions/{id}/approve` `{note?}` · `reject` `{note}` | مالک | GR-07 |

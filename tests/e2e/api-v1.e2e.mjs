@@ -104,6 +104,12 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   const preds = (await call('GET', `/customers/${clv[0].customer_id}/predictions`)).json.data.predictions;
   assert.deepEqual(Object.keys(preds).sort(), ['churn_logreg', 'clv_180d', 'next_purchase_30d']);
   assert.equal((await call('GET', '/analytics/predictions?model=nope')).status, 422);
+  const sf = (await call('GET', '/analytics/sales-forecast?scope=seller')).json.data;
+  assert.ok(sf.forecast.forecasts.length > 0 && sf.forecast.backtests.some((b) => b.chosen), 'the CI forecast job ran');
+  assert.ok(sf.forecast.forecasts.every((f) => f.lo <= f.yhat && f.yhat <= f.hi));
+  assert.equal((await call('GET', '/analytics/sales-forecast?scope=planet')).status, 422);
+  const seas = (await call('GET', '/analytics/seasonality')).json.data;
+  assert.ok(Array.isArray(seas.seasons) && Array.isArray(seas.events));
   const dead = (await call('GET', '/inventory/dead-stock')).json.data.products;
   assert.ok(dead.every((x) => x.is_dead_stock));
 });

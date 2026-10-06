@@ -1,0 +1,212 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import {
+  type BacktestRow, choiceFa, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getRestockSignals, getSeasonalProfile, getWeekly,
+  METHOD_FA, SEASON_FA, SIGNAL_FA,
+} from '@/modules/forecast';
+
+export const dynamic = 'force-dynamic';
+
+const W = 720, H = 230, PAD = { top: 22, right: 12, bottom: 26, left: 44 };
+
+/** Weekly revenue: actuals, then the forecast with its 80% band. Server-rendered SVG; the table below has every number. */
+function ForecastChart({ actual, forecast }: { actual: { week_start: string; value: number }[]; forecast: { week_start: string; yhat: number; lo: number; hi: number }[] }) {
+  const n = actual.length + forecast.length;
+  const max = Math.max(1, ...actual.map((a) => a.value), ...forecast.map((f) => f.hi)) * 1.05;
+  const iw = W - PAD.left - PAD.right, ih = H - PAD.top - PAD.bottom;
+  const x = (i: number) => PAD.left + (n <= 1 ? iw / 2 : (i / (n - 1)) * iw);
+  const y = (v: number) => PAD.top + ih - (Math.max(0, v) / max) * ih;
+  const a0 = actual.length;
+  const line = (pts: [number, number][]) => pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+  const band = forecast.length
+    ? `${line(forecast.map((f, i) => [x(a0 + i), y(f.hi)]))} ${forecast.map((f, i) => [x(a0 + forecast.length - 1 - i), y(forecast[forecast.length - 1 - i].lo)]).map(([px, py]) => `L${px.toFixed(1)},${py.toFixed(1)}`).join(' ')} Z`
+    : '';
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="فروش هفتگی و پیش‌بینی" direction="ltr" style={{ width: '100%', height: 'auto', direction: 'ltr' }}>
+      {[0, 0.5, 1].map((t) => (
+        <g key={t}>
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(t * max)} y2={y(t * max)} stroke="var(--border)" />
+          <text x={PAD.left - 6} y={y(t * max) + 4} fontSize="11" textAnchor="end" fill="var(--muted)">{faDec(Math.round((t * max) / 1e5) / 10)}</text>
+        </g>
+      ))}
+      <text x={PAD.left - 6} y={12} fontSize="10" textAnchor="start" fill="var(--muted)">میلیون تومان</text>
+      {band && <path d={band} fill="var(--series-2)" opacity="0.18" />}
+      <path d={line(actual.map((a, i) => [x(i), y(a.value)]))} fill="none" stroke="var(--series-1)" strokeWidth="2" />
+      {forecast.length > 0 && <path d={line([[x(a0 - 1), y(actual[a0 - 1]?.value ?? 0)], ...forecast.map((f, i) => [x(a0 + i), y(f.yhat)] as [number, number])])}
+        fill="none" stroke="var(--series-2)" strokeWidth="2" strokeDasharray="5 4" />}
+      <line x1={x(a0 - 0.5)} x2={x(a0 - 0.5)} y1={PAD.top} y2={PAD.top + ih} stroke="var(--muted)" strokeDasharray="2 3" />
+      <text x={x(a0 - 0.5) - 4} y={H - 8} fontSize="10" textAnchor="end" fill="var(--muted)">گذشته</text>
+      <text x={x(a0 - 0.5) + 4} y={H - 8} fontSize="10" fill="var(--muted)">پیش‌بینی</text>
+    </svg>
+  );
+}
+
+function BacktestTable({ rows, label }: { rows: BacktestRow[]; label: (b: BacktestRow) => string }) {
+  return (
+    <div className="table-wrap"><table>
+      <thead><tr><th>{'سری'}</th><th>روش</th><th className="num">خطای نسبی (WAPE)</th><th className="num">MASE</th><th className="num">سوگیری</th><th>انتخاب</th></tr></thead>
+      <tbody>{rows.map((b, i) => (
+        <tr key={i}><td>{label(b)}</td><td>{METHOD_FA[b.method] ?? b.method}</td>
+          <td className="num">{b.wape == null ? '—' : faPct(b.wape)}</td><td className="num">{b.mase == null ? '—' : faDec(b.mase)}</td>
+          <td className="num">{b.bias == null ? '—' : faPct(b.bias)}</td><td>{b.chosen ? '✓ انتخاب‌شده' : (b.detail.unavailable ? 'داده کافی نیست' : '')}</td></tr>
+      ))}</tbody>
+    </table></div>
+  );
+}
+
+const METRIC_FA: Record<string, string> = { revenue: 'درآمد', net_profit: 'سود خالص', units: 'تعداد' };
+
+/** Sales forecast (PDF §21), restock signal and seasonal analysis (PDF §6). */
+export default async function ForecastPage() {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const asOf = analyticsAsOf();
+  const d = await withTenant(claims, async (db) => ({
+    run: await getLatestForecast(db, asOf), actual: await getWeekly(db, asOf, 'seller', 'revenue', 26), names: await getNames(db),
+    restock: await getRestockSignals(db, asOf), seasons: await getSeasonalProfile(db, asOf), events: await getEventEffect(db, asOf),
+    accuracy: await getForecastAccuracy(db, asOf),
+  }));
+  const run = d.run;
+  const sellerF = (m: string) => run?.forecasts.filter((f) => f.scope === 'seller' && f.metric === m) ?? [];
+  const rev = sellerF('revenue'), profit = sellerF('net_profit'), units = sellerF('units');
+  const chosen = (scope: string, metric: string, id: string | null = null) => run?.backtests.find((b) => b.scope === scope && b.metric === metric && b.scope_id === id && b.chosen);
+  const revChoice = chosen('seller', 'revenue');
+  const sum = (xs: { yhat: number }[], k = 4) => xs.slice(0, k).reduce((s, f) => s + f.yhat, 0);
+  const cats = [...new Set(run?.backtests.filter((b) => b.scope === 'category').map((b) => b.scope_id as string) ?? [])];
+  const seasonCats = [...new Set(d.seasons.map((s) => s.category_id as string))];
+  const shortfalls = d.restock.filter((r) => r.signal !== 'covered');
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>پیش‌بینی فروش و فصل</h1>
+          <div className="muted">{run ? `پیش‌بینی ${faDate(run.as_of)} · هفته شنبه تا جمعه · فقط فاکتورهای معتبر (GR-08)` : 'هنوز پیش‌بینی‌ای ساخته نشده است'}</div>
+        </div>
+        <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
+      </header>
+
+      {!run ? (
+        <p className="notice">Job هفتگی پیش‌بینی (<bdi dir="ltr">npm run job:forecast-sales</bdi>) هنوز اجرا نشده است.</p>
+      ) : (
+        <>
+          <section className="section" aria-labelledby="f-h">
+            <div className="section-head"><h2 id="f-h">درآمد هفتگی: ۲۶ هفته گذشته و ۱۲ هفته آینده</h2>
+              <span className="muted">روش: {METHOD_FA[revChoice?.method ?? ''] ?? '—'}</span></div>
+            <div className="kpi-grid">
+              <div className="kpi kpi-tile"><div className="kpi-label">درآمد ۴ هفته آینده</div><div className="kpi-value">{faTomanCompact(sum(rev))}</div>
+                <div className="kpi-note">بازه ۸۰٪: {faTomanCompact(rev.slice(0, 4).reduce((s, f) => s + f.lo, 0))} تا {faTomanCompact(rev.slice(0, 4).reduce((s, f) => s + f.hi, 0))}</div></div>
+              <div className="kpi kpi-tile"><div className="kpi-label">سود خالص ۴ هفته آینده</div><div className="kpi-value">{faTomanCompact(sum(profit))}</div>
+                <div className="kpi-note">{METHOD_FA[chosen('seller', 'net_profit')?.method ?? ''] ?? ''}</div></div>
+              <div className="kpi kpi-tile"><div className="kpi-label">تعداد فروش ۴ هفته آینده</div><div className="kpi-value">{faInt(Math.round(sum(units)))}</div>
+                <div className="kpi-note">{METHOD_FA[chosen('seller', 'units')?.method ?? ''] ?? ''}</div></div>
+              <div className="kpi kpi-tile"><div className="kpi-label">خطای آزمون گذشته</div><div className="kpi-value">{revChoice?.wape == null ? '—' : faPct(revChoice.wape)}</div>
+                <div className="kpi-note">میانگین خطای نسبی پیش‌بینی ۱ تا ۴ هفته از ۸ نقطه شروع اخیر</div></div>
+            </div>
+            <div className="card"><div className="card-body"><ForecastChart actual={d.actual} forecast={rev} /></div></div>
+            {revChoice && <p className="muted">{choiceFa(revChoice, run.backtests.filter((b) => b.scope === 'seller' && b.metric === 'revenue'))} بازه ۸۰٪ از خطاهای همین روش در آزمون گذشته ساخته شده، نه از فرض. این پیش‌بینی برای برنامه‌ریزی است و در هیچ پیامی به مشتری ادعا نمی‌شود (GR-05).</p>}
+            <details className="evidence"><summary>جدول ۱۲ هفته</summary>
+              <div className="table-wrap"><table>
+                <thead><tr><th>هفته از</th><th className="num">درآمد</th><th className="num">بازه ۸۰٪</th><th className="num">سود خالص</th><th className="num">تعداد</th></tr></thead>
+                <tbody>{rev.map((f, i) => (
+                  <tr key={f.week_start}><td>{faDate(f.week_start)}</td><td className="num">{faTomanCompact(f.yhat)}</td>
+                    <td className="num">{faTomanCompact(f.lo)} تا {faTomanCompact(f.hi)}</td>
+                    <td className="num">{profit[i] ? faTomanCompact(profit[i].yhat) : '—'}</td><td className="num">{units[i] ? faInt(Math.round(units[i].yhat)) : '—'}</td></tr>
+                ))}</tbody>
+              </table></div>
+            </details>
+          </section>
+
+          <section className="section" aria-labelledby="r-h">
+            <div className="section-head"><h2 id="r-h">موجودی در برابر تقاضای ۴ هفته آینده</h2>
+              <span className="muted">{shortfalls.length ? `${faInt(shortfalls.length)} کالا نیاز به بررسی` : 'همه کالاها پوشش دارند'}</span></div>
+            <div className="card"><div className="table-wrap"><table>
+              <thead><tr><th>کالا</th><th className="num">موجودی</th><th className="num">تقاضای پیش‌بینی‌شده</th><th className="num">حد بالای بازه</th><th>روش</th><th>وضعیت</th></tr></thead>
+              <tbody>{d.restock.map((r) => (
+                <tr key={r.product_id}><td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi></td><td className="num">{faInt(r.on_hand)}</td>
+                  <td className="num">{faDec(r.forecast_units)}</td><td className="num">{faDec(r.forecast_hi)}</td><td>{METHOD_FA[r.method] ?? r.method}</td>
+                  <td>{r.signal === 'covered' ? SIGNAL_FA.covered : <strong>{SIGNAL_FA[r.signal]}</strong>}</td></tr>
+              ))}</tbody>
+            </table></div></div>
+            <p className="muted">هشدار داشبورد است، نه پیام به مشتری (PDF §6). کالایی که داده کافی ندارد اینجا نیست.</p>
+          </section>
+
+          <section className="section" aria-labelledby="c-h">
+            <div className="section-head"><h2 id="c-h">دسته‌ها: ۴ هفته آینده</h2></div>
+            <div className="card"><div className="table-wrap"><table>
+              <thead><tr><th>دسته</th><th className="num">درآمد</th><th className="num">تعداد</th><th>روش (درآمد)</th><th className="num">خطای آزمون</th></tr></thead>
+              <tbody>{cats.map((id) => {
+                const f = (m: string) => run.forecasts.filter((x) => x.scope === 'category' && x.scope_id === id && x.metric === m);
+                const c = chosen('category', 'revenue', id);
+                return (
+                  <tr key={id}><td>{d.names.categories[id] ?? id}</td><td className="num">{f('revenue').length ? faTomanCompact(sum(f('revenue'))) : '—'}</td>
+                    <td className="num">{f('units').length ? faInt(Math.round(sum(f('units')))) : '—'}</td><td>{METHOD_FA[c?.method ?? ''] ?? '—'}</td>
+                    <td className="num">{c?.wape == null ? '—' : faPct(c.wape)}</td></tr>
+                );
+              })}</tbody>
+            </table></div></div>
+          </section>
+
+          <section className="section" aria-labelledby="b-h">
+            <div className="section-head"><h2 id="b-h">آزمون روش‌ها (کل فروشگاه)</h2></div>
+            <div className="card"><BacktestTable rows={run.backtests.filter((b) => b.scope === 'seller')} label={(b) => METRIC_FA[b.metric]} /></div>
+            <p className="muted">هر روش از ۸ هفته اخیر، فقط با داده قبل از آن هفته، ۱ تا ۴ هفته جلوتر را پیش‌بینی کرده است. WAPE = جمع خطای مطلق ÷ جمع فروش واقعی؛ MASE بالاتر از ۱ یعنی بدتر از «همان هفته قبل» در داده آموزش؛ سوگیری منفی یعنی کم‌برآوردی. روشی جای میانگین متحرک را می‌گیرد که دست‌کم ۲٪ خطای کمتری داشته باشد. نسخه <bdi dir="ltr">{run.model_version}</bdi>.</p>
+          </section>
+        </>
+      )}
+
+      {d.accuracy.length > 0 && (
+        <section className="section" aria-labelledby="a-h">
+          <div className="section-head"><h2 id="a-h">دقت پیش‌بینی‌های گذشته (ارزیابی زنده)</h2></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>سری</th><th className="num">چند هفته جلوتر</th><th className="num">تعداد هفته</th><th className="num">WAPE</th><th className="num">سوگیری</th><th className="num">داخل بازه ۸۰٪</th></tr></thead>
+            <tbody>{d.accuracy.filter((a) => a.scope === 'seller').map((a, i) => (
+              <tr key={i}><td>{METRIC_FA[a.metric]}</td><td className="num">{faInt(a.horizon_weeks)}</td><td className="num">{faInt(a.weeks)}</td>
+                <td className="num">{a.wape == null ? '—' : faPct(a.wape)}</td><td className="num">{a.bias == null ? '—' : faPct(a.bias)}</td><td className="num">{faPct(a.inside_band)}</td></tr>
+            ))}</tbody>
+          </table></div></div>
+        </section>
+      )}
+
+      <section className="section" aria-labelledby="s-h">
+        <div className="section-head"><h2 id="s-h">فصلی‌بودن دسته‌ها</h2></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th>دسته</th>{['spring', 'summer', 'autumn', 'winter'].map((s) => <th key={s} className="num">{SEASON_FA[s]}</th>)}<th>فصل اعلام‌شده کالاها</th></tr></thead>
+          <tbody>{seasonCats.map((id) => {
+            const rs = d.seasons.filter((s) => s.category_id === id);
+            return (
+              <tr key={id}><td>{rs[0]?.category_name}</td>
+                {['spring', 'summer', 'autumn', 'winter'].map((s) => {
+                  const r = rs.find((x) => x.season === s);
+                  return <td key={s} className="num">{!r || r.confidence === 'insufficient' ? '—' : `${faDec(r.season_index)}${r.confidence === 'low' ? '*' : ''}`}</td>;
+                })}
+                <td>{rs[0]?.declared_season ? SEASON_FA[rs[0].declared_season] ?? rs[0].declared_season : 'ثبت نشده'}</td></tr>
+            );
+          })}</tbody>
+        </table></div></div>
+        <p className="muted">شاخص = تعداد فروش روزانه در آن فصل ÷ میانگین کل دسته (۱ یعنی معمولی). * یعنی آن فصل فقط یک بار در تاریخچه دیده شده و شاخص، روند و فصل را از هم جدا نمی‌کند (اطمینان کم). پیش‌بینی فصلی واقعی دست‌کم دو سال داده لازم دارد.</p>
+      </section>
+
+      <section className="section" aria-labelledby="e-h">
+        <div className="section-head"><h2 id="e-h">رویدادهای تقویم</h2></div>
+        {d.events.length === 0 ? <p className="notice">رویدادی در تقویم نیست.</p> : (
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>رویداد</th><th>تاریخ</th><th>وضعیت</th><th className="num">اثر بر فروش روزانه</th><th>مبنا</th></tr></thead>
+            <tbody>{d.events.map((e) => (
+              <tr key={e.event_id}><td>{e.title}</td><td>{faDate(e.event_date)}{e.end_date ? ` تا ${faDate(e.end_date)}` : ''}</td>
+                <td>{e.status === 'past' ? 'گذشته' : e.status === 'ongoing' ? 'در جریان' : 'پیش رو'}</td>
+                <td className="num">{e.effect == null ? '—' : `${Number(e.effect) >= 0 ? '+' : ''}${faPct(e.effect)}`}</td>
+                <td>{e.status === 'past' ? `${faTomanCompact(e.event_daily_revenue)} در روز در برابر ${faTomanCompact(e.baseline_daily_revenue)} در ۲۸ روز قبل`
+                  : e.past_events_of_type > 0 ? `میانگین ${faInt(e.past_events_of_type)} رویداد گذشته از همین نوع` : 'رویداد مشابه گذشته‌ای نیست؛ عددی ادعا نمی‌شود'}</td></tr>
+            ))}</tbody>
+          </table></div></div>
+        )}
+        <p className="muted">اثر رویداد در عدد پیش‌بینی وارد نمی‌شود؛ فقط کنار آن نمایش داده می‌شود تا با تکرار رویدادها شواهد کافی جمع شود.</p>
+      </section>
+    </main>
+  );
+}

@@ -122,6 +122,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="topbar-actions">
           <Link href="/kpi" className="btn">شاخص‌ها (KPI)</Link>
+          <Link href="/forecast" className="btn">پیش‌بینی فروش</Link>
           <Link href="/models" className="btn">مدل‌ها</Link>
           <Link href="/import" className="btn">ورود داده</Link>
           <form action="/api/logout" method="post">

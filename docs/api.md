@@ -26,6 +26,7 @@
 | | `GET /analytics/predictions?model=churn_logreg\|next_purchase_30d\|clv_180d&min=` | عضو | مشتریان به ترتیب پیش‌بینی آخرین روز امتیازدهی؛ CLV در `predicted_value` (تومان) |
 | | `GET /analytics/sales-forecast?scope=seller\|category\|product` | عضو | آخرین پیش‌بینی هفتگی با بازه ۸۰٪، آزمون روش‌ها و دلیل انتخاب، سیگنال تأمین، دقت زنده |
 | | `GET /analytics/seasonality` | عضو | شاخص فصل‌های شمسی هر دسته (با تعداد دفعات دیده‌شدن) و اثر رویدادهای تقویم |
+| | `GET /analytics/bundles` | عضو | قواعد با p فیشر، q (BH)، بازه Lift و پایداری؛ قواعد دسته؛ باندل‌های پیشنهادی با پله تخفیف و نقطه سربه‌سر؛ عملکرد باندل‌های فعال |
 | Models | `GET /models` | عضو | ثبت مدل‌ها (قهرمان اول): معیارهای اعتبارسنجی در برابر قاعده، کالیبراسیون، دلیل تصمیم؛ اجراهای اخیر با تأخیر و PSI |
 | Suggestions | `GET /suggestions?status=` | عضو | |
 | | `POST /suggestions/{id}/approve` `{note?}` · `reject` `{note}` | مالک | GR-07 |
@@ -40,6 +41,9 @@
 | Loyalty | `GET /loyalty/account?customer_id=` · `GET /loyalty/tiers` | عضو | امتیاز، رده و انقضای آن، رده بعدی؛ آستانه و مزایای رده‌ها |
 | | `POST /loyalty/redeem` `{customer_id, points}` | عضو | تبدیل امتیاز به اعتبار کیف پول؛ کلید Idempotency همان کلید دفتر امتیاز است |
 
+| Bundles | `GET /bundles` | عضو | باندل‌های ثبت‌شده |
+| | `POST /bundles` `{antecedent_product_id, consequent_product_id, discount_pct}` | عضو | پیشنهاد؛ جفت باید قابل پیشنهاد و تخفیف با سقف افزایش سودآور باشد (GR-06) وگرنه 422؛ جفت با پیشنهاد زنده 409 |
+| | `POST /bundles/{id}/decide` `{decision: approve\|reject\|retire, note?}` | مالک | GR-07؛ رد و پایان با دلیل |
 | Referral | `GET /referrals?status=` | عضو | ثبت‌های رفرال با امتیاز و دلایل تقلب |
 | | `POST /referrals/invite` `{customer_id}` | مالک | دعوت تأییدشده؛ واجدشرایط‌بودن (PDF §9) در SQL |
 | | `POST /referrals/register` `{customer_id, referral_code}` | عضو | هنگام ثبت‌نام؛ امتیاز تقلب؛ هدیه خرید اول معرفی‌شده |

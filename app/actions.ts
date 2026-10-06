@@ -10,6 +10,8 @@ import { decideSuggestion } from '@/modules/suggestions';
 import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
 import { redeemPoints } from '@/modules/loyalty';
 import { decideReferral, inviteReferral } from '@/modules/referral';
+import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
+import { analyticsAsOf } from '@/lib/as-of';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -152,4 +154,30 @@ export async function decideSuggestionAction(formData: FormData) {
   if (decision === 'reject' && !note) throw new Error('برای رد پیشنهاد دلیل لازم است.');
   await withTenant(claims, (db) => decideSuggestion(db, id, decision === 'approve', note));
   revalidatePath('/');
+}
+
+/** A member proposes a bundle from the candidates; the discount must be profitable at the uplift cap (GR-06, checked in SQL). */
+export async function proposeBundleAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const a = String(formData.get('antecedent') ?? ''), b = String(formData.get('consequent') ?? ''), key = String(formData.get('key') ?? '');
+  const pct = Number(formData.get('discountPct') ?? 0);
+  if (!UUID_RE.test(a) || !UUID_RE.test(b) || !KEY_RE.test(key) || !Number.isFinite(pct) || pct < 0 || pct > 100) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => proposeBundle(db, analyticsAsOf(), a, b, pct, `ui-bundle:${key}`));
+  revalidatePath('/basket');
+  redirect('/basket#offers-h');
+}
+
+/** The owner approves, rejects (with a reason) or retires (with a reason) a bundle (GR-07). */
+export async function decideBundleAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره باندل تصمیم می‌گیرد.');
+  const id = String(formData.get('bundleId') ?? '');
+  const decision = String(formData.get('decision') ?? '');
+  const note = String(formData.get('note') ?? '').trim() || null;
+  if (!UUID_RE.test(id) || !['approve', 'reject', 'retire'].includes(decision)) throw new Error('درخواست نامعتبر');
+  if (decision !== 'approve' && !note) throw new Error('رد یا پایان باندل دلیل لازم دارد.');
+  await withTenant(claims, (db) => decideBundle(db, id, decision as 'approve' | 'reject' | 'retire', note));
+  revalidatePath('/basket');
+  redirect('/basket#offers-h');
 }

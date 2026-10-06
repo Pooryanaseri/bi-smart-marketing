@@ -109,6 +109,24 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.ok(sf.forecast.forecasts.every((f) => f.lo <= f.yhat && f.yhat <= f.hi));
   assert.equal((await call('GET', '/analytics/sales-forecast?scope=planet')).status, 422);
   const seas = (await call('GET', '/analytics/seasonality')).json.data;
+  const bd = (await call('GET', '/analytics/bundles')).json.data;
+  assert.ok(bd.rules.length > 0 && bd.rules.every((r) => Number(r.q_value) >= Number(r.p_value) - 1e-6));
+  const cand = bd.candidates[0];
+  if (cand) {
+    const loss = cand.ladder.find((s) => !s.profitable_at_cap);
+    if (loss) {
+      const bad = await call('POST', '/bundles', { tok: STAFF, body: { antecedent_product_id: cand.antecedent_product_id, consequent_product_id: cand.consequent_product_id, discount_pct: loss.discount_pct } });
+      assert.equal(bad.status, 422, 'GR-06: a loss-making bundle discount is refused');
+    }
+    const made = await call('POST', '/bundles', { tok: STAFF, body: { antecedent_product_id: cand.antecedent_product_id, consequent_product_id: cand.consequent_product_id, discount_pct: 0 } });
+    assert.ok([201, 409].includes(made.status), JSON.stringify(made.json));
+    if (made.status === 201) {
+      const id = made.json.data.bundle.bundle_id;
+      assert.equal((await call('POST', `/bundles/${id}/decide`, { tok: STAFF, body: { decision: 'approve' } })).status, 403);
+      assert.equal((await call('POST', `/bundles/${id}/decide`, { body: { decision: 'reject' } })).status, 422, 'a rejection needs a reason');
+      assert.equal((await call('POST', `/bundles/${id}/decide`, { body: { decision: 'approve' } })).json.data.result.status, 'approved');
+    }
+  }
   assert.ok(Array.isArray(seas.seasons) && Array.isArray(seas.events));
   const dead = (await call('GET', '/inventory/dead-stock')).json.data.products;
   assert.ok(dead.every((x) => x.is_dead_stock));

@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+import { asClaims, asRole, clearSuggestions, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -20,7 +20,7 @@ const all = () => asRole(db, 'none', async () =>
   (await db.query('SELECT * FROM public.smart_suggestions WHERE seller_id = $1', [A])).rows, 'app_worker');
 
 /** Fresh slate inside the transaction: the dev DB may already hold suggestions from the nightly job. */
-const clear = () => asRole(db, 'none', () => db.query('DELETE FROM public.smart_suggestions'), 'app_worker');
+const clear = () => asRole(db, 'none', () => clearSuggestions(db), 'app_worker');
 
 test('only the job generates; it is idempotent per (type, target, day)', async () => {
   for (const role of ['authenticated', 'anon']) {
@@ -145,7 +145,7 @@ test('only the owner decides; a rejection needs a reason; decisions are audited'
   try {
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(JOB(A))]);
     await db.query('SET LOCAL ROLE app_worker');
-    await db.query('SET LOCAL ROLE NONE'); await db.query('DELETE FROM public.smart_suggestions'); await db.query('SET LOCAL ROLE app_worker');
+    await db.query('SET LOCAL ROLE NONE'); await clearSuggestions(db); await db.query('SET LOCAL ROLE app_worker');
     await db.query("SELECT public.generate_suggestions($1::date)", [SEED_ANCHOR]);
     await db.query('SET LOCAL ROLE authenticated');
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(tenant(A))]);

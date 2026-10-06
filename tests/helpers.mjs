@@ -61,3 +61,12 @@ export async function expectSqlError(db, sql, params, code) {
   }
   throw new Error(`expected an error from: ${sql}`);
 }
+
+/**
+ * Empties smart_suggestions inside the caller's (rolled-back) transaction. Outcome rows from the
+ * nightly job reference suggestions, so they go first. Needs a role that may delete both.
+ */
+export async function clearSuggestions(db) {
+  await db.query('DELETE FROM public.action_outcome_logs WHERE suggestion_id IS NOT NULL');
+  await db.query('DELETE FROM public.smart_suggestions');
+}

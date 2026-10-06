@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client } from './helpers.mjs';
+import { asClaims, asRole, clearSuggestions, client } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const JOB = { sub: '00000000-0000-0000-0000-00000000a0b4', role: 'authenticated', seller_id: A };
@@ -22,7 +22,7 @@ const call = (sql, params) => asWorker(async () => (await q1(sql, params)).r);
 /** Clean slate inside the transaction, messaging switched on for the seller. */
 async function prepare() {
   await asOwnerDb(async () => {
-    await db.query('DELETE FROM public.smart_suggestions');
+    await clearSuggestions(db);
     await db.query('UPDATE public.messaging_settings SET messaging_enabled = true WHERE seller_id = $1', [A]);
   });
   await call('SELECT public.generate_suggestions($1::date) AS r', [SEED_ANCHOR]);

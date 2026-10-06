@@ -112,6 +112,9 @@ jobs:
       - name: Wallet expiry job (nothing to expire on a fresh seed; must succeed for every seller)
         run: npm run job:wallet-expiry
 
+      - name: API idempotency purge job
+        run: npm run job:purge-idempotency
+
       - name: Demo campaigns through the real workflow
         run: npm run demo:campaigns
 
@@ -126,3 +129,6 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: REST API v1 end to end (built app over HTTP; runtime login, random JWT secret)
+        run: npm run test:api

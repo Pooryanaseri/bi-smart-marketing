@@ -37,7 +37,7 @@ export const TENANT_TABLES = [
   'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events', 'analytics_settings',
   'job_runs', 'product_affinity_rules',
   'events_calendar', 'messaging_settings', 'campaigns', 'campaign_assignments', 'campaign_logs', 'action_outcome_logs',
-  'wallet_accounts', 'wallet_transactions', 'wallet_allocations',
+  'wallet_accounts', 'wallet_transactions', 'wallet_allocations', 'api_idempotency_keys',
 ];
 
 /** Run fn as another role inside the current transaction, then switch back. */

@@ -1,0 +1,170 @@
+// REST API v1 end to end (PDF §20): the built app (`next start`) over real HTTP.
+// Run after `npm run build` with RUNTIME_DATABASE_URL pointing at a throwaway, seeded
+// database (CI): writes here are committed. A random JWT_SECRET is made per run.
+//   npm run test:api
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { signHs256 } from '../../src/lib/session-tokens.mjs';
+import { seedUuid } from '../../scripts/seed.mjs';
+
+const PORT = 3210 + Math.floor(Math.random() * 500);
+const BASE = `http://127.0.0.1:${PORT}/api/v1`;
+const SECRET = randomBytes(32).toString('hex');
+const A = seedUuid('seller:negarin');
+const B = seedUuid('seller:arian');
+let server;
+
+const token = (seller, key, role) => signHs256({
+  sub: seedUuid(`user:${key}:${role}`), role: 'authenticated', aud: 'authenticated', iss: 'api-e2e',
+  seller_id: seller, ...(role === 'owner' ? { seller_role: 'owner' } : {}),
+  iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600,
+}, SECRET);
+const OWNER = token(A, 'negarin', 'owner');
+const STAFF = token(A, 'negarin', 'staff');
+const OWNER_B = token(B, 'arian', 'owner');
+
+async function call(method, path, { tok = OWNER, body, key = randomUUID(), headers = {} } = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { ...(tok ? { authorization: `Bearer ${tok}` } : {}), ...(method !== 'GET' && key ? { 'idempotency-key': key } : {}),
+               ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, headers: res.headers, json: await res.json().catch(() => null) };
+}
+
+before(async () => {
+  if (!process.env.RUNTIME_DATABASE_URL) throw new Error('RUNTIME_DATABASE_URL is required (a throwaway, seeded database)');
+  server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT), '-H', '127.0.0.1'], {
+    env: { ...process.env, JWT_SECRET: SECRET, SUPABASE_URL: '', ANALYTICS_AS_OF: '2026-10-01', RATE_LIMIT_PER_MIN: '1000',
+           NODE_ENV: 'production', DEV_LOGIN_ENABLED: 'false' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  server.stdout.on('data', (d) => { log += d; });
+  server.stderr.on('data', (d) => { log += d; });
+  for (let i = 0; i < 120; i++) {
+    try { await fetch(`http://127.0.0.1:${PORT}/login`); return; } catch { await new Promise((r) => setTimeout(r, 500)); }
+  }
+  throw new Error(`server did not start:\n${log}`);
+});
+after(() => server?.kill('SIGTERM'));
+
+test('no token: 401; a forged token: 401', async () => {
+  assert.equal((await call('GET', '/customers', { tok: null })).status, 401);
+  const forged = signHs256({ sub: seedUuid('user:negarin:owner'), role: 'authenticated', aud: 'authenticated', seller_id: A, seller_role: 'owner',
+    exp: Math.floor(Date.now() / 1000) + 600 }, randomBytes(32).toString('hex'));   // a key the server does not know
+  assert.equal((await call('GET', '/customers', { tok: forged })).status, 401);
+});
+
+test('customers: a seller sees only its own; another seller\'s customer is 404', async () => {
+  const mine = await call('GET', '/customers?limit=200', { tok: STAFF });
+  assert.equal(mine.status, 200);
+  assert.ok(mine.json.data.customers.length > 0);
+  assert.ok(mine.json.data.customers.every((c) => c.code.startsWith('NG-')), 'only negarin codes');
+  const theirs = (await call('GET', '/customers?limit=1', { tok: OWNER_B })).json.data.customers[0];
+  assert.equal((await call('GET', `/customers/${theirs.id}`, { tok: STAFF })).status, 404);
+  assert.equal((await call('GET', '/customers/not-a-uuid')).status, 404);
+  const one = mine.json.data.customers[0];
+  const detail = await call('GET', `/customers/${one.id}`);
+  assert.equal(detail.json.data.customer.code, one.code);
+  assert.ok('wallet_balance' in detail.json.data.customer);
+  assert.equal((await call('GET', `/customers/${one.id}/recommendations`)).status, 200);
+});
+
+test('analytics: every endpoint answers with evidence-bearing data for the pinned day', async () => {
+  for (const p of ['rfm', 'segments', 'profitability', 'forecast', 'inventory', 'market-basket', 'campaign-effectiveness', 'benchmark']) {
+    const r = await call('GET', `/analytics/${p}`, { tok: STAFF });
+    assert.equal(r.status, 200, `${p}: ${JSON.stringify(r.json)}`);
+  }
+  const seg = (await call('GET', '/analytics/segments')).json.data;
+  assert.equal(seg.as_of, '2026-10-01');
+  assert.ok(seg.segments.some((s) => s.segment === 'At Risk'));
+  const rfm = (await call('GET', '/analytics/rfm?segment=VIP&limit=5')).json.data;
+  assert.ok(rfm.customers.every((c) => c.segment === 'VIP' && c.evidence));
+  assert.equal((await call('GET', '/analytics/rfm?as_of=yesterday')).status, 422);
+  for (const p of ['dead-stock', 'restock-alerts', 'velocity']) assert.equal((await call('GET', `/inventory/${p}`)).status, 200, p);
+  const dead = (await call('GET', '/inventory/dead-stock')).json.data.products;
+  assert.ok(dead.every((x) => x.is_dead_stock));
+});
+
+test('writes need an Idempotency-Key; a cookie write from another origin is refused', async () => {
+  const c = (await call('GET', '/customers?limit=1')).json.data.customers[0];
+  const noKey = await call('POST', `/customers/${c.id}/consent`, { body: { channel: 'sms', granted: false }, key: null });
+  assert.equal(noKey.status, 400);
+  const res = await fetch(`${BASE}/customers/${c.id}/consent`, {
+    method: 'POST',
+    headers: { cookie: `bi_session=${OWNER}`, origin: 'https://evil.example', 'idempotency-key': randomUUID(), 'content-type': 'application/json' },
+    body: JSON.stringify({ channel: 'sms', granted: false }),
+  });
+  assert.equal(res.status, 403);
+});
+
+test('wallet: owner credits, staff cannot; a retry replays; a reused key with another body is 422; no overspend', async () => {
+  const c = (await call('GET', '/customers?limit=1')).json.data.customers[0];
+  const body = { customer_id: c.id, amount: 30000, reason: 'آزمون API' };
+  assert.equal((await call('POST', '/wallet/credit', { tok: STAFF, body })).status, 403);
+  const key = randomUUID();
+  const first = await call('POST', '/wallet/credit', { body, key });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  const again = await call('POST', '/wallet/credit', { body, key });
+  assert.equal(again.headers.get('idempotent-replayed'), 'true');
+  assert.deepEqual(again.json, first.json);
+  assert.equal((await call('POST', '/wallet/credit', { body: { ...body, amount: 99999 }, key })).status, 422);
+  const bal = (await call('GET', `/wallet?customer_id=${c.id}`)).json.data.balance;
+  const over = await call('POST', '/wallet/debit', { tok: STAFF, body: { customer_id: c.id, amount: bal + 1, reason: 'بیش از موجودی' } });
+  assert.equal(over.status, 422);
+  assert.equal(over.json.error.code, 'rule_violated');
+  const spend = await call('POST', '/wallet/debit', { tok: STAFF, body: { customer_id: c.id, amount: 1000, reason: 'خرید' } });
+  assert.equal(spend.status, 200);
+  const tx = (await call('GET', `/wallet/transactions?customer_id=${c.id}`)).json.data.transactions;
+  assert.equal(tx[0].transaction_type, 'debit');
+});
+
+test('consent and archive: withdraw a channel; archiving is one-way', async () => {
+  const c = (await call('GET', '/customers?limit=200')).json.data.customers.find((x) => x.consent_sms && !x.archived_for_marketing && !x.erased);
+  const w = await call('POST', `/customers/${c.id}/consent`, { tok: STAFF, body: { channel: 'sms', granted: false } });
+  assert.equal(w.status, 200);
+  assert.equal(w.json.data.consent.consent_sms, false);
+  const g = await call('POST', `/customers/${c.id}/consent`, { tok: STAFF, body: { channel: 'sms', granted: true, evidence: 'فرم شماره ۱۲' } });
+  assert.equal(g.status, 403, 'only the owner grants');
+  const a = await call('POST', `/customers/${c.id}/archive-marketing`, { tok: STAFF });
+  assert.equal(a.json.data.customer.archived_for_marketing, true);
+  assert.equal((await call('POST', `/customers/${c.id}/consent`, { body: { channel: 'email', granted: true, evidence: 'فرم شماره ۱۲' } })).status, 404);
+});
+
+test('suggestions: only the owner decides; a rejection needs a reason; execute is the job\'s', async (t) => {
+  const list = (await call('GET', '/suggestions?status=pending_approval', { tok: STAFF })).json.data.suggestions;
+  const s = list[0];
+  // a fresh CI database has pending suggestions from the suggestions job; a re-run may have approved them all
+  if (!s) { t.skip('no pending suggestion left in this database (re-run)'); return; }
+  assert.equal((await call('POST', `/suggestions/${s.id}/approve`, { tok: STAFF })).status, 403);
+  assert.equal((await call('POST', `/suggestions/${s.id}/reject`, { body: {} })).status, 422);
+  assert.equal((await call('POST', `/suggestions/${s.id}/execute`)).status, 409, 'not approved yet');
+  const ok = await call('POST', `/suggestions/${s.id}/approve`, { body: { note: 'API' } });
+  assert.equal(ok.json.data.result.status, 'approved');
+  assert.equal((await call('POST', `/suggestions/${s.id}/execute`)).status, 202);
+});
+
+test('campaigns: create a draft, launch runs the gates, results are honest before measurement', async () => {
+  const created = await call('POST', '/campaigns', { tok: STAFF, body: {
+    name: 'API آزمون', objective: 'winback', segments: ['At Risk'], message: 'سلام، مجموعه جدید رسیده است؛ خوشحال می‌شویم سری بزنید.',
+  } });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const id = created.json.data.campaign.id;
+  assert.equal(created.json.data.campaign.status, 'draft');
+  assert.equal((await call('POST', `/campaigns/${id}/launch`, { tok: STAFF })).status, 403, 'only the owner launches');
+  const launch = await call('POST', `/campaigns/${id}/launch`);
+  assert.ok([200, 202].includes(launch.status), JSON.stringify(launch.json));
+  const got = (await call('GET', `/campaigns/${id}`)).json.data.campaign;
+  assert.ok(['approved', 'running', 'pending_approval'].includes(got.status));
+  const res = (await call('GET', `/campaigns/${id}/results`)).json.data;
+  assert.equal(res.measured, false);
+  const bad = await call('POST', '/campaigns', { body: { name: 'x', objective: 'nope', message: 'سلام' } });
+  assert.equal(bad.status, 422);
+  const urgent = await call('POST', '/campaigns', { body: { name: 'فوری', objective: 'winback', segments: ['At Risk'], message: 'فقط امروز! آخرین فرصت' } });
+  const ul = await call('POST', `/campaigns/${urgent.json.data.campaign.id}/launch`);
+  assert.equal(ul.status, 422, 'fake urgency never passes the gate (GR-05)');
+});

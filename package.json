@@ -16,6 +16,7 @@
     "migrate:status": "node --env-file-if-exists=.env.local scripts/migrate.mjs status",
     "seed": "node --env-file-if-exists=.env.local scripts/seed.mjs",
     "test": "node --env-file-if-exists=.env.local --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
+    "test:api": "node --test tests/e2e/api-v1.e2e.mjs",
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
     "db:login-roles": "node --env-file-if-exists=.env.local scripts/db-login-roles.mjs",
     "job:affinity": "node --env-file-if-exists=.env.local scripts/jobs/refresh-affinity.mjs",
@@ -27,7 +28,8 @@
     "job:execute-suggestions": "node --env-file-if-exists=.env.local scripts/jobs/execute-suggestions.mjs",
     "job:outcomes": "node --env-file-if-exists=.env.local scripts/jobs/record-suggestion-outcomes.mjs",
     "job:wallet-expiry": "node --env-file-if-exists=.env.local scripts/jobs/expire-wallet.mjs",
-    "job:nightly": "npm run job:wallet-expiry && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:suggestions && npm run job:execute-suggestions"
+    "job:purge-idempotency": "node --env-file-if-exists=.env.local scripts/jobs/purge-idempotency.mjs",
+    "job:nightly": "npm run job:wallet-expiry && npm run job:purge-idempotency && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:suggestions && npm run job:execute-suggestions"
   },
   "dependencies": {
     "next": "15.5.27",

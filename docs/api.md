@@ -1,0 +1,37 @@
+# REST API v1 (PDF §20)
+
+پایه: `/api/v1`. همه پاسخ‌ها JSON هستند: موفق `{ "data": … }`، خطا `{ "error": { "code", "message" } }`.
+
+## احراز هویت و قواعد مشترک
+- `Authorization: Bearer <access token>` (همان توکن Supabase Auth) یا کوکی نشست. `seller_id` فقط از توکن خوانده می‌شود؛ هر کوئری با نقش `authenticated` و RLS اجرا می‌شود، پس هر فروشنده فقط داده خودش را می‌بیند (ردیف فروشنده دیگر = 404).
+- هر درخواست نوشتنی (POST) سرآیند `Idempotency-Key` (۸ تا ۲۰۰ نویسه) می‌خواهد (GR-04). تکرار با همان کلید و همان بدنه همان پاسخ را برمی‌گرداند (`Idempotent-Replayed: true`) و چیزی را دوباره اجرا نمی‌کند؛ همان کلید با بدنه دیگر = 422. کلیدها ۳۰ روز نگه داشته می‌شوند (`npm run job:purge-idempotency`).
+- نوشتن با کوکی فقط از همان مبدأ پذیرفته است (CSRF)؛ با Bearer محدودیت مبدأ ندارد.
+- محدودیت نرخ: `RATE_LIMIT_PER_MIN` برای هر کاربر در هر نمونه سرور (پیش‌فرض ۳۰۰؛ پاسخ 429 با `Retry-After`).
+- `as_of=YYYY-MM-DD` روز تحلیل (پیش‌فرض امروز به وقت تهران یا `ANALYTICS_AS_OF`)؛ فهرست‌ها `limit` (۱ تا ۲۰۰) و `offset` دارند.
+- نگاشت خطا: 401 بدون ورود، 403 نقش ناکافی، 404 یافت‌نشده، 409 وضعیت نامعتبر، 422 ورودی نامعتبر یا قاعده کسب‌وکار (مثلاً کمبود موجودی کیف پول، فوریت جعلی)، 429، 500 (بدون جزئیات؛ شناسه درخواست در لاگ).
+
+## Endpointها
+| گروه | Endpoint | نقش | توضیح |
+|---|---|---|---|
+| Customers | `GET /customers?q=` | عضو | فهرست مشتریان |
+| | `GET /customers/{id}` | عضو | پروفایل، رضایت هر کانال، موجودی کیف پول |
+| | `GET /customers/{id}/rfm` | عضو | امتیازها، سگمنت و شواهد (GR-09) |
+| | `GET /customers/{id}/recommendations` | عضو | پیشنهادهای هوشمند مشتری با شواهد |
+| | `POST /customers/{id}/consent` `{channel, granted, evidence?}` | لغو: عضو؛ ثبت: مالک با مدرک | |
+| | `POST /customers/{id}/archive-marketing` | عضو | خروج یک‌طرفه از بازاریابی |
+| Analytics | `GET /analytics/rfm?segment=` · `segments` · `profitability?days=` · `forecast` · `inventory` · `market-basket?active=` · `campaign-effectiveness` · `benchmark` | عضو | فقط فاکتورهای معتبر (GR-08)؛ سود پس از تخفیف و کیف پول |
+| Suggestions | `GET /suggestions?status=` | عضو | |
+| | `POST /suggestions/{id}/approve` `{note?}` · `reject` `{note}` | مالک | GR-07 |
+| | `POST /suggestions/{id}/execute` | عضو | اجرا فقط از Job (`job:execute-suggestions`) و از دروازه‌های کمپین؛ تأییدشده = 202، وگرنه 409 |
+| Campaigns | `POST /campaigns` | عضو | ساخت پیش‌نویس (فیلدهای PDF §13) → 201 |
+| | `GET /campaigns/{id}` · `GET /campaigns/{id}/results` | عضو | نتیجه افزایشی نسبت به گروه کنترل |
+| | `POST /campaigns/{id}/launch` | مالک | پیش‌نویس از دروازه‌ها می‌گذرد (رضایت، GR-05، GR-06، ریسک)؛ نیاز به تأیید = 202؛ ردشده = 422؛ تأییدشده ارسال می‌شود |
+| Wallet | `GET /wallet?customer_id=` · `GET /wallet/transactions?customer_id=` | عضو | |
+| | `POST /wallet/credit` `{customer_id, amount, reason, expires_at?}` | مالک | کلید Idempotency همان کلید دفتر کیف پول است |
+| | `POST /wallet/debit` `{customer_id, amount, reason, invoice_id?}` | عضو | هرگز بیش از موجودی یا مانده فاکتور |
+| Inventory | `GET /inventory/dead-stock` · `restock-alerts` · `velocity` | عضو | با شواهد هر سیگنال |
+
+Loyalty، Referral و Competitors در فازهای ۳ و ۵ اضافه می‌شوند.
+
+## آزمون
+`npm run test:api` اپ ساخته‌شده را با `next start` بالا می‌آورد و همه گروه‌ها را روی HTTP واقعی می‌آزماید (توکن‌ها با یک `JWT_SECRET` تصادفی همان اجرا امضا می‌شوند). فقط روی پایگاه داده آزمایشی اجرا شود (CI)؛ نوشتن‌ها ثبت می‌شوند.

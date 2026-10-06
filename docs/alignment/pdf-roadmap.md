@@ -25,7 +25,7 @@
 | ۱۷. رقبا و Ghost Shopper | — | فاز ۵ (آخر، پس از بررسی قانونی) |
 | ۱۸. KPI | فروش و سود، مشتری جدید/بازگشتی، خرید تکراری، مرجوعی (`0019`)؛ KPIهای کمپین در کارت هر کمپین؛ بقیه در فاز ۲ و ۳ | `sales_summary` |
 | ۱۹. امنیت و حریم خصوصی | عمده موارد انجام شده؛ رضایت جدا برای پیامک و ایمیل (`0022`) | RLS، نقش‌ها، کاربر کم‌امتیاز، ممیزی، رضایت هر کانال، حذف داده، ورود واقعی |
-| ۲۰. API و Job | Job‌ها بخشی؛ REST API نه | فاز ۲ |
+| ۲۰. API و Job | REST API v1 برای Customers، Analytics، Suggestions، Campaigns، Wallet، Inventory (`docs/api.md`)؛ Idempotency-Key برای هر نوشتن (`0027`)؛ Loyalty/Referral/Competitors در فاز ۳ و ۵؛ Job‌های شبانه ایدمپوتنت و tenant-aware | `app/api/v1`، `src/lib/api.ts` |
 | ۲۱. مدل‌سازی، UI، تست، Observability | فاز ۱ مدل‌سازی؛ داشبورد واحد | — |
 
 ## فاز ۰ (این مرحله) — نگاشت مدل داده PDF

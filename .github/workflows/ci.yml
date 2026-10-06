@@ -95,6 +95,12 @@ jobs:
       - name: Market Basket job is idempotent (second run reuses)
         run: npm run job:affinity -- --as-of=2026-10-01 | tee /tmp/job2.log && ! grep -q computed /tmp/job2.log
 
+      - name: Smart suggestions job (after analytics and basket rules)
+        run: npm run job:suggestions -- --as-of=2026-10-01
+
+      - name: Smart suggestions job is idempotent (second run creates nothing)
+        run: npm run job:suggestions -- --as-of=2026-10-01 | tee /tmp/sugg2.log && ! grep -qE ": [1-9][0-9]* new" /tmp/sugg2.log
+
       - name: Demo campaigns through the real workflow
         run: npm run demo:campaigns
 

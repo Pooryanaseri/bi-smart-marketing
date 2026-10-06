@@ -1,0 +1,74 @@
+// Decision & Action Engine: smart suggestions — public contract (GR-02; PDF §14).
+// Rules, expected value and risk are computed in SQL (generate_suggestions).
+import type { PoolClient } from 'pg';
+
+export type SuggestionStatus = 'draft' | 'pending_approval' | 'approved' | 'rejected' | 'scheduled' | 'executed' | 'expired' | 'cancelled';
+export interface Suggestion {
+  id: string; customerId: string | null; productId: string | null; customerCode: string | null; customerName: string | null;
+  productName: string | null; engine: string; type: string; title: string; description: string; reasonCode: string;
+  reason: Record<string, unknown>; confidence: number; expectedRevenue: number; expectedCost: number; expectedNetProfit: number;
+  risk: 'low' | 'medium' | 'high'; channel: string; tone: string; incentive: string; ladderStep: number | null;
+  status: SuggestionStatus; decisionNote: string | null; generatedAt: string; expiresAt: string;
+}
+
+const SQL = `
+  SELECT s.*, cu.code AS customer_code, nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') AS customer_name,
+         pr.name AS product_name
+  FROM public.smart_suggestions s
+  LEFT JOIN public.customers cu ON cu.seller_id = s.seller_id AND cu.id = s.customer_id
+  LEFT JOIN public.products pr ON pr.seller_id = s.seller_id AND pr.id = s.product_id`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const map = (r: any): Suggestion => ({
+  id: r.id, customerId: r.customer_id, productId: r.product_id, customerCode: r.customer_code, customerName: r.customer_name,
+  productName: r.product_name, engine: r.engine, type: r.suggestion_type, title: r.title, description: r.description,
+  reasonCode: r.reason_code, reason: r.reason_metadata_json, confidence: Number(r.confidence_score),
+  expectedRevenue: Number(r.expected_revenue), expectedCost: Number(r.expected_cost), expectedNetProfit: Number(r.expected_net_profit),
+  risk: r.risk_level, channel: r.recommended_channel, tone: r.recommended_tone, incentive: r.recommended_incentive,
+  ladderStep: r.ladder_step, status: r.status, decisionNote: r.decision_note,
+  generatedAt: new Date(r.generated_at).toISOString(), expiresAt: new Date(r.expires_at).toISOString(),
+});
+
+/** Open suggestions (awaiting a decision or ready), most valuable first. */
+export async function getOpenSuggestions(db: PoolClient, limit = 30): Promise<Suggestion[]> {
+  const { rows } = await db.query(`${SQL}
+    WHERE s.status IN ('pending_approval', 'approved', 'scheduled') AND s.expires_at > now()
+    ORDER BY (s.status = 'pending_approval') DESC, s.expected_net_profit DESC, s.generated_at DESC LIMIT $1`, [limit]);
+  return rows.map(map);
+}
+
+export async function getCustomerSuggestions(db: PoolClient, customerId: string): Promise<Suggestion[]> {
+  const { rows } = await db.query(`${SQL} WHERE s.customer_id = $1 ORDER BY s.generated_at DESC LIMIT 20`, [customerId]);
+  return rows.map(map);
+}
+
+/** Counts of the latest run, including explicit "no action" decisions. */
+export async function getSuggestionSummary(db: PoolClient): Promise<{ type: string; status: string; n: number }[]> {
+  const { rows } = await db.query(`SELECT suggestion_type AS type, status, count(*)::int AS n FROM public.smart_suggestions
+    WHERE generated_at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 1, 2`);
+  return rows;
+}
+
+export async function decideSuggestion(db: PoolClient, id: string, approve: boolean, note: string | null) {
+  const { rows } = await db.query('SELECT public.decide_suggestion($1, $2, $3) AS r', [id, approve, note]);
+  return rows[0].r as { decided: boolean; status?: string; reason?: string };
+}
+
+export const TYPE_LABEL: Record<string, string> = {
+  winback: 'بازگشت', reactivation: 'فعال‌سازی دوباره', vip_care: 'خدمت ویژه VIP', welcome: 'خوشامد', cross_sell: 'فروش مکمل',
+  dead_stock_clearance: 'کالای راکد', restock_alert: 'تأمین موجودی', no_action: 'بدون اقدام',
+};
+export const RISK_META: Record<Suggestion['risk'], { label: string; tone: string }> = {
+  low: { label: 'ریسک کم', tone: 'success' }, medium: { label: 'ریسک متوسط', tone: 'warning' }, high: { label: 'ریسک بالا', tone: 'danger' },
+};
+export const TONE_LABEL: Record<string, string> = {
+  exclusive: 'انحصاری و محترمانه', encouraging: 'ترغیب‌کننده', empathetic: 'همدلانه', welcoming: 'خوش‌آمدگویانه', transparent: 'شفاف', neutral: '—',
+};
+export const INCENTIVE_LABEL: Record<string, string> = {
+  none: 'بدون مشوق', gift: 'هدیه', free_shipping: 'ارسال رایگان', wallet_credit: 'شارژ کیف پول', discount: 'تخفیف',
+};
+export const LADDER = ['پیام خدماتی', 'درخواست بازخورد', 'شارژ کیف پول', 'تخفیف هدفمند', 'توقف پیام‌رسانی'];
+export const STATUS_LABEL: Record<SuggestionStatus, string> = {
+  draft: 'پیش‌نویس', pending_approval: 'منتظر تأیید مالک', approved: 'تأییدشده', rejected: 'ردشده', scheduled: 'زمان‌بندی‌شده',
+  executed: 'اجراشده', expired: 'منقضی', cancelled: 'بدون اقدام',
+};

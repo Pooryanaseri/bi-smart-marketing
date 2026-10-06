@@ -1,0 +1,176 @@
+// Migration 0020: Decision & Action Engine, smart suggestions (PDF §14, §10, §15).
+// Rolled-back transactions on the dev database.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
+import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+
+const A = seedUuid('seller:negarin');
+const B = seedUuid('seller:arian');
+const JOB = (seller) => ({ sub: '00000000-0000-0000-0000-00000000a0b3', role: 'authenticated', seller_id: seller });
+let db;
+
+before(async () => { db = client(); await db.connect(); });
+after(() => db.end());
+
+const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
+const generate = (asOf = SEED_ANCHOR) => asRole(db, 'app_worker', async () =>
+  (await q1('SELECT public.generate_suggestions($1::date) AS r', [asOf])).r, 'app_worker');
+const all = () => asRole(db, 'none', async () =>
+  (await db.query('SELECT * FROM public.smart_suggestions WHERE seller_id = $1', [A])).rows, 'app_worker');
+
+/** Fresh slate inside the transaction: the dev DB may already hold suggestions from the nightly job. */
+const clear = () => asRole(db, 'none', () => db.query('DELETE FROM public.smart_suggestions'), 'app_worker');
+
+test('only the job generates; it is idempotent per (type, target, day)', async () => {
+  for (const role of ['authenticated', 'anon']) {
+    assert.equal((await q1("SELECT has_function_privilege($1, 'public.generate_suggestions(date)', 'EXECUTE') AS x", [role])).x, false);
+  }
+  await asClaims(db, JOB(A), async () => {
+    await clear();
+    const first = await generate();
+    assert.ok(first.created > 0);
+    assert.equal((await generate()).created, 0);
+    const keys = (await all()).map((s) => s.idempotency_key);
+    assert.equal(new Set(keys).size, keys.length);
+  }, 'app_worker');
+});
+
+test('each segment maps to the prompt\'s action and tone; every row carries its evidence', async () => {
+  await asClaims(db, JOB(A), async () => {
+    await clear();
+    await generate();
+    const rows = await all();
+    const segOf = new Map((await asRole(db, 'none', async () =>
+      (await db.query('SELECT customer_id, segment, marketing_consent FROM public.customer_rfm($1::date) WHERE seller_id = $2', [SEED_ANCHOR, A])).rows,
+    'app_worker')).map((r) => [r.customer_id, r]));
+    const expect = { 'At Risk': ['winback', 'empathetic'], Churned: ['reactivation', 'empathetic'], VIP: ['vip_care', 'exclusive'], New: ['welcome', 'welcoming'], Opportunity: ['cross_sell', 'encouraging'] };
+    for (const s of rows.filter((x) => x.customer_id && x.suggestion_type !== 'no_action')) {
+      const c = segOf.get(s.customer_id);
+      assert.equal(c.marketing_consent, true, 'only contactable customers get messages');
+      assert.deepEqual([s.suggestion_type, s.recommended_tone], expect[c.segment], `${c.segment}`);
+      assert.equal(s.reason_metadata_json.segment, c.segment);
+      assert.ok(s.reason_code && s.description);
+    }
+    // VIP: service, never a discount (GR-06)
+    assert.ok(rows.filter((s) => s.suggestion_type === 'vip_care').every((s) => s.recommended_incentive === 'none'));
+    // Others get nothing
+    assert.ok(!rows.some((s) => s.customer_id && segOf.get(s.customer_id)?.segment === 'Others'));
+  }, 'app_worker');
+});
+
+test('expected net profit = uplift x AOV x margin - message cost; not positive -> explicit no action', async () => {
+  await asClaims(db, JOB(A), async () => {
+    await clear();
+    await generate();
+    for (const s of (await all()).filter((x) => x.suggestion_type === 'winback')) {
+      const m = s.reason_metadata_json;
+      const e = Math.round((Number(m.uplift.used_uplift_pp) / 100) * Number(m.aov) * Number(m.margin)) - Number(m.message_cost);
+      assert.equal(Number(s.expected_net_profit), e);
+      assert.ok(e > 0);
+    }
+    // make every message unprofitable: a huge message cost
+    await clear();
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET cost_per_message_sms = 90000000 WHERE seller_id = $1', [A]), 'app_worker');
+    await generate();
+    const rows = await all();
+    const msgTypes = rows.filter((s) => ['winback', 'reactivation', 'cross_sell'].includes(s.suggestion_type));
+    assert.equal(msgTypes.length, 0);
+    const none = rows.filter((s) => s.suggestion_type === 'no_action');
+    assert.ok(none.length > 0);
+    assert.ok(none.every((s) => s.reason_code === 'expected_net_profit_not_positive' && s.status === 'cancelled' && s.recommended_channel === 'none'));
+  }, 'app_worker');
+});
+
+test('cross-sell only suggests an in-stock product the customer has not bought, from an active rule', async () => {
+  await asClaims(db, JOB(A), async () => {
+    await clear();
+    // the test must not depend on which day the nightly basket job last ran
+    await asRole(db, 'app_worker', () => db.query('SELECT public.refresh_product_affinity_rules($1::date)', [SEED_ANCHOR]), 'app_worker');
+    await generate();
+    const xs = (await all()).filter((s) => s.suggestion_type === 'cross_sell');
+    assert.ok(xs.length > 0);
+    for (const s of xs) {
+      const bought = await asRole(db, 'none', async () => (await q1(`SELECT count(*)::int n FROM public.invoices i JOIN public.invoice_items it ON it.invoice_id = i.id
+        WHERE i.customer_id = $1 AND it.product_id = $2 AND i.status = 'completed'`, [s.customer_id, s.product_id])).n, 'app_worker');
+      assert.equal(bought, 0);
+      assert.ok(Number(s.reason_metadata_json.on_hand) > 0);
+      assert.equal(s.reason_metadata_json.rule.consequent_product_id, s.product_id);
+    }
+  }, 'app_worker');
+});
+
+test('escalation ladder: failures move to wallet credit (needs approval), then discount, then stop', async () => {
+  await asClaims(db, JOB(A), async () => {
+    await clear();
+    await generate();
+    const wb = (await all()).find((s) => s.suggestion_type === 'winback');
+    const cust = wb.customer_id;
+    const fail = async (n) => {
+      await clear();
+      await asRole(db, 'none', async () => {
+        for (let i = 0; i < n; i++) {
+          await db.query(`INSERT INTO public.smart_suggestions (seller_id, customer_id, engine, suggestion_type, title, description, reason_code,
+            reason_metadata_json, confidence_score, risk_level, recommended_channel, recommended_tone, recommended_incentive, status,
+            idempotency_key, expires_at, executed_at, result_type)
+            VALUES ($1, $2, 'customer', 'winback', 't', 'd', 'segment_at_risk', '{}', 0.5, 'low', 'sms', 'empathetic', 'none', 'executed',
+                    $3, now(), now() - interval '20 days', 'no_purchase')`, [A, cust, `old:${i}`]);
+        }
+      }, 'app_worker');
+      await generate();
+      return (await all()).find((s) => s.customer_id === cust && s.status !== 'executed');
+    };
+    let s = await fail(2);
+    assert.deepEqual([s.ladder_step, s.recommended_incentive, s.risk_level, s.status], [2, 'wallet_credit', 'medium', 'pending_approval']);
+    s = await fail(3);
+    assert.deepEqual([s.ladder_step, s.recommended_incentive, s.risk_level, s.status], [3, 'discount', 'high', 'pending_approval']);
+    s = await fail(4);
+    assert.deepEqual([s.suggestion_type, s.reason_code, s.status], ['no_action', 'escalation_exhausted', 'cancelled']);
+  }, 'app_worker');
+});
+
+test('inventory engine raises dashboard alerts, never customer messages', async () => {
+  await asClaims(db, JOB(A), async () => {
+    await clear();
+    await generate();
+    const inv = (await all()).filter((s) => s.engine === 'inventory');
+    assert.ok(inv.some((s) => s.suggestion_type === 'dead_stock_clearance'));
+    assert.ok(inv.every((s) => s.recommended_channel === 'dashboard' && s.customer_id === null));
+    assert.ok(inv.filter((s) => s.suggestion_type === 'dead_stock_clearance').every((s) => s.status === 'pending_approval'));
+  }, 'app_worker');
+});
+
+test('only the owner decides; a rejection needs a reason; decisions are audited', async () => {
+  await db.query('BEGIN');
+  try {
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(JOB(A))]);
+    await db.query('SET LOCAL ROLE app_worker');
+    await db.query('SET LOCAL ROLE NONE'); await db.query('DELETE FROM public.smart_suggestions'); await db.query('SET LOCAL ROLE app_worker');
+    await db.query("SELECT public.generate_suggestions($1::date)", [SEED_ANCHOR]);
+    await db.query('SET LOCAL ROLE authenticated');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(tenant(A))]);
+    const pending = await q1("SELECT id FROM public.smart_suggestions WHERE status = 'pending_approval' LIMIT 1");
+    await expectSqlError(db, 'SELECT public.decide_suggestion($1, true)', [pending.id], '42501');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+    await expectSqlError(db, "SELECT public.decide_suggestion($1, false, ' ')", [pending.id], '22023');
+    const r = (await q1("SELECT public.decide_suggestion($1, false, 'باندل را خودم می‌چینم') AS r", [pending.id])).r;
+    assert.deepEqual(r, { decided: true, status: 'rejected' });
+    const again = (await q1('SELECT public.decide_suggestion($1, true) AS r', [pending.id])).r;
+    assert.equal(again.reason, 'not_pending');
+    const audit = await q1("SELECT action, after FROM public.audit_log WHERE entity = 'suggestion' AND entity_id = $1 ORDER BY seq DESC LIMIT 1", [pending.id]);
+    assert.equal(audit.after.status, 'rejected');
+    // tenants cannot write suggestions directly
+    await expectSqlError(db, "UPDATE public.smart_suggestions SET status = 'approved'", [], '42501');
+  } finally {
+    await db.query('ROLLBACK');
+  }
+});
+
+test('another seller never sees A\'s suggestions', async () => {
+  await asClaims(db, JOB(A), async () => {
+    await generate();
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(B))]);
+    await db.query('SET LOCAL ROLE authenticated');
+    assert.equal((await q1('SELECT count(*)::int n FROM public.smart_suggestions WHERE seller_id = $1', [A])).n, 0);
+  }, 'app_worker');
+});

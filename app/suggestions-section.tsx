@@ -1,0 +1,99 @@
+import Link from 'next/link';
+import { faInt, faPct, faTomanCompact } from '@/lib/format';
+import { INCENTIVE_LABEL, LADDER, RISK_META, TONE_LABEL, TYPE_LABEL, type Suggestion } from '@/modules/suggestions';
+import { decideSuggestionAction } from './actions';
+
+/** Decision & Action Engine (PDF §14): every open suggestion with its evidence (GR-09). */
+export function SuggestionsSection({ items, summary, canDecide }: {
+  items: Suggestion[]; summary: { type: string; status: string; n: number }[]; canDecide: boolean;
+}) {
+  const noAction = summary.filter((s) => s.type === 'no_action').reduce((a, s) => a + s.n, 0);
+  const pending = items.filter((s) => s.status === 'pending_approval').length;
+  return (
+    <section className="section" aria-labelledby="sugg-h">
+      <div className="section-head">
+        <h2 id="sugg-h">پیشنهادهای هوشمند</h2>
+        <span className="muted">
+          {faInt(items.length)} باز · {faInt(pending)} منتظر تأیید · {faInt(noAction)} «بدون اقدام» با دلیل در ۷ روز اخیر
+        </span>
+      </div>
+      {items.length === 0 ? (
+        <div className="card"><div className="empty">پیشنهاد بازی نیست. Job شبانه پیشنهادها را از سگمنت‌ها، موجودی و قواعد سبد خرید می‌سازد.</div></div>
+      ) : (
+        <div className="card"><div className="table-wrap"><table className="sugg-table">
+          <thead><tr><th>پیشنهاد</th><th>هدف</th><th>کانال و لحن</th><th className="num">سود خالص مورد انتظار</th><th>وضعیت</th><th>چرا؟</th></tr></thead>
+          <tbody>{items.slice(0, VISIBLE).map((s) => <Row key={s.id} s={s} canDecide={canDecide} />)}</tbody>
+        </table></div>
+        {items.length > VISIBLE && (
+          <details className="evidence" style={{ padding: '8px 12px' }}>
+            <summary>نمایش {faInt(items.length - VISIBLE)} پیشنهاد دیگر</summary>
+            <div className="table-wrap"><table className="sugg-table">
+              <tbody>{items.slice(VISIBLE).map((s) => <Row key={s.id} s={s} canDecide={canDecide} />)}</tbody>
+            </table></div>
+          </details>
+        )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const VISIBLE = 10;
+
+function Row({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
+  return (
+    <tr>
+              <td>
+                <div><span className="badge info">{TYPE_LABEL[s.type] ?? s.type}</span> {s.title}</div>
+                <div className="muted wrap" style={{ fontSize: 12 }}>{s.description}</div>
+              </td>
+              <td>
+                {s.customerId
+                  ? <Link href={`/customers/${s.customerId}`}>{s.customerName ?? s.customerCode}</Link>
+                  : s.productName}
+              </td>
+              <td className="wrap" style={{ fontSize: 13 }}>
+                {s.channel === 'dashboard' ? 'هشدار داشبورد' : s.channel === 'sms' ? 'پیامک' : '—'}{s.tone !== 'neutral' && ` · ${TONE_LABEL[s.tone]}`}
+                <div className="muted">{INCENTIVE_LABEL[s.incentive]}</div>
+              </td>
+              <td className="num">{s.engine === 'inventory' ? '—' : faTomanCompact(s.expectedNetProfit)}</td>
+              <td>
+                <span className={`badge ${RISK_META[s.risk].tone}`}>{RISK_META[s.risk].label}</span>
+                <div className="muted" style={{ fontSize: 12 }}>{s.status === 'pending_approval' ? 'منتظر تأیید مالک' : 'تأییدشده'}</div>
+                {s.status === 'pending_approval' && canDecide && (
+                  <form action={decideSuggestionAction} className="decide" style={{ marginBlockStart: 6 }}>
+                    <input type="hidden" name="suggestionId" value={s.id} />
+                    <input name="note" className="input" placeholder="توضیح (برای رد الزامی)" aria-label="توضیح تصمیم" />
+                    <button className="btn btn-primary" name="decision" value="approve" type="submit">تأیید</button>
+                    <button className="btn" name="decision" value="reject" type="submit">رد</button>
+                  </form>
+                )}
+              </td>
+              <td className="wrap"><Evidence s={s} /></td>
+            </tr>
+  );
+}
+
+function Evidence({ s }: { s: Suggestion }) {
+  const r = s.reason as Record<string, unknown> & { uplift?: Record<string, unknown>; ladder?: { step: number; previous_failures: number }; rule?: Record<string, unknown> };
+  return (
+    <details className="evidence">
+      <summary>شواهد</summary>
+      <ul>
+        {'segment' in r && <li>سگمنت {String(r.segment)} (R{faInt(r.r_score as number)} F{faInt(r.f_score as number)} M{faInt(r.m_score as number)})</li>}
+        {r.uplift && (
+          <li>
+            افزایش احتمال خرید: {faPct(Number(r.uplift.used_uplift_pp) / 100)}{' '}
+            {r.uplift.source === 'measured' ? `(سنجیده در ${faInt(r.uplift.measured_campaigns as number)} کمپین)` : '(اثبات‌نشده؛ پیش‌فرض تنظیمات)'}
+          </li>
+        )}
+        {r.rule && <li>قاعده سبد خرید: اطمینان {faPct(Number(r.rule.confidence))}، بالابری {String(r.rule.lift)}، نمونه {faInt(r.rule.sample_size as number)}</li>}
+        {'aov' in r && r.aov !== null && <li>میانگین سبد {faTomanCompact(r.aov as number)} · حاشیه {faPct(r.margin as number)} · هزینه پیام {faTomanCompact(r.message_cost as number)}</li>}
+        {r.ladder && <li>پله {faInt(r.ladder.step + 1)} از نردبان پیگیری ({LADDER[r.ladder.step]})؛ {faInt(r.ladder.previous_failures)} اقدام ناموفق قبلی</li>}
+        {'days_no_sale' in r && <li>{faInt(r.days_no_sale as number)} روز بدون فروش · موجودی {faInt(r.on_hand as number)} · ارزش {faTomanCompact(r.stock_value as number)}</li>}
+        {typeof r.formula === 'string' && <li dir="ltr" style={{ textAlign: 'end' }}>{String(r.formula)}</li>}
+        <li>اطمینان: {faPct(s.confidence)} · کد دلیل: <bdi dir="ltr">{s.reasonCode}</bdi></li>
+      </ul>
+    </details>
+  );
+}

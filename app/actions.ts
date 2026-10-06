@@ -6,6 +6,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
 import { eraseCustomer } from '@/modules/customer-intelligence';
+import { decideSuggestion } from '@/modules/suggestions';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -44,4 +45,17 @@ export async function eraseCustomerAction(formData: FormData) {
   const status = await withTenant(claims, (db) => eraseCustomer(db, customerId, reason));
   revalidatePath('/');
   redirect(`/?notice=${status}`);
+}
+
+/** Owner approves or rejects a pending smart suggestion (GR-07). The database re-checks owner + reason. */
+export async function decideSuggestionAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند درباره پیشنهاد تصمیم بگیرد.');
+  const id = String(formData.get('suggestionId') ?? '');
+  const decision = String(formData.get('decision') ?? '');
+  const note = String(formData.get('note') ?? '').trim() || null;
+  if (!UUID_RE.test(id) || (decision !== 'approve' && decision !== 'reject')) throw new Error('درخواست نامعتبر');
+  if (decision === 'reject' && !note) throw new Error('برای رد پیشنهاد دلیل لازم است.');
+  await withTenant(claims, (db) => decideSuggestion(db, id, decision === 'approve', note));
+  revalidatePath('/');
 }

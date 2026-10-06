@@ -15,12 +15,12 @@
 | ۷. Market Basket | انجام شده | `public.market_basket_rules` |
 | ۸. سودآوری و Price Intelligence | فقط دروازه GR-06 | فاز ۳ |
 | ۹. Referral | — | فاز ۳ |
-| ۱۰. Tone | — | فاز ۲ |
+| ۱۰. Tone | پروفایل لحن هر سگمنت در پیشنهادها (`0020`)؛ قالب متن پیام در بخش بعد | `generate_suggestions` |
 | ۱۱. Urgency و Calendar | ضد فوریت جعلی و اتصال به تقویم انجام شده؛ فعال‌سازی خودکار نه | فاز ۲ |
 | ۱۲. Wallet و Loyalty | — | فاز ۲ (کیف پول) و ۳ (وفاداری) |
 | ۱۳. Campaign و Control Group | انجام شده | `campaigns`، `campaign_assignments`، `measure_campaign` |
-| ۱۴. Decision و Action Engine | کمپین‌ها انجام شده؛ Smart Suggestions نه | فاز ۲ |
-| ۱۵. Learning Loop | سنجش نتیجه انجام شده؛ تشدید مرحله‌ای نه | فاز ۲ |
+| ۱۴. Decision و Action Engine | کمپین‌ها و Smart Suggestions با ریسک، تأیید، انقضا و «بدون اقدام» (`0020`)؛ اجرای پیام پیشنهاد در بخش بعد | `smart_suggestions` |
+| ۱۵. Learning Loop | سنجش کمپین؛ نردبان تشدید در پیشنهادها (`0020`)؛ ثبت نتیجه ۷روزه هر پیشنهاد در بخش بعد | — |
 | ۱۶. Internal Benchmark | انجام شد (`0019`): تجمیع شبانه، قاعده حداقل ۵ فروشگاه با RLS | `market_stats`، `my_benchmark` |
 | ۱۷. رقبا و Ghost Shopper | — | فاز ۵ (آخر، پس از بررسی قانونی) |
 | ۱۸. KPI | فروش و سود، مشتری جدید/بازگشتی، خرید تکراری، مرجوعی (`0019`)؛ KPIهای کمپین در کارت هر کمپین؛ بقیه در فاز ۲ و ۳ | `sales_summary` |

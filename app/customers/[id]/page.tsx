@@ -5,6 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { explainSegment, SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
+import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,10 +42,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
         WHERE i.customer_id = $1
         GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
-    return { c, rfm, invoices };
+    return { c, rfm, invoices, suggestions: await getCustomerSuggestions(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, invoices } = data;
+  const { c, rfm, invoices, suggestions } = data;
   const seg = rfm?.segment as Segment | undefined;
 
   return (
@@ -74,6 +75,24 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         </section>
       ) : (
         <p className="notice">این مشتری هنوز خرید معتبری ندارد، پس سگمنت ندارد.</p>
+      )}
+
+      {suggestions.length > 0 && (
+        <section className="section" aria-labelledby="cs-h">
+          <div className="section-head"><h2 id="cs-h">پیشنهادهای هوشمند این مشتری</h2></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>نوع</th><th>توضیح</th><th className="num">سود خالص مورد انتظار</th><th>ریسک</th><th>وضعیت</th></tr></thead>
+            <tbody>{suggestions.map((g) => (
+              <tr key={g.id}>
+                <td>{TYPE_LABEL[g.type] ?? g.type}</td>
+                <td className="wrap">{g.description}</td>
+                <td className="num">{faTomanCompact(g.expectedNetProfit)}</td>
+                <td><span className={`badge ${RISK_META[g.risk].tone}`}>{RISK_META[g.risk].label}</span></td>
+                <td>{STATUS_LABEL[g.status]}</td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        </section>
       )}
 
       <section className="section" aria-labelledby="hist-h">

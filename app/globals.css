@@ -185,3 +185,9 @@ table.ab th, table.ab td { white-space: normal; }
 .delta.down { color: var(--danger); }
 .two-col { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 860px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
+
+.sugg-table { table-layout: fixed; inline-size: 100%; }
+.sugg-table td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.sugg-table td:first-child, .sugg-table th:first-child { inline-size: 32%; }
+.sugg-table td:last-child, .sugg-table th:last-child { inline-size: 22%; }
+@media (max-width: 860px) { .sugg-table { table-layout: auto; min-inline-size: 720px; } }

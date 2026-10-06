@@ -30,8 +30,10 @@
 | | `POST /wallet/credit` `{customer_id, amount, reason, expires_at?}` | مالک | کلید Idempotency همان کلید دفتر کیف پول است |
 | | `POST /wallet/debit` `{customer_id, amount, reason, invoice_id?}` | عضو | هرگز بیش از موجودی یا مانده فاکتور |
 | Inventory | `GET /inventory/dead-stock` · `restock-alerts` · `velocity` | عضو | با شواهد هر سیگنال |
+| Loyalty | `GET /loyalty/account?customer_id=` · `GET /loyalty/tiers` | عضو | امتیاز، رده و انقضای آن، رده بعدی؛ آستانه و مزایای رده‌ها |
+| | `POST /loyalty/redeem` `{customer_id, points}` | عضو | تبدیل امتیاز به اعتبار کیف پول؛ کلید Idempotency همان کلید دفتر امتیاز است |
 
-Loyalty، Referral و Competitors در فازهای ۳ و ۵ اضافه می‌شوند.
+Referral و Competitors در ادامه فاز ۳ و فاز ۵ اضافه می‌شوند.
 
 ## آزمون
 `npm run test:api` اپ ساخته‌شده را با `next start` بالا می‌آورد و همه گروه‌ها را روی HTTP واقعی می‌آزماید (توکن‌ها با یک `JWT_SECRET` تصادفی همان اجرا امضا می‌شوند). فقط روی پایگاه داده آزمایشی اجرا شود (CI)؛ نوشتن‌ها ثبت می‌شوند.

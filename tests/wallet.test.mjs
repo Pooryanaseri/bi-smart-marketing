@@ -20,7 +20,9 @@ const r = async (sql, params) => (await q1(sql, params)).r;
 const key = () => `test-${randomUUID()}`;
 const inDays = (d) => new Date(Date.now() + d * DAY).toISOString();
 const customer = async (seller = A) => (await asRole(db, 'none', () => q1(
-  'SELECT id FROM public.customers WHERE seller_id = $1 AND erased_at IS NULL ORDER BY code LIMIT 1', [seller]))).id;
+  `SELECT c.id FROM public.customers c WHERE c.seller_id = $1 AND c.erased_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM public.wallet_accounts w WHERE w.customer_id = c.id AND w.balance > 0)
+    ORDER BY c.code LIMIT 1`, [seller]))).id;   // a customer with no wallet money (the dev DB may hold some)
 
 const credit = (c, amount, expires = null, k = key(), reason = 'هدیه آزمون') =>
   r('SELECT public.wallet_credit($1, $2, $3, $4, $5) AS r', [c, amount, reason, expires, k]);

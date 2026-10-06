@@ -5,7 +5,8 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
-import { creditWalletAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { creditWalletAction, redeemPointsAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
 import { randomUUID } from 'node:crypto';
 import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
@@ -59,10 +60,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
         WHERE i.customer_id = $1
         GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
-    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id) };
+    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, price, invoices, suggestions, wallet } = data;
+  const { c, rfm, price, invoices, suggestions, wallet, loyalty } = data;
   const seg = rfm?.segment as Segment | undefined;
   const canGrant = claims.seller_role === 'owner';
 
@@ -116,6 +117,36 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <p className="muted" style={{ marginBlockStart: 8 }}>هر کمپین فقط به مشتریانی می‌رود که برای همان کانال رضایت دارند. لینک لغو در پیامک فقط رضایت پیامک را برمی‌دارد.</p>
         </section>
       )}
+
+      <section className="section" aria-labelledby="loyalty-h">
+        <div className="section-head"><h2 id="loyalty-h">باشگاه مشتریان</h2>
+          {loyalty && <span className="muted">رده {loyalty.tier_name ?? '—'}{loyalty.tier_expires_at ? ` تا ${faDate(loyalty.tier_expires_at)}` : ''}</span>}</div>
+        {!loyalty ? (
+          <p className="notice">هنوز امتیازی محاسبه نشده است (Job شبانه وفاداری فقط خریدهای معتبرِ گذشته از بازه مرجوعی را امتیاز می‌دهد).</p>
+        ) : (
+          <div className="card"><div className="card-body">
+            <div className="sales-stats">
+              <div className="kpi"><div className="kpi-label">امتیاز قابل استفاده</div><div className="kpi-value">{faInt(loyalty.points_balance)}</div>
+                {loyalty.program && <div className="kpi-note">ارزش {faToman(loyalty.points_balance * loyalty.program.point_value_toman)}</div>}</div>
+              <div className="kpi"><div className="kpi-label">امتیاز کل از ابتدا</div><div className="kpi-value">{faInt(loyalty.lifetime_points)}</div></div>
+              <div className="kpi"><div className="kpi-label">امتیاز دوره رده</div><div className="kpi-value">{faInt(loyalty.qualifying_points)}</div>
+                {loyalty.next_tier && <div className="kpi-note">تا رده {loyalty.next_tier.name}: {faInt(Math.max(0, loyalty.next_tier.min_points - loyalty.qualifying_points))} امتیاز</div>}</div>
+            </div>
+            <p className="muted" style={{ marginBlock: '8px 0' }}>
+              مزایای رده: {[...Object.keys(BENEFIT_LABEL).filter((k) => loyalty.benefits[k] === true).map((k) => BENEFIT_LABEL[k]),
+                ...(Number(loyalty.benefits.points_multiplier ?? 1) > 1 ? [`${faDec(loyalty.benefits.points_multiplier as number)} برابر امتیاز`] : [])].join('، ') || 'امتیاز پایه'}
+            </p>
+            {loyalty.program && loyalty.points_balance >= loyalty.program.min_redeem_points && !c.erased && (
+              <form action={redeemPointsAction} className="inline-form" style={{ marginBlockStart: 12 }}>
+                <input type="hidden" name="customerId" value={c.id} />
+                <input type="hidden" name="key" value={randomUUID()} />
+                <input className="input" name="points" required inputMode="numeric" placeholder={`امتیاز (دست‌کم ${faInt(loyalty.program.min_redeem_points)})`} aria-label="امتیاز برای تبدیل" style={{ flexBasis: 160 }} />
+                <button className="btn" type="submit">تبدیل به اعتبار کیف پول</button>
+              </form>
+            )}
+          </div></div>
+        )}
+      </section>
 
       <section className="section" aria-labelledby="wallet-h">
         <div className="section-head"><h2 id="wallet-h">کیف پول</h2><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></div>

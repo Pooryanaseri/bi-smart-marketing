@@ -8,6 +8,7 @@ import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
 import { eraseCustomer, setChannelConsent } from '@/modules/customer-intelligence';
 import { decideSuggestion } from '@/modules/suggestions';
 import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
+import { redeemPoints } from '@/modules/loyalty';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -83,6 +84,19 @@ export async function creditWalletAction(formData: FormData) {
   await withTenant(claims, (db) => creditWallet(db, customerId, amount, reason, expires, `ui-credit:${key}`));
   revalidatePath(`/customers/${customerId}`);
   redirect(`/customers/${customerId}#wallet-h`);
+}
+
+/** Any member turns a customer's points into wallet credit at the customer's request (rules in SQL). */
+export async function redeemPointsAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const customerId = String(formData.get('customerId') ?? '');
+  const key = String(formData.get('key') ?? '');
+  const points = parseAmount(String(formData.get('points') ?? ''));
+  if (!UUID_RE.test(customerId) || !KEY_RE.test(key) || !(points > 0)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => redeemPoints(db, customerId, points, `ui-redeem:${key}`));
+  revalidatePath(`/customers/${customerId}`);
+  redirect(`/customers/${customerId}`);
 }
 
 /** Owner reverses a credit (what is left of it) or refunds a debit. */

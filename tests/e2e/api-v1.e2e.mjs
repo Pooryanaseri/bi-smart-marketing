@@ -89,6 +89,8 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.ok(rfm.customers.every((c) => c.segment === 'VIP' && c.evidence));
   assert.equal((await call('GET', '/analytics/rfm?as_of=yesterday')).status, 422);
   for (const p of ['dead-stock', 'restock-alerts', 'velocity']) assert.equal((await call('GET', `/inventory/${p}`)).status, 200, p);
+  const tiers = (await call('GET', '/loyalty/tiers')).json.data.tiers;
+  assert.deepEqual(tiers.map((t) => t.code), ['bronze', 'silver', 'gold'], 'the CI loyalty job created the default tiers');
   const dead = (await call('GET', '/inventory/dead-stock')).json.data.products;
   assert.ok(dead.every((x) => x.is_dead_stock));
 });

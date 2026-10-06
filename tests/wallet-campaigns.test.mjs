@@ -110,7 +110,7 @@ test('ladder step 2 end to end: owner approves the suggestion and the campaign; 
     // customers At Risk with two earlier no-purchase actions -> step 2
     // not messaged in the last 7 days (the campaign excludes those: recently_messaged_days = 7)
     const atRisk = (await db.query(
-      `SELECT r.customer_id FROM public.customer_rfm($1::date) r WHERE r.seller_id = $2 AND r.segment = 'At Risk'
+      `SELECT r.customer_id FROM public.customer_rfm($1::date) r WHERE r.seller_id = $2 AND r.segment IN ('At Risk', 'Churned')
           AND NOT EXISTS (SELECT 1 FROM public.campaign_logs l WHERE l.customer_id = r.customer_id
                            AND l.status NOT IN ('suppressed', 'failed') AND l.queued_at > app.day_start($1::date) - interval '7 days')
         ORDER BY r.customer_id`, [SEED_ANCHOR, A])).rows
@@ -147,6 +147,14 @@ test('ladder step 2 end to end: owner approves the suggestion and the campaign; 
       assert.deepEqual(await r("SELECT app.message_claims($1) AS r", [c.message]), []);
     }
     assert.equal((await campaignCredits(camps[0].id)).length, 0, 'nothing is credited before the campaign is approved');
+    // a tiny audience can land entirely in the random 20% control group; then nobody is credited and the
+    // crediting path is not exercised. Move one customer to treatment (the rest stay in control for the check below).
+    const treated = await q1("SELECT count(*)::int n FROM public.campaign_assignments WHERE campaign_id = ANY ($1) AND group_name = 'treatment'", [camps.map((c) => c.id)]);
+    if (treated.n === 0) {
+      await asRole(db, 'none', () => db.query(`UPDATE public.campaign_assignments SET group_name = 'treatment'
+        WHERE id = (SELECT id FROM public.campaign_assignments WHERE campaign_id = ANY ($1) AND group_name = 'control' ORDER BY id LIMIT 1)`,
+        [camps.map((c) => c.id)]));
+    }
     for (const c of camps) await db.query("SELECT public.decide_campaign($1, true, 'اعتبار کوچک')", [c.id]);
     const e2 = await asWorker(() => r('SELECT public.execute_suggestions($1::date, $2::timestamptz) AS r', [SEED_ANCHOR, NOW]));
     assert.equal(e2.campaigns_dispatched, camps.length);

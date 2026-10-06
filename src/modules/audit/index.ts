@@ -54,6 +54,8 @@ const FIELD_LABEL: Record<string, string> = {
   messaging_enabled: 'ارسال پیام', daily_message_cap: 'سقف روزانه', bulk_audience_threshold: 'آستانه ارسال انبوه',
   high_risk_threshold: 'آستانه ریسک', max_discount_pct: 'سقف تخفیف', large_discount_pct: 'آستانه تخفیف بزرگ',
   quiet_hours_start: 'شروع ساعت سکوت', quiet_hours_end: 'پایان ساعت سکوت', budget: 'بودجه', role: 'نقش',
+  wallet_credit_pct_of_aov: 'سهم شارژ کیف پول از میانگین سبد', wallet_credit_max: 'سقف شارژ کیف پول',
+  wallet_credit_valid_days: 'مهلت شارژ کیف پول', unproven_wallet_uplift_pp: 'اثر فرضی شارژ کیف پول',
 };
 
 /** One readable Persian line per entry, built only from the stored before/after. */

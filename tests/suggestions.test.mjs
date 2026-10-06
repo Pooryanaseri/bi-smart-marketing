@@ -120,8 +120,25 @@ test('escalation ladder: failures move to wallet credit (needs approval), then d
       await generate();
       return (await all()).find((s) => s.customer_id === cust && s.status !== 'executed');
     };
+    // a small credit (1% of AOV -> the 10,000 minimum tier) so step 2 is profitable for this customer
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET wallet_credit_pct_of_aov = 1 WHERE seller_id = $1', [A]), 'app_worker');
     let s = await fail(2);
     assert.deepEqual([s.ladder_step, s.recommended_incentive, s.risk_level, s.status], [2, 'wallet_credit', 'medium', 'pending_approval']);
+    const w = s.reason_metadata_json.wallet;
+    const aov = Number(s.reason_metadata_json.aov), m = Number(s.reason_metadata_json.margin);
+    // tier: the largest of 10k/20k/50k/100k/200k/500k not above 1% of AOV, at least 10k
+    const tier = Math.max(10_000, ...[10_000, 20_000, 50_000, 100_000, 200_000, 500_000].filter((t) => t <= aov * 0.01));
+    assert.equal(Number(w.credit_amount), tier);
+    // Δ = p1·AOV·m − p1·credit − p0·AOV·m − message cost (organic buyers spend the credit too)
+    const p0 = Number(w.organic_purchase_probability), p1 = Number(w.purchase_probability_with_credit);
+    const expected = p1 * aov * m - p1 * tier - p0 * aov * m - Number(s.reason_metadata_json.message_cost);
+    assert.ok(Math.abs(Number(s.expected_net_profit) - expected) <= 1 + aov * 0.001, `${s.expected_net_profit} vs ${expected}`);
+    assert.ok(Number(s.expected_net_profit) > 0);
+    // a credit larger than what it can earn is never proposed (GR-06)
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET wallet_credit_pct_of_aov = 30, wallet_credit_max = 500000 WHERE seller_id = $1', [A]), 'app_worker');
+    const big = await fail(2);
+    assert.deepEqual([big.suggestion_type, big.reason_code, big.status], ['no_action', 'expected_net_profit_not_positive', 'cancelled']);
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET wallet_credit_pct_of_aov = 1 WHERE seller_id = $1', [A]), 'app_worker');
     s = await fail(3);
     assert.deepEqual([s.ladder_step, s.recommended_incentive, s.risk_level, s.status], [3, 'discount', 'high', 'pending_approval']);
     s = await fail(4);

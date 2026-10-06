@@ -1,5 +1,5 @@
 import { decideCampaignAction, dispatchCampaignAction } from './actions';
-import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import {
   CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
   type Campaign, type IncentiveEstimate, type MeasurementEvidence,
@@ -48,6 +48,7 @@ function CampaignCard({ c, canDecide }: { c: Campaign; canDecide: boolean }) {
               {OBJECTIVE_LABEL[c.objective] ?? c.objective} · {CHANNEL_LABEL[c.channel] ?? c.channel} ·
               مخاطب: {c.segments.map((s) => SEGMENT_META[s as Segment]?.label ?? s).join('، ')}
               {c.discountPct > 0 ? ` · تخفیف ${faInt(c.discountPct)}٪` : ''}
+              {c.walletAmount ? ` · شارژ کیف پول ${faToman(c.walletAmount)} (${faInt(c.walletValidDays)} روز)` : ''}
             </div>
           </div>
           <span className={`badge ${status.tone}`}>{status.label}</span>
@@ -128,10 +129,12 @@ function EstimateDetails({ e }: { e: NonNullable<Campaign['risk']>['incentive_es
       <summary>محاسبه سود خالص افزایشی مورد انتظار: {faTomanCompact(e.expected_delta_net_profit)}</summary>
       <ul>
         <li>{faInt(e.treated_customers)} مشتری در گروه آزمون؛ احتمال خرید بدون پیشنهاد در پنجره: {faPct(e.avg_organic_purchase_probability)}</li>
-        <li>افزایش احتمال خرید به‌کاررفته: {faDec(e.expected_uplift_pp)} واحد درصد · تخفیف: {faInt(e.discount_pct)}٪</li>
+        <li>افزایش احتمال خرید به‌کاررفته: {faDec(e.expected_uplift_pp)} واحد درصد · {e.wallet_credit
+          ? <>شارژ کیف پول: {faToman(e.wallet_credit)} برای هر مشتری؛ اعتبار مورد انتظارِ خرج‌شده (خریداران ارگانیک هم خرج می‌کنند): {faTomanCompact(e.expected_credit_spent ?? 0)}</>
+          : <>تخفیف: {faInt(e.discount_pct ?? 0)}٪</>}</li>
         {e.uplift && <UpliftSource u={e.uplift} />}
         <li>میانگین سبد: {faTomanCompact(e.avg_order_value)} · حاشیه سود: {faPct(e.avg_margin)}</li>
-        <li>سود مورد انتظار با پیشنهاد {faTomanCompact(e.expected_profit_with_offer)} − بدون پیشنهاد {faTomanCompact(e.expected_profit_without_offer)} − هزینه پیام {faTomanCompact(e.message_cost)}</li>
+        <li>سود مورد انتظار با پیشنهاد {faTomanCompact(e.expected_profit_with_offer)} − بدون پیشنهاد {faTomanCompact(e.expected_profit_without_offer)}{e.wallet_credit ? <> − اعتبار خرج‌شده {faTomanCompact(e.expected_credit_spent ?? 0)}</> : null} − هزینه پیام {faTomanCompact(e.message_cost)}</li>
       </ul>
     </details>
   );
@@ -142,7 +145,7 @@ function UpliftSource({ u }: { u: NonNullable<IncentiveEstimate['uplift']> }) {
   if (u.source === 'measured') {
     return (
       <li>
-        منبع: {faInt(u.measured_campaigns)} کمپین تخفیفِ سنجیده‌شده همین فروشگاه — خرید گروه آزمون {faPct(u.treatment?.conversion_rate ?? null)} در برابر
+        منبع: {faInt(u.measured_campaigns)} کمپین سنجیده‌شده همین فروشگاه با همین نوع مشوق — خرید گروه آزمون {faPct(u.treatment?.conversion_rate ?? null)} در برابر
         کنترل {faPct(u.control?.conversion_rate ?? null)} (افزایش {faDec(u.measured_uplift_pp ?? null)} واحد؛ کران پایین ۹۵٪: {faDec(u.lower95_uplift_pp ?? null)}).
         عدد واردشده ({faDec(u.asserted_uplift_pp)}) فقط می‌تواند آن را کمتر کند.
       </li>
@@ -150,8 +153,8 @@ function UpliftSource({ u }: { u: NonNullable<IncentiveEstimate['uplift']> }) {
   }
   return (
     <li>
-      منبع: هنوز کمپین تخفیفِ سنجیده‌شده‌ای نیست؛ عدد واردشده ({faDec(u.asserted_uplift_pp)}) با سقف {faDec(u.cap_pp ?? null)} واحد محدود شد.
-      اگر این کمپین با گروه کنترل کافی سنجیده شود، کمپین‌های تخفیف بعدی به‌جای این فرض از نتیجه واقعی آن استفاده می‌کنند.
+      منبع: هنوز کمپین سنجیده‌شده‌ای با این نوع مشوق نیست؛ عدد واردشده ({faDec(u.asserted_uplift_pp)}) با سقف {faDec(u.cap_pp ?? null)} واحد محدود شد.
+      اگر این کمپین با گروه کنترل کافی سنجیده شود، کمپین‌های بعدی با همین مشوق به‌جای این فرض از نتیجه واقعی آن استفاده می‌کنند.
     </li>
   );
 }
@@ -182,7 +185,7 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
       </div>
       <p className="muted" style={{ marginBlockEnd: 0 }}>
         سود افزایشی = {faInt(m.treatment.customers)} × (میانگین آزمون − میانگین کنترل) = {faTomanCompact(m.incremental_net_profit)}،
-        منهای هزینه پیام {faTomanCompact(m.message_cost)}. خریدهای ارگانیک گروه کنترل از اثر کمپین کم شده است.
+        منهای هزینه پیام {faTomanCompact(m.message_cost)}{m.wallet_cost ? <> و اعتبار کیف پولِ خرج‌شده {faTomanCompact(m.wallet_cost)}</> : null}. خریدهای ارگانیک گروه کنترل از اثر کمپین کم شده است.
         {m.significant_95
           ? ` تفاوت نرخ خرید در سطح ۹۵٪ معنادار است (z = ${faDec(m.conversion_z_score)}).`
           : ` تفاوت نرخ خرید هنوز در سطح ۹۵٪ معنادار نیست (z = ${faDec(m.conversion_z_score)})؛ پیش از گسترش، با نمونه بزرگ‌تر تکرار کنید.`}

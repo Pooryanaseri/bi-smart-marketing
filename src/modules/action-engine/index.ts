@@ -21,6 +21,8 @@ export interface MeasurementEvidence {
   control: GroupResult;
   incremental_net_profit: number;
   message_cost: number;
+  /** credit actually spent from a wallet campaign (migration 0024); absent on older measurements */
+  wallet_cost?: number;
   delta_net_profit: number;
   uplift_pct: number | null;
   conversion_z_score: number | null;
@@ -32,7 +34,11 @@ export interface IncentiveEstimate {
   treated_customers: number;
   avg_organic_purchase_probability: number;
   expected_uplift_pp: number;
-  discount_pct: number;
+  discount_pct?: number;
+  /** wallet-credit campaigns (migration 0024) */
+  wallet_credit?: number;
+  valid_days?: number;
+  expected_credit_spent?: number;
   avg_order_value: number;
   avg_margin: number;
   expected_profit_with_offer: number;
@@ -64,6 +70,8 @@ export interface Campaign {
   message: string;
   incentiveType: string;
   discountPct: number;
+  walletAmount: number | null;
+  walletValidDays: number | null;
   controlGroupPct: number;
   attributionWindowDays: number;
   segments: string[];
@@ -108,6 +116,8 @@ export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
     message: r.message,
     incentiveType: r.incentive_type,
     discountPct: Number(r.incentive_discount_pct),
+    walletAmount: r.incentive_wallet_amount === null ? null : Number(r.incentive_wallet_amount),
+    walletValidDays: r.incentive_valid_days,
     controlGroupPct: r.control_group_pct,
     attributionWindowDays: r.attribution_window_days,
     segments: r.audience?.segments ?? [],

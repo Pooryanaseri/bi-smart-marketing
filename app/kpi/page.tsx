@@ -23,6 +23,8 @@ function show(v: KpiValue, name = ''): string {
     case 'units_per_day': return `${faDec(n)} در روز`;
     case 'score_0_100': return `${faDec(n)} از ۱۰۰`;
     case 'lift': return faDec(n);
+    case 'ms': return `${faInt(n)} میلی‌ثانیه`;
+    case 'psi': return `${faDec(n)}${n >= 0.2 ? ' (رانش)' : ''}`;
     default: return faInt(n);
   }
 }

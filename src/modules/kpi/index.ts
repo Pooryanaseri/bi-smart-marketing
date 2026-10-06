@@ -55,7 +55,7 @@ export const KPI_LABEL: Record<string, string> = {
   suggestion_profit: 'سود خرید پس از پیشنهاد', rule_quality: 'کیفیت قواعد سبد (Lift)',
   action_success_rate: 'نرخ اجرای موفق اقدام', delivery_rate: 'نرخ تحویل پیام', job_failure_rate: 'نرخ خرابی Job',
   data_freshness_hours: 'تازگی داده', prediction_coverage: 'پوشش پیش‌بینی', segment_drift: 'رانش سگمنت‌ها',
-  model_latency: 'تأخیر مدل', api_error_rate: 'نرخ خطای API',
+  model_latency: 'تأخیر مدل', model_drift: 'رانش مدل (PSI)', api_error_rate: 'نرخ خطای API',
   invitations: 'دعوت‌های معرفی', registrations: 'ثبت‌نام معرفی‌شده', referred_orders: 'سفارش‌های معرفی‌شده',
   'referral.conversion': 'تبدیل معرفی (خرید اول)', reward_cost: 'هزینه پاداش رفرال', fraud_rate: 'نرخ تقلب رفرال', net_profit_per_referred_customer: 'سود به‌ازای مشتری معرفی‌شده',
 };
@@ -69,6 +69,9 @@ const REASON_FA: Record<string, string> = {
   'no nightly snapshot for the start of the period': 'عکس شبانه ابتدای دوره موجود نیست',
   'needs a history of restock decisions': 'به سابقه تصمیم‌های تأمین نیاز دارد',
   'needs a history of stored forecasts': 'به سابقه پیش‌بینی‌های ذخیره‌شده نیاز دارد',
+  'no stored prediction is old enough to evaluate yet': 'هنوز پیش‌بینی ذخیره‌شده‌ای به اندازه افق ۹۰ روزه قدیمی نشده است',
+  'no scoring run yet': 'مدل هنوز اجرا نشده است',
+  'no champion model scored yet (rule fallback has no baseline)': 'هنوز مدل قهرمان امتیاز نداده است (قاعده جایگزین مبنای رانش ندارد)',
   'not instrumented yet': 'هنوز اندازه‌گیری نمی‌شود',
   'API responses are not counted yet': 'پاسخ‌های API هنوز شمرده نمی‌شوند',
 };
@@ -76,7 +79,8 @@ export const reasonFa = (r?: string) => (r ? REASON_FA[r] ?? r : '');
 
 /** KPIs where a lower value is better (no colour is implied; used only for wording). */
 export const LOWER_IS_BETTER = new Set(['churn_rate', 'unsubscribe_rate', 'discount_cost', 'wallet_cost', 'communication_cost',
-  'dead_stock_value', 'dead_stock_change', 'stockout_rate', 'at_risk_stock_value', 'job_failure_rate', 'data_freshness_hours', 'segment_drift']);
+  'dead_stock_value', 'dead_stock_change', 'stockout_rate', 'at_risk_stock_value', 'job_failure_rate', 'data_freshness_hours', 'segment_drift',
+  'forecast_error', 'model_latency', 'model_drift']);
 
 /** Persian wording of each definition for the page; the SQL keeps the English one as the auditable source. */
 export const KPI_DEF_FA: Record<string, string> = {
@@ -120,6 +124,9 @@ export const KPI_DEF_FA: Record<string, string> = {
   data_freshness_hours: 'ساعت از آخرین عکس شبانه تحلیل',
   prediction_coverage: 'مشتریان دارای زمان خرید بعدی پیش‌بینی‌شده ÷ مشتریان خریدار',
   segment_drift: 'فاصله توزیع سگمنت‌ها با ابتدای دوره (۰ یعنی بدون تغییر)',
+  forecast_error: 'میانگین |احتمال ریزش پیش‌بینی‌شده − ریزش واقعی| آخرین پیش‌بینی‌هایی که افق ۹۰ روزه‌شان گذشته است',
+  model_latency: 'مدت آخرین اجرای امتیازدهی ریزش',
+  model_drift: 'PSI امتیازهای امروز در برابر دهک‌های امتیاز اعتبارسنجی مدل قهرمان (۰٫۲ یا بیشتر یعنی رانش)',
   invitations: 'دعوت‌های معرفی تأییدشده مالک', registrations: 'معرفی‌شده‌های ثبت‌شده (ردشده‌ها نه)',
   referred_orders: 'سفارش‌های معتبر مشتریان معرفی‌شده در دوره فروش', reward_cost: 'هدیه معرفی‌شده‌ها + پاداش آزادشده معرف‌ها',
   'referral.conversion': 'ثبت‌هایی که خرید اول واجد شرایطشان رسید ÷ ثبت‌ها',

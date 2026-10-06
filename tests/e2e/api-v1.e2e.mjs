@@ -92,6 +92,13 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.equal((await call('GET', '/referrals?status=review')).status, 200);
   const tiers = (await call('GET', '/loyalty/tiers')).json.data.tiers;
   assert.deepEqual(tiers.map((t) => t.code), ['bronze', 'silver', 'gold'], 'the CI loyalty job created the default tiers');
+  const models = (await call('GET', '/models', { tok: STAFF })).json.data;
+  assert.ok(models.runs.some((r) => r.run_type === 'score'), 'the CI scoring job ran');
+  const churn = (await call('GET', '/analytics/churn?limit=5')).json.data.predictions;
+  assert.ok(churn.length > 0 && churn.every((p, i) => i === 0 || p.probability <= churn[i - 1].probability));
+  assert.equal((await call('GET', `/customers/${churn[0].customer_id}/churn`)).json.data.churn.probability, churn[0].probability);
+  assert.equal((await call('GET', `/customers/${churn[0].customer_id}/churn`, { tok: OWNER_B })).status, 404, 'another seller sees no prediction');
+  assert.equal((await call('GET', '/analytics/churn?min_probability=2')).status, 422);
   const dead = (await call('GET', '/inventory/dead-stock')).json.data.products;
   assert.ok(dead.every((x) => x.is_dead_stock));
 });

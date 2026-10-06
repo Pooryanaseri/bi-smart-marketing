@@ -135,8 +135,15 @@ test('ladder step 2 end to end: owner approves the suggestion and the campaign; 
 
     const e1 = await asWorker(() => r('SELECT public.execute_suggestions($1::date, $2::timestamptz) AS r', [SEED_ANCHOR, NOW]));
     assert.ok(e1.campaigns_created > 0);
-    const camps = (await db.query(
-      "SELECT id, status, incentive_type, incentive_wallet_amount, message FROM public.campaigns WHERE incentive_type = 'wallet_credit' AND inclusion_rules ->> 'source' = 'smart_suggestions'")).rows;
+    const all = (await db.query(
+      "SELECT id, status, decision_note, risk, incentive_type, incentive_wallet_amount, message FROM public.campaigns WHERE incentive_type = 'wallet_credit' AND inclusion_rules ->> 'source' = 'smart_suggestions'")).rows;
+    // one campaign per credit amount: a one-customer campaign whose customer lands in the random 20% control group
+    // treats nobody, so GR-06 rightly rejects it (no incremental profit is possible) and it stays a draft
+    for (const c of all.filter((x) => x.status === 'draft')) {
+      assert.equal(c.decision_note, 'non_incremental_profit');
+      assert.equal(Number(c.risk.incentive_estimate.treated_customers), 0, 'only an empty treatment arm is rejected here');
+    }
+    const camps = all.filter((x) => x.status !== 'draft');
     assert.ok(camps.length > 0);
     for (const c of camps) {
       assert.equal(c.status, 'pending_approval', 'the owner also approves the campaign: text and total exposure (GR-07)');

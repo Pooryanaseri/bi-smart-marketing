@@ -31,7 +31,9 @@
     "job:purge-idempotency": "node --env-file-if-exists=.env.local scripts/jobs/purge-idempotency.mjs",
     "job:loyalty": "node --env-file-if-exists=.env.local scripts/jobs/accrue-loyalty.mjs",
     "job:referrals": "node --env-file-if-exists=.env.local scripts/jobs/process-referrals.mjs",
-    "job:nightly": "npm run job:wallet-expiry && npm run job:purge-idempotency && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:loyalty && npm run job:referrals && npm run job:suggestions && npm run job:execute-suggestions"
+    "job:train-churn": "node --env-file-if-exists=.env.local scripts/jobs/train-churn.mjs",
+    "job:score-models": "node --env-file-if-exists=.env.local scripts/jobs/score-models.mjs",
+    "job:nightly": "npm run job:wallet-expiry && npm run job:purge-idempotency && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:loyalty && npm run job:referrals && npm run job:score-models && npm run job:suggestions && npm run job:execute-suggestions"
   },
   "dependencies": {
     "next": "15.5.27",

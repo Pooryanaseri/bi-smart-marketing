@@ -120,6 +120,14 @@ jobs:
       - name: Referral job (no referrals on a fresh seed; must succeed for every seller)
         run: npm run job:referrals -- --as-of=2026-10-01
 
+      - name: Train the churn model (champion/challenger; idempotent per version)
+        run: |
+          npm run job:train-churn -- --as-of=2026-10-01
+          npm run job:train-churn -- --as-of=2026-10-01 | tee /tmp/train2.log && grep -q "already trained" /tmp/train2.log
+
+      - name: Score churn (model or rule fallback) and evaluate
+        run: npm run job:score-models -- --as-of=2026-10-01
+
       - name: Wallet expiry job (nothing to expire on a fresh seed; must succeed for every seller)
         run: npm run job:wallet-expiry
 

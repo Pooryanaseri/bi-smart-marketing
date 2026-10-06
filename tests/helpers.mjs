@@ -39,6 +39,7 @@ export const TENANT_TABLES = [
   'events_calendar', 'messaging_settings', 'campaigns', 'campaign_assignments', 'campaign_logs', 'action_outcome_logs',
   'wallet_accounts', 'wallet_transactions', 'wallet_allocations', 'api_idempotency_keys',
   'loyalty_programs', 'loyalty_tiers', 'loyalty_accounts', 'loyalty_transactions', 'referral_programs', 'referral_logs',
+  'ml_models', 'ml_predictions', 'ml_runs',
 ];
 
 /** Run fn as another role inside the current transaction, then switch back. */

@@ -23,7 +23,7 @@
 | ۱۵. Learning Loop | سنجش کمپین؛ نردبان تشدید در پیشنهادها (`0020`)؛ ثبت نتیجه ۷روزه هر پیشنهاد با ستون‌های PDF (`0021`) | `action_outcome_logs`، `record_suggestion_outcomes` |
 | ۱۶. Internal Benchmark | انجام شد (`0019`): تجمیع شبانه، قاعده حداقل ۵ فروشگاه با RLS | `market_stats`، `my_benchmark` |
 | ۱۷. رقبا و Ghost Shopper | — | فاز ۵ (آخر، پس از بررسی قانونی) |
-| ۱۸. KPI | فروش و سود، مشتری جدید/بازگشتی، خرید تکراری، مرجوعی (`0019`)؛ KPIهای کمپین در کارت هر کمپین؛ بقیه در فاز ۲ و ۳ | `sales_summary` |
+| ۱۸. KPI | چارچوب کامل (`0028`): مشتری، فروش، سود، موجودی، پیشنهاد، عملیاتی با تعریف و شواهد؛ شاخص‌های بدون داده با دلیل؛ KPI رفرال در فاز ۳ | `kpi_summary`، `/kpi` |
 | ۱۹. امنیت و حریم خصوصی | عمده موارد انجام شده؛ رضایت جدا برای پیامک و ایمیل (`0022`) | RLS، نقش‌ها، کاربر کم‌امتیاز، ممیزی، رضایت هر کانال، حذف داده، ورود واقعی |
 | ۲۰. API و Job | REST API v1 برای Customers، Analytics، Suggestions، Campaigns، Wallet، Inventory (`docs/api.md`)؛ Idempotency-Key برای هر نوشتن (`0027`)؛ Loyalty/Referral/Competitors در فاز ۳ و ۵؛ Job‌های شبانه ایدمپوتنت و tenant-aware | `app/api/v1`، `src/lib/api.ts` |
 | ۲۱. مدل‌سازی، UI، تست، Observability | فاز ۱ مدل‌سازی؛ داشبورد واحد | — |

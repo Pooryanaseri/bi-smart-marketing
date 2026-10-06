@@ -75,10 +75,13 @@ test('customers: a seller sees only its own; another seller\'s customer is 404',
 });
 
 test('analytics: every endpoint answers with evidence-bearing data for the pinned day', async () => {
-  for (const p of ['rfm', 'segments', 'profitability', 'forecast', 'inventory', 'market-basket', 'campaign-effectiveness', 'benchmark']) {
+  for (const p of ['rfm', 'segments', 'profitability', 'forecast', 'inventory', 'market-basket', 'campaign-effectiveness', 'benchmark', 'kpi']) {
     const r = await call('GET', `/analytics/${p}`, { tok: STAFF });
     assert.equal(r.status, 200, `${p}: ${JSON.stringify(r.json)}`);
   }
+  const k = (await call('GET', '/analytics/kpi?days=30')).json.data.kpi;
+  assert.ok(k.profit.net_profit.available && k.profit.cac.available === false && k.profit.cac.reason);
+  assert.equal((await call('GET', '/analytics/kpi?days=0')).status, 422);
   const seg = (await call('GET', '/analytics/segments')).json.data;
   assert.equal(seg.as_of, '2026-10-01');
   assert.ok(seg.segments.some((s) => s.segment === 'At Risk'));

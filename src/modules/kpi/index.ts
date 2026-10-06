@@ -1,0 +1,119 @@
+import type { PoolClient } from 'pg';
+
+/** KPI framework (migration 0028, PDF §18). Values, definitions and evidence come from SQL; this adds Persian labels. */
+export interface KpiValue {
+  value: number | string | null;
+  unit?: string;
+  available: boolean;
+  definition: string;
+  evidence?: Record<string, unknown>;
+  reason?: string;
+}
+export type KpiSection = 'customer' | 'sales' | 'profit' | 'inventory' | 'suggestions' | 'operational';
+export interface KpiSummary {
+  as_of: string;
+  days: number;
+  period: { from: string; to: string };
+  activity_period: { from: string; to: string };
+  source: string;
+  customer: Record<string, KpiValue>;
+  sales: Record<string, KpiValue>;
+  profit: Record<string, KpiValue>;
+  inventory: Record<string, KpiValue>;
+  suggestions: Record<string, KpiValue>;
+  operational: Record<string, KpiValue>;
+}
+
+export async function getKpiSummary(db: PoolClient, asOf: string, days: number): Promise<KpiSummary> {
+  return (await db.query('SELECT public.kpi_summary($1::date, $2) AS k', [asOf, days])).rows[0].k;
+}
+
+export const SECTION_META: Record<KpiSection, { label: string; note: string }> = {
+  customer: { label: 'مشتری', note: 'بر اساس فاکتورهای معتبر تا روز تحلیل' },
+  sales: { label: 'فروش', note: 'فاکتورهای تکمیل‌شده دوره' },
+  profit: { label: 'سود', note: 'سود خالص پس از تخفیف و کیف پول' },
+  inventory: { label: 'موجودی', note: 'کالاهای فعال' },
+  suggestions: { label: 'پیشنهادهای هوشمند', note: 'فعالیت واقعی در بازه اخیر' },
+  operational: { label: 'عملیاتی', note: 'سلامت سیستم در بازه اخیر' },
+};
+
+export const KPI_LABEL: Record<string, string> = {
+  second_purchase_rate: 'نرخ خرید دوم', repeat_purchase_rate: 'سهم خریداران بازگشتی', retention_rate: 'نرخ نگهداشت',
+  churn_rate: 'نرخ ریزش', vip_retention: 'نگهداشت VIP', avg_interpurchase_days: 'میانگین فاصله خرید', avg_clv: 'میانگین CLV',
+  satisfaction: 'امتیاز رضایت', unsubscribe_rate: 'نرخ لغو اشتراک',
+  revenue: 'درآمد', aov: 'میانگین ارزش سفارش', basket_size: 'اندازه سبد', cross_sell_rate: 'نرخ خرید چنددسته‌ای',
+  campaign_conversion_rate: 'نرخ تبدیل کمپین', campaign_incremental_revenue: 'فروش افزایشی کمپین', upsell_rate: 'نرخ Upsell',
+  bundle_take_up: 'پذیرش باندل',
+  gross_margin: 'حاشیه ناخالص', net_profit: 'سود خالص', profit_per_customer: 'سود به‌ازای مشتری', campaign_roi: 'ROI کمپین',
+  discount_cost: 'هزینه تخفیف', wallet_cost: 'هزینه کیف پول', communication_cost: 'هزینه ارتباطات', cac: 'CAC', referral_roi: 'ROI رفرال',
+  dead_stock_value: 'ارزش کالای راکد', dead_stock_change: 'تغییر ارزش کالای راکد', inventory_turnover: 'گردش موجودی',
+  avg_velocity: 'میانگین سرعت فروش', stockout_rate: 'نرخ اتمام موجودی', at_risk_stock_value: 'موجودی در معرض ریسک',
+  restock_accuracy: 'دقت هشدار تأمین', forecast_error: 'خطای پیش‌بینی',
+  shown: 'پیشنهادهای ساخته‌شده', executed: 'پیشنهادهای اجراشده', ctr: 'نرخ کلیک', conversion: 'تبدیل پس از پیشنهاد',
+  suggestion_profit: 'سود خرید پس از پیشنهاد', rule_quality: 'کیفیت قواعد سبد (Lift)',
+  action_success_rate: 'نرخ اجرای موفق اقدام', delivery_rate: 'نرخ تحویل پیام', job_failure_rate: 'نرخ خرابی Job',
+  data_freshness_hours: 'تازگی داده', prediction_coverage: 'پوشش پیش‌بینی', segment_drift: 'رانش سگمنت‌ها',
+  model_latency: 'تأخیر مدل', api_error_rate: 'نرخ خطای API',
+};
+
+const REASON_FA: Record<string, string> = {
+  'no data in the period': 'در این دوره داده‌ای برای محاسبه نیست',
+  'upsell offers are not tracked yet': 'پیشنهاد Upsell هنوز ثبت نمی‌شود',
+  'bundles are not executed yet (dead-stock bundles are owner decisions)': 'باندل هنوز اجرا نمی‌شود (تصمیم مالک است)',
+  'no acquisition spend is recorded': 'هزینه جذب مشتری ثبت نمی‌شود',
+  'referrals arrive in phase 3': 'رفرال در فاز ۳ اضافه می‌شود',
+  'no nightly snapshot for the start of the period': 'عکس شبانه ابتدای دوره موجود نیست',
+  'needs a history of restock decisions': 'به سابقه تصمیم‌های تأمین نیاز دارد',
+  'needs a history of stored forecasts': 'به سابقه پیش‌بینی‌های ذخیره‌شده نیاز دارد',
+  'not instrumented yet': 'هنوز اندازه‌گیری نمی‌شود',
+  'API responses are not counted yet': 'پاسخ‌های API هنوز شمرده نمی‌شوند',
+};
+export const reasonFa = (r?: string) => (r ? REASON_FA[r] ?? r : '');
+
+/** KPIs where a lower value is better (no colour is implied; used only for wording). */
+export const LOWER_IS_BETTER = new Set(['churn_rate', 'unsubscribe_rate', 'discount_cost', 'wallet_cost', 'communication_cost',
+  'dead_stock_value', 'dead_stock_change', 'stockout_rate', 'at_risk_stock_value', 'job_failure_rate', 'data_freshness_hours', 'segment_drift']);
+
+/** Persian wording of each definition for the page; the SQL keeps the English one as the auditable source. */
+export const KPI_DEF_FA: Record<string, string> = {
+  second_purchase_rate: 'مشتریان با ۲ سفارش تکمیل‌شده یا بیشتر ÷ مشتریان با دست‌کم یک سفارش',
+  repeat_purchase_rate: 'خریداران دوره که پیش از آن هم خریده بودند ÷ خریداران دوره',
+  retention_rate: 'خریداران دوره قبل که در این دوره هم خریدند ÷ خریداران دوره قبل',
+  churn_rate: 'سهم مشتریان سگمنت «ریزش‌کرده» در RFM',
+  vip_retention: 'مشتریان VIP که در این دوره خرید داشتند ÷ همه VIPها',
+  avg_interpurchase_days: 'میانگین فاصله خرید (IPI) مشتریان با دو خرید یا بیشتر',
+  avg_clv: 'میانگین CLV قاعده‌محور: AOV × ۳۶۵/IPI × حاشیه × طول عمر مورد انتظار',
+  satisfaction: 'میانگین امتیاز رضایت قاعده‌محور (۱ − نرخ مرجوعی، واکنش به کمپین)',
+  unsubscribe_rate: 'لغو اشتراک با لینک پیام ÷ پیام‌های ارسال‌شده',
+  revenue: 'جمع فاکتورهای معتبر تکمیل‌شده دوره',
+  aov: 'درآمد ÷ تعداد سفارش',
+  basket_size: 'تعداد اقلام ÷ سفارش تکمیل‌شده',
+  cross_sell_rate: 'سفارش‌هایی با اقلام از دو دسته یا بیشتر ÷ سفارش‌ها',
+  campaign_conversion_rate: 'خریداران گروه آزمون ÷ گروه آزمون کمپین‌هایی که پنجره‌شان در دوره تمام شد',
+  campaign_incremental_revenue: 'Σ اندازه گروه آزمون × (میانگین درآمد آزمون − میانگین درآمد کنترل)؛ خرید ارگانیک حساب نمی‌شود',
+  gross_margin: '(درآمد اقلام − بهای تمام‌شده) ÷ درآمد اقلام',
+  net_profit: 'جمع سود خالص فاکتورهای معتبر تکمیل‌شده (پس از تخفیف و کیف پول)',
+  profit_per_customer: 'سود خالص ÷ خریداران دوره',
+  campaign_roi: 'Σ سود خالص افزایشی ÷ Σ هزینه پیام و کیف پول کمپین‌های سنجیده‌شده',
+  discount_cost: 'جمع تخفیف فاکتورهای دوره',
+  wallet_cost: 'جمع پول کیف پول خرج‌شده روی فاکتورهای دوره',
+  communication_cost: 'پیام‌های ارسال‌شده × هزینه هر پیام کانال',
+  dead_stock_value: 'موجودی × بهای واحد کالاهای راکد',
+  dead_stock_change: 'ارزش کالای راکد اکنون − ابتدای دوره (منفی یعنی کاهش)',
+  inventory_turnover: 'بهای کالای فروخته‌شده دوره ÷ ارزش فعلی موجودی',
+  avg_velocity: 'میانگین فروش روزانه کالاهای فعال',
+  stockout_rate: 'کالاهای فعال بدون موجودی ÷ کالاهای فعال',
+  at_risk_stock_value: 'ارزش موجودی کالاهای کم‌فروش یا با پوشش بیش از ۹۰ روز (هنوز راکد نشده)',
+  shown: 'پیشنهادهای ساخته‌شده (بدون «بدون اقدام»)',
+  executed: 'پیشنهادهای اجراشده',
+  ctr: 'کلیک ÷ پیام تحویل‌شده',
+  conversion: 'پیشنهادهای اجراشده که تا ۷ روز به خرید رسیدند ÷ پیشنهادهای اجراشده با نتیجه',
+  suggestion_profit: 'جمع سود خریدهای پس از پیشنهاد (افزایشی نیست؛ اثر افزایشی در نتیجه کمپین)',
+  rule_quality: 'میانگین Lift قواعد فعال سبد خرید',
+  action_success_rate: 'پیشنهادهای اجراشده ÷ (اجراشده + متوقف‌شده در دروازه کمپین)',
+  delivery_rate: 'پیام تحویل‌شده ÷ پیام ارسال‌شده',
+  job_failure_rate: 'اجرای ناموفق Job ÷ همه اجراها',
+  data_freshness_hours: 'ساعت از آخرین عکس شبانه تحلیل',
+  prediction_coverage: 'مشتریان دارای زمان خرید بعدی پیش‌بینی‌شده ÷ مشتریان خریدار',
+  segment_drift: 'فاصله توزیع سگمنت‌ها با ابتدای دوره (۰ یعنی بدون تغییر)',
+};

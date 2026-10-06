@@ -3,9 +3,11 @@ import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDate, faDateTime, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
-import { setChannelConsentAction } from '../../actions';
+import { creditWalletAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
+import { randomUUID } from 'node:crypto';
 import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
 
 export const dynamic = 'force-dynamic';
@@ -50,10 +52,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
         WHERE i.customer_id = $1
         GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
-    return { c, rfm, invoices, suggestions: await getCustomerSuggestions(db, id) };
+    return { c, rfm, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, invoices, suggestions } = data;
+  const { c, rfm, invoices, suggestions, wallet } = data;
   const seg = rfm?.segment as Segment | undefined;
   const canGrant = claims.seller_role === 'owner';
 
@@ -107,6 +109,49 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <p className="muted" style={{ marginBlockStart: 8 }}>هر کمپین فقط به مشتریانی می‌رود که برای همان کانال رضایت دارند. لینک لغو در پیامک فقط رضایت پیامک را برمی‌دارد.</p>
         </section>
       )}
+
+      <section className="section" aria-labelledby="wallet-h">
+        <div className="section-head"><h2 id="wallet-h">کیف پول</h2><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></div>
+        <div className="card">
+          {wallet.transactions.length === 0 ? <div className="empty">تراکنشی ثبت نشده است.</div> : (
+            <div className="table-wrap"><table>
+              <thead><tr><th>زمان</th><th>نوع</th><th className="num">مبلغ</th><th className="num">موجودی پس از آن</th><th>انقضا / باقی‌مانده</th><th>دلیل</th>{canGrant && <th>اقدام</th>}</tr></thead>
+              <tbody>{wallet.transactions.map((t) => (
+                <tr key={t.id}>
+                  <td>{faDateTime(t.createdAt)}</td>
+                  <td>{WALLET_TX_LABEL[t.type]}<div className="muted" style={{ fontSize: 12 }}>{WALLET_SOURCE_LABEL[t.source] ?? t.source}</div></td>
+                  <td className="num">{faToman(t.amount)}<div className="muted" style={{ fontSize: 12 }}>{t.direction > 0 ? 'افزایش موجودی' : 'کاهش موجودی'}</div></td>
+                  <td className="num">{faToman(t.balanceAfter)}</td>
+                  <td>{t.type === 'credit' ? <>{t.expiresAt ? faDate(t.expiresAt) : 'بدون انقضا'}<div className="muted" style={{ fontSize: 12 }}>باقی‌مانده {faToman(t.remaining ?? 0)}</div></> : '—'}</td>
+                  <td className="wrap">{t.reason}</td>
+                  {canGrant && <td>{(t.type === 'debit' || (t.type === 'credit' && (t.remaining ?? 0) > 0)) && !t.reversed ? (
+                    <form action={reverseWalletAction} className="inline-form">
+                      <input type="hidden" name="customerId" value={c.id} />
+                      <input type="hidden" name="txId" value={t.id} />
+                      <input type="hidden" name="key" value={randomUUID()} />
+                      <input className="input" name="reason" required minLength={3} placeholder="دلیل" aria-label="دلیل برگشت" style={{ flexBasis: 100 }} />
+                      <button className="btn" type="submit">{t.type === 'debit' ? 'بازپرداخت' : 'برگشت'}</button>
+                    </form>
+                  ) : t.reversed ? <span className="muted">برگشت خورده</span> : null}</td>}
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+          {canGrant && !c.erased && (
+            <form action={creditWalletAction} className="inline-form" style={{ padding: 12, borderBlockStart: '1px solid var(--border)' }}>
+              <input type="hidden" name="customerId" value={c.id} />
+              <input type="hidden" name="key" value={randomUUID()} />
+              <input className="input" name="amount" required inputMode="numeric" placeholder="مبلغ (تومان)" aria-label="مبلغ شارژ به تومان" style={{ flexBasis: 140 }} />
+              <input className="input" name="reason" required minLength={3} placeholder="دلیل (مثلاً جبران تأخیر ارسال)" aria-label="دلیل شارژ" />
+              <select className="input" name="expiresInDays" aria-label="مهلت استفاده" defaultValue="30" style={{ flex: '0 0 auto' }}>
+                <option value="30">مهلت ۳۰ روز</option><option value="60">مهلت ۶۰ روز</option><option value="90">مهلت ۹۰ روز</option><option value="0">بدون انقضا</option>
+              </select>
+              <button className="btn btn-primary" type="submit">شارژ کیف پول</button>
+            </form>
+          )}
+        </div>
+        <p className="muted" style={{ marginBlockStart: 8 }}>برداشت هنگام خرید، از اعتباری که زودتر منقضی می‌شود؛ مانده منقضی‌شده هر شب از موجودی خارج می‌شود. هر تراکنش در ثبت ممیزی است.</p>
+      </section>
 
       {rfm && seg ? (
         <section className="section">

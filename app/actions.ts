@@ -7,6 +7,7 @@ import { withTenant } from '@/lib/db';
 import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
 import { eraseCustomer, setChannelConsent } from '@/modules/customer-intelligence';
 import { decideSuggestion } from '@/modules/suggestions';
+import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -62,6 +63,41 @@ export async function setChannelConsentAction(formData: FormData) {
   revalidatePath(`/customers/${customerId}`);
   revalidatePath('/');
   redirect(`/customers/${customerId}`);
+}
+
+const KEY_RE = /^[0-9a-f-]{36}$/i;
+
+/** Owner credits a customer's wallet. The form carries a one-time key, so a double submit credits once (GR-04). */
+export async function creditWalletAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند کیف پول را شارژ کند.');
+  const customerId = String(formData.get('customerId') ?? '');
+  const key = String(formData.get('key') ?? '');
+  const amount = parseAmount(String(formData.get('amount') ?? ''));
+  const reason = String(formData.get('reason') ?? '').trim();
+  const days = Number(formData.get('expiresInDays') ?? 0);
+  if (!UUID_RE.test(customerId) || !KEY_RE.test(key) || ![0, 30, 60, 90].includes(days)) throw new Error('درخواست نامعتبر');
+  if (!(amount > 0)) throw new Error('مبلغ شارژ باید عدد مثبت باشد.');
+  if (reason.length < 3) throw new Error('دلیل شارژ لازم است.');
+  const expires = days ? new Date(Date.now() + days * 86_400_000) : null;
+  await withTenant(claims, (db) => creditWallet(db, customerId, amount, reason, expires, `ui-credit:${key}`));
+  revalidatePath(`/customers/${customerId}`);
+  redirect(`/customers/${customerId}#wallet-h`);
+}
+
+/** Owner reverses a credit (what is left of it) or refunds a debit. */
+export async function reverseWalletAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند تراکنش کیف پول را برگرداند.');
+  const customerId = String(formData.get('customerId') ?? '');
+  const txId = String(formData.get('txId') ?? '');
+  const key = String(formData.get('key') ?? '');
+  const reason = String(formData.get('reason') ?? '').trim();
+  if (!UUID_RE.test(customerId) || !UUID_RE.test(txId) || !KEY_RE.test(key)) throw new Error('درخواست نامعتبر');
+  if (reason.length < 3) throw new Error('دلیل برگشت لازم است.');
+  await withTenant(claims, (db) => reverseWalletTx(db, txId, reason, `ui-reverse:${key}`));
+  revalidatePath(`/customers/${customerId}`);
+  redirect(`/customers/${customerId}#wallet-h`);
 }
 
 /** Owner approves or rejects a pending smart suggestion (GR-07). The database re-checks owner + reason. */

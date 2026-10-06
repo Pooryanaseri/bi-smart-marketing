@@ -109,6 +109,9 @@ jobs:
       - name: Record 7-day suggestion outcomes (learning loop)
         run: npm run job:outcomes -- --as-of=2026-10-09
 
+      - name: Wallet expiry job (nothing to expire on a fresh seed; must succeed for every seller)
+        run: npm run job:wallet-expiry
+
       - name: Demo campaigns through the real workflow
         run: npm run demo:campaigns
 

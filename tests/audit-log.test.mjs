@@ -33,7 +33,7 @@ test('campaign lifecycle is audited in order, with who did what', async () => {
     assert.deepEqual(log.slice(1).map((e) => [e.before.status, e.after.status]),
       [['draft', 'pending_approval'], ['pending_approval', 'approved']]);
     for (const e of log) assert.deepEqual([e.actor, e.actor_role], [OWNER_A, 'owner']);
-    assert.ok(log.every((e, i) => i === 0 || e.seq > log[i - 1].seq));
+    assert.ok(log.every((e, i) => i === 0 || BigInt(e.seq) > BigInt(log[i - 1].seq)));   // bigint arrives as a string
   });
 });
 

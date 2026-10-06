@@ -142,8 +142,9 @@ test('frequency cap: the next message on the same local day is suppressed', asyn
     const second = await newCampaign({ name: 'دوم', control_group_pct: 5 });
     await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [first]);
     await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [second]);
-    await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T06:00:00Z') AS r", [first]);
-    await w("SELECT app.dispatch_campaign_at($1, '2026-10-01T09:00:00Z') AS r", [second]);
+    // a day no other job messages on (CI's suggestion step already messaged most of this audience on 10-01)
+    await w("SELECT app.dispatch_campaign_at($1, '2026-10-03T06:00:00Z') AS r", [first]);
+    await w("SELECT app.dispatch_campaign_at($1, '2026-10-03T09:00:00Z') AS r", [second]);
     const r = await q1(`SELECT count(*)::int AS n FROM public.campaign_logs l2
       JOIN public.campaign_logs l1 ON l1.customer_id = l2.customer_id AND l1.campaign_id = $1 AND l1.status = 'queued'
       WHERE l2.campaign_id = $2 AND NOT (l2.status = 'suppressed' AND l2.suppression_reason = 'daily_cap')`, [first, second]);

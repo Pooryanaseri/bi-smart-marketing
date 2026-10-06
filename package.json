@@ -26,7 +26,8 @@
     "job:suggestions": "node --env-file-if-exists=.env.local scripts/jobs/generate-suggestions.mjs",
     "job:execute-suggestions": "node --env-file-if-exists=.env.local scripts/jobs/execute-suggestions.mjs",
     "job:outcomes": "node --env-file-if-exists=.env.local scripts/jobs/record-suggestion-outcomes.mjs",
-    "job:nightly": "npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:suggestions && npm run job:execute-suggestions"
+    "job:wallet-expiry": "node --env-file-if-exists=.env.local scripts/jobs/expire-wallet.mjs",
+    "job:nightly": "npm run job:wallet-expiry && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:suggestions && npm run job:execute-suggestions"
   },
   "dependencies": {
     "next": "15.5.27",

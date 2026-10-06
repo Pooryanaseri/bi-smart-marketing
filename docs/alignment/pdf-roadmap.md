@@ -17,7 +17,7 @@
 | ۹. Referral | — | فاز ۳ |
 | ۱۰. Tone | پروفایل لحن هر سگمنت (`0020`) و قالب فارسی متن هر نوع پیشنهاد (`0021`) | `generate_suggestions` |
 | ۱۱. Urgency و Calendar | ضد فوریت جعلی و اتصال به تقویم انجام شده؛ فعال‌سازی خودکار نه | فاز ۲ |
-| ۱۲. Wallet و Loyalty | — | فاز ۲ (کیف پول) و ۳ (وفاداری) |
+| ۱۲. Wallet و Loyalty | دفتر کیف پول انجام شد (`0023`): شارژ، برداشت، انقضا، برگشت، ایدمپوتنسی، ممیزی موجودی؛ اجرای شارژ از نردبان پیشنهادها در ادامه؛ وفاداری فاز ۳ | `wallet_*`، `wallet_audit` |
 | ۱۳. Campaign و Control Group | انجام شده؛ قواعد شمول/عدم شمول کامل‌تر (`0021`) | `campaigns`، `campaign_assignments`، `measure_campaign` |
 | ۱۴. Decision و Action Engine | کمپین‌ها و Smart Suggestions با ریسک، تأیید، انقضا و «بدون اقدام» (`0020`)؛ اجرای پیشنهادهای تأییدشده از مسیر کمپین (`0021`)؛ کیف پول و تخفیف هدفمند در ادامه فاز ۲ | `smart_suggestions` |
 | ۱۵. Learning Loop | سنجش کمپین؛ نردبان تشدید در پیشنهادها (`0020`)؛ ثبت نتیجه ۷روزه هر پیشنهاد با ستون‌های PDF (`0021`) | `action_outcome_logs`، `record_suggestion_outcomes` |
@@ -39,7 +39,8 @@
 | Products | `season, reorder_point, target_stock` اضافه شد؛ `purchase_price/selling_price` = `cost_price/sale_price`؛ `stock_quantity` از `inventory_events` محاسبه می‌شود؛ `last_sold_at` در تحلیل موجودی |
 | Inventory Events | `unit_cost, source, invoice_id` اضافه شد |
 | Customer Events | جدول ساخته شد (فقط‌افزودنی برای مستأجر) |
-| Smart Suggestions، Wallet، Loyalty، Referral Logs، Market Stats، Competitor Tracking | فازهای ۱ تا ۵ |
+| Smart Suggestions (`0020`)، Wallet (`0023`)، Market Stats (`0019`) | انجام شد |
+| Loyalty، Referral Logs، Competitor Tracking | فازهای ۳ و ۵ |
 | Audit Logs | `audit_log` (زنجیره هش)؛ `ip_address/user_agent` در فاز ۲ با API |
 | Events Calendar | موجود؛ ستون‌های `region, activation_offset_days…` در فاز ۲ |
 | Action Outcome Logs | ستون‌های سطح پیشنهاد اضافه شد (`0021`) |

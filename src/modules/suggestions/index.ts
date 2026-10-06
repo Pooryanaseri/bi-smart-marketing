@@ -72,3 +72,18 @@ export const STATUS_LABEL: Record<SuggestionStatus, string> = {
   draft: 'پیش‌نویس', pending_approval: 'منتظر تأیید مالک', approved: 'تأییدشده', rejected: 'ردشده', scheduled: 'زمان‌بندی‌شده',
   executed: 'اجراشده', expired: 'منقضی', cancelled: 'بدون اقدام',
 };
+
+/** 7-day outcomes of executed suggestions in the last 30 days (PDF §15), treatment vs held-out control. */
+export async function getOutcomeSummary(db: PoolClient) {
+  const { rows } = await db.query(`
+    SELECT count(*) FILTER (WHERE outcome IN ('positive', 'not_positive'))::int AS treated,
+           count(*) FILTER (WHERE outcome = 'positive')::int AS treated_buyers,
+           count(*) FILTER (WHERE outcome = 'held_out')::int AS control,
+           count(*) FILTER (WHERE outcome = 'held_out' AND actual_purchase)::int AS control_buyers,
+           coalesce(sum(actual_net_profit) FILTER (WHERE outcome IN ('positive', 'not_positive')), 0) AS treated_net_profit
+      FROM public.action_outcome_logs
+     WHERE action_type = 'suggestion' AND measured_at > now() - interval '30 days'`);
+  const r = rows[0];
+  return { treated: r.treated, treatedBuyers: r.treated_buyers, control: r.control, controlBuyers: r.control_buyers,
+           treatedNetProfit: Number(r.treated_net_profit) };
+}

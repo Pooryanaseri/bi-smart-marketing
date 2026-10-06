@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { faInt, faPct, faTomanCompact } from '@/lib/format';
-import { INCENTIVE_LABEL, LADDER, RISK_META, TONE_LABEL, TYPE_LABEL, type Suggestion } from '@/modules/suggestions';
+import { INCENTIVE_LABEL, LADDER, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Suggestion } from '@/modules/suggestions';
 import { decideSuggestionAction } from './actions';
 
 /** Decision & Action Engine (PDF §14): every open suggestion with its evidence (GR-09). */
-export function SuggestionsSection({ items, summary, canDecide }: {
-  items: Suggestion[]; summary: { type: string; status: string; n: number }[]; canDecide: boolean;
+export function SuggestionsSection({ items, summary, outcomes, canDecide }: {
+  items: Suggestion[]; summary: { type: string; status: string; n: number }[];
+  outcomes: { treated: number; treatedBuyers: number; control: number; controlBuyers: number; treatedNetProfit: number };
+  canDecide: boolean;
 }) {
   const noAction = summary.filter((s) => s.type === 'no_action').reduce((a, s) => a + s.n, 0);
   const pending = items.filter((s) => s.status === 'pending_approval').length;
@@ -17,6 +19,13 @@ export function SuggestionsSection({ items, summary, canDecide }: {
           {faInt(items.length)} باز · {faInt(pending)} منتظر تأیید · {faInt(noAction)} «بدون اقدام» با دلیل در ۷ روز اخیر
         </span>
       </div>
+      {outcomes.treated + outcomes.control > 0 && (
+        <p className="notice" role="status" style={{ marginBlockEnd: 12 }}>
+          نتیجه ۷روزه پیشنهادهای اجراشده در ۳۰ روز اخیر: {faInt(outcomes.treatedBuyers)} خرید از {faInt(outcomes.treated)} مشتری پیام‌گرفته
+          ({faPct(outcomes.treated ? outcomes.treatedBuyers / outcomes.treated : null)}) در برابر {faInt(outcomes.controlBuyers)} از {faInt(outcomes.control)} مشتری گروه کنترل
+          ({faPct(outcomes.control ? outcomes.controlBuyers / outcomes.control : null)}). فقط تفاوت این دو اثر پیام است، نه کل خریدها.
+        </p>
+      )}
       {items.length === 0 ? (
         <div className="card"><div className="empty">پیشنهاد بازی نیست. Job شبانه پیشنهادها را از سگمنت‌ها، موجودی و قواعد سبد خرید می‌سازد.</div></div>
       ) : (
@@ -59,7 +68,7 @@ function Row({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
               <td className="num">{s.engine === 'inventory' ? '—' : faTomanCompact(s.expectedNetProfit)}</td>
               <td>
                 <span className={`badge ${RISK_META[s.risk].tone}`}>{RISK_META[s.risk].label}</span>
-                <div className="muted" style={{ fontSize: 12 }}>{s.status === 'pending_approval' ? 'منتظر تأیید مالک' : 'تأییدشده'}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{STATUS_LABEL[s.status]}</div>
                 {s.status === 'pending_approval' && canDecide && (
                   <form action={decideSuggestionAction} className="decide" style={{ marginBlockStart: 6 }}>
                     <input type="hidden" name="suggestionId" value={s.id} />

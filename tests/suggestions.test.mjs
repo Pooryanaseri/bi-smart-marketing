@@ -139,8 +139,21 @@ test('escalation ladder: failures move to wallet credit (needs approval), then d
     const big = await fail(2);
     assert.deepEqual([big.suggestion_type, big.reason_code, big.status], ['no_action', 'expected_net_profit_not_positive', 'cancelled']);
     await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET wallet_credit_pct_of_aov = 1 WHERE seller_id = $1', [A]), 'app_worker');
+    // step 3: a small discount (2%) so it can pay for itself; organic buyers take it too
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET targeted_discount_pct = 2 WHERE seller_id = $1', [A]), 'app_worker');
     s = await fail(3);
     assert.deepEqual([s.ladder_step, s.recommended_incentive, s.risk_level, s.status], [3, 'discount', 'high', 'pending_approval']);
+    {
+      const dm = s.reason_metadata_json.discount, md = s.reason_metadata_json;
+      const aov = Number(md.aov), m = Number(md.margin), p0 = Number(dm.organic_purchase_probability), p1 = Number(dm.purchase_probability_with_discount);
+      assert.equal(Number(dm.discount_pct), 2);
+      const expected = p1 * aov * (m - 0.02) - p0 * aov * m - Number(md.message_cost);
+      assert.ok(Math.abs(Number(s.expected_net_profit) - expected) <= 1 + aov * 0.001, `${s.expected_net_profit} vs ${expected}`);
+    }
+    // a 30% discount gives away more than it brings in: explicit no action (GR-06)
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET targeted_discount_pct = 30 WHERE seller_id = $1', [A]), 'app_worker');
+    const big3 = await fail(3);
+    assert.deepEqual([big3.suggestion_type, big3.reason_code], ['no_action', 'expected_net_profit_not_positive']);
     s = await fail(4);
     assert.deepEqual([s.suggestion_type, s.reason_code, s.status], ['no_action', 'escalation_exhausted', 'cancelled']);
   }, 'app_worker');

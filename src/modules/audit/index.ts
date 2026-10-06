@@ -56,6 +56,7 @@ const FIELD_LABEL: Record<string, string> = {
   quiet_hours_start: 'شروع ساعت سکوت', quiet_hours_end: 'پایان ساعت سکوت', budget: 'بودجه', role: 'نقش',
   wallet_credit_pct_of_aov: 'سهم شارژ کیف پول از میانگین سبد', wallet_credit_max: 'سقف شارژ کیف پول',
   wallet_credit_valid_days: 'مهلت شارژ کیف پول', unproven_wallet_uplift_pp: 'اثر فرضی شارژ کیف پول',
+  targeted_discount_pct: 'درصد تخفیف هدفمند', unproven_discount_uplift_pp: 'اثر فرضی تخفیف', unproven_message_uplift_pp: 'اثر فرضی پیام',
 };
 
 /** One readable Persian line per entry, built only from the stored before/after. */

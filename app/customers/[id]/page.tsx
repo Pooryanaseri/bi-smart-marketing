@@ -44,7 +44,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm($1::date) WHERE customer_id = $2', [asOf, id])).rows[0] ?? null;
     const invoices = (await db.query(
-      `SELECT i.id, i.order_number, i.status, i.purchased_at, i.total_amount, i.net_profit, i.discount_amount,
+      `SELECT i.id, i.order_number, i.status, i.purchased_at, i.total_amount, i.net_profit - i.wallet_amount AS net_profit, i.wallet_amount, i.discount_amount,
               coalesce(json_agg(json_build_object('sku', p.sku, 'name', p.name, 'quantity', it.quantity, 'unit_price', it.unit_price)
                        ORDER BY p.sku) FILTER (WHERE it.id IS NOT NULL), '[]') AS items
          FROM public.invoices i
@@ -204,7 +204,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                     <td><bdi dir="ltr">{i.order_number}</bdi></td>
                     <td><span className={`badge ${st.tone}`}>{st.label}</span>{!st.counted && <div className="muted" style={{ fontSize: 12 }}>در تحلیل خرید حساب نمی‌شود</div>}</td>
                     <td className="num">{faTomanCompact(i.total_amount)}</td>
-                    <td className="num">{faTomanCompact(i.net_profit)}</td>
+                    <td className="num">{faTomanCompact(i.net_profit)}{Number(i.wallet_amount) > 0 && <div className="muted" style={{ fontSize: 12 }}>پس از {faTomanCompact(i.wallet_amount)} کیف پول</div>}</td>
                     <td className="wrap">{(i.items as { name: string; quantity: number }[]).map((it) => `${it.name} × ${faInt(it.quantity)}`).join('، ')}</td>
                   </tr>
                 );

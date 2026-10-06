@@ -18,10 +18,12 @@
 | | `GET /customers/{id}/rfm` | عضو | امتیازها، سگمنت و شواهد (GR-09) |
 | | `GET /customers/{id}/recommendations` | عضو | پیشنهادهای هوشمند مشتری با شواهد |
 | | `GET /customers/{id}/churn` | عضو | آخرین پیش‌بینی ریزش مشتری با توضیح (404 اگر ثبت نشده) |
+| | `GET /customers/{id}/predictions` | عضو | آخرین پیش‌بینی هر مدل (ریزش، خرید ۳۰ روز آینده، CLV ۱۸۰ روزه) با منبع و توضیح |
 | | `POST /customers/{id}/consent` `{channel, granted, evidence?}` | لغو: عضو؛ ثبت: مالک با مدرک | |
 | | `POST /customers/{id}/archive-marketing` | عضو | خروج یک‌طرفه از بازاریابی |
 | Analytics | `GET /analytics/rfm?segment=` · `segments` · `profitability?days=` · `forecast` · `inventory` · `market-basket?active=` · `campaign-effectiveness` · `benchmark` · `kpi?days=` · `price-sensitivity?band=` | عضو | فقط فاکتورهای معتبر (GR-08)؛ سود پس از تخفیف و کیف پول؛ `kpi` = چارچوب KPI PDF §18 با تعریف و شواهد هر شاخص |
 | | `GET /analytics/churn?min_probability=` | عضو | احتمال ریزش ۹۰ روزه آخرین روز امتیازدهی (مدل یا قاعده) با سه عامل مؤثر |
+| | `GET /analytics/predictions?model=churn_logreg\|next_purchase_30d\|clv_180d&min=` | عضو | مشتریان به ترتیب پیش‌بینی آخرین روز امتیازدهی؛ CLV در `predicted_value` (تومان) |
 | Models | `GET /models` | عضو | ثبت مدل‌ها (قهرمان اول): معیارهای اعتبارسنجی در برابر قاعده، کالیبراسیون، دلیل تصمیم؛ اجراهای اخیر با تأخیر و PSI |
 | Suggestions | `GET /suggestions?status=` | عضو | |
 | | `POST /suggestions/{id}/approve` `{note?}` · `reject` `{note}` | مالک | GR-07 |

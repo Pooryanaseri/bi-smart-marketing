@@ -9,7 +9,7 @@ import { creditWalletAction, decideReferralAction, inviteReferralAction, redeemP
 import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
 import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
-import { FEATURE_FA, getChurnPrediction } from '@/modules/ml';
+import { FEATURE_FA, getPredictions, MODEL_FA, MODEL_KEYS, raises } from '@/modules/ml';
 import { randomUUID } from 'node:crypto';
 import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
 
@@ -62,10 +62,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
         WHERE i.customer_id = $1
         GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
-    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), churn: await getChurnPrediction(db, id) };
+    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, price, invoices, suggestions, wallet, loyalty, referral, churn } = data;
+  const { c, rfm, price, invoices, suggestions, wallet, loyalty, referral } = data;
+  const predictions = MODEL_KEYS.flatMap((k) => (data.predictions[k] ? [data.predictions[k]] : []));
   const seg = rfm?.segment as Segment | undefined;
   const canGrant = claims.seller_role === 'owner';
 
@@ -253,23 +254,24 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <p className="notice">این مشتری هنوز خرید معتبری ندارد، پس سگمنت ندارد.</p>
       )}
 
-      {churn && (
+      {predictions.length > 0 && (
         <section className="section" aria-labelledby="ch-h">
-          <div className="section-head"><h2 id="ch-h">احتمال ریزش در {faInt(churn.horizon_days)} روز آینده</h2>
-            <span className="muted">{faPct(churn.probability)} · {churn.source === 'model' ? 'مدل یادگیری' : 'قاعده RFM (مدل فعال نیست)'} · محاسبه {faDate(churn.as_of)}</span></div>
-          <div className="card"><div className="card-body">
-            {churn.source === 'model' ? (
-              <>
-                <p>مهم‌ترین عوامل این پیش‌بینی (سهم هر عامل در لگاریتم شانس ریزش):</p>
-                <ul className="plain-list">{(churn.explanation.top_contributions ?? []).map((t) => (
-                  <li key={t.feature}>{FEATURE_FA[t.feature] ?? t.feature}: {t.direction === 'raises_churn' ? 'افزایش' : 'کاهش'} ریسک ({faDec(Math.abs(t.contribution))})</li>
-                ))}</ul>
-                <p className="muted" style={{ marginBlockEnd: 0 }}>مدل <bdi dir="ltr">{churn.model_version}</bdi> · AUC اعتبارسنجی {faDec(Number(churn.explanation.validation_auc))} · احتمال RFM قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)} · <Link href="/models">جزئیات مدل</Link></p>
-              </>
-            ) : (
-              <p style={{ marginBlockEnd: 0 }}>قاعده: clip(روز از آخرین خرید ÷ (k × فاصله خرید) − ۱، ۰، ۱). دلیل: داده این فروشگاه برای آموزش کافی نیست یا مدلی بهتر از قاعده نشد. <Link href="/models">جزئیات</Link></p>
-            )}
-          </div></div>
+          <div className="section-head"><h2 id="ch-h">پیش‌بینی‌ها</h2>
+            <span className="muted">محاسبه {faDate(predictions[0].as_of)} · <Link href="/models">جزئیات مدل‌ها</Link></span></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>پیش‌بینی</th><th className="num">مقدار</th><th>منبع</th><th>مهم‌ترین عوامل</th></tr></thead>
+            <tbody>{predictions.map((p) => (
+              <tr key={p.model_key}>
+                <td>{MODEL_FA[p.model_key].title}</td>
+                <td className="num">{p.probability != null ? faPct(p.probability) : faTomanCompact(Number(p.predicted_value))}</td>
+                <td>{p.source === 'model' ? <>مدل <bdi dir="ltr">{p.model_version}</bdi></> : 'قاعده (مدل فعال نیست)'}</td>
+                <td className="wrap">{p.source === 'model'
+                  ? (p.explanation.top_contributions ?? []).map((t) => `${FEATURE_FA[t.feature] ?? t.feature} ${raises(t) ? '↑' : '↓'}`).join('، ')
+                  : MODEL_FA[p.model_key].rule}</td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. احتمال ریزش RFM قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
         </section>
       )}
 

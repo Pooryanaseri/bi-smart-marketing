@@ -99,6 +99,11 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.equal((await call('GET', `/customers/${churn[0].customer_id}/churn`)).json.data.churn.probability, churn[0].probability);
   assert.equal((await call('GET', `/customers/${churn[0].customer_id}/churn`, { tok: OWNER_B })).status, 404, 'another seller sees no prediction');
   assert.equal((await call('GET', '/analytics/churn?min_probability=2')).status, 422);
+  const clv = (await call('GET', '/analytics/predictions?model=clv_180d&limit=5')).json.data.predictions;
+  assert.ok(clv.length > 0 && clv.every((p) => p.probability === null && p.predicted_value >= 0));
+  const preds = (await call('GET', `/customers/${clv[0].customer_id}/predictions`)).json.data.predictions;
+  assert.deepEqual(Object.keys(preds).sort(), ['churn_logreg', 'clv_180d', 'next_purchase_30d']);
+  assert.equal((await call('GET', '/analytics/predictions?model=nope')).status, 422);
   const dead = (await call('GET', '/inventory/dead-stock')).json.data.products;
   assert.ok(dead.every((x) => x.is_dead_stock));
 });

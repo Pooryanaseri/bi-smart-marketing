@@ -24,7 +24,7 @@
 | ۱۶. Internal Benchmark | انجام شد (`0019`): تجمیع شبانه، قاعده حداقل ۵ فروشگاه با RLS | `market_stats`، `my_benchmark` |
 | ۱۷. رقبا و Ghost Shopper | — | فاز ۵ (آخر، پس از بررسی قانونی) |
 | ۱۸. KPI | فروش و سود، مشتری جدید/بازگشتی، خرید تکراری، مرجوعی (`0019`)؛ KPIهای کمپین در کارت هر کمپین؛ بقیه در فاز ۲ و ۳ | `sales_summary` |
-| ۱۹. امنیت و حریم خصوصی | عمده موارد انجام شده | RLS، نقش‌ها، کاربر کم‌امتیاز، ممیزی، رضایت، حذف داده، ورود واقعی |
+| ۱۹. امنیت و حریم خصوصی | عمده موارد انجام شده؛ رضایت جدا برای پیامک و ایمیل (`0022`) | RLS، نقش‌ها، کاربر کم‌امتیاز، ممیزی، رضایت هر کانال، حذف داده، ورود واقعی |
 | ۲۰. API و Job | Job‌ها بخشی؛ REST API نه | فاز ۲ |
 | ۲۱. مدل‌سازی، UI، تست، Observability | فاز ۱ مدل‌سازی؛ داشبورد واحد | — |
 
@@ -33,7 +33,7 @@
 | موجودیت PDF | وضعیت |
 |---|---|
 | Sellers | `industry, city, region, timezone, currency` اضافه شد؛ `active` همان `status` است |
-| Customers | `region, referral_code, referred_by_customer_id` اضافه شد. `consent_for_sms/email` جدا: فاز ۲ (همراه منطق ارسال). امتیازهای مشتق (`r_score`…`churn_probability`, `lifecycle_segment`) عمداً ستون نیستند و در `customer_metrics_daily` (عکس شبانه) نگه داشته می‌شوند تا یک مرجع محاسبه باشد |
+| Customers | `region, referral_code, referred_by_customer_id` اضافه شد. `consent_for_sms/email` = `consent_sms/consent_email` (`0022`). امتیازهای مشتق (`r_score`…`churn_probability`, `lifecycle_segment`) عمداً ستون نیستند و در `customer_metrics_daily` (عکس شبانه) نگه داشته می‌شوند تا یک مرجع محاسبه باشد |
 | Invoices | `campaign_id` اضافه شد؛ `referral_id` با جدول رفرال در فاز ۳ |
 | Invoice Items | `unit_cost` = `cost_price`؛ `total_price` محاسبه‌پذیر است (`quantity × unit_price − discount`) |
 | Products | `season, reorder_point, target_stock` اضافه شد؛ `purchase_price/selling_price` = `cost_price/sale_price`؛ `stock_quantity` از `inventory_events` محاسبه می‌شود؛ `last_sold_at` در تحلیل موجودی |

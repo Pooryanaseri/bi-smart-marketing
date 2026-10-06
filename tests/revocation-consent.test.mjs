@@ -142,10 +142,10 @@ test('the unsubscribe link is recorded as the customer\'s own opt-out', async ()
   await db.query('BEGIN');
   try {
     const { id: logId, customer_id } = await q1(`SELECT l.id, l.customer_id FROM public.campaign_logs l
-      JOIN public.customers c ON c.id = l.customer_id WHERE c.marketing_consent LIMIT 1`);
+      JOIN public.customers c ON c.id = l.customer_id WHERE c.consent_sms AND c.consent_email LIMIT 1`);
     await asRole(db, 'app_public_actions', () => db.query('SELECT public.opt_out_by_log($1)', [logId]), 'none');
-    const ev = await q1('SELECT marketing_consent, source, evidence FROM public.consent_events WHERE customer_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [customer_id]);
-    assert.equal(ev.marketing_consent, false);
+    const ev = await q1('SELECT consent_sms, consent_email, source, evidence FROM public.consent_events WHERE customer_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [customer_id]);
+    assert.deepEqual([ev.consent_sms, ev.consent_email], [false, true]);   // an SMS link: SMS only
     assert.equal(ev.source, 'opt_out_link');
     assert.match(ev.evidence, new RegExp(logId));
   } finally {

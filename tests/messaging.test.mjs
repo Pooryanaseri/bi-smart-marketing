@@ -192,7 +192,7 @@ test('delivery receipts: applied once, only through app_public_actions', { skip 
   }
 });
 
-test('opt-out: consent off immediately and every pending message of that customer suppressed', { skip }, async () => {
+test('opt-out: SMS consent off immediately and every pending SMS of that customer suppressed; email consent untouched', { skip }, async () => {
   const target = (await logs()).find((x) => x.status === 'sent');
   // a second, still-queued message to the same customer
   const other = await asA(async () => {
@@ -205,12 +205,17 @@ test('opt-out: consent off immediately and every pending message of that custome
     });
     return id;
   });
+  const emailBefore = (await db.query('SELECT consent_email FROM public.customers WHERE id = $1', [target.customer_id])).rows[0].consent_email;
   const token = createOptOutToken(target.id, SECRET);
   const logId = verifyOptOutToken(token, SECRET);
   const r = await asPublic(async () => (await db.query('SELECT public.opt_out_by_log($1) AS r', [logId])).rows[0].r);
   assert.equal(r.seller, 'پوشاک نگارین');
-  const c = (await db.query('SELECT marketing_consent FROM public.customers WHERE id = $1', [target.customer_id])).rows[0];
-  assert.equal(c.marketing_consent, false);
+  assert.equal(r.channel, 'sms');
+  const c = (await db.query('SELECT consent_sms, consent_email, marketing_consent FROM public.customers WHERE id = $1', [target.customer_id])).rows[0];
+  assert.equal(c.consent_sms, false);
+  // the link withdraws the channel the message came on; email consent stays as it was
+  assert.equal(c.consent_email, emailBefore);
+  assert.equal(c.marketing_consent, emailBefore);
   const pending = (await db.query(
     "SELECT status, suppression_reason FROM public.campaign_logs WHERE campaign_id = $1 AND customer_id = $2",
     [other, target.customer_id])).rows;
@@ -243,7 +248,7 @@ test('kavenegar adapter: parses success and failure without throwing', async () 
   assert.match((await down.send({ to: '0912', text: 'x', idempotencyKey: 'k3' })).error, /ECONNRESET/);
 });
 
-test('rollbacks that would destroy the audit trail or send state are refused (F2, audit)', { skip }, () => {
+test('rollbacks that would destroy the audit trail or send state are refused (F2, audit)', { skip }, async () => {
   const run = (...args) => spawnSync(process.execPath, ['scripts/migrate.mjs', ...args], {
     env: { ...process.env, MIGRATE_DATABASE_URL: url }, encoding: 'utf8',
   });
@@ -253,6 +258,14 @@ test('rollbacks that would destroy the audit trail or send state are refused (F2
     const steps = applied.filter((v) => v > version).length;
     if (steps > 0) assert.equal(run('down', `--steps=${steps}`).status, 0);
   };
+  // 0022: a customer with SMS on and email off; rolling back would lose that
+  await db.query(`UPDATE public.customers SET consent_email = false
+                   WHERE id = (SELECT id FROM public.customers WHERE consent_sms AND consent_email LIMIT 1)`);
+  downTo('20261005000022');
+  const consent = run('down', '--steps=1');
+  assert.notEqual(consent.status, 0);
+  assert.match(consent.stderr, /refusing to roll back 0022/);
+  assert.equal(run('down', '--steps=1', '--allow-data-loss').status, 0);
   downTo('20261005000010');
   const audit = run('down', '--steps=1');               // 0010 holds audit rows from this suite
   assert.notEqual(audit.status, 0);

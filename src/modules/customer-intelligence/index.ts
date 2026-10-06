@@ -107,6 +107,21 @@ export async function eraseCustomer(db: PoolClient, customerId: string, reason: 
   return rows[0].r.status;
 }
 
+export type ConsentChannel = 'sms' | 'email';
+
+/**
+ * Per-channel consent (migration 0022). Withdrawing: any member. Granting: the owner with a
+ * written evidence reference. Both rules are enforced in SQL; this only forwards the call.
+ */
+export async function setChannelConsent(
+  db: PoolClient, customerId: string, channel: ConsentChannel, granted: boolean, evidence: string | null,
+): Promise<{ consent_sms: boolean; consent_email: boolean }> {
+  const { rows } = await db.query('SELECT public.set_channel_consent($1, $2, $3, $4) AS r', [customerId, channel, granted, evidence]);
+  return rows[0].r;
+}
+
+export const CHANNEL_LABEL: Record<ConsentChannel, string> = { sms: 'پیامک', email: 'ایمیل' };
+
 export const ERASE_NOTICE: Record<string, string> = {
   erased: 'داده‌های شخصی مشتری برای همیشه حذف شد. فاکتورها و آمار بدون نام باقی می‌مانند و پیام‌های در صف لغو شدند.',
   already_erased: 'داده‌های این مشتری قبلاً حذف شده بود.',

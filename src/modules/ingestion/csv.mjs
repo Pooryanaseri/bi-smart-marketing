@@ -34,6 +34,8 @@ const ALIASES = {
   city: ['city', 'شهر'],
   region: ['region', 'استان', 'منطقه'],
   marketing_consent: ['marketing_consent', 'رضایت', 'رضایت بازاریابی'],
+  consent_sms: ['consent_sms', 'consent_for_sms', 'رضایت پیامک'],
+  consent_email: ['consent_email', 'consent_for_email', 'رضایت ایمیل'],
   sku: ['sku', 'کد کالا'],
   name: ['name', 'product_name', 'نام کالا'],
   category: ['category', 'دسته', 'دسته‌بندی'],
@@ -96,7 +98,7 @@ export function csvToImportRows(kind, text) {
 }
 
 export const TEMPLATES = {
-  customers: 'code,first_name,last_name,phone,email,city,region,marketing_consent\nC-1001,مینا,کاظمی,09121234567,mina@example.com,تهران,تهران,بله\n',
+  customers: 'code,first_name,last_name,phone,email,city,region,consent_sms,consent_email\nC-1001,مینا,کاظمی,09121234567,mina@example.com,تهران,تهران,بله,خیر\n',
   products: 'sku,name,category,cost_price,sale_price,season,reorder_point,target_stock\nP-501,شال پشمی,پوشاک زمستانی,400000,650000,زمستان,5,20\n',
   invoices: 'order_number,customer_code,status,purchased_at,shipping_cost,tax_amount,invoice_discount,sku,quantity,unit_price,item_discount\n' +
     'F-9001,C-1001,completed,2026-09-28 14:30,50000,0,0,P-501,2,650000,0\n',

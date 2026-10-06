@@ -4,7 +4,8 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
-import { explainSegment, SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
+import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
+import { setChannelConsentAction } from '../../actions';
 import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,12 @@ const STATUS: Record<string, { label: string; tone: string; counted: boolean }> 
 };
 
 /** One customer's purchase history (PDF phase 1); RLS keeps it inside the caller's seller. */
+function consentSummary(c: { consent_sms: boolean; consent_email: boolean; archived: boolean }): string {
+  if (c.archived) return 'خارج از بازاریابی';
+  const on = (['sms', 'email'] as ConsentChannel[]).filter((ch) => (ch === 'sms' ? c.consent_sms : c.consent_email));
+  return on.length ? `رضایت پیام: ${on.map((ch) => CHANNEL_LABEL[ch]).join(' و ')}` : 'بدون رضایت پیام';
+}
+
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -29,7 +36,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const data = await withTenant(claims, async (db) => {
     const c = (await db.query(
       `SELECT id, code, nullif(btrim(concat_ws(' ', first_name, last_name)), '') AS name, city, region,
-              marketing_consent AND NOT archived_for_marketing AS contactable, erased_at IS NOT NULL AS erased, created_at
+              consent_sms, consent_email, archived_for_marketing AS archived,
+              erased_at IS NOT NULL AS erased, created_at
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm($1::date) WHERE customer_id = $2', [asOf, id])).rows[0] ?? null;
@@ -47,16 +55,58 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   if (!data) notFound();
   const { c, rfm, invoices, suggestions } = data;
   const seg = rfm?.segment as Segment | undefined;
+  const canGrant = claims.seller_role === 'owner';
 
   return (
     <main className="shell">
       <header className="topbar">
         <div>
           <h1>{c.erased ? 'مشتری ناشناس‌شده' : (c.name ?? c.code)}</h1>
-          <div className="muted"><bdi dir="ltr">{c.code}</bdi>{c.city ? ` · ${c.city}` : ''} · مشتری از {faDate(c.created_at)} · {c.contactable ? 'رضایت پیام دارد' : 'بدون رضایت پیام'}</div>
+          <div className="muted"><bdi dir="ltr">{c.code}</bdi>{c.city ? ` · ${c.city}` : ''} · مشتری از {faDate(c.created_at)} · {consentSummary(c)}</div>
         </div>
         <Link href="/" className="btn">بازگشت به داشبورد</Link>
       </header>
+
+      {!c.erased && (
+        <section className="section" aria-labelledby="consent-h">
+          <div className="section-head"><h2 id="consent-h">رضایت دریافت پیام</h2></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>کانال</th><th>وضعیت</th><th>اقدام</th></tr></thead>
+            <tbody>{(['sms', 'email'] as ConsentChannel[]).map((ch) => {
+              const on = ch === 'sms' ? c.consent_sms : c.consent_email;
+              return (
+                <tr key={ch}>
+                  <td>{CHANNEL_LABEL[ch]}</td>
+                  <td><span className={`badge ${on && !c.archived ? 'success' : 'neutral'}`}>{on && !c.archived ? 'دارد' : 'ندارد'}</span></td>
+                  <td className="wrap">
+                    {on ? (
+                      <form action={setChannelConsentAction}>
+                        <input type="hidden" name="customerId" value={c.id} />
+                        <input type="hidden" name="channel" value={ch} />
+                        <input type="hidden" name="granted" value="false" />
+                        <button className="btn" type="submit">لغو رضایت {CHANNEL_LABEL[ch]}</button>
+                      </form>
+                    ) : c.archived ? (
+                      <span className="muted">مشتری از بازاریابی خارج شده؛ رضایت دوباره ثبت نمی‌شود.</span>
+                    ) : canGrant ? (
+                      <form action={setChannelConsentAction} className="inline-form">
+                        <input type="hidden" name="customerId" value={c.id} />
+                        <input type="hidden" name="channel" value={ch} />
+                        <input type="hidden" name="granted" value="true" />
+                        <input className="input" name="evidence" required minLength={5} placeholder="مرجع مدرک (مثلاً فرم امضاشده ۱۴۰۵/۰۷/۱۰)" aria-label={`مرجع مدرک رضایت ${CHANNEL_LABEL[ch]}`} />
+                        <button className="btn" type="submit">ثبت رضایت با مدرک</button>
+                      </form>
+                    ) : (
+                      <span className="muted">فقط مالک با مدرک می‌تواند رضایت را ثبت کند.</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}</tbody>
+          </table></div></div>
+          <p className="muted" style={{ marginBlockStart: 8 }}>هر کمپین فقط به مشتریانی می‌رود که برای همان کانال رضایت دارند. لینک لغو در پیامک فقط رضایت پیامک را برمی‌دارد.</p>
+        </section>
+      )}
 
       {rfm && seg ? (
         <section className="section">

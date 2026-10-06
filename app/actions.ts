@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
-import { eraseCustomer } from '@/modules/customer-intelligence';
+import { eraseCustomer, setChannelConsent } from '@/modules/customer-intelligence';
 import { decideSuggestion } from '@/modules/suggestions';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,6 +45,23 @@ export async function eraseCustomerAction(formData: FormData) {
   const status = await withTenant(claims, (db) => eraseCustomer(db, customerId, reason));
   revalidatePath('/');
   redirect(`/?notice=${status}`);
+}
+
+/** Withdraw (any member) or grant with evidence (owner) one channel's consent. SQL re-checks both rules. */
+export async function setChannelConsentAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const customerId = String(formData.get('customerId') ?? '');
+  const channel = String(formData.get('channel') ?? '');
+  const granted = String(formData.get('granted') ?? '') === 'true';
+  const evidence = String(formData.get('evidence') ?? '').trim() || null;
+  if (!UUID_RE.test(customerId) || (channel !== 'sms' && channel !== 'email')) throw new Error('درخواست نامعتبر');
+  if (granted && claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند رضایت را ثبت کند.');
+  if (granted && (evidence ?? '').length < 5) throw new Error('برای ثبت رضایت، مرجع مدرک لازم است (دست‌کم ۵ نویسه).');
+  await withTenant(claims, (db) => setChannelConsent(db, customerId, channel, granted, evidence));
+  revalidatePath(`/customers/${customerId}`);
+  revalidatePath('/');
+  redirect(`/customers/${customerId}`);
 }
 
 /** Owner approves or rejects a pending smart suggestion (GR-07). The database re-checks owner + reason. */

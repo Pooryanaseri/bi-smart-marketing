@@ -318,6 +318,12 @@ export function buildDataset() {
           archived_for_marketing: false,
           created_at: at(createdDaysAgo, rng),
         });
+        {
+          // per-channel consent (migration 0022): about a quarter of consenting customers agreed to SMS only
+          const c = ds.customers.at(-1);
+          c.consent_sms = c.marketing_consent;
+          c.consent_email = c.marketing_consent && parseInt(seedUuid(`email-consent:${code}`).slice(0, 2), 16) >= 64;
+        }
         ds.expectations.customers[customerId] = { code, archetype, sellerKey: s.key };
 
         days.forEach((daysAgo, n) => {
@@ -418,7 +424,7 @@ const INSERT_ONCE = new Set(['events_calendar', 'messaging_settings', 'campaigns
 const KEY_COLUMN = { messaging_settings: 'seller_id' };
 // Consent is owned by the customer once stored: a re-seed must never re-grant it
 // (the database refuses consent re-grants without evidence anyway).
-const KEEP_ON_UPDATE = { customers: ['marketing_consent', 'archived_for_marketing'] };
+const KEEP_ON_UPDATE = { customers: ['marketing_consent', 'consent_sms', 'consent_email', 'archived_for_marketing'] };
 // An erased customer (migration 0014) stays anonymised: a re-seed never restores PII.
 const UPDATE_WHERE = { customers: 'public.customers.erased_at IS NULL' };
 

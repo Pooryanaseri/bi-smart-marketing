@@ -116,6 +116,9 @@ td.wrap { white-space: normal; min-inline-size: 220px; }
 .badge.info { background: var(--info-soft); color: var(--info); }
 .badge.success { background: var(--success-soft); color: var(--success); }
 .badge.primary { background: var(--primary-soft); color: var(--primary); }
+.badge.neutral { background: var(--surface-muted); color: var(--text-2); border: 1px solid var(--border); }
+.inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.inline-form input { flex: 1 1 220px; min-inline-size: 0; }
 
 details.evidence summary { cursor: pointer; color: var(--primary); font-size: 13px; list-style: none; }
 details.evidence summary::-webkit-details-marker { display: none; }

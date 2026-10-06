@@ -9,7 +9,7 @@ import { getKpiSummary, KPI_DEF_FA, KPI_LABEL, type KpiSection, type KpiValue, r
 export const dynamic = 'force-dynamic';
 
 const PERIODS = [7, 30, 90];
-const SECTIONS: KpiSection[] = ['profit', 'sales', 'customer', 'inventory', 'suggestions', 'operational'];
+const SECTIONS: KpiSection[] = ['profit', 'sales', 'customer', 'inventory', 'suggestions', 'referral', 'operational'];
 
 function show(v: KpiValue, name = ''): string {
   if (!v.available || v.value === null) return '—';
@@ -27,15 +27,15 @@ function show(v: KpiValue, name = ''): string {
   }
 }
 
-function Tile({ name, v }: { name: string; v: KpiValue }) {
+function Tile({ sec, name, v }: { sec: KpiSection; name: string; v: KpiValue }) {
   return (
     <div className={`kpi kpi-tile${v.available ? '' : ' unavailable'}`}>
-      <div className="kpi-label">{KPI_LABEL[name] ?? name}</div>
+      <div className="kpi-label">{KPI_LABEL[`${sec}.${name}`] ?? KPI_LABEL[name] ?? name}</div>
       <div className="kpi-value">{show(v, name)}</div>
       {v.available ? (
         <details className="evidence">
           <summary>چطور محاسبه شد</summary>
-          <p className="kpi-def">{KPI_DEF_FA[name] ?? v.definition}</p>
+          <p className="kpi-def">{KPI_DEF_FA[`${sec}.${name}`] ?? KPI_DEF_FA[name] ?? v.definition}</p>
           {v.evidence && Object.keys(v.evidence).length > 0 && (
             <ul>{Object.entries(v.evidence).map(([k, x]) => (
               <li key={k}><bdi dir="ltr">{k}</bdi>: {typeof x === 'number' || (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x)) ? faDec(x as number) : <bdi dir="ltr">{JSON.stringify(x)}</bdi>}</li>
@@ -92,7 +92,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
           <div className="section-head"><h2 id={`k-${sec}`}>{SECTION_META[sec].label}</h2><span className="muted">{SECTION_META[sec].note}</span></div>
           <div className="kpi-grid">
             {Object.entries(k[sec]).sort(([, a], [, b]) => Number(b.available) - Number(a.available))
-              .map(([name, v]) => <Tile key={name} name={name} v={v} />)}
+              .map(([name, v]) => <Tile key={name} sec={sec} name={name} v={v} />)}
           </div>
         </section>
       ))}

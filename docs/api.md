@@ -33,7 +33,12 @@
 | Loyalty | `GET /loyalty/account?customer_id=` · `GET /loyalty/tiers` | عضو | امتیاز، رده و انقضای آن، رده بعدی؛ آستانه و مزایای رده‌ها |
 | | `POST /loyalty/redeem` `{customer_id, points}` | عضو | تبدیل امتیاز به اعتبار کیف پول؛ کلید Idempotency همان کلید دفتر امتیاز است |
 
-Referral و Competitors در ادامه فاز ۳ و فاز ۵ اضافه می‌شوند.
+| Referral | `GET /referrals?status=` | عضو | ثبت‌های رفرال با امتیاز و دلایل تقلب |
+| | `POST /referrals/invite` `{customer_id}` | مالک | دعوت تأییدشده؛ واجدشرایط‌بودن (PDF §9) در SQL |
+| | `POST /referrals/register` `{customer_id, referral_code}` | عضو | هنگام ثبت‌نام؛ امتیاز تقلب؛ هدیه خرید اول معرفی‌شده |
+| | `POST /referrals/{id}/approve-reward` `{approve?, note?}` | مالک | بازبینی دستی معرفی مشکوک |
+
+Competitors در فاز ۵ اضافه می‌شود.
 
 ## آزمون
 `npm run test:api` اپ ساخته‌شده را با `next start` بالا می‌آورد و همه گروه‌ها را روی HTTP واقعی می‌آزماید (توکن‌ها با یک `JWT_SECRET` تصادفی همان اجرا امضا می‌شوند). فقط روی پایگاه داده آزمایشی اجرا شود (CI)؛ نوشتن‌ها ثبت می‌شوند.

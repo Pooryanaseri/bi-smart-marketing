@@ -5,7 +5,8 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
-import { creditWalletAction, redeemPointsAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { creditWalletAction, decideReferralAction, inviteReferralAction, redeemPointsAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
 import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
 import { randomUUID } from 'node:crypto';
@@ -60,10 +61,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
         WHERE i.customer_id = $1
         GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
-    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id) };
+    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf) };
   });
   if (!data) notFound();
-  const { c, rfm, price, invoices, suggestions, wallet, loyalty } = data;
+  const { c, rfm, price, invoices, suggestions, wallet, loyalty, referral } = data;
   const seg = rfm?.segment as Segment | undefined;
   const canGrant = claims.seller_role === 'owner';
 
@@ -147,6 +148,47 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </div></div>
         )}
       </section>
+
+      {referral && !c.erased && (
+        <section className="section" aria-labelledby="ref-h">
+          <div className="section-head"><h2 id="ref-h">معرفی دوستان</h2>
+            <span className="muted">{referral.code ? <>کد معرفی: <bdi dir="ltr">{referral.code}</bdi></> : 'کد معرفی ندارد'}
+              {referral.referredBy ? ` · معرفی‌شده توسط ${referral.referredBy.referrer_code}` : ''}</span></div>
+          <div className="card"><div className="card-body">
+            {referral.ineligible.length > 0 ? (
+              <p className="muted" style={{ marginBlock: 0 }}>از این مشتری درخواست معرفی نمی‌شود: {referral.ineligible.map((x) => INELIGIBLE_FA[x] ?? x).join('، ')}.</p>
+            ) : referral.invite ? (
+              <p className="muted" style={{ marginBlock: 0 }}>دعوت معرفی در {faDate(referral.invite.created_at)} تأیید شد ({STATUS_LABEL[referral.invite.status as keyof typeof STATUS_LABEL] ?? referral.invite.status}); از مسیر کمپین و با رعایت رضایت و ساعت سکوت ارسال می‌شود.</p>
+            ) : canGrant ? (
+              <form action={inviteReferralAction} className="inline-form">
+                <input type="hidden" name="customerId" value={c.id} />
+                <span>مشتری واجد شرایط است (دست‌کم دو خرید، راضی، بدون شکایت باز، با رضایت پیامک).</span>
+                <button className="btn" type="submit">تأیید و ارسال دعوت معرفی</button>
+              </form>
+            ) : <p className="muted" style={{ marginBlock: 0 }}>واجد شرایط است؛ دعوت را مالک تأیید می‌کند.</p>}
+            {referral.referrals.length > 0 && (
+              <div className="table-wrap" style={{ marginBlockStart: 12 }}><table>
+                <thead><tr><th>معرفی‌شده</th><th>وضعیت</th><th>امتیاز تقلب</th><th>اقدام</th></tr></thead>
+                <tbody>{referral.referrals.map((r) => (
+                  <tr key={r.id}>
+                    <td><bdi dir="ltr">{r.referee_code}</bdi><div className="muted" style={{ fontSize: 12 }}>{faDate(r.created_at)}</div></td>
+                    <td><span className={`badge ${REFERRAL_STATUS[r.status]?.tone ?? 'neutral'}`}>{REFERRAL_STATUS[r.status]?.label ?? r.status}</span></td>
+                    <td>{faInt(r.fraud_score)}{(r.fraud_reasons as string[]).length > 0 && <div className="muted" style={{ fontSize: 12 }}>{(r.fraud_reasons as string[]).map((x) => FRAUD_FA[x] ?? x).join('، ')}</div>}</td>
+                    <td>{r.status === 'review' && canGrant ? (
+                      <form action={decideReferralAction} className="inline-form">
+                        <input type="hidden" name="referralId" value={r.id} /><input type="hidden" name="customerId" value={c.id} />
+                        <input className="input" name="note" placeholder="یادداشت (برای رد لازم)" aria-label="یادداشت بازبینی" style={{ flexBasis: 120 }} />
+                        <button className="btn" name="decision" value="approve" type="submit">تأیید</button>
+                        <button className="btn btn-danger" name="decision" value="reject" type="submit">رد</button>
+                      </form>
+                    ) : '—'}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            )}
+          </div></div>
+        </section>
+      )}
 
       <section className="section" aria-labelledby="wallet-h">
         <div className="section-head"><h2 id="wallet-h">کیف پول</h2><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></div>

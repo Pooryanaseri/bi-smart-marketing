@@ -9,7 +9,7 @@ export interface KpiValue {
   evidence?: Record<string, unknown>;
   reason?: string;
 }
-export type KpiSection = 'customer' | 'sales' | 'profit' | 'inventory' | 'suggestions' | 'operational';
+export type KpiSection = 'customer' | 'sales' | 'profit' | 'inventory' | 'suggestions' | 'referral' | 'operational';
 export interface KpiSummary {
   as_of: string;
   days: number;
@@ -21,6 +21,7 @@ export interface KpiSummary {
   profit: Record<string, KpiValue>;
   inventory: Record<string, KpiValue>;
   suggestions: Record<string, KpiValue>;
+  referral: Record<string, KpiValue>;
   operational: Record<string, KpiValue>;
 }
 
@@ -34,6 +35,7 @@ export const SECTION_META: Record<KpiSection, { label: string; note: string }> =
   profit: { label: 'سود', note: 'سود خالص پس از تخفیف و کیف پول' },
   inventory: { label: 'موجودی', note: 'کالاهای فعال' },
   suggestions: { label: 'پیشنهادهای هوشمند', note: 'فعالیت واقعی در بازه اخیر' },
+  referral: { label: 'معرفی دوستان', note: 'دعوت و ثبت در بازه اخیر؛ سفارش‌ها در دوره فروش' },
   operational: { label: 'عملیاتی', note: 'سلامت سیستم در بازه اخیر' },
 };
 
@@ -54,6 +56,8 @@ export const KPI_LABEL: Record<string, string> = {
   action_success_rate: 'نرخ اجرای موفق اقدام', delivery_rate: 'نرخ تحویل پیام', job_failure_rate: 'نرخ خرابی Job',
   data_freshness_hours: 'تازگی داده', prediction_coverage: 'پوشش پیش‌بینی', segment_drift: 'رانش سگمنت‌ها',
   model_latency: 'تأخیر مدل', api_error_rate: 'نرخ خطای API',
+  invitations: 'دعوت‌های معرفی', registrations: 'ثبت‌نام معرفی‌شده', referred_orders: 'سفارش‌های معرفی‌شده',
+  'referral.conversion': 'تبدیل معرفی (خرید اول)', reward_cost: 'هزینه پاداش رفرال', fraud_rate: 'نرخ تقلب رفرال', net_profit_per_referred_customer: 'سود به‌ازای مشتری معرفی‌شده',
 };
 
 const REASON_FA: Record<string, string> = {
@@ -116,4 +120,9 @@ export const KPI_DEF_FA: Record<string, string> = {
   data_freshness_hours: 'ساعت از آخرین عکس شبانه تحلیل',
   prediction_coverage: 'مشتریان دارای زمان خرید بعدی پیش‌بینی‌شده ÷ مشتریان خریدار',
   segment_drift: 'فاصله توزیع سگمنت‌ها با ابتدای دوره (۰ یعنی بدون تغییر)',
+  invitations: 'دعوت‌های معرفی تأییدشده مالک', registrations: 'معرفی‌شده‌های ثبت‌شده (ردشده‌ها نه)',
+  referred_orders: 'سفارش‌های معتبر مشتریان معرفی‌شده در دوره فروش', reward_cost: 'هدیه معرفی‌شده‌ها + پاداش آزادشده معرف‌ها',
+  'referral.conversion': 'ثبت‌هایی که خرید اول واجد شرایطشان رسید ÷ ثبت‌ها',
+  fraud_rate: 'معرفی‌هایی با امتیاز تقلب در حد بازبینی یا بیشتر', net_profit_per_referred_customer: 'سود خالص مشتریان معرفی‌شده ÷ خریداران معرفی‌شده',
+  referral_roi: 'سود خالص مشتریان معرفی‌شده ÷ هزینه پاداش (افزایشی نیست)',
 };

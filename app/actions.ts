@@ -9,6 +9,7 @@ import { eraseCustomer, setChannelConsent } from '@/modules/customer-intelligenc
 import { decideSuggestion } from '@/modules/suggestions';
 import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
 import { redeemPoints } from '@/modules/loyalty';
+import { decideReferral, inviteReferral } from '@/modules/referral';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -95,6 +96,32 @@ export async function redeemPointsAction(formData: FormData) {
   const points = parseAmount(String(formData.get('points') ?? ''));
   if (!UUID_RE.test(customerId) || !KEY_RE.test(key) || !(points > 0)) throw new Error('درخواست نامعتبر');
   await withTenant(claims, (db) => redeemPoints(db, customerId, points, `ui-redeem:${key}`));
+  revalidatePath(`/customers/${customerId}`);
+  redirect(`/customers/${customerId}`);
+}
+
+/** Owner approves a referral invitation for an eligible customer (PDF §9). */
+export async function inviteReferralAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند دعوت معرفی را تأیید کند.');
+  const customerId = String(formData.get('customerId') ?? '');
+  if (!UUID_RE.test(customerId)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => inviteReferral(db, customerId, null));
+  revalidatePath(`/customers/${customerId}`);
+  redirect(`/customers/${customerId}`);
+}
+
+/** Owner decides on a referral waiting for review. */
+export async function decideReferralAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند درباره معرفی تصمیم بگیرد.');
+  const id = String(formData.get('referralId') ?? '');
+  const customerId = String(formData.get('customerId') ?? '');
+  const decision = String(formData.get('decision') ?? '');
+  const note = String(formData.get('note') ?? '').trim() || null;
+  if (!UUID_RE.test(id) || !UUID_RE.test(customerId) || (decision !== 'approve' && decision !== 'reject')) throw new Error('درخواست نامعتبر');
+  if (decision === 'reject' && !note) throw new Error('برای رد دلیل لازم است.');
+  await withTenant(claims, (db) => decideReferral(db, id, decision === 'approve', note));
   revalidatePath(`/customers/${customerId}`);
   redirect(`/customers/${customerId}`);
 }

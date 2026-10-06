@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, clearSuggestions, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+import { asClaims, asRole, clearSuggestions, client, expectSqlError, ignorePriceSensitivity, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -120,6 +120,8 @@ test('escalation ladder: failures move to wallet credit (needs approval), then d
       await generate();
       return (await all()).find((s) => s.customer_id === cust && s.status !== 'executed');
     };
+    // this test is about GR-06 pricing: sensitivity unknown for everyone, so it does not take part (0029)
+    await asRole(db, 'none', () => ignorePriceSensitivity(db, A), 'app_worker');
     // a small credit (1% of AOV -> the 10,000 minimum tier) so step 2 is profitable for this customer
     await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET wallet_credit_pct_of_aov = 1 WHERE seller_id = $1', [A]), 'app_worker');
     let s = await fail(2);

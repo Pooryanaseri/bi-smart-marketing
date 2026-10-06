@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDateTime, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
+import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
 import { creditWalletAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
@@ -22,6 +22,12 @@ const STATUS: Record<string, { label: string; tone: string; counted: boolean }> 
 };
 
 /** One customer's purchase history (PDF phase 1); RLS keeps it inside the caller's seller. */
+const BAND_LABEL: Record<string, string> = { high: 'حساسیت بالا', medium: 'حساسیت متوسط', low: 'حساسیت پایین' };
+const INCENTIVE_FA: Record<string, string> = {
+  discount: 'تخفیف', wallet_credit: 'شارژ کیف پول', real_deadline: 'مهلت واقعی', bundle: 'باندل', free_shipping: 'ارسال رایگان',
+  service_perk: 'مزیت خدماتی', exclusivity: 'دسترسی انحصاری', vip_service: 'خدمات VIP', new_product_notice: 'اطلاع محصول جدید', gift_wrap: 'بسته‌بندی هدیه',
+};
+
 function consentSummary(c: { consent_sms: boolean; consent_email: boolean; archived: boolean }): string {
   if (c.archived) return 'خارج از بازاریابی';
   const on = (['sms', 'email'] as ConsentChannel[]).filter((ch) => (ch === 'sms' ? c.consent_sms : c.consent_email));
@@ -43,6 +49,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm($1::date) WHERE customer_id = $2', [asOf, id])).rows[0] ?? null;
+    const price = (await db.query('SELECT score, band, components, recommended_incentives, evidence FROM public.price_sensitivity($1::date) WHERE customer_id = $2', [asOf, id])).rows[0] ?? null;
     const invoices = (await db.query(
       `SELECT i.id, i.order_number, i.status, i.purchased_at, i.total_amount, i.net_profit - i.wallet_amount AS net_profit, i.wallet_amount, i.discount_amount,
               coalesce(json_agg(json_build_object('sku', p.sku, 'name', p.name, 'quantity', it.quantity, 'unit_price', it.unit_price)
@@ -52,10 +59,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
         WHERE i.customer_id = $1
         GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
-    return { c, rfm, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id) };
+    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, invoices, suggestions, wallet } = data;
+  const { c, rfm, price, invoices, suggestions, wallet } = data;
   const seg = rfm?.segment as Segment | undefined;
   const canGrant = claims.seller_role === 'owner';
 
@@ -170,6 +177,27 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         </section>
       ) : (
         <p className="notice">این مشتری هنوز خرید معتبری ندارد، پس سگمنت ندارد.</p>
+      )}
+
+      {price && (
+        <section className="section" aria-labelledby="ps-h">
+          <div className="section-head"><h2 id="ps-h">حساسیت قیمت</h2>
+            <span className="muted">{price.band === 'unknown' ? 'سابقه کافی نیست' : `${faDec(price.score)} از ۱۰۰ · ${BAND_LABEL[price.band as string]}`}</span></div>
+          {price.band === 'unknown' ? (
+            <p className="notice">برای امتیاز دست‌کم {faInt(price.evidence.min_orders)} خرید معتبر لازم است؛ این مشتری {faInt(price.evidence.orders)} خرید دارد.</p>
+          ) : (
+            <div className="card"><div className="card-body">
+              <ul className="plain-list">
+                <li>خرید تخفیف‌دار: {faPct(price.components.discount_ratio)} ({faInt(price.evidence.discounted_orders)} از {faInt(price.evidence.orders)} سفارش) · خرید تمام‌قیمت: {faInt(price.evidence.orders - price.evidence.discounted_orders)} سفارش</li>
+                <li>میانگین تخفیف در خریدهای تخفیف‌دار: {faDec(price.components.discount_depth_pct)}٪ (سقف تخفیف فروشگاه {faDec(price.evidence.max_discount_pct)}٪)</li>
+                <li>واکنش به کیف پول: {price.components.wallet_reaction === null ? 'اعتباری دریافت نکرده' : `${faPct(price.components.wallet_reaction)} از اعتبار دریافتی خرج شده`}</li>
+                <li className="muted">واکنش به ارسال رایگان و باندل: هنوز ثبت نمی‌شود.</li>
+              </ul>
+              <p style={{ marginBlockEnd: 0 }}>مشوق مناسب: {(price.recommended_incentives as string[]).map((x) => INCENTIVE_FA[x] ?? x).join('، ')}.
+                {' '}تخفیف یا شارژ فقط وقتی سود خالص افزایشی مثبت باشد (GR-06).</p>
+            </div></div>
+          )}
+        </section>
       )}
 
       {suggestions.length > 0 && (

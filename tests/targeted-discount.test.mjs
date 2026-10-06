@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, clearSuggestions, client, ownerOf } from './helpers.mjs';
+import { asClaims, asRole, clearSuggestions, client, ignorePriceSensitivity, ownerOf } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const JOB = (seller) => ({ sub: '00000000-0000-0000-0000-00000000a0b3', role: 'authenticated', seller_id: seller });
@@ -52,6 +52,8 @@ test('targeted discount: priced with organic buyers, approved twice by the owner
   await asClaims(db, ownerOf(A), async () => {
     await asRole(db, 'none', () => db.query(
       'UPDATE public.messaging_settings SET messaging_enabled = true, targeted_discount_pct = 2 WHERE seller_id = $1', [A]));
+    // pricing under test, not sensitivity: everyone's sensitivity is unknown (0029)
+    await asRole(db, 'none', () => ignorePriceSensitivity(db, A));
     const pending = await stepThreeSuggestions();
     assert.ok(pending.length > 0, 'precondition: step-3 discount suggestions');
     for (const p of pending) {
@@ -90,6 +92,8 @@ test('a discount the campaign gate finds unprofitable is cancelled with its reas
   await asClaims(db, ownerOf(A), async () => {
     await asRole(db, 'none', () => db.query(
       'UPDATE public.messaging_settings SET messaging_enabled = true, targeted_discount_pct = 2 WHERE seller_id = $1', [A]));
+    // pricing under test, not sensitivity: everyone's sensitivity is unknown (0029)
+    await asRole(db, 'none', () => ignorePriceSensitivity(db, A));
     const pending = await stepThreeSuggestions();
     for (const p of pending) await db.query("SELECT public.decide_suggestion($1, true, 'تأیید')", [p.id]);
     // between approval and execution the margin assumption collapses: max discount now 0 (the gate refuses any discount)

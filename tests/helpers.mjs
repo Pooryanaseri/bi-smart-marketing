@@ -71,3 +71,13 @@ export async function clearSuggestions(db) {
   await db.query('DELETE FROM public.action_outcome_logs WHERE suggestion_id IS NOT NULL');
   await db.query('DELETE FROM public.smart_suggestions');
 }
+
+/**
+ * Tests about GR-06 pricing: make every customer's price sensitivity 'unknown' (migration 0029)
+ * so the band does not block the step under test. Upsert: a seller may have no settings row yet.
+ * Needs a role that may write analytics_settings (superuser inside the rolled-back transaction).
+ */
+export async function ignorePriceSensitivity(db, sellerId) {
+  await db.query(`INSERT INTO public.analytics_settings (seller_id, price_sensitivity_min_orders) VALUES ($1, 50)
+    ON CONFLICT (seller_id) DO UPDATE SET price_sensitivity_min_orders = 50`, [sellerId]);
+}

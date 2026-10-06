@@ -75,7 +75,7 @@ test('customers: a seller sees only its own; another seller\'s customer is 404',
 });
 
 test('analytics: every endpoint answers with evidence-bearing data for the pinned day', async () => {
-  for (const p of ['rfm', 'segments', 'profitability', 'forecast', 'inventory', 'market-basket', 'campaign-effectiveness', 'benchmark', 'kpi']) {
+  for (const p of ['rfm', 'segments', 'profitability', 'forecast', 'inventory', 'market-basket', 'campaign-effectiveness', 'benchmark', 'kpi', 'price-sensitivity']) {
     const r = await call('GET', `/analytics/${p}`, { tok: STAFF });
     assert.equal(r.status, 200, `${p}: ${JSON.stringify(r.json)}`);
   }

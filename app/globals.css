@@ -206,3 +206,4 @@ table.ab th, table.ab td { white-space: normal; }
 .hero-figure { font-size: 48px; font-weight: 700; line-height: 1.2; margin-block: 4px; }
 .seg-control { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 860px) { .hero-figure { font-size: 32px; } .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .kpi-tile { padding: 12px; } .kpi-tile .kpi-value { font-size: 18px; } }
+.plain-list { margin: 0 0 8px; padding-inline-start: 18px; display: grid; gap: 4px; }

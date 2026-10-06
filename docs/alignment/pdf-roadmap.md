@@ -13,7 +13,7 @@
 | ۵. Customer Intelligence | هم‌راستا شد (`0018`): امتیاز ۱ تا ۵ و سگمنت‌های PDF + «سایر» | `public.customer_rfm` |
 | ۶. Inventory Intelligence | هم‌راستا شد (`0018`): Dead Stock ۹۰ روز، Restock با reorder_point، ارزش موجودی؛ ارتباط فصلی با تقویم در فاز ۲ | `public.inventory_intelligence` |
 | ۷. Market Basket | انجام شده | `public.market_basket_rules` |
-| ۸. سودآوری و Price Intelligence | دروازه GR-06؛ هزینه کیف پول در سود خالص هر فاکتور (`0026`)؛ حساسیت قیمت فاز ۳ | `v_valid_invoices` |
+| ۸. سودآوری و Price Intelligence | دروازه GR-06؛ هزینه کیف پول در سود خالص (`0026`)؛ امتیاز حساسیت قیمت و اثر آن بر نردبان (`0029`) | `v_valid_invoices`، `price_sensitivity` |
 | ۹. Referral | — | فاز ۳ |
 | ۱۰. Tone | پروفایل لحن هر سگمنت (`0020`) و قالب فارسی متن هر نوع پیشنهاد (`0021`) | `generate_suggestions` |
 | ۱۱. Urgency و Calendar | ضد فوریت جعلی و اتصال به تقویم انجام شده؛ فعال‌سازی خودکار نه | فاز ۲ |

@@ -19,7 +19,7 @@
 | | `GET /customers/{id}/recommendations` | عضو | پیشنهادهای هوشمند مشتری با شواهد |
 | | `POST /customers/{id}/consent` `{channel, granted, evidence?}` | لغو: عضو؛ ثبت: مالک با مدرک | |
 | | `POST /customers/{id}/archive-marketing` | عضو | خروج یک‌طرفه از بازاریابی |
-| Analytics | `GET /analytics/rfm?segment=` · `segments` · `profitability?days=` · `forecast` · `inventory` · `market-basket?active=` · `campaign-effectiveness` · `benchmark` · `kpi?days=` | عضو | فقط فاکتورهای معتبر (GR-08)؛ سود پس از تخفیف و کیف پول؛ `kpi` = چارچوب KPI PDF §18 با تعریف و شواهد هر شاخص |
+| Analytics | `GET /analytics/rfm?segment=` · `segments` · `profitability?days=` · `forecast` · `inventory` · `market-basket?active=` · `campaign-effectiveness` · `benchmark` · `kpi?days=` · `price-sensitivity?band=` | عضو | فقط فاکتورهای معتبر (GR-08)؛ سود پس از تخفیف و کیف پول؛ `kpi` = چارچوب KPI PDF §18 با تعریف و شواهد هر شاخص |
 | Suggestions | `GET /suggestions?status=` | عضو | |
 | | `POST /suggestions/{id}/approve` `{note?}` · `reject` `{note}` | مالک | GR-07 |
 | | `POST /suggestions/{id}/execute` | عضو | اجرا فقط از Job (`job:execute-suggestions`) و از دروازه‌های کمپین؛ تأییدشده = 202، وگرنه 409 |

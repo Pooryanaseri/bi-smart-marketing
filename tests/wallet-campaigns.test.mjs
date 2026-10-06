@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, clearSuggestions, client, ownerOf } from './helpers.mjs';
+import { asClaims, asRole, clearSuggestions, client, ignorePriceSensitivity, ownerOf } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const JOB = (seller) => ({ sub: '00000000-0000-0000-0000-00000000a0b3', role: 'authenticated', seller_id: seller });
@@ -105,6 +105,7 @@ test('dispatch credits only queued treatment customers, once; control never gets
 test('ladder step 2 end to end: owner approves the suggestion and the campaign; treatment is credited; outcome records wallet_used', async () => {
   await asClaims(db, ownerOf(A), async () => {
     await settings('messaging_enabled = true, wallet_credit_pct_of_aov = 1');
+    await asRole(db, 'none', () => ignorePriceSensitivity(db, A));
     await asRole(db, 'none', () => clearSuggestions(db));
     // customers At Risk with two earlier no-purchase actions -> step 2
     // not messaged in the last 7 days (the campaign excludes those: recently_messaged_days = 7)

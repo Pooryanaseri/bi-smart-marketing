@@ -130,6 +130,13 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
     assert.equal((await call('POST', `/competitors/${tid}/check`, { tok: STAFF })).status, 409, 'a manual source has no automatic check');
     assert.equal((await call('POST', '/competitors/tracked-products', { body: { product_id: pid, competitor_name: 'x', source: 'fixture', source_url: 'http://insecure.test/p' } })).status, 422);
     assert.equal((await call('POST', '/competitors/crawler/disable', { tok: STAFF })).status, 200);
+    const cfg = { url_template: 'https://api.example.test/v1/{identifier}', auth: { type: 'header', name: 'X-Api-Key', secret_env: 'COMPETITOR_E2E_KEY' }, price_path: 'price' };
+    assert.equal((await call('POST', '/competitors/connectors', { tok: STAFF, body: { source: 'e2e_api', config: cfg } })).status, 403);
+    assert.equal((await call('POST', '/competitors/connectors', { body: { source: 'e2e_api', config: { ...cfg, api_key: 'secret' } } })).status, 422, 'no secret in the config');
+    const on = await call('POST', '/competitors/connectors', { body: { source: 'e2e_api', config: cfg, enabled: true, legal_attestation: 'API رسمی؛ قوانین استفاده بررسی شد؛ ۶ درخواست در دقیقه.' } });
+    assert.equal(on.status, 200, JSON.stringify(on.json));
+    assert.equal((await call('GET', '/competitors/connectors')).json.data.connectors.find((c) => c.source === 'e2e_api').enabled, true);
+    assert.equal((await call('POST', '/competitors/crawler/disable')).json.data.result.disabled_connectors, 1);
   }
   const bd = (await call('GET', '/analytics/bundles')).json.data;
   assert.ok(bd.rules.length > 0 && bd.rules.every((r) => Number(r.q_value) >= Number(r.p_value) - 1e-6));

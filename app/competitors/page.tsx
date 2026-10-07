@@ -5,7 +5,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDateTime, faDec, faInt, faTomanCompact } from '@/lib/format';
-import { competitorConnectorAction, recordCompetitorPriceAction, trackCompetitorAction } from '../actions';
+import { competitorConnectorAction, competitorConnectorConfigAction, recordCompetitorPriceAction, trackCompetitorAction } from '../actions';
 import { ALERT_FA, AVAILABILITY_FA, getAlerts, getConnectors, getTracked, RECOMMENDATION_FA } from '@/modules/competitors';
 
 export const dynamic = 'force-dynamic';
@@ -90,12 +90,13 @@ export default async function CompetitorsPage() {
       <section className="section" aria-labelledby="conn-h">
         <div className="section-head"><h2 id="conn-h">اتصال‌های خودکار</h2>
           <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (Kill Switch)</button></form></div>
-        <p className="notice">بررسی خودکار سایت‌ها یا Aggregatorها (مثل ترب) فقط پس از بررسی قانونی: اولویت با API رسمی، رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت (PDF §17). هنوز هیچ آداپتور شبکه‌ای نصب نیست؛ Ghost Shopper پیاده نشده است.</p>
+        <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت (PDF §17). وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا)، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید. Ghost Shopper پیاده نشده است.</p>
         {d.connectors.length > 0 && (
           <div className="card"><div className="table-wrap"><table>
-            <thead><tr><th>منبع</th><th>وضعیت</th><th>تأییدیه قانونی</th><th className="num">در صف</th><th>سلامت</th></tr></thead>
+            <thead><tr><th>منبع</th><th>وضعیت</th><th>آداپتور و نشانی</th><th>تأییدیه قانونی</th><th className="num">در صف</th><th>سلامت</th></tr></thead>
             <tbody>{d.connectors.map((c) => (
               <tr key={c.source}><td><bdi dir="ltr">{c.source}</bdi></td><td>{c.enabled ? 'روشن' : 'خاموش'}</td>
+                <td className="wrap">{c.adapter === 'fixture' ? 'آزمایشی (فایل محلی)' : c.config?.url_template ? <><bdi dir="ltr">{c.config.url_template}</bdi> · هر {faInt(c.refresh_hours)} ساعت</> : 'تنظیم نشده'}</td>
                 <td className="wrap">{c.legal_attestation ? `${c.legal_attestation} (${faDateTime(c.legal_attested_at)})` : '—'}</td>
                 <td className="num">{faInt(c.queued)}</td>
                 <td>{c.circuit_open_until && new Date(c.circuit_open_until) > new Date() ? `قطع موقت (Circuit Breaker) تا ${faDateTime(c.circuit_open_until)}`
@@ -105,7 +106,17 @@ export default async function CompetitorsPage() {
         )}
         {owner && (
           <div className="card" style={{ marginBlockStart: 12 }}><div className="card-body">
-            <form action={competitorConnectorAction} className="inline-form">
+            <form action={competitorConnectorConfigAction} style={{ display: 'grid', gap: 8 }}>
+              <div className="inline-form">
+                <input name="source" placeholder="نام منبع (لاتین)" aria-label="نام منبع" dir="ltr" required />
+                <select name="adapter" aria-label="آداپتور" defaultValue="http_json"><option value="http_json">API رسمی (JSON)</option><option value="fixture">آزمایشی (فایل محلی)</option></select>
+                <input name="refreshHours" inputMode="numeric" defaultValue="24" aria-label="فاصله بررسی (ساعت)" />
+              </div>
+              <textarea name="config" dir="ltr" rows={6} aria-label="تنظیمات JSON"
+                defaultValue={JSON.stringify({ url_template: 'https://api.example.ir/v1/products/{identifier}/price', auth: { type: 'header', name: 'X-Api-Key', secret_env: 'COMPETITOR_SHOP_KEY' }, price_path: 'data.price', availability_path: 'data.stock', currency: 'IRT' }, null, 2)} />
+              <div><button type="submit" className="btn">ثبت تنظیمات (اتصال خاموش می‌شود تا دوباره تأیید کنید)</button></div>
+            </form>
+            <form action={competitorConnectorAction} className="inline-form" style={{ marginBlockStart: 12 }}>
               <input name="source" placeholder="نام منبع (لاتین)" aria-label="نام منبع" dir="ltr" required />
               <input name="attestation" placeholder="تأییدیه قانونی: کدام API یا قانون استفاده بررسی شد، محدودیت درخواست" aria-label="تأییدیه قانونی" />
               <button type="submit" name="op" value="enable" className="btn">روشن کردن</button>

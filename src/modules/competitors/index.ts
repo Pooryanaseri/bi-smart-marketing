@@ -21,7 +21,7 @@ export const getAlerts = async (db: PoolClient, asOf: string) =>
   (await db.query('SELECT * FROM public.competitor_alerts($1::date)', [asOf])).rows;
 export async function getConnectors(db: PoolClient) {
   return (await db.query(
-    `SELECT c.source, c.enabled, c.legal_attestation, c.legal_attested_at, c.rate_limit_per_minute, c.consecutive_failures,
+    `SELECT c.source, c.enabled, c.adapter, c.config, c.refresh_hours, c.config_updated_at, c.legal_attestation, c.legal_attested_at, c.rate_limit_per_minute, c.consecutive_failures,
             c.circuit_open_until, c.last_success_at, c.last_error,
             (SELECT count(*)::int FROM public.competitor_checks k JOIN public.competitor_tracking t ON t.seller_id = k.seller_id AND t.id = k.tracking_id
               WHERE t.source = c.source AND k.status = 'queued') AS queued
@@ -38,3 +38,5 @@ export const setConnector = async (db: PoolClient, source: string, enabled: bool
 export const disableCrawler = async (db: PoolClient) => (await db.query('SELECT public.disable_competitor_crawler() AS r')).rows[0].r;
 export const setTrackingStatus = async (db: PoolClient, id: string, status: 'active' | 'paused' | 'removed') =>
   (await db.query('SELECT public.set_competitor_tracking_status($1, $2) AS r', [id, status])).rows[0].r;
+export const setConnectorConfig = async (db: PoolClient, source: string, adapter: 'fixture' | 'http_json', config: Record<string, unknown>, refreshHours: number) =>
+  (await db.query('SELECT public.set_competitor_connector_config($1, $2, $3::jsonb, $4) AS r', [source, adapter, JSON.stringify(config), refreshHours])).rows[0].r;

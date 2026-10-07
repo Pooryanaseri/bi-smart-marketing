@@ -125,6 +125,7 @@ test('alerts: cheaper competitor, margin-aware recommendation, out of stock, sig
 test('connectors: only the owner turns one on, only with a legal attestation; any member pulls the kill switch', async () => {
   await asClaims(db, ownerOf(A), async () => {
     await expectSqlError(db, "SELECT public.set_competitor_connector('fixture', true, 'ok')", [], '23514');
+    await db.query("SELECT public.set_competitor_connector_config('fixture', 'fixture', '{}')");
     await db.query("SELECT public.set_competitor_connector('fixture', true, $1)", [ATTEST]);
     const c = await q1("SELECT enabled, legal_attestation, legal_attested_by FROM public.competitor_connectors WHERE source = 'fixture'");
     assert.deepEqual([c.enabled, c.legal_attestation, c.legal_attested_by], [true, ATTEST, seedUuid('user:negarin:owner')]);
@@ -147,6 +148,7 @@ test('connectors: only the owner turns one on, only with a legal attestation; an
 
 test('queue: rate limit per connector, success records the price, failures back off and open the circuit', async () => {
   await asClaims(db, ownerOf(A), async () => {
+    await db.query("SELECT public.set_competitor_connector_config('fixture', 'fixture', '{}')");
     await db.query("SELECT public.set_competitor_connector('fixture', true, $1, 1)", [ATTEST]);
     const [p1, p2] = (await db.query('SELECT id FROM public.products ORDER BY sku LIMIT 2')).rows;
     const t1 = (await track(p1.id, 'فروشگاه نمونه', 'fixture', 'https://example.test/a')).tracking_id;
@@ -181,6 +183,68 @@ test('queue: rate limit per connector, success records the price, failures back 
       assert.equal((await db.query('SELECT * FROM public.claim_competitor_checks(10)')).rows.length, 0, 'circuit open: nothing is claimed');
     });
     assert.ok(c1.check_id);
+  });
+});
+
+const API = {
+  url_template: 'https://api.example.ir/v1/products/{identifier}/price',
+  auth: { type: 'header', name: 'X-Api-Key', secret_env: 'COMPETITOR_EXAMPLE_KEY' },
+  price_path: 'data.offers[0].price', availability_path: 'data.offers[0].stock', currency: 'IRR',
+};
+
+test('API connector config (0039): validated in SQL, no secret can be stored, owner only, audited', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const err = async (cfg) => (await q1("SELECT app.connector_config_error('http_json', $1::jsonb) AS e", [JSON.stringify(cfg)])).e;
+    assert.equal(await err(API), null);
+    assert.match(await err({ ...API, url_template: 'http://api.example.ir/{identifier}' }), /https/);
+    assert.match(await err({ ...API, url_template: 'https://user:pw@api.example.ir/{identifier}' }), /https/);
+    assert.match(await err({ ...API, url_template: 'https://api.example.ir/v1/all' }), /\{identifier\}/);
+    assert.match(await err({ ...API, api_key: 'abc' }), /unknown config key "api_key"/);
+    assert.match(await err({ ...API, auth: { ...API.auth, value: 'abc' } }), /never the key itself/);
+    assert.match(await err({ ...API, auth: { ...API.auth, secret_env: 'DATABASE_URL' } }), /COMPETITOR_/);
+    assert.match(await err({ ...API, price_path: 'data;drop' }), /price_path/);
+    assert.match(await err({ ...API, timeout_ms: 60000 }), /timeout_ms/);
+    await expectSqlError(db, "SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb)", [JSON.stringify({ ...API, api_key: 'x' })], '22023');
+    // unconfigured, an API connector cannot be turned on
+    await expectSqlError(db, "SELECT public.set_competitor_connector('example', true, $1)", [ATTEST], '23514');
+    await db.query("SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb, 12)", [JSON.stringify(API)]);
+    await db.query("SELECT public.set_competitor_connector('example', true, $1)", [ATTEST]);
+    let c = await q1("SELECT enabled, adapter, refresh_hours, config FROM public.competitor_connectors WHERE source = 'example'");
+    assert.deepEqual([c.enabled, c.adapter, c.refresh_hours, c.config.auth.secret_env], [true, 'http_json', 12, 'COMPETITOR_EXAMPLE_KEY']);
+    // a new endpoint is a new legal question: the connector goes off until the owner attests again
+    await db.query("SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb, 12)", [JSON.stringify({ ...API, url_template: 'https://other.example.ir/p/{identifier}' })]);
+    c = await q1("SELECT enabled FROM public.competitor_connectors WHERE source = 'example'");
+    assert.equal(c.enabled, false);
+    // the same config again keeps it on
+    await db.query("SELECT public.set_competitor_connector('example', true, $1)", [ATTEST]);
+    await db.query("SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb, 12)", [JSON.stringify({ ...API, url_template: 'https://other.example.ir/p/{identifier}' })]);
+    assert.equal((await q1("SELECT enabled FROM public.competitor_connectors WHERE source = 'example'")).enabled, true);
+    assert.ok((await q1("SELECT count(*)::int n FROM public.audit_log WHERE entity = 'competitor_connector' AND after ? 'config'")).n >= 1, 'config changes are audited');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(tenant(A))]);
+    await expectSqlError(db, "SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb)", [JSON.stringify(API)], '42501');
+  });
+});
+
+test('scheduled checks (0039): offers older than the refresh interval are queued once; the worker gets the adapter config', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query("SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb, 6)", [JSON.stringify(API)]);
+    await db.query("SELECT public.set_competitor_connector('example', true, $1)", [ATTEST]);
+    const [p1, p2] = (await db.query('SELECT id FROM public.products ORDER BY sku LIMIT 2')).rows;
+    const old = (await r("SELECT public.track_competitor_product($1, 'فروشگاه API', 'example', NULL, 'ID-1') AS r", [p1.id])).tracking_id;
+    const fresh = (await r("SELECT public.track_competitor_product($1, 'فروشگاه API', 'example', NULL, 'ID-2') AS r", [p2.id])).tracking_id;
+    await asRole(db, 'none', () => db.query("UPDATE public.competitor_tracking SET checked_at = now() - interval '7 hours' WHERE id = $1; ", [old]));
+    await asRole(db, 'none', () => db.query("UPDATE public.competitor_tracking SET checked_at = now() - interval '1 hour' WHERE id = $1", [fresh]));
+    await asWorker(A, async () => {
+      assert.equal((await r('SELECT public.enqueue_due_competitor_checks() AS r')).queued, 1);
+      assert.equal((await r('SELECT public.enqueue_due_competitor_checks() AS r')).queued, 0, 'one open check per offer');
+      const c = (await db.query('SELECT * FROM public.claim_competitor_checks(10)')).rows;
+      assert.equal(c.length, 1);
+      assert.deepEqual([c[0].tracking_id, c[0].adapter, c[0].competitor_product_identifier, c[0].config.price_path], [old, 'http_json', 'ID-1', API.price_path]);
+      assert.ok(!JSON.stringify(c[0]).includes('k-'), 'no secret travels through the database');
+    });
+    for (const role of ['authenticated', 'anon']) {
+      assert.equal((await q1("SELECT has_function_privilege($1, 'public.enqueue_due_competitor_checks()', 'EXECUTE') AS x", [role])).x, false);
+    }
   });
 });
 

@@ -12,7 +12,7 @@ import { redeemPoints } from '@/modules/loyalty';
 import { decideReferral, inviteReferral } from '@/modules/referral';
 import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection } from '@/modules/uplift';
-import { disableCrawler, recordPrice, setConnector, trackProduct } from '@/modules/competitors';
+import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -244,6 +244,21 @@ export async function competitorConnectorAction(formData: FormData) {
     const attestation = String(formData.get('attestation') ?? '').trim() || null;
     await withTenant(claims, (db) => setConnector(db, source, op === 'enable', attestation, null));
   }
+  revalidatePath('/competitors');
+  redirect('/competitors#conn-h');
+}
+
+/** Owner: the adapter and config of an API connector (validated in SQL; a changed endpoint turns the connector off). */
+export async function competitorConnectorConfigAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک اتصال را تنظیم می‌کند.');
+  const source = String(formData.get('source') ?? '').trim();
+  const adapter = String(formData.get('adapter') ?? 'http_json');
+  const refresh = Number(formData.get('refreshHours') ?? 24);
+  if (!/^[a-z][a-z0-9_]{1,30}$/.test(source) || !['fixture', 'http_json'].includes(adapter) || !(refresh >= 1 && refresh <= 168)) throw new Error('درخواست نامعتبر');
+  let config: Record<string, unknown>;
+  try { config = adapter === 'fixture' ? {} : JSON.parse(String(formData.get('config') ?? '{}')); } catch { throw new Error('تنظیمات باید JSON معتبر باشد.'); }
+  await withTenant(claims, (db) => setConnectorConfig(db, source, adapter as 'fixture' | 'http_json', config, refresh));
   revalidatePath('/competitors');
   redirect('/competitors#conn-h');
 }

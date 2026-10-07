@@ -57,6 +57,7 @@
 | | `GET /competitors/alerts?all=` | عضو | هشدار رقیب ارزان‌تر، تغییر معنادار یا قیمت قدیمی با پیشنهاد سودمحور؛ هرگز تغییر خودکار قیمت |
 | | `POST /competitors/{id}/check` | عضو | بررسی خودکار در صف؛ تا اتصال منبع (با تأییدیه قانونی مالک) روشن نباشد 409 |
 | | `POST /competitors/crawler/disable` | عضو | Kill Switch: همه اتصال‌های بیرونی خاموش و صف متوقف |
+| | `GET\|POST /competitors/connectors` `{source, adapter, config, refresh_hours?, enabled?, legal_attestation?}` | دریافت: عضو؛ ثبت: مالک | تنظیم اتصال API (بدون کلید؛ نام متغیر محیطی در `auth.secret_env`)؛ تغییر تنظیمات اتصال را خاموش می‌کند؛ راهنما: `docs/competitor-connectors.md` |
 
 Ghost Shopper و آداپتور شبکه‌ای منابع بیرونی تا بررسی قانونی پیاده نشده‌اند.
 

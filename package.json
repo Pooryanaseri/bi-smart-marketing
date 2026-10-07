@@ -36,6 +36,7 @@
     "job:forecast-sales": "node --env-file-if-exists=.env.local scripts/jobs/forecast-sales.mjs",
     "job:self-correction": "node --env-file-if-exists=.env.local scripts/jobs/self-correction.mjs",
     "job:competitor-checks": "node --env-file-if-exists=.env.local scripts/jobs/competitor-checks.mjs",
+    "competitor:test-connector": "node --env-file-if-exists=.env.local scripts/competitor-test-connector.mjs",
     "job:score-models": "node --env-file-if-exists=.env.local scripts/jobs/score-models.mjs",
     "job:nightly": "npm run job:wallet-expiry && npm run job:purge-idempotency && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:self-correction && npm run job:loyalty && npm run job:referrals && npm run job:score-models && npm run job:forecast-sales && npm run job:suggestions && npm run job:execute-suggestions"
   },

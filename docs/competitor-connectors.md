@@ -11,6 +11,11 @@
 ## گام‌ها
 1. **کلید API در محیط Worker** (هرگز در پایگاه داده، کد، لاگ یا گیت):
    `COMPETITOR_SHOP_KEY=...` در Secrets محیط اجرای Job.
+   **و اتصال کلید به فروشنده و میزبان، توسط اپراتور پلتفرم** (نه مالک فروشگاه):
+   `COMPETITOR_SECRET_BINDINGS={"COMPETITOR_SHOP_KEY": {"sellers": ["<seller uuid>"], "hosts": ["api.shop.ir"]}}`
+   Worker کلید را فقط برای همین فروشنده و فقط به همین میزبان می‌فرستد؛ اگر فروشنده‌ای دیگر نام همین متغیر را
+   در تنظیمات بنویسد، یا میزبان دیگری بدهد، درخواستی ارسال نمی‌شود («not bound»). نشانی IP، `localhost` و
+   هر نامی که به نشانی داخلی/خصوصی resolve شود (هنگام اتصال، پس از DNS) رد می‌شود؛ سقف حجم پاسخ هنگام دریافت اعمال می‌شود.
 2. **تنظیمات اتصال** (مالک؛ صفحه `/competitors` یا `POST /api/v1/competitors/connectors`):
    ```json
    {
@@ -37,7 +42,8 @@
    کلید ناشناخته (مثلاً `api_key`) رد می‌شود تا کلید اشتباهاً در پایگاه داده نرود. فاصله بررسی (`refresh_hours`، ۱ تا ۱۶۸) هم همین‌جا.
 3. **آزمایش یک درخواست** (بدون نوشتن در پایگاه داده):
    ```bash
-   COMPETITOR_SHOP_KEY=... npm run competitor:test-connector -- --config=connector.json --identifier=12345 --confirm
+   COMPETITOR_SHOP_KEY=... COMPETITOR_SECRET_BINDINGS='{"COMPETITOR_SHOP_KEY":{"sellers":["<seller uuid>"],"hosts":["api.shop.ir"]}}' \
+     npm run competitor:test-connector -- --config=connector.json --seller=<seller uuid> --identifier=12345 --confirm
    ```
 4. **ثبت کالاهای رقیب** با منبع همین اتصال و شناسه کالا نزد منبع (`competitor_product_identifier`) یا لینک.
 5. **روشن کردن** با تأییدیه قانونی مکتوب (مالک). هر تغییر بعدی تنظیمات اتصال را خاموش می‌کند تا دوباره تأیید شود.

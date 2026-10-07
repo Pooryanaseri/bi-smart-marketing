@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ADAPTERS, buildRequest, crawlerEnabled, fetchJson, getPath, mapAvailability, parsePrice, runSeller } from '../scripts/jobs/competitor-checks.mjs';
+import { ADAPTERS, buildRequest, crawlerEnabled, fetchJson, getPath, guardedLookup, isBlockedAddress, mapAvailability, parsePrice, runSeller } from '../scripts/jobs/competitor-checks.mjs';
 
 test('the global kill switch is off unless exactly "true"', () => {
   for (const v of [undefined, '', 'false', '1', 'TRUE', 'yes']) assert.equal(crawlerEnabled({ COMPETITOR_CRAWLER_ENABLED: v }), false, String(v));
@@ -51,6 +51,9 @@ const CONFIG = {
   auth: { type: 'header', name: 'X-Api-Key', secret_env: 'COMPETITOR_TEST_KEY' },
   price_path: 'data.offers[0].price', availability_path: 'data.offers[0].stock', currency: 'IRR', timeout_ms: 1000, max_response_kb: 4,
 };
+const SELLER = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222';
+/** the platform operator's binding: this key, for this seller, on this host only (review C-1) */
+const BIND = JSON.stringify({ COMPETITOR_TEST_KEY: { sellers: [SELLER], hosts: ['api.example.test'] } });
 /** a fetch that records the request and answers with the given body / status / content type */
 const fakeFetch = (body, { status = 200, type = 'application/json' } = {}) => {
   const calls = [];
@@ -63,28 +66,28 @@ const fakeFetch = (body, { status = 200, type = 'application/json' } = {}) => {
 };
 
 test('http_json: the configured request, the key from the environment only, the price by its path, IRR to toman', async () => {
-  const env = { COMPETITOR_TEST_KEY: 'k-123' };
+  const env = { COMPETITOR_TEST_KEY: 'k-123', COMPETITOR_SECRET_BINDINGS: BIND };
   const f = fakeFetch({ data: { offers: [{ price: '۱۲٬۳۴۰٬۰۰۰', stock: 'موجود' }] } });
-  const r = await ADAPTERS.http_json({ competitor_product_identifier: 'a b/1', config: CONFIG }, env, { fetchImpl: f });
+  const r = await ADAPTERS.http_json({ competitor_product_identifier: 'a b/1', config: CONFIG }, env, { fetchImpl: f, sellerId: SELLER });
   assert.deepEqual(r, { price: 1_234_000, availability: 'in_stock' });
   assert.equal(f.calls[0].url, 'https://api.example.test/v1/products/a%20b%2F1/price', 'the identifier is encoded: it cannot change the path or host');
   assert.equal(f.calls[0].init.headers['x-api-key'], 'k-123');
   assert.equal(f.calls[0].init.redirect, 'error', 'redirects are never followed');
   // a missing secret is an error that names the variable, never a value
-  await assert.rejects(ADAPTERS.http_json({ competitor_product_identifier: '1', config: CONFIG }, {}, { fetchImpl: f }), /COMPETITOR_TEST_KEY is not set/);
+  await assert.rejects(ADAPTERS.http_json({ competitor_product_identifier: '1', config: CONFIG }, { COMPETITOR_SECRET_BINDINGS: BIND }, { fetchImpl: f, sellerId: SELLER }), /COMPETITOR_TEST_KEY is not set/);
   // bearer and query auth
-  assert.equal(buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, auth: { type: 'bearer', secret_env: 'COMPETITOR_TEST_KEY' } }, env).headers.authorization, 'Bearer k-123');
-  assert.equal(buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, auth: { type: 'query', name: 'key', secret_env: 'COMPETITOR_TEST_KEY' } }, env).url.searchParams.get('key'), 'k-123');
+  assert.equal(buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, auth: { type: 'bearer', secret_env: 'COMPETITOR_TEST_KEY' } }, env, SELLER).headers.authorization, 'Bearer k-123');
+  assert.equal(buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, auth: { type: 'query', name: 'key', secret_env: 'COMPETITOR_TEST_KEY' } }, env, SELLER).url.searchParams.get('key'), 'k-123');
   // the {url} placeholder cannot move the request to another host
   const viaUrl = buildRequest({ source_url: 'https://evil.test/@x' }, { ...CONFIG, url_template: 'https://api.example.test/lookup?u={url}', auth: { type: 'none' } }, env);
   assert.equal(viaUrl.url.host, 'api.example.test');
-  assert.throws(() => buildRequest({}, CONFIG, env), /lacks the identifier/);
+  assert.throws(() => buildRequest({}, CONFIG, env, SELLER), /lacks the identifier/);
 });
 
 test('http_json: one call per URL in a run; errors for status, rate limit, type, size, JSON and a missing price', async () => {
   const cache = new Map();
   const f = fakeFetch({ data: { offers: [{ price: 50_000, stock: true }] } });
-  for (let i = 0; i < 3; i++) await ADAPTERS.http_json({ competitor_product_identifier: '7', config: { ...CONFIG, currency: 'IRT' } }, { COMPETITOR_TEST_KEY: 'k' }, { fetchImpl: f, cache });
+  for (let i = 0; i < 3; i++) await ADAPTERS.http_json({ competitor_product_identifier: '7', config: { ...CONFIG, currency: 'IRT' } }, { COMPETITOR_TEST_KEY: 'k', COMPETITOR_SECRET_BINDINGS: BIND }, { fetchImpl: f, cache, sellerId: SELLER });
   assert.equal(f.calls.length, 1, 'cached within the run');
   const req = buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, auth: { type: 'none' } }, {});
   await assert.rejects(fetchJson(req, { fetchImpl: fakeFetch({}, { status: 500 }) }), /HTTP 500/);
@@ -95,6 +98,46 @@ test('http_json: one call per URL in a run; errors for status, rate limit, type,
   const slow = async (_u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
   await assert.rejects(fetchJson(req, { fetchImpl: slow, timeoutMs: 20 }), /timeout after 20 ms/);
   await assert.rejects(ADAPTERS.http_json({ competitor_product_identifier: '1', config: { ...CONFIG, auth: { type: 'none' } } }, {}, { fetchImpl: fakeFetch({ data: {} }) }), /no positive price/);
+});
+
+test('C-1: a secret goes only to the seller and host the operator bound it to; never to a tenant-chosen host', async () => {
+  const env = { COMPETITOR_TEST_KEY: 'SELLER-A-REAL-KEY', COMPETITOR_SECRET_BINDINGS: BIND };
+  const f = fakeFetch({ price: 1 });
+  // another seller names the same env variable
+  await assert.rejects(ADAPTERS.http_json({ competitor_product_identifier: '1', config: CONFIG }, env, { fetchImpl: f, sellerId: OTHER }), /not bound to this seller and host/);
+  // the right seller, but a host of its own choosing
+  const evil = { ...CONFIG, url_template: 'https://attacker.example/p?i={identifier}' };
+  await assert.rejects(ADAPTERS.http_json({ competitor_product_identifier: '1', config: evil }, env, { fetchImpl: f, sellerId: SELLER }), /not bound/);
+  // no binding at all
+  await assert.rejects(ADAPTERS.http_json({ competitor_product_identifier: '1', config: CONFIG }, { COMPETITOR_TEST_KEY: 'k' }, { fetchImpl: f, sellerId: SELLER }), /not bound/);
+  assert.equal(f.calls.length, 0, 'nothing was sent');
+  assert.throws(() => buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, auth: { type: 'header', name: 'Host', secret_env: 'COMPETITOR_TEST_KEY' } }, env, SELLER), /not allowed/);
+});
+
+test('I-1 / M-1: no internal destinations (also after DNS), and the size cap holds while streaming', async () => {
+  for (const host of ['127.0.0.1', '169.254.169.254', '[::1]', '10.0.0.5']) {
+    assert.throws(() => buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, url_template: `https://${host}/{identifier}`, auth: { type: 'none' } }, {}), /not allowed/, host);
+  }
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd12::1', 'fe80::1', '::ffff:10.0.0.1', '::ffff:a00:1']) {
+    assert.equal(isBlockedAddress(ip), true, ip);
+  }
+  assert.equal(isBlockedAddress('8.8.8.8'), false);
+  // a name that resolves (or re-resolves) to an internal address is refused at connect time
+  const fakeDns = (answers) => (_h, _o, cb) => cb(null, answers);
+  const look = (answers, opts = {}) => new Promise((res) => guardedLookup('shop.test', opts, (err, a, fam) => res({ err, a, fam }), fakeDns(answers)));
+  assert.equal((await look([{ address: '93.184.216.34', family: 4 }, { address: '127.0.0.1', family: 4 }])).err.code, 'EBLOCKED');
+  assert.deepEqual(await look([{ address: '93.184.216.34', family: 4 }]), { err: null, a: '93.184.216.34', fam: 4 });
+  // the real socket path: localhost resolves to loopback and is refused before any byte is sent
+  await assert.rejects(fetchJson({ url: new URL('https://localhost:9/x'), headers: {} }, { timeoutMs: 2000 }), /destination address not allowed/);
+  // streaming cap: a 50 MB body is cut at the cap, not buffered first
+  let pulled = 0;
+  const big = new ReadableStream({ pull(c) { pulled += 65536; c.enqueue(new Uint8Array(65536)); if (pulled >= 50 * 1024 * 1024) c.close(); } });
+  const req = buildRequest({ competitor_product_identifier: '1' }, { ...CONFIG, auth: { type: 'none' } }, {});
+  const streamFetch = async () => ({ ok: true, status: 200, headers: new Map([['content-type', 'application/json']]), body: big });
+  await assert.rejects(fetchJson(req, { fetchImpl: streamFetch, maxKb: 4 }), /larger than 4 KB/);
+  assert.ok(pulled < 1024 * 1024, `read ${pulled} bytes`);
+  const declared = async () => ({ ok: true, status: 200, headers: new Map([['content-type', 'application/json'], ['content-length', '99999999']]), text: async () => assert.fail('must not read') });
+  await assert.rejects(fetchJson(req, { fetchImpl: declared, maxKb: 4 }), /larger than 4 KB/);
 });
 
 test('parsing helpers', () => {

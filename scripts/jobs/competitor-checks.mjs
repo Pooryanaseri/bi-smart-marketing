@@ -18,7 +18,22 @@
 //              and never logged; the price and availability are read by dot paths; IRR becomes toman.
 // A connector runs only when the owner enabled it with a legal attestation (SQL) AND this worker's
 // global kill switch is on. See docs/competitor-connectors.md.
-import { readFile } from 'node:fs/promises';
+//
+// Security (review C-1 / I-1 / M-1):
+// - a secret is sent only where the PLATFORM OPERATOR bound it, in the worker environment the tenant
+//   cannot touch: COMPETITOR_SECRET_BINDINGS={"COMPETITOR_SHOP_KEY": {"sellers": ["<seller uuid>"],
+//   "hosts": ["api.shop.ir"]}}. A tenant naming someone else's env variable, or another host, gets nothing.
+// - no IP-literal hosts; every DNS answer is checked at connect time (the lookup of the socket itself,
+//   so DNS rebinding cannot swap in another address) and loopback / private / link-local / CGNAT /
+//   ULA / multicast / mapped addresses are refused.
+// - the response size cap is applied while streaming (content-length first), not after buffering.
+import dns from 'node:dns';
+import https from 'node:https';
+import net from 'node:net';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { readFile, realpath } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 
@@ -58,8 +73,50 @@ export function mapAvailability(v, config) {
   return inList.includes(s) ? 'in_stock' : outList.includes(s) ? 'out_of_stock' : 'unknown';
 }
 
+const BLOCKED = new net.BlockList();
+for (const [a, p] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24],
+  ['224.0.0.0', 4], ['240.0.0.0', 4]]) BLOCKED.addSubnet(a, p, 'ipv4');
+for (const [a, p] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96], ['2001:db8::', 32]]) BLOCKED.addSubnet(a, p, 'ipv6');
+
+/** Not a public unicast address (IPv4-mapped / compatible IPv6 is checked as its IPv4). */
+export function isBlockedAddress(ip) {
+  const v = net.isIP(ip);
+  if (v === 4) return BLOCKED.check(ip, 'ipv4');
+  if (v === 6) {
+    const m = ip.toLowerCase().match(/^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/);
+    if (m) return BLOCKED.check(m[1], 'ipv4');
+    const hex = ip.toLowerCase().match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hex) {
+      const n = (parseInt(hex[1], 16) << 16 >>> 0) + parseInt(hex[2], 16);
+      return BLOCKED.check([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'), 'ipv4');
+    }
+    return BLOCKED.check(ip, 'ipv6');
+  }
+  return true;
+}
+
+/** dns.lookup for the socket itself: refuses the connection if any answer is not a public address. */
+export function guardedLookup(hostname, options, callback, lookup = dns.lookup) {
+  if (typeof options === 'function') { callback = options; options = {}; }
+  lookup(hostname, { ...options, all: true }, (err, addrs) => {
+    if (err) return callback(err);
+    if (!addrs.length || addrs.some((a) => isBlockedAddress(a.address))) {
+      return callback(Object.assign(new Error('destination address not allowed'), { code: 'EBLOCKED' }));
+    }
+    return options.all ? callback(null, addrs) : callback(null, addrs[0].address, addrs[0].family);
+  });
+}
+
+/** Operator-side secret bindings (never from the database). */
+export function secretBindings(env = process.env) {
+  if (!env.COMPETITOR_SECRET_BINDINGS) return {};
+  try { return JSON.parse(env.COMPETITOR_SECRET_BINDINGS) ?? {}; } catch { throw new Error('COMPETITOR_SECRET_BINDINGS is not valid JSON'); }
+}
+const FORBIDDEN_HEADERS = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'cookie', 'proxy-authorization', 'te', 'upgrade']);
+
 /** The request for one check: URL on the template's host only, and the auth from the environment. */
-export function buildRequest(check, config, env = process.env) {
+export function buildRequest(check, config, env = process.env, sellerId = check.seller_id) {
   const template = config.url_template;
   const tmplHost = new URL(template.replace(/\{(identifier|url)\}/g, 'x')).host;
   const url = template
@@ -67,14 +124,20 @@ export function buildRequest(check, config, env = process.env) {
     .replace('{url}', encodeURIComponent(check.source_url ?? ''));
   const u = new URL(url);
   if (u.protocol !== 'https:' || u.host !== tmplHost) throw new Error('request must stay on the configured https host');
+  if (net.isIP(u.hostname.replace(/^\[|\]$/g, ''))) throw new Error('destination address not allowed');
   if ((template.includes('{identifier}') && !check.competitor_product_identifier) || (template.includes('{url}') && !check.source_url)) {
     throw new Error('the tracked offer lacks the identifier or URL this connector needs');
   }
   const headers = { accept: 'application/json', 'user-agent': 'bi-smart-marketing/price-check (+official API)' };
   const auth = config.auth ?? { type: 'none' };
   if (auth.type !== 'none') {
+    const b = secretBindings(env)[auth.secret_env];
+    if (!b || !Array.isArray(b.sellers) || !b.sellers.includes(sellerId) || !Array.isArray(b.hosts) || !b.hosts.includes(u.hostname)) {
+      throw new Error(`secret ${auth.secret_env} is not bound to this seller and host by the platform operator`);
+    }
     const secret = env[auth.secret_env];
     if (!secret) throw new Error(`secret ${auth.secret_env} is not set in the worker environment`);
+    if (auth.type === 'header' && FORBIDDEN_HEADERS.has(String(auth.name).toLowerCase())) throw new Error('auth header name not allowed');
     if (auth.type === 'bearer') headers.authorization = `Bearer ${secret}`;
     else if (auth.type === 'header') headers[auth.name.toLowerCase()] = secret;
     else if (auth.type === 'query') u.searchParams.set(auth.name, secret);
@@ -82,8 +145,44 @@ export function buildRequest(check, config, env = process.env) {
   return { url: u, headers };
 }
 
+/** A fetch-like GET over node:https whose socket uses guardedLookup; redirects are not followed. */
+export function safeFetch(url, { headers, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const r = https.request(url, { method: 'GET', headers, lookup: guardedLookup, signal }, (res) => {
+      resolve({
+        status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300,
+        headers: { get: (k) => { const v = res.headers[k.toLowerCase()]; return v == null ? null : String(v); } },
+        body: Readable.toWeb(res),
+      });
+    });
+    r.on('error', (e) => reject(e.code === 'EBLOCKED' ? Object.assign(new Error(e.message), { name: 'BlockedAddress' }) : e));
+    r.end();
+  });
+}
+
+/** Read at most maxBytes: refuse a larger content-length up front, then count bytes while streaming. */
+async function readCapped(res, maxBytes) {
+  const len = Number(res.headers.get('content-length'));
+  if (Number.isFinite(len) && len > maxBytes) throw new Error(`response larger than ${maxBytes / 1024} KB`);
+  if (!res.body?.getReader) {
+    const t = await res.text();
+    if (Buffer.byteLength(t) > maxBytes) throw new Error(`response larger than ${maxBytes / 1024} KB`);
+    return t;
+  }
+  const reader = res.body.getReader(), chunks = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > maxBytes) { await reader.cancel().catch(() => {}); throw new Error(`response larger than ${maxBytes / 1024} KB`); }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+}
+
 /** GET with a timeout, no redirects, JSON only, a size cap. Errors never contain the secret. */
-export async function fetchJson(req, { timeoutMs = 8000, maxKb = 256, fetchImpl = fetch } = {}) {
+export async function fetchJson(req, { timeoutMs = 8000, maxKb = 256, fetchImpl = safeFetch } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -91,13 +190,13 @@ export async function fetchJson(req, { timeoutMs = 8000, maxKb = 256, fetchImpl 
     try {
       res = await fetchImpl(req.url, { method: 'GET', headers: req.headers, redirect: 'error', signal: ctl.signal });
     } catch (e) {
-      throw new Error(e.name === 'AbortError' ? `timeout after ${timeoutMs} ms` : `request failed (${e.name ?? 'error'})`);
+      if (e.name === 'BlockedAddress') throw new Error('destination address not allowed');
+      throw new Error(e.name === 'AbortError' ? `timeout after ${timeoutMs} ms` : 'request failed');
     }
     if (res.status === 429) throw new Error('HTTP 429: rate limited by the source');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (!/json/i.test(res.headers.get('content-type') ?? '')) throw new Error('not a JSON response');
-    const text = await res.text();
-    if (text.length > maxKb * 1024) throw new Error(`response larger than ${maxKb} KB`);
+    const text = await readCapped(res, maxKb * 1024);
     try { return JSON.parse(text); } catch { throw new Error('invalid JSON'); }
   } finally {
     clearTimeout(timer);
@@ -114,9 +213,9 @@ export const ADAPTERS = {
     return { price: Number(hit.price), availability: ['in_stock', 'out_of_stock'].includes(hit.availability) ? hit.availability : 'unknown' };
   },
   /** An official JSON API, configured per connector (no code per source). */
-  async http_json(check, env = process.env, { fetchImpl = fetch, cache = new Map() } = {}) {
+  async http_json(check, env = process.env, { fetchImpl = safeFetch, cache = new Map(), sellerId = check.seller_id } = {}) {
     const config = check.config ?? {};
-    const req = buildRequest(check, config, env);
+    const req = buildRequest(check, config, env, sellerId);
     const key = req.url.toString();
     if (!cache.has(key)) cache.set(key, fetchJson(req, { timeoutMs: config.timeout_ms ?? 8000, maxKb: config.max_response_kb ?? 256, fetchImpl }));
     const body = await cache.get(key);
@@ -127,10 +226,13 @@ export const ADAPTERS = {
   },
 };
 
-const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`timeout after ${ms} ms`)), ms))]);
+const withTimeout = (p, ms) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`timeout after ${ms} ms`)), ms); })]).finally(() => clearTimeout(t));
+};
 
 /** One seller: claim due checks, fetch through the adapter, report each result (never throws for a single check). */
-export async function runSeller(client, sellerId, { adapters = ADAPTERS, env = process.env, fetchImpl = fetch } = {}) {
+export async function runSeller(client, sellerId, { adapters = ADAPTERS, env = process.env, fetchImpl = safeFetch } = {}) {
   const claims = JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId });
   const inTx = async (fn) => {
     await client.query('BEGIN');
@@ -152,11 +254,17 @@ export async function runSeller(client, sellerId, { adapters = ADAPTERS, env = p
     try {
       const adapter = adapters[c.adapter ?? c.source];
       if (!adapter) throw new Error(`no adapter "${c.adapter ?? c.source}" for source "${c.source}"`);
-      result = await withTimeout(adapter(c, env, { fetchImpl, cache }), TIMEOUT_MS + 5_000);
+      result = await withTimeout(adapter(c, env, { fetchImpl, cache, sellerId }), TIMEOUT_MS + 5_000);
     } catch (e) { error = String(e.message).slice(0, 300); }
-    await inTx(() => client.query('SELECT public.complete_competitor_check($1, $2, $3, $4, $5)',
-      [c.check_id, !error, result?.price ?? null, result?.availability ?? null, error]));
-    stats[error ? 'failed' : 'done']++;
+    try {
+      await inTx(() => client.query('SELECT public.complete_competitor_check($1, $2, $3, $4, $5)',
+        [c.check_id, !error, result?.price ?? null, result?.availability ?? null, error]));
+      stats[error ? 'failed' : 'done']++;
+    } catch (e) {
+      // one bad report must not strand the other claimed checks (their lease would expire)
+      stats.failed++;
+      console.error(`competitor check ${c.check_id}: could not record the result: ${e.message}`);
+    }
   }
   return { claimed: checks.length, ...stats };
 }
@@ -185,6 +293,6 @@ async function main() {
   if (failed) process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === await realpath(path.resolve(process.argv[1])).catch(() => null)) {
   main().catch((e) => { console.error(`❌ competitor-checks.mjs: ${e.message}`); process.exit(1); });
 }

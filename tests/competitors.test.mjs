@@ -205,6 +205,11 @@ test('API connector config (0039): validated in SQL, no secret can be stored, ow
     assert.match(await err({ ...API, price_path: 'data;drop' }), /price_path/);
     assert.match(await err({ ...API, timeout_ms: 60000 }), /timeout_ms/);
     await expectSqlError(db, "SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb)", [JSON.stringify({ ...API, api_key: 'x' })], '22023');
+    // SSRF (0041): the host is a public DNS name, never an address or an internal name
+    for (const host of ['127.0.0.1', '169.254.169.254', 'localhost', 'db.internal', 'printer.local', 'metadata', '10.0.0.1:8443']) {
+      await expectSqlError(db, "SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb)",
+        [JSON.stringify({ ...API, url_template: `https://${host}/p/{identifier}` })], '22023');
+    }
     // unconfigured, an API connector cannot be turned on
     await expectSqlError(db, "SELECT public.set_competitor_connector('example', true, $1)", [ATTEST], '23514');
     await db.query("SELECT public.set_competitor_connector_config('example', 'http_json', $1::jsonb, 12)", [JSON.stringify(API)]);

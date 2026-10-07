@@ -109,6 +109,13 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.ok(sf.forecast.forecasts.every((f) => f.lo <= f.yhat && f.yhat <= f.hi));
   assert.equal((await call('GET', '/analytics/sales-forecast?scope=planet')).status, 422);
   const seas = (await call('GET', '/analytics/seasonality')).json.data;
+  const up = (await call('GET', '/analytics/uplift?dimension=objective', { tok: STAFF })).json.data;
+  assert.ok(Array.isArray(up.strata) && Array.isArray(up.expectation_vs_realized));
+  assert.ok(up.strata.every((r) => ['profitable', 'unprofitable', 'uncertain', 'insufficient'].includes(r.verdict)));
+  assert.equal((await call('GET', '/analytics/uplift?dimension=nope')).status, 422);
+  assert.equal((await call('GET', '/corrections', { tok: STAFF })).status, 200);
+  assert.equal((await call('POST', `/corrections/${randomUUID()}/decide`, { tok: STAFF, body: { approve: true } })).status, 403);
+  assert.equal((await call('POST', `/corrections/${randomUUID()}/decide`, { body: { approve: true } })).status, 404);
   const bd = (await call('GET', '/analytics/bundles')).json.data;
   assert.ok(bd.rules.length > 0 && bd.rules.every((r) => Number(r.q_value) >= Number(r.p_value) - 1e-6));
   const cand = bd.candidates[0];

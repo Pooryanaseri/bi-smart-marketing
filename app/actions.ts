@@ -11,6 +11,7 @@ import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
 import { redeemPoints } from '@/modules/loyalty';
 import { decideReferral, inviteReferral } from '@/modules/referral';
 import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
+import { decideCorrection } from '@/modules/uplift';
 import { analyticsAsOf } from '@/lib/as-of';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -180,4 +181,18 @@ export async function decideBundleAction(formData: FormData) {
   await withTenant(claims, (db) => decideBundle(db, id, decision as 'approve' | 'reject' | 'retire', note));
   revalidatePath('/basket');
   redirect('/basket#offers-h');
+}
+
+/** The owner applies or rejects a self-correction proposal (GR-07); a rejection needs a reason. */
+export async function decideCorrectionAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره اصلاح تصمیم می‌گیرد.');
+  const id = String(formData.get('correctionId') ?? '');
+  const approve = String(formData.get('decision') ?? '') === 'approve';
+  const note = String(formData.get('note') ?? '').trim() || null;
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  if (!approve && !note) throw new Error('رد پیشنهاد دلیل لازم دارد.');
+  await withTenant(claims, (db) => decideCorrection(db, id, approve, note));
+  revalidatePath('/uplift');
+  redirect('/uplift#corr-h');
 }

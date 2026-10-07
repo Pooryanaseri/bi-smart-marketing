@@ -161,7 +161,8 @@ details.evidence ul { margin: 8px 0 0; padding-inline-start: 18px; color: var(--
 .input { flex: 1 1 240px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; }
 .measure { margin-block-start: 12px; }
 .measure-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
-.delta { font-weight: 800; font-size: 18px; }
+.measure-delta { font-weight: 800; font-size: 18px; }
+.measure-delta.muted { font-weight: 600; font-size: 15px; }
 table.ab { border: 1px solid var(--border); border-radius: var(--radius-md); }
 table.ab th, table.ab td { white-space: normal; }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

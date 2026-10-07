@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 import { INCENTIVE_LABEL, LADDER, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Suggestion } from '@/modules/suggestions';
 import { decideSuggestionAction } from './actions';
 
@@ -89,14 +90,14 @@ function Evidence({ s }: { s: Suggestion }) {
     <details className="evidence">
       <summary>شواهد</summary>
       <ul>
-        {'segment' in r && <li>سگمنت {String(r.segment)} (R{faInt(r.r_score as number)} F{faInt(r.f_score as number)} M{faInt(r.m_score as number)})</li>}
+        {'segment' in r && <li>سگمنت {SEGMENT_META[r.segment as Segment]?.label ?? String(r.segment)} (R{faInt(r.r_score as number)} F{faInt(r.f_score as number)} M{faInt(r.m_score as number)})</li>}
         {r.uplift && (
           <li>
             افزایش احتمال خرید: {faPct(Number(r.uplift.used_uplift_pp) / 100)}{' '}
             {r.uplift.source === 'measured' ? `(سنجیده در ${faInt(r.uplift.measured_campaigns as number)} کمپین)` : '(اثبات‌نشده؛ پیش‌فرض تنظیمات)'}
           </li>
         )}
-        {r.rule && <li>قاعده سبد خرید: اطمینان {faPct(Number(r.rule.confidence))}، بالابری {String(r.rule.lift)}، نمونه {faInt(r.rule.sample_size as number)}</li>}
+        {r.rule && <li>قاعده سبد خرید: اطمینان {faPct(Number(r.rule.confidence))}، بالابری {faDec(r.rule.lift as number)}، نمونه {faInt(r.rule.sample_size as number)}</li>}
         {'aov' in r && r.aov !== null && <li>میانگین سبد {faTomanCompact(r.aov as number)} · حاشیه {faPct(r.margin as number)} · هزینه پیام {faTomanCompact(r.message_cost as number)}</li>}
         {r.ladder && <li>پله {faInt(r.ladder.step + 1)} از نردبان پیگیری ({LADDER[r.ladder.step]})؛ {faInt(r.ladder.previous_failures)} اقدام ناموفق قبلی</li>}
         {'days_no_sale' in r && <li>{faInt(r.days_no_sale as number)} روز بدون فروش · موجودی {faInt(r.on_hand as number)} · ارزش {faTomanCompact(r.stock_value as number)}</li>}

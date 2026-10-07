@@ -138,7 +138,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <section className="kpis" aria-label="شاخص‌های کلیدی">
         <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از آستانه و تقاضای غیرنزولی" />
-        <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد، به ارزش ${faTomanCompact(inv.deadStockValue)}`} />
+        <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد، ${inv.deadStockValue === null ? 'ارزش نامشخص' : `به ارزش ${faTomanCompact(inv.deadStockValue)}`}`} />
         <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(rfm.length)} مشتری خریدار`} />
         <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>

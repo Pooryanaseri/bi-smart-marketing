@@ -1,7 +1,7 @@
 import { decideCampaignAction, dispatchCampaignAction } from './actions';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import {
-  CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
+  CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, outcomeMeta, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
   type Campaign, type IncentiveEstimate, type MeasurementEvidence,
 } from '@/modules/action-engine';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
@@ -160,7 +160,9 @@ function UpliftSource({ u }: { u: NonNullable<IncentiveEstimate['uplift']> }) {
 }
 
 function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof typeof OUTCOME_META }) {
-  const meta = OUTCOME_META[outcome];
+  const meta = outcomeMeta(outcome, m.delta_net_profit);
+  const ci = m.delta_net_profit_95;
+  const sure = outcome === 'positive';
   const rows: [string, (g: MeasurementEvidence['treatment']) => string][] = [
     ['مشتری', (g) => faInt(g.customers)],
     ['خرید کرده‌اند', (g) => `${faInt(g.converters)} (${faPct(g.conversion_rate)})`],
@@ -171,7 +173,10 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
     <div className="measure">
       <div className="measure-head">
         <span className={`badge ${meta.tone}`}>{meta.label}</span>
-        <span className="delta">سود خالص افزایشی: {faTomanCompact(m.delta_net_profit)}</span>
+        {sure
+          ? <span className="measure-delta">سود خالص افزایشی: {faTomanCompact(m.delta_net_profit)}</span>
+          : <span className="measure-delta muted">برآورد نقطه‌ای سود خالص افزایشی: {faTomanCompact(m.delta_net_profit)}</span>}
+        {ci ? <span className="muted">بازه ۹۵٪: {faTomanCompact(ci[0])} تا {faTomanCompact(ci[1])}</span> : null}
       </div>
       <div className="table-wrap">
         <table className="ab">
@@ -189,7 +194,8 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
         {m.significant_95
           ? ` تفاوت نرخ خرید در سطح ۹۵٪ معنادار است (z = ${faDec(m.conversion_z_score)}).`
           : ` تفاوت نرخ خرید هنوز در سطح ۹۵٪ معنادار نیست (z = ${faDec(m.conversion_z_score)})؛ پیش از گسترش، با نمونه بزرگ‌تر تکرار کنید.`}
-        {outcome === 'not_positive' ? ' این اقدام نباید کورکورانه تکرار شود؛ ابتدا علت را بررسی کنید.' : ''}
+        {outcome === 'not_positive' && !(Number(m.delta_net_profit) > 0) ? ' این اقدام نباید کورکورانه تکرار شود؛ ابتدا علت را بررسی کنید.' : ''}
+        {outcome === 'not_positive' && Number(m.delta_net_profit) > 0 ? ' «مثبت» فقط وقتی گفته می‌شود که هم سود خالص و هم افزایش نرخ خرید با اطمینان ۹۵٪ بالای صفر باشند.' : ''}
       </p>
     </div>
   );

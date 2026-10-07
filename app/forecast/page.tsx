@@ -30,17 +30,17 @@ function ForecastChart({ actual, forecast }: { actual: { week_start: string; val
       {[0, 0.5, 1].map((t) => (
         <g key={t}>
           <line x1={PAD.left} x2={W - PAD.right} y1={y(t * max)} y2={y(t * max)} stroke="var(--border)" />
-          <text x={PAD.left - 6} y={y(t * max) + 4} fontSize="11" textAnchor="end" fill="var(--muted)">{faDec(Math.round((t * max) / 1e5) / 10)}</text>
+          <text x={PAD.left - 6} y={y(t * max) + 4} fontSize="11" textAnchor="end" fill="var(--text-2)">{faDec(Math.round((t * max) / 1e5) / 10)}</text>
         </g>
       ))}
-      <text x={PAD.left - 6} y={12} fontSize="10" textAnchor="start" fill="var(--muted)">میلیون تومان</text>
+      <text x={PAD.left - 6} y={12} fontSize="10" textAnchor="start" fill="var(--text-2)">میلیون تومان</text>
       {band && <path d={band} fill="var(--series-2)" opacity="0.18" />}
       <path d={line(actual.map((a, i) => [x(i), y(a.value)]))} fill="none" stroke="var(--series-1)" strokeWidth="2" />
       {forecast.length > 0 && <path d={line([[x(a0 - 1), y(actual[a0 - 1]?.value ?? 0)], ...forecast.map((f, i) => [x(a0 + i), y(f.yhat)] as [number, number])])}
         fill="none" stroke="var(--series-2)" strokeWidth="2" strokeDasharray="5 4" />}
-      <line x1={x(a0 - 0.5)} x2={x(a0 - 0.5)} y1={PAD.top} y2={PAD.top + ih} stroke="var(--muted)" strokeDasharray="2 3" />
-      <text x={x(a0 - 0.5) - 4} y={H - 8} fontSize="10" textAnchor="end" fill="var(--muted)">گذشته</text>
-      <text x={x(a0 - 0.5) + 4} y={H - 8} fontSize="10" fill="var(--muted)">پیش‌بینی</text>
+      <line x1={x(a0 - 0.5)} x2={x(a0 - 0.5)} y1={PAD.top} y2={PAD.top + ih} stroke="var(--text-2)" strokeDasharray="2 3" />
+      <text x={x(a0 - 0.5) - 4} y={H - 8} fontSize="10" textAnchor="end" fill="var(--text-2)">گذشته</text>
+      <text x={x(a0 - 0.5) + 4} y={H - 8} fontSize="10" fill="var(--text-2)">پیش‌بینی</text>
     </svg>
   );
 }
@@ -123,10 +123,10 @@ export default async function ForecastPage() {
 
           <section className="section" aria-labelledby="r-h">
             <div className="section-head"><h2 id="r-h">موجودی در برابر تقاضای ۴ هفته آینده</h2>
-              <span className="muted">{shortfalls.length ? `${faInt(shortfalls.length)} کالا نیاز به بررسی` : 'همه کالاها پوشش دارند'}</span></div>
+              <span className="muted">{d.restock.length === 0 ? 'بدون پیش‌بینی' : shortfalls.length ? `${faInt(shortfalls.length)} کالا نیاز به بررسی` : 'همه کالاهای پیش‌بینی‌شده پوشش دارند'}</span></div>
             <div className="card"><div className="table-wrap"><table>
               <thead><tr><th>کالا</th><th className="num">موجودی</th><th className="num">تقاضای پیش‌بینی‌شده</th><th className="num">حد بالای بازه</th><th>روش</th><th>وضعیت</th></tr></thead>
-              <tbody>{d.restock.map((r) => (
+              <tbody>{d.restock.length === 0 && <tr><td colSpan={6} className="muted">داده کافی برای پیش‌بینی تقاضای هیچ کالایی نیست.</td></tr>}{d.restock.map((r) => (
                 <tr key={r.product_id}><td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi></td><td className="num">{faInt(r.on_hand)}</td>
                   <td className="num">{faDec(r.forecast_units)}</td><td className="num">{faDec(r.forecast_hi)}</td><td>{METHOD_FA[r.method] ?? r.method}</td>
                   <td>{r.signal === 'covered' ? SIGNAL_FA.covered : <strong>{SIGNAL_FA[r.signal]}</strong>}</td></tr>
@@ -139,7 +139,7 @@ export default async function ForecastPage() {
             <div className="section-head"><h2 id="c-h">دسته‌ها: ۴ هفته آینده</h2></div>
             <div className="card"><div className="table-wrap"><table>
               <thead><tr><th>دسته</th><th className="num">درآمد</th><th className="num">تعداد</th><th>روش (درآمد)</th><th className="num">خطای آزمون</th></tr></thead>
-              <tbody>{cats.map((id) => {
+              <tbody>{cats.length === 0 && <tr><td colSpan={5} className="muted">برای هیچ دسته‌ای پیش‌بینی ساخته نشده است.</td></tr>}{cats.map((id) => {
                 const f = (m: string) => run.forecasts.filter((x) => x.scope === 'category' && x.scope_id === id && x.metric === m);
                 const c = chosen('category', 'revenue', id);
                 return (
@@ -176,7 +176,7 @@ export default async function ForecastPage() {
         <div className="section-head"><h2 id="s-h">فصلی‌بودن دسته‌ها</h2></div>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>دسته</th>{['spring', 'summer', 'autumn', 'winter'].map((s) => <th key={s} className="num">{SEASON_FA[s]}</th>)}<th>فصل اعلام‌شده کالاها</th></tr></thead>
-          <tbody>{seasonCats.map((id) => {
+          <tbody>{seasonCats.length === 0 && <tr><td colSpan={6} className="muted">هنوز داده کافی برای فصلی‌بودن دسته‌ها نیست.</td></tr>}{seasonCats.map((id) => {
             const rs = d.seasons.filter((s) => s.category_id === id);
             return (
               <tr key={id}><td>{rs[0]?.category_name}</td>
@@ -199,7 +199,7 @@ export default async function ForecastPage() {
             <tbody>{d.events.map((e) => (
               <tr key={e.event_id}><td>{e.title}</td><td>{faDate(e.event_date)}{e.end_date ? ` تا ${faDate(e.end_date)}` : ''}</td>
                 <td>{e.status === 'past' ? 'گذشته' : e.status === 'ongoing' ? 'در جریان' : 'پیش رو'}</td>
-                <td className="num">{e.effect == null ? '—' : `${Number(e.effect) >= 0 ? '+' : ''}${faPct(e.effect)}`}</td>
+                <td className="num">{e.effect == null ? '—' : `\u2066${Number(e.effect) > 0 ? '+' : ''}${faPct(e.effect)}\u2069`}</td>
                 <td>{e.status === 'past' ? `${faTomanCompact(e.event_daily_revenue)} در روز در برابر ${faTomanCompact(e.baseline_daily_revenue)} در ۲۸ روز قبل`
                   : e.past_events_of_type > 0 ? `میانگین ${faInt(e.past_events_of_type)} رویداد گذشته از همین نوع` : 'رویداد مشابه گذشته‌ای نیست؛ عددی ادعا نمی‌شود'}</td></tr>
             ))}</tbody>

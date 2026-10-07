@@ -37,7 +37,12 @@ export async function getAuditTrail(db: PoolClient, limit = 15): Promise<{ entri
 const ENTITY_LABEL: Record<string, string> = {
   campaign: 'کمپین', messaging_settings: 'تنظیمات پیام‌رسانی', analytics_settings: 'تنظیمات تحلیل',
   calendar_event: 'رویداد تقویم', membership: 'عضویت', seller: 'فروشگاه', customer: 'مشتری',
+  bundle_offer: 'پیشنهاد باندل', competitor_connector: 'اتصال قیمت رقبا', competitor_tracking: 'ردیابی کالای رقیب',
+  loyalty: 'امتیاز وفاداری', loyalty_account: 'حساب وفاداری', loyalty_program: 'برنامه وفاداری', loyalty_tier: 'رده وفاداری',
+  ml_model: 'مدل پیش‌بینی', referral_program: 'برنامه معرفی', wallet: 'کیف پول', uplift_correction: 'اصلاح خودکار',
 };
+/** Unmapped identifiers stay readable inside RTL text: a left-to-right isolate. */
+const iso = (s: string) => `\u2066${s}\u2069`;
 const VERB_LABEL: Record<string, string> = {
   created: 'ایجاد شد', updated: 'تغییر کرد', deleted: 'حذف شد', status_changed: 'وضعیت تغییر کرد',
 };
@@ -49,6 +54,7 @@ const STATUS_LABEL: Record<string, string> = {
   draft: 'پیش‌نویس', pending_approval: 'در انتظار تأیید', approved: 'تأییدشده', rejected: 'ردشده',
   running: 'در حال اجرا', completed: 'پایان‌یافته', measured: 'سنجیده‌شده', cancelled: 'لغوشده',
   active: 'فعال', revoked: 'لغوشده', suspended: 'معلق', closed: 'بسته',
+  proposed: 'پیشنهادشده', candidate: 'نامزد', champion: 'مدل فعال', applied: 'اعمال‌شده', paused: 'متوقف', error: 'خطا',
 };
 const FIELD_LABEL: Record<string, string> = {
   messaging_enabled: 'ارسال پیام', daily_message_cap: 'سقف روزانه', bulk_audience_threshold: 'آستانه ارسال انبوه',
@@ -57,12 +63,21 @@ const FIELD_LABEL: Record<string, string> = {
   wallet_credit_pct_of_aov: 'سهم شارژ کیف پول از میانگین سبد', wallet_credit_max: 'سقف شارژ کیف پول',
   wallet_credit_valid_days: 'مهلت شارژ کیف پول', unproven_wallet_uplift_pp: 'اثر فرضی شارژ کیف پول',
   targeted_discount_pct: 'درصد تخفیف هدفمند', unproven_discount_uplift_pp: 'اثر فرضی تخفیف', unproven_message_uplift_pp: 'اثر فرضی پیام',
+  enabled: 'وضعیت', legal_attestation: 'تأییدیه قانونی', rate_limit_per_minute: 'سقف درخواست در دقیقه', status: 'وضعیت',
+  name: 'نام', title: 'عنوان', discount_pct: 'درصد تخفیف', decision_note: 'یادداشت تصمیم', source_url: 'لینک',
+  competitor_name: 'نام رقیب', min_group_size: 'حداقل اندازه گروه', cost_per_message_sms: 'هزینه پیامک',
+  cost_per_message_email: 'هزینه ایمیل', cost_per_message_push: 'هزینه اعلان', hold_days: 'روزهای نگهداشت',
+  referrer_reward: 'پاداش معرف', referee_reward: 'پاداش دوست', referrer_reward_type: 'نوع پاداش معرف',
+  max_rewards_per_year: 'سقف پاداش سالانه', min_order_amount: 'حداقل مبلغ سفارش', points_valid_days: 'مهلت امتیاز',
+  tier_valid_days: 'مهلت رده', tier_window_days: 'بازه محاسبه رده', toman_per_point: 'تومان به ازای هر امتیاز',
+  point_value_toman: 'ارزش هر امتیاز', min_redeem_points: 'حداقل امتیاز برای استفاده', min_points: 'حداقل امتیاز',
+  benefits: 'مزایا', timezone: 'منطقه زمانی', event_date: 'تاریخ', end_date: 'تاریخ پایان', expires_at: 'انقضا',
 };
 
 /** One readable Persian line per entry, built only from the stored before/after. */
 export function describeAudit(e: AuditEntry): string {
   const [, verb] = e.action.split('.');
-  const what = ENTITY_LABEL[e.entity] ?? e.entity;
+  const what = ENTITY_LABEL[e.entity] ?? `رکورد ${iso(e.entity)}`;
   const label = (r: Record<string, unknown> | null) =>
     typeof r?.name === 'string' ? r.name : typeof r?.title === 'string' ? r.title : null;
   const nm = label(e.after) ?? label(e.before);
@@ -72,20 +87,20 @@ export function describeAudit(e: AuditEntry): string {
     return `داده‌های شخصی یک مشتری حذف و ناشناس شد${reason}`;
   }
   if (verb === 'status_changed') {
-    const from = STATUS_LABEL[String(e.before?.status)] ?? String(e.before?.status);
-    const to = STATUS_LABEL[String(e.after?.status)] ?? String(e.after?.status);
+    const from = STATUS_LABEL[String(e.before?.status)] ?? iso(String(e.before?.status ?? '—'));
+    const to = STATUS_LABEL[String(e.after?.status)] ?? iso(String(e.after?.status ?? '—'));
     const note = typeof e.after?.decision_note === 'string' && e.after.decision_note ? ` — ${e.after.decision_note}` : '';
     return `${what} ${name}: ${from} ← ${to}${note}`.replace(/\s+/g, ' ');
   }
   if (verb === 'updated' && e.before && e.after) {
     const changed = Object.keys(e.after).filter((k) => JSON.stringify(e.after?.[k]) !== JSON.stringify(e.before?.[k]));
     const parts = changed.slice(0, 3).map((k) => {
-      const f = FIELD_LABEL[k] ?? k;
+      const f = FIELD_LABEL[k] ?? iso(k);
       const fmt = (v: unknown) =>
         v === true ? 'روشن' : v === false ? 'خاموش' : typeof v === 'number' ? faDec(v) : String(v ?? '—');
       return `${f}: ${fmt(e.before?.[k])} ← ${fmt(e.after?.[k])}`;
     });
     return `${what} ${name} ${VERB_LABEL.updated}${parts.length ? ` (${parts.join('، ')})` : ''}`.replace(/\s+/g, ' ');
   }
-  return `${what} ${name} ${VERB_LABEL[verb] ?? verb}`.replace(/\s+/g, ' ');
+  return `${what} ${name} ${VERB_LABEL[verb] ?? iso(verb)}`.replace(/\s+/g, ' ');
 }

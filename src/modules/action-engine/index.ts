@@ -27,6 +27,8 @@ export interface MeasurementEvidence {
   uplift_pct: number | null;
   conversion_z_score: number | null;
   significant_95: boolean;
+  /** 95% interval of ΔNetProfit (migration 0040; absent in older measurements). */
+  delta_net_profit_95?: [number, number] | null;
   min_group_size: number;
 }
 
@@ -173,11 +175,18 @@ export const OBJECTIVE_LABEL: Record<string, string> = {
 export const CHANNEL_LABEL: Record<string, string> = { sms: 'پیامک', email: 'ایمیل', push: 'اعلان' };
 
 export const OUTCOME_META: Record<Outcome, { label: string; tone: string }> = {
-  positive: { label: 'سود خالص افزایشی مثبت', tone: 'success' },
-  not_positive: { label: 'سود خالص افزایشی منفی', tone: 'danger' },
+  positive: { label: 'سود خالص افزایشی مثبت (معنادار)', tone: 'success' },
+  not_positive: { label: 'سود خالص افزایشی ثابت نشد', tone: 'danger' },
   insufficient_sample: { label: 'نمونه ناکافی', tone: 'warning' },
   pending: { label: 'پنجره سنجش باز است', tone: 'info' },
 };
+
+/** not_positive covers both a loss and a positive but uncertain estimate (0040): they read differently. */
+export function outcomeMeta(outcome: Outcome, delta: number | null | undefined): { label: string; tone: string } {
+  if (outcome === 'not_positive' && Number(delta) > 0) return { label: 'نتیجه هنوز قطعی نیست', tone: 'warning' };
+  if (outcome === 'not_positive') return { label: 'سود خالص افزایشی منفی', tone: 'danger' };
+  return OUTCOME_META[outcome];
+}
 
 export const REASON_LABEL: Record<string, string> = {
   non_incremental_profit: 'سود خالص افزایشی مورد انتظار مثبت نیست (GR-06)؛ تخفیف فقط به مشتریانی می‌رسد که بدون آن هم می‌خریدند.',

@@ -15,6 +15,16 @@ export function faDec(v: number | string | null | undefined): string {
   return n === null || Number.isNaN(n) ? '—' : decFmt.format(n);
 }
 
+/**
+ * A signed Persian number that keeps its sign on the left of the digits inside RTL text: the number is
+ * a left-to-right isolate (LRI … PDI), so a bare "+" or a "−" cannot drift to the other side.
+ */
+export function faSigned(v: number | string | null | undefined, suffix = ''): string {
+  const n = toNum(v);
+  if (n === null || Number.isNaN(n)) return '—';
+  return `\u2066${n > 0 ? '+' : ''}${decFmt.format(n)}${suffix}\u2069`;
+}
+
 export function faPct(v: number | string | null | undefined): string {
   const n = toNum(v);
   return n === null || Number.isNaN(n) ? '—' : pctFmt.format(n);

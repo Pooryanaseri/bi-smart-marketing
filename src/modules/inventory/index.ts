@@ -101,6 +101,9 @@ export const SIGNAL_META: Record<InventorySignal, { label: string; tone: 'danger
 
 export const TREND_LABEL: Record<Trend, string> = { up: 'صعودی', flat: 'ثابت', down: 'نزولی' };
 
+const sumKnown = (vals: unknown[]): number | null =>
+  vals.some((v) => v === undefined || v === null) ? null : vals.reduce<number>((a, v) => a + Number(v), 0);
+
 export function summarizeInventory(rows: InventoryRow[]) {
   return {
     total: rows.length,
@@ -108,9 +111,10 @@ export function summarizeInventory(rows: InventoryRow[]) {
     deadStock: rows.filter((r) => r.isDeadStock).length,
     lowVelocity: rows.filter((r) => r.isLowVelocity).length,
     deadStockUnits: rows.filter((r) => r.isDeadStock).reduce((a, r) => a + r.onHand, 0),
-    // PDF §6: value of stock (on hand x cost); older snapshots have no stock_value -> 0
-    deadStockValue: rows.filter((r) => r.isDeadStock).reduce((a, r) => a + Number(r.evidence.values.stock_value ?? 0), 0),
-    stockValue: rows.reduce((a, r) => a + Number(r.evidence.values.stock_value ?? 0), 0),
+    // PDF §6: value of stock (on hand x cost); a row without stock_value (older snapshots) makes the
+    // total unknown (null, shown as —), never a fake 0
+    deadStockValue: sumKnown(rows.filter((r) => r.isDeadStock).map((r) => r.evidence.values.stock_value)),
+    stockValue: sumKnown(rows.map((r) => r.evidence.values.stock_value)),
   };
 }
 

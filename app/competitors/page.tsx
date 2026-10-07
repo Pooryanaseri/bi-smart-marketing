@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDateTime, faDec, faInt, faTomanCompact } from '@/lib/format';
+import { faDateTime, faDec, faInt, faSigned, faTomanCompact } from '@/lib/format';
 import { competitorConnectorAction, competitorConnectorConfigAction, recordCompetitorPriceAction, trackCompetitorAction } from '../actions';
 import { ALERT_FA, AVAILABILITY_FA, getAlerts, getConnectors, getTracked, RECOMMENDATION_FA } from '@/modules/competitors';
 
@@ -41,7 +41,7 @@ export default async function CompetitorsPage() {
             <tbody>{d.alerts.map((a) => (
               <tr key={a.tracking_id}><td>{a.product_name} <bdi dir="ltr" className="muted">{a.sku}</bdi></td><td>{a.competitor_name}</td>
                 <td className="num">{faTomanCompact(a.our_price)}</td>
-                <td className="num">{faTomanCompact(a.competitor_price)}{a.change_pct != null && Number(a.change_pct) !== 0 ? <span className="muted"> ({Number(a.change_pct) > 0 ? '+' : ''}{faDec(a.change_pct)}٪)</span> : null}</td>
+                <td className="num">{faTomanCompact(a.competitor_price)}{a.change_pct != null && Number(a.change_pct) !== 0 ? <span className="muted"> ({faSigned(a.change_pct, '٪')})</span> : null}</td>
                 <td className="num">{a.gap_pct == null ? '—' : `${faDec(a.gap_pct)}٪`}</td>
                 <td className="num">{faTomanCompact(a.margin_if_matched)}</td>
                 <td>{a.alert === 'none' ? '—' : <strong>{ALERT_FA[a.alert]}</strong>}{a.availability === 'out_of_stock' ? ' · رقیب ناموجود' : ''}</td>
@@ -54,6 +54,7 @@ export default async function CompetitorsPage() {
 
       <section className="section" aria-labelledby="tr-h">
         <div className="section-head"><h2 id="tr-h">کالاهای ردیابی‌شده</h2></div>
+        {d.tracked.length === 0 && <p className="notice">هنوز کالایی برای ردیابی قیمت رقیب ثبت نشده است؛ از فرم زیر شروع کنید.</p>}
         {d.tracked.length > 0 && (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>کالا</th><th>رقیب</th><th>منبع</th><th className="num">قیمت فعلی</th><th>وضعیت کالا نزد رقیب</th><th>آخرین بررسی</th><th>ثبت قیمت جدید</th></tr></thead>
@@ -77,7 +78,7 @@ export default async function CompetitorsPage() {
         <div className="card" style={{ marginBlockStart: 12 }}><div className="card-body">
           <form action={trackCompetitorAction} className="inline-form">
             <input type="hidden" name="key" value={randomUUID()} />
-            <select name="productId" aria-label="کالا" required>{d.products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}</select>
+            <select name="productId" aria-label="کالا" required>{d.products.map((p) => <option key={p.id} value={p.id}>{p.name} ({'\u2066'}{p.sku}{'\u2069'})</option>)}</select>
             <input name="competitorName" placeholder="نام رقیب" aria-label="نام رقیب" required />
             <input name="sourceUrl" placeholder="لینک https (اختیاری)" aria-label="لینک" dir="ltr" />
             <input name="price" inputMode="numeric" placeholder="قیمت فعلی (تومان، اختیاری)" aria-label="قیمت فعلی" />

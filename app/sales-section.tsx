@@ -1,8 +1,16 @@
-import { faDate, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { change, GROUPING_LABEL, type Benchmark, type SalesSummary } from '@/modules/profitability';
 import { SalesChart } from './sales-chart';
 
-function Delta({ cur, prev, invert = false }: { cur: number | null; prev: number | null; invert?: boolean }) {
+
+/** Change vs the previous period: relative %, or percentage points for a value that is itself a ratio. */
+function Delta({ cur, prev, invert = false, points = false }: { cur: number | null; prev: number | null; invert?: boolean; points?: boolean }) {
+  if (points) {
+    if (cur === null || prev === null) return <span className="delta muted">بدون مبنای مقایسه</span>;
+    const pp = (Number(cur) - Number(prev)) * 100;
+    const cls = Math.abs(pp) < 0.05 ? '' : (invert ? pp < 0 : pp > 0) ? 'up' : 'down';
+    return <span className={`delta ${cls}`}>{pp > 0 ? '▲' : pp < 0 ? '▼' : '■'} {faDec(Math.abs(Math.round(pp * 10) / 10))} واحد درصد نسبت به دوره قبل</span>;
+  }
   const d = change(cur, prev);
   if (d === null) return <span className="delta muted">بدون مبنای مقایسه</span>;
   const good = invert ? d < 0 : d > 0;
@@ -35,7 +43,7 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
       <div className="sales-stats">
         <Stat label="درآمد" value={faTomanCompact(c.revenue)}><Delta cur={c.revenue} prev={p.revenue} /></Stat>
         <Stat label="سود خالص" value={faTomanCompact(c.net_profit)}><Delta cur={c.net_profit} prev={p.net_profit} /></Stat>
-        <Stat label="حاشیه سود خالص" value={faPct(c.margin)}><Delta cur={c.margin} prev={p.margin} /></Stat>
+        <Stat label="حاشیه سود خالص" value={faPct(c.margin)}><Delta cur={c.margin} prev={p.margin} points /></Stat>
         <Stat label="سفارش" value={faInt(c.orders)}><Delta cur={c.orders} prev={p.orders} /></Stat>
         <Stat label="میانگین سبد" value={faTomanCompact(c.aov)}><Delta cur={c.aov} prev={p.aov} /></Stat>
         <Stat label="سهم مشتری بازگشتی" value={faPct(c.returning_share)}>

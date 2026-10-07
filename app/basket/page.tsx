@@ -12,7 +12,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const pv = (x: number | string) => (Number(x) < 0.0001 ? '< ۰٫۰۰۰۱' : faDec(Number(x).toFixed(4)));
+const pv = (x: number | string) => (Number(x) < 0.0001 ? 'کمتر از ۰٫۰۰۰۱' : faDec(Number(x).toFixed(4)));
 
 /** Advanced market basket and bundles (PDF §7): significance, stability, availability; bundles priced under GR-06, decided by the owner (GR-07). */
 export default async function BasketPage() {
@@ -51,7 +51,7 @@ export default async function BasketPage() {
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>جفت کالا</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">بازه ۹۵٪</th><th className="num">q (BH)</th>
             <th className="num">Lift نیمه قدیم / جدید</th><th>نتیجه</th></tr></thead>
-          <tbody>{pairs.map((r) => (
+          <tbody>{pairs.length === 0 && <tr><td colSpan={7} className="muted">هنوز جفت کالایی با هم‌خرید کافی برای آزمون نیست.</td></tr>}{pairs.map((r) => (
             <tr key={`${r.antecedent_product_id}${r.consequent_product_id}`}>
               <td>{r.antecedent_name} + {r.consequent_name}</td><td className="num">{faInt(r.pair_count)}</td><td className="num">{faDec(r.lift)}</td>
               <td className="num">{faDec(r.lift_lo)} تا {faDec(r.lift_hi)}</td><td className="num">{pv(r.q_value)}</td>
@@ -67,7 +67,7 @@ export default async function BasketPage() {
         <div className="section-head"><h2 id="cat-h">هم‌خرید دسته‌ها</h2></div>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>دسته‌ها</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">q</th><th>نتیجه</th></tr></thead>
-          <tbody>{d.cats.filter((c) => c.antecedent_category_id < c.consequent_category_id).map((c) => (
+          <tbody>{!d.cats.some((c) => c.antecedent_category_id < c.consequent_category_id) && <tr><td colSpan={5} className="muted">هنوز هم‌خرید دسته‌ای ثبت نشده است.</td></tr>}{d.cats.filter((c) => c.antecedent_category_id < c.consequent_category_id).map((c) => (
             <tr key={`${c.antecedent_category_id}${c.consequent_category_id}`}><td>{c.antecedent_name} + {c.consequent_name}</td>
               <td className="num">{faInt(c.pair_count)}</td><td className="num">{faDec(c.lift)}</td><td className="num">{pv(c.q_value)}</td>
               <td>{c.significant ? <strong>معنادار</strong> : '—'}</td></tr>

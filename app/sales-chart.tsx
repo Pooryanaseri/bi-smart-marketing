@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 
 export interface ChartPoint { day: string; revenue: number; net_profit: number; orders: number }
 
-const W = 720, H = 220, PAD = { top: 12, right: 12, bottom: 26, left: 44 };
+// the drawing width follows the screen: a 720-unit chart squeezed to a phone made 11-unit labels ~4 px
+const WIDE = 720, NARROW = 360, H = 220, PAD = { top: 12, right: 12, bottom: 26, left: 44 };
 const MILLION = 1_000_000;
 const SERIES = [
   { key: 'revenue', label: 'درآمد', color: 'var(--series-1)' },
@@ -21,13 +22,22 @@ function niceMax(v: number): number {
 /** Daily revenue and net profit (same unit, one axis). Hover shows the day; a table view sits below. */
 export function SalesChart({ points }: { points: ChartPoint[] }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 600px)');
+    const f = () => setNarrow(m.matches);
+    f();
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
+  const W = narrow ? NARROW : WIDE;
   const { x, y, max, ticks } = useMemo(() => {
     const max = niceMax(Math.max(1, ...points.map((p) => Math.max(p.revenue, p.net_profit))));
     const iw = W - PAD.left - PAD.right, ih = H - PAD.top - PAD.bottom;
     const x = (i: number) => PAD.left + (points.length <= 1 ? iw / 2 : (i / (points.length - 1)) * iw);
     const y = (v: number) => PAD.top + ih - (Math.max(v, 0) / max) * ih;
-    return { x, y, max, ticks: [0, 0.25, 0.5, 0.75, 1].map((t) => t * max) };
-  }, [points]);
+    return { x, y, max, ticks: (narrow ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((t) => t * max) };
+  }, [points, W, narrow]);
   if (points.length === 0) return <div className="empty">در این بازه فروشی ثبت نشده است.</div>;
   const path = (k: 'revenue' | 'net_profit') => points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ');
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {

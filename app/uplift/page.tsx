@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDate, faDec, faInt, faPct, faSigned, faTomanCompact } from '@/lib/format';
 import { decideCorrectionAction } from '../actions';
 import {
   DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getUplift, stratumFa, VERDICT_FA,
@@ -11,7 +11,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const pp = (x: number | string | null) => (x == null ? '—' : `${Number(x) > 0 ? '+' : ''}${faDec(x)}`);
+const pp = (x: number | string | null) => faSigned(x);
 
 /** Uplift analysis and self-correction (PDF §15 learning loop, §21): what worked for whom, and what to change. */
 export default async function UpliftPage({ searchParams }: { searchParams: Promise<{ by?: string }> }) {
@@ -26,6 +26,8 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
     exp: await getExpectationVsRealized(db, asOf), corr: await getCorrections(db),
   }));
   const o = d.overall;
+  // a headline number only when the effect is established (both bounds above zero); otherwise it is an estimate
+  const sure = o?.verdict === 'profitable';
 
   return (
     <main className="shell">
@@ -41,10 +43,14 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         <div className="section-head"><h2 id="ov-h">همه کمپین‌ها</h2></div>
         {!o ? <p className="notice">هنوز کمپینی با پنجره سنجش کامل نیست؛ بدون گروه کنترل هیچ اثری ادعا نمی‌شود.</p> : (
           <div className="kpi-grid">
-            <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید</div><div className="kpi-value">{pp(o.uplift_pp)} واحد درصد</div>
-              <div className="kpi-note">بازه ۹۵٪: {pp(o.uplift_pp_lo)} تا {pp(o.uplift_pp_hi)}</div></div>
-            <div className="kpi kpi-tile"><div className="kpi-label">سود خالص افزایشی هر مشتری آزمون</div><div className="kpi-value">{faTomanCompact(o.net_per_treated)}</div>
-              <div className="kpi-note">پس از هزینه پیام؛ بازه {faTomanCompact(o.net_lo)} تا {faTomanCompact(o.net_hi)}</div></div>
+            <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید</div>
+              {sure ? <div className="kpi-value">{pp(o.uplift_pp)} واحد درصد</div>
+                : <div className="kpi-value muted">هنوز معلوم نیست</div>}
+              <div className="kpi-note">{sure ? '' : `برآورد نقطه‌ای ${pp(o.uplift_pp)} واحد درصد؛ `}بازه ۹۵٪: {pp(o.uplift_pp_lo)} تا {pp(o.uplift_pp_hi)}</div></div>
+            <div className="kpi kpi-tile"><div className="kpi-label">سود خالص افزایشی هر مشتری آزمون</div>
+              {sure ? <div className="kpi-value">{faTomanCompact(o.net_per_treated)}</div>
+                : <div className="kpi-value muted">هنوز معلوم نیست</div>}
+              <div className="kpi-note">پس از هزینه پیام؛ {sure ? '' : `برآورد نقطه‌ای ${faTomanCompact(o.net_per_treated)}؛ `}بازه {faTomanCompact(o.net_lo)} تا {faTomanCompact(o.net_hi)}</div></div>
             <div className="kpi kpi-tile"><div className="kpi-label">حجم شواهد</div><div className="kpi-value">{faInt(o.campaigns)} کمپین</div>
               <div className="kpi-note">{faInt(o.treated)} مشتری آزمون، {faInt(o.control)} کنترل</div></div>
             <div className="kpi kpi-tile"><div className="kpi-label">نتیجه</div><div className="kpi-value">{VERDICT_FA[o.verdict] ?? o.verdict}</div>
@@ -97,7 +103,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
               <tr key={k.id}>
                 <td className="wrap">{k.kind === 'uplift_cap'
                   ? `سقف افزایش اثبات‌نشده از ${faDec(k.current_value)} به ${faDec(k.proposed_value)} واحد درصد`
-                  : `توقف ۹۰ روزه کمپین «${stratumFa(k.stratum.objective)}» برای سگمنت «${k.stratum.segment}»`}</td>
+                  : `توقف ۹۰ روزه کمپین «${stratumFa(k.stratum.objective)}» برای سگمنت «${stratumFa(k.stratum.segment)}»`}</td>
                 <td className="wrap">{k.kind === 'uplift_cap'
                   ? `افزایش سنجیده کمپین‌های مشوق‌دار ${pp(k.evidence.uplift_pp)} (حداکثر ${pp(k.evidence.uplift_pp_hi)}) از ${faInt(k.evidence.campaigns)} کمپین`
                   : `سود خالص هر مشتری ${faTomanCompact(k.evidence.net_per_treated)} (حداکثر ${faTomanCompact(k.evidence.net_hi)}) از ${faInt(k.evidence.campaigns)} کمپین`}</td>

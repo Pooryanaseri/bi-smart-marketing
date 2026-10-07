@@ -25,7 +25,7 @@ export const POST = api(async ({ db, body }) => {
     [str(body, 'name', { required: true, max: 200 }), objective, JSON.stringify(segments), obj('inclusion_rules'), obj('exclusion_rules'),
      str(body, 'message', { required: true, max: 1000 }), str(body, 'tone'), str(body, 'channel'),
      str(body, 'incentive_type'), num(body, 'incentive_discount_pct', { min: 0, max: 100 }), num(body, 'expected_uplift_pct', { min: 0, max: 100 }),
-     num(body, 'budget', { min: 0 }), num(body, 'control_group_pct', { min: 5, max: 50 }), num(body, 'attribution_window_days', { min: 1, max: 90 }),
+     num(body, 'budget', { min: 0 }), num(body, 'control_group_pct', { min: 5, max: 50, integer: true }), num(body, 'attribution_window_days', { min: 1, max: 90, integer: true }),
      str(body, 'success_kpi')]);
   return withStatus(201, { campaign: rows[0] });
 });

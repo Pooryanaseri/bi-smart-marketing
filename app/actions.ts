@@ -205,9 +205,12 @@ export async function trackCompetitorAction(formData: FormData) {
   const productId = String(formData.get('productId') ?? '');
   const name = String(formData.get('competitorName') ?? '').trim();
   const url = String(formData.get('sourceUrl') ?? '').trim() || null;
-  const price = parseAmount(String(formData.get('price') ?? ''));
+  const rawPrice = String(formData.get('price') ?? '').trim();
+  const price = rawPrice ? parseAmount(rawPrice) : 0;
   const key = String(formData.get('key') ?? '');
   if (!UUID_RE.test(productId) || !name || !KEY_RE.test(key)) throw new Error('درخواست نامعتبر');
+  // an entered price that cannot be read is an error, not silently dropped
+  if (rawPrice && !(price > 0)) throw new Error('قیمت باید عدد صحیح مثبت (تومان) باشد.');
   await withTenant(claims, async (db) => {
     const t = await trackProduct(db, productId, name, 'manual', url, null);
     if (price > 0) await recordPrice(db, t.tracking_id, price, 'in_stock', null, 'manual', `ui-price:${key}`);
@@ -254,7 +257,8 @@ export async function competitorConnectorConfigAction(formData: FormData) {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک اتصال را تنظیم می‌کند.');
   const source = String(formData.get('source') ?? '').trim();
   const adapter = String(formData.get('adapter') ?? 'http_json');
-  const refresh = Number(formData.get('refreshHours') ?? 24);
+  const rawRefresh = String(formData.get('refreshHours') ?? '').trim();
+  const refresh = rawRefresh ? parseAmount(rawRefresh) : 24;   // Persian digits accepted; whole hours only
   if (!/^[a-z][a-z0-9_]{1,30}$/.test(source) || !['fixture', 'http_json'].includes(adapter) || !(refresh >= 1 && refresh <= 168)) throw new Error('درخواست نامعتبر');
   let config: Record<string, unknown>;
   try { config = adapter === 'fixture' ? {} : JSON.parse(String(formData.get('config') ?? '{}')); } catch { throw new Error('تنظیمات باید JSON معتبر باشد.'); }

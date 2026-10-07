@@ -54,7 +54,7 @@ export function auc(scores, labels) {
     let j = i;
     while (j < idx.length && idx[j][0] === idx[i][0]) j++;
     const avg = (rank + rank + (j - i) - 1) / 2;
-    for (let t = i; t < j; t++) if (idx[t][1] === 1) { sumPos += avg; nPos++; }
+    for (let t = i; t < j; t++) if (Number(idx[t][1]) === 1) { sumPos += avg; nPos++; }   // 1, true or '1'
     rank += j - i; i = j;
   }
   const nNeg = idx.length - nPos;
@@ -76,6 +76,7 @@ export function logLoss(p, y) {
 export function calibration(p, y, bins = 5) {
   const out = Array.from({ length: bins }, (_, b) => ({ from: b / bins, to: (b + 1) / bins, n: 0, predicted: 0, observed: 0 }));
   p.forEach((x, i) => {
+    if (!Number.isFinite(x)) throw new Error('calibration: a non-finite probability (do the feature names match the model?)');
     const b = Math.min(bins - 1, Math.floor(x * bins));
     out[b].n++; out[b].predicted += x; out[b].observed += y[i];
   });

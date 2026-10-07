@@ -30,12 +30,11 @@
 import dns from 'node:dns';
 import https from 'node:https';
 import net from 'node:net';
-import path from 'node:path';
 import { Readable } from 'node:stream';
-import { readFile, realpath } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { isMain } from '../lib/is-main.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0be';
 const TIMEOUT_MS = 10_000;
@@ -293,6 +292,6 @@ async function main() {
   if (failed) process.exit(1);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === await realpath(path.resolve(process.argv[1])).catch(() => null)) {
+if (isMain(import.meta.url)) {
   main().catch((e) => { console.error(`❌ competitor-checks.mjs: ${e.message}`); process.exit(1); });
 }

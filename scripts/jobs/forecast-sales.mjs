@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { isMain } from '../lib/is-main.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 import { BACKTEST_HORIZON, BACKTEST_ORIGINS, forecastSeries, MA_WEEKS, MIN_NONZERO_WEEKS, MIN_WEEKS, SEASON_WEEKS } from '../../src/lib/ml/forecast.mjs';
 
@@ -107,6 +108,6 @@ async function main() {
   if (failed) process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   main().catch((e) => { console.error(`❌ forecast-sales.mjs: ${e.message}`); process.exit(1); });
 }

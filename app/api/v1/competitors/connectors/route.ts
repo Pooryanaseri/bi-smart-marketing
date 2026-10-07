@@ -15,7 +15,7 @@ export const POST = api(async ({ db, body }) => {
   if (!['fixture', 'http_json'].includes(adapter)) throw new ApiError(422, 'invalid_request', 'adapter یکی از http_json و fixture است.');
   const config = (body.config ?? {}) as Record<string, unknown>;
   if (typeof config !== 'object' || Array.isArray(config)) throw new ApiError(422, 'invalid_request', 'config باید شیء JSON باشد.');
-  const configured = await setConnectorConfig(db, source, adapter as 'fixture' | 'http_json', config, num(body, 'refresh_hours', { min: 1, max: 168 }) ?? 24);
+  const configured = await setConnectorConfig(db, source, adapter as 'fixture' | 'http_json', config, num(body, 'refresh_hours', { min: 1, max: 168, integer: true }) ?? 24);
   const enabled = typeof body.enabled === 'boolean'
     ? await setConnector(db, source, body.enabled, str(body, 'legal_attestation', { max: 2000 }), num(body, 'rate_limit_per_minute', { min: 1, max: 60 }))
     : null;

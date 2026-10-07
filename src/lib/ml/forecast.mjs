@@ -95,7 +95,9 @@ export function forecastSeries(y, h, { nonNegative = true } = {}) {
   const backtests = {};
   for (const name of Object.keys(METHODS)) {
     const b = backtest(y, name);
-    backtests[name] = b ?? { unavailable: name === 'seasonal_ratio' ? `needs ${SEASON_WEEKS + 8} weeks of history` : 'not enough data' };
+    // every method is backtested on the same origins, so seasonal_ratio needs a full season + 8 weeks
+    // before the earliest of the BACKTEST_ORIGINS origins
+    backtests[name] = b ?? { unavailable: name === 'seasonal_ratio' ? `needs ${SEASON_WEEKS + 8 + BACKTEST_ORIGINS} weeks of history` : 'not enough data' };
   }
   const ma = backtests.moving_average;
   let method = 'moving_average', reason = 'baseline (4-week moving average)';

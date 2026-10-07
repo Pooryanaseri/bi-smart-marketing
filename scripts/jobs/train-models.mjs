@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { isMain } from '../lib/is-main.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 import { calibration, decileEdges, fit, metrics, predict } from '../../src/lib/ml/logreg.mjs';
 import { fitLinear, predictLinear, regressionMetrics } from '../../src/lib/ml/linreg.mjs';
@@ -47,6 +48,9 @@ function valueCalibration(p, y, bins = 5) {
   }));
 }
 
+/** A champion trained on other features (a changed spec) cannot score these rows: it is not compared. */
+const sameFeatures = (champion, names) => Array.isArray(champion.features?.names)
+  && champion.features.names.length === names.length && champion.features.names.every((n) => names.includes(n));
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 /** Pure decision (unit-tested): train, validate, compare. rows: {cutoff, features, rule_value, label}. */
@@ -84,7 +88,7 @@ export function trainAndDecide(key, rows, champion, asOf) {
     pV = val.map((r) => predict(model, r.features));
     mModel = metrics(pV, yV);
     mRule = metrics(ruleV.map((p) => Math.min(0.99, Math.max(0.01, p))), yV);
-    if (champion?.coefficients) {
+    if (champion?.coefficients && sameFeatures(champion, names)) {
       const cm = { names: champion.features.names, mean: champion.features.mean, std: champion.features.std,
         intercept: champion.coefficients.intercept, weights: champion.coefficients.weights };
       mChamp = metrics(val.map((r) => predict(cm, r.features)), yV);
@@ -99,7 +103,7 @@ export function trainAndDecide(key, rows, champion, asOf) {
     pV = val.map((r) => predictLinear(model, r.features));
     mModel = regressionMetrics(pV, yV);
     mRule = regressionMetrics(ruleV, yV);
-    if (champion?.coefficients) {
+    if (champion?.coefficients && sameFeatures(champion, names)) {
       const cm = { names: champion.features.names, mean: champion.features.mean, std: champion.features.std, scale: spec.scale,
         intercept: champion.coefficients.intercept, weights: champion.coefficients.weights, smearing: champion.coefficients.smearing };
       mChamp = regressionMetrics(val.map((r) => predictLinear(cm, r.features)), yV);
@@ -181,6 +185,6 @@ export async function main(onlyKey) {
   if (failed) process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   main().catch((e) => { console.error(`❌ train-models.mjs: ${e.message}`); process.exit(1); });
 }

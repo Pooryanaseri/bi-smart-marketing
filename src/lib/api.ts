@@ -40,18 +40,28 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const KEY_RE = /^[A-Za-z0-9._:-]{8,200}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const SQLSTATE: Record<string, [number, string]> = {
-  '42501': [403, 'forbidden'],
-  P0002: [404, 'not_found'],
-  '22023': [422, 'invalid_request'],
-  '22P02': [422, 'invalid_request'],
-  '23514': [422, 'rule_violated'],
-  '23502': [422, 'invalid_request'],
-  '23503': [422, 'invalid_reference'],
-  '23505': [409, 'conflict'],
-  '55000': [409, 'invalid_state'],
-  '40001': [409, 'retry'],
-  '40P01': [409, 'retry'],
+const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** A real calendar date (2026-02-30 is not). */
+export const isDate = (v: string) => DATE_RE.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
+// [status, code, generic message]. The message of an error the database code raises on purpose (RAISE)
+// is meant for the caller; a native Postgres message (constraint, column, type names) never leaves.
+const SQLSTATE: Record<string, [number, string, string]> = {
+  '42501': [403, 'forbidden', 'اجازه این کار را ندارید.'],
+  P0002: [404, 'not_found', 'یافت نشد.'],
+  '22023': [422, 'invalid_request', 'ورودی نامعتبر است.'],
+  '22P02': [422, 'invalid_request', 'ورودی نامعتبر است.'],
+  '22007': [422, 'invalid_request', 'تاریخ یا زمان نامعتبر است.'],
+  '22008': [422, 'invalid_request', 'تاریخ یا زمان نامعتبر است.'],
+  '22003': [422, 'invalid_request', 'عدد خارج از بازه مجاز است.'],
+  '23514': [422, 'rule_violated', 'این مقدار با قواعد مجاز سازگار نیست.'],
+  '23502': [422, 'invalid_request', 'یک مقدار لازم خالی است.'],
+  '23503': [422, 'invalid_reference', 'به رکوردی ارجاع شده که وجود ندارد.'],
+  '23505': [409, 'conflict', 'این رکورد قبلاً ثبت شده است.'],
+  '55000': [409, 'invalid_state', 'این کار در وضعیت فعلی ممکن نیست.'],
+  '40001': [409, 'retry', 'تداخل هم‌زمانی؛ دوباره تلاش کنید.'],
+  '40P01': [409, 'retry', 'تداخل هم‌زمانی؛ دوباره تلاش کنید.'],
 };
 
 const buckets = new Map<string, { n: number; reset: number }>();
@@ -82,10 +92,12 @@ const json = (status: number, body: unknown, headers?: Record<string, string>) =
 
 function toResponse(e: unknown, requestId: string): NextResponse {
   if (e instanceof ApiError) return json(e.status, { error: { code: e.code, message: e.message } });
-  const code = (e as { code?: string })?.code;
+  const { code, routine } = (e ?? {}) as { code?: string; routine?: string };
   if (code && SQLSTATE[code]) {
-    const [status, name] = SQLSTATE[code];
-    return json(status, { error: { code: name, message: (e as Error).message } });
+    const [status, name, generic] = SQLSTATE[code];
+    const raised = routine === 'exec_stmt_raise';
+    if (!raised) console.warn(`[api ${requestId}] ${code}: ${(e as Error).message}`);
+    return json(status, { error: { code: name, message: raised ? (e as Error).message : generic } });
   }
   console.error(`[api ${requestId}]`, (e as Error)?.message ?? e);
   return json(500, { error: { code: 'internal', message: 'خطای داخلی', request_id: requestId } });
@@ -159,7 +171,7 @@ export const withStatus = <T extends object>(status: number, data: T) => ({ __st
 export function asOfParam(req: NextRequest): string {
   const v = req.nextUrl.searchParams.get('as_of');
   if (v === null) return analyticsAsOf();
-  if (!DATE_RE.test(v)) throw new ApiError(422, 'invalid_request', 'as_of باید YYYY-MM-DD باشد.');
+  if (!isDate(v)) throw new ApiError(422, 'invalid_request', 'as_of باید تاریخ معتبر YYYY-MM-DD باشد.');
   return v;
 }
 
@@ -189,13 +201,25 @@ export function str(body: Record<string, unknown>, name: string, opts: { require
   return v;
 }
 
-export function num(body: Record<string, unknown>, name: string, opts: { required?: boolean; min?: number; max?: number } = {}): number | null {
+/** An ISO date or timestamp that the database will accept (Date.parse alone accepts "2026"). */
+export function timestamp(body: Record<string, unknown>, name: string): string | null {
+  const v = str(body, name, { max: 40 });
+  if (v === null) return null;
+  const day = v.slice(0, 10);
+  if (!ISO_TS_RE.test(v) || !isDate(day) || Number.isNaN(Date.parse(v.length === 10 ? `${v}T00:00:00Z` : v))) {
+    throw new ApiError(422, 'invalid_request', `${name} باید تاریخ/زمان ISO معتبر باشد.`);
+  }
+  return v;
+}
+
+export function num(body: Record<string, unknown>, name: string, opts: { required?: boolean; min?: number; max?: number; integer?: boolean } = {}): number | null {
   const v = body[name];
   if (v === undefined || v === null) {
     if (opts.required) throw new ApiError(422, 'invalid_request', `${name} لازم است.`);
     return null;
   }
-  if (typeof v !== 'number' || !Number.isFinite(v) || (opts.min !== undefined && v < opts.min) || (opts.max !== undefined && v > opts.max)) {
+  if (typeof v !== 'number' || !Number.isFinite(v) || (opts.integer && !Number.isInteger(v))
+      || (opts.min !== undefined && v < opts.min) || (opts.max !== undefined && v > opts.max)) {
     throw new ApiError(422, 'invalid_request', `${name} باید عدد در بازه مجاز باشد.`);
   }
   return v;

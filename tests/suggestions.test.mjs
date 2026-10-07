@@ -122,6 +122,8 @@ test('escalation ladder: failures move to wallet credit (needs approval), then d
     };
     // this test is about GR-06 pricing: sensitivity unknown for everyone, so it does not take part (0029)
     await asRole(db, 'none', () => ignorePriceSensitivity(db, A), 'app_worker');
+    // ... and about the formula, so p0 is the rule here (the model's p0, migration 0037, is tested below)
+    await asRole(db, 'none', () => db.query("DELETE FROM public.ml_predictions WHERE seller_id = $1 AND model_key = 'next_purchase_30d'", [A]), 'app_worker');
     // a small credit (1% of AOV -> the 10,000 minimum tier) so step 2 is profitable for this customer
     await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET wallet_credit_pct_of_aov = 1 WHERE seller_id = $1', [A]), 'app_worker');
     let s = await fail(2);
@@ -158,6 +160,49 @@ test('escalation ladder: failures move to wallet credit (needs approval), then d
     assert.deepEqual([big3.suggestion_type, big3.reason_code], ['no_action', 'expected_net_profit_not_positive']);
     s = await fail(4);
     assert.deepEqual([s.suggestion_type, s.reason_code, s.status], ['no_action', 'escalation_exhausted', 'cancelled']);
+  }, 'app_worker');
+});
+
+test('GR-06 p0 comes from the next-purchase model when it scored the customer this week, else from the rule (0037)', async () => {
+  await asClaims(db, JOB(A), async () => {
+    const c = (await asRole(db, 'none', () => q1("SELECT customer_id, ipi_days FROM public.customer_rfm($1::date) WHERE seller_id = $2 AND ipi_days > 0 LIMIT 1", [SEED_ANCHOR, A]), 'app_worker'));
+    const p0 = (asOf) => asRole(db, 'none', () => q1('SELECT * FROM app.organic_p0($1, $2, $3::date, 7, $4)', [A, c.customer_id, asOf, c.ipi_days]), 'app_worker');
+    await asRole(db, 'none', async () => {
+      await db.query("DELETE FROM public.ml_predictions WHERE seller_id = $1 AND model_key = 'next_purchase_30d' AND customer_id = $2", [A, c.customer_id]);
+      await db.query(`INSERT INTO public.ml_predictions (seller_id, model_key, model_version, source, customer_id, as_of, horizon_days, probability, explanation)
+        VALUES ($1, 'next_purchase_30d', 'test-v', 'model', $2, $3::date - 2, 30, 0.6, '{}')`, [A, c.customer_id, SEED_ANCHOR]);
+    }, 'app_worker');
+    const m = await p0(SEED_ANCHOR);
+    assert.equal(m.source, 'model:test-v');
+    assert.ok(Math.abs(Number(m.p0) - (1 - 0.4 ** (7 / 30))) < 1e-6, 'the 30-day probability at a constant rate over 7 days');
+    // a stale score (more than 7 days old) or a rule-fallback score is not used
+    const stale = await p0('2026-10-20');
+    assert.equal(stale.source, 'rule');
+    assert.ok(Math.abs(Number(stale.p0) - Math.min(1, 7 / Number(c.ipi_days))) < 1e-6);
+    await asRole(db, 'none', () => db.query("UPDATE public.ml_predictions SET source = 'rule_fallback' WHERE model_version = 'test-v'"), 'app_worker');
+    assert.equal((await p0(SEED_ANCHOR)).source, 'rule');
+  }, 'app_worker');
+});
+
+test('cross-sell only from rules that are not chance and whose add-on is available (0037)', async () => {
+  await asClaims(db, JOB(A), async () => {
+    await clear();
+    await generate();
+    const xs = (await all()).filter((s) => s.suggestion_type === 'cross_sell');
+    const rec = await asRole(db, 'none', async () => {
+      await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+      await db.query('SET LOCAL ROLE authenticated');
+      const r = (await db.query('SELECT antecedent_product_id a, consequent_product_id c FROM public.basket_rule_significance($1::date) WHERE recommendable', [SEED_ANCHOR])).rows;
+      await db.query('RESET ROLE');
+      await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(JOB(A))]);
+      return r;
+    }, 'app_worker');
+    const ok = new Set(rec.map((r) => `${r.a}|${r.c}`));
+    for (const s of xs) {
+      const r = s.reason_metadata_json.rule;
+      assert.ok(ok.has(`${r.antecedent_product_id}|${r.consequent_product_id}`), 'a significant, recommendable rule');
+      assert.ok(Number(r.q_value) <= 0.05 && Number(r.lift_95[0]) > 1, JSON.stringify(r));
+    }
   }, 'app_worker');
 });
 

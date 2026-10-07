@@ -45,6 +45,9 @@ const invoice = (customer, day, status = 'completed') => db.query(
    VALUES ($1, $2, $3, 1000000, 1000000, 300000, $4::date + time '12:00')`, [customer, `ML-${randomUUID().slice(0, 8)}`, status, day]);
 const newCustomer = async () => (await q1('INSERT INTO public.customers (code) VALUES ($1) RETURNING id', [`ML-${randomUUID().slice(0, 8)}`])).id;
 
+// monthly cutoffs for synthetic trainer data (14 months: enough to purge a 180-day label horizon)
+const monthly = (c) => new Date(Date.UTC(2025, 7 + c, 1)).toISOString().slice(0, 10);
+
 test('only the worker trains, registers, scores and evaluates; users read, never write', async () => {
   for (const role of ['authenticated', 'anon']) {
     for (const f of FUNCS) assert.equal((await q1("SELECT has_function_privilege($1, $2, 'EXECUTE') AS x", [role, f])).x, false, `${role} ${f}`);
@@ -192,10 +195,10 @@ test('trainer: a model that beats the rule is promoted; one that does not beat t
   let s = 7;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const rows = [];
-  for (let c = 0; c < 8; c++) {
+  for (let c = 0; c < 14; c++) {
     for (let i = 0; i < 60; i++) {
       const x = rnd() * 5;
-      rows.push({ cutoff: `2026-0${c + 1}-01`, churned: rnd() < 1 / (1 + Math.exp(-(x - 2.5) * 2)) ? 1 : 0, rule_probability: 0.5,
+      rows.push({ cutoff: monthly(c), churned: rnd() < 1 / (1 + Math.exp(-(x - 2.5) * 2)) ? 1 : 0, rule_probability: 0.5,
         features: Object.fromEntries(FEATURES.map((f) => [f, f === 'log_recency' ? x : rnd()])) });
     }
   }

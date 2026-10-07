@@ -57,6 +57,15 @@ test('sales and profit agree with the sales report and with an independent compu
     // churn rate from the RFM segments
     const c = await q1("SELECT count(*) FILTER (WHERE segment = 'Churned')::numeric / count(*) AS r FROM public.customer_rfm($1::date)", [SEED_ANCHOR]);
     assert.equal(Number(k.customer.churn_rate.value), Number(Number(c.r).toFixed(4)));
+    // IPI and prediction coverage from the customers' own history, not the seller-median fallback (0040)
+    const own = "NOT (evidence #>> '{values,ipi_is_seller_median_fallback}')::boolean";
+    const ipi = await q1(`SELECT round(avg(ipi_days) FILTER (WHERE ${own}), 1) AS a, count(*) FILTER (WHERE ${own}) AS own,
+      count(*) FILTER (WHERE NOT (${own})) AS fb, count(*) AS n FROM public.customer_rfm($1::date)`, [SEED_ANCHOR]);
+    const flat = Object.assign({}, ...Object.values(k));
+    assert.equal(Number(flat.avg_interpurchase_days.value), Number(ipi.a));
+    assert.equal(Number(flat.prediction_coverage.value), Number((ipi.own / ipi.n).toFixed(4)));
+    assert.equal(Number(flat.prediction_coverage.evidence.seller_median_fallback), Number(ipi.fb));
+    assert.ok(Number(ipi.fb) > 0, 'the seed has customers with one purchase');
   });
 });
 

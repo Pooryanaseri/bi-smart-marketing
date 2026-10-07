@@ -47,6 +47,8 @@ function valueCalibration(p, y, bins = 5) {
   }));
 }
 
+const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
 /** Pure decision (unit-tested): train, validate, compare. rows: {cutoff, features, rule_value, label}. */
 export function trainAndDecide(key, rows, champion, asOf) {
   const spec = SPECS[key];
@@ -54,14 +56,19 @@ export function trainAndDecide(key, rows, champion, asOf) {
   const names = spec.features, logistic = spec.kind === 'logistic';
   const cutoffs = [...new Set(rows.map((r) => r.cutoff))].sort();
   const valCut = new Set(cutoffs.slice(-VALIDATION_CUTOFFS));
-  const train = rows.filter((r) => !valCut.has(r.cutoff)), val = rows.filter((r) => valCut.has(r.cutoff));
+  // purge: a training row's label window (cutoff + horizon) must close before the first validation
+  // cutoff; otherwise train labels see the validation period (temporal leakage)
+  const firstVal = [...valCut][0];
+  const trainCut = cutoffs.filter((c) => !valCut.has(c) && addDays(c, spec.horizon) <= firstVal);
+  const trainSet = new Set(trainCut);
+  const train = rows.filter((r) => trainSet.has(r.cutoff)), val = rows.filter((r) => valCut.has(r.cutoff));
   const yT = train.map((r) => Number(r.label)), yV = val.map((r) => Number(r.label));
   const pos = yT.filter((y) => y > 0).length, neg = yT.length - pos;
   const base = {
     model_key: key, algorithm: logistic ? 'logistic_regression_l2' : 'ridge_regression_log_target', horizon_days: spec.horizon, as_of: asOf,
     target_definition: spec.target,
-    training: { cutoffs, validation_cutoffs: [...valCut], rows: rows.length, train_rows: train.length, validation_rows: val.length,
-      train_positives: pos, split: 'time-based: the 2 most recent cutoffs validate', min_train_rows: MIN_TRAIN_ROWS, min_class: MIN_CLASS },
+    training: { cutoffs, train_cutoffs: trainCut, validation_cutoffs: [...valCut], rows: rows.length, train_rows: train.length, validation_rows: val.length,
+      train_positives: pos, split: `time-based: the 2 most recent cutoffs validate; train cutoffs end ${spec.horizon} days (the label horizon) before them`, min_train_rows: MIN_TRAIN_ROWS, min_class: MIN_CLASS },
   };
   const thin = train.length < MIN_TRAIN_ROWS || pos < MIN_CLASS || val.length < MIN_VALIDATION_ROWS
     || (logistic && (neg < MIN_CLASS || yV.every((y) => y === yV[0])));

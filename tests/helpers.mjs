@@ -79,6 +79,17 @@ export async function clearSuggestions(db) {
  * so the band does not block the step under test. Upsert: a seller may have no settings row yet.
  * Needs a role that may write analytics_settings (superuser inside the rolled-back transaction).
  */
+/**
+ * Sets the seller's measured no-incentive campaigns aside, so message uplift falls back to the configured
+ * unproven default: the seed's one winback campaign is not significant and gives 0 pp since migration 0040.
+ * For tests about the ladder or the execution flow, not about the measured uplift. Superuser, rolled back.
+ */
+export async function unprovenMessageUplift(db, sellerId) {
+  await db.query(`UPDATE public.action_outcome_logs o SET outcome = 'insufficient_sample'
+    FROM public.campaigns c WHERE c.id = o.action_id AND o.seller_id = $1 AND o.action_type = 'campaign'
+      AND c.incentive_type IN ('none', 'gift') AND o.outcome IN ('positive', 'not_positive')`, [sellerId]);
+}
+
 export async function ignorePriceSensitivity(db, sellerId) {
   await db.query(`INSERT INTO public.analytics_settings (seller_id, price_sensitivity_min_orders) VALUES ($1, 50)
     ON CONFLICT (seller_id) DO UPDATE SET price_sensitivity_min_orders = 50`, [sellerId]);

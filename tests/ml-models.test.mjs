@@ -40,6 +40,9 @@ const clvDoc = (version) => ({
   score_deciles: [1e5, 2e5, 3e5, 4e5, 5e5, 6e5, 7e5, 8e5, 9e5],
 });
 
+// monthly cutoffs for synthetic trainer data (14 months: enough to purge a 180-day label horizon)
+const monthly = (c) => new Date(Date.UTC(2025, 7 + c, 1)).toISOString().slice(0, 10);
+
 test('only the worker runs the generic dataset, scorer and live check; unknown models are refused', async () => {
   for (const role of ['authenticated', 'anon']) {
     for (const f of ['public.ml_customer_dataset(date,text,integer)', 'public.ml_score(text,date)', 'public.ml_evaluate(text,date)']) {
@@ -186,9 +189,9 @@ test('trainer: CLV is promoted only if it also finds the most valuable customers
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const make = (ruleIsTruth) => {
     const rows = [];
-    for (let c = 0; c < 8; c++) for (let i = 0; i < 60; i++) {
+    for (let c = 0; c < 14; c++) for (let i = 0; i < 60; i++) {
       const x = rnd() * 3, y = 100000 * (Math.exp(0.5 + x + (rnd() - 0.5) * 0.4) - 1);
-      rows.push({ cutoff: `2026-0${c + 1}-01`, label: y, rule_value: ruleIsTruth ? y : 500000,
+      rows.push({ cutoff: monthly(c), label: y, rule_value: ruleIsTruth ? y : 500000,
         features: Object.fromEntries(FEATURES.map((f) => [f, f === 'log_net_profit' ? x : rnd()])) });
     }
     return rows;
@@ -196,6 +199,11 @@ test('trainer: CLV is promoted only if it also finds the most valuable customers
   const good = trainAndDecide('clv_180d', make(false), null, '2026-09-01');
   assert.equal(good.status, 'champion', good.decision_reason);
   assert.ok(good.coefficients.smearing > 0 && good.score_deciles.length === 9);
+  // no training label window reaches into the validation period
+  const firstVal = good.training.validation_cutoffs[0];
+  assert.ok(good.training.train_cutoffs.length > 0);
+  for (const c of good.training.train_cutoffs) assert.ok(Date.parse(c) + 180 * 86400000 <= Date.parse(firstVal), c);
+  assert.ok(good.training.train_rows < good.training.rows - good.training.validation_rows, 'the purge gap drops recent train cutoffs');
   const perfectRule = trainAndDecide('clv_180d', make(true), null, '2026-09-01');
   assert.equal(perfectRule.status, 'candidate', 'a rule that is already the truth cannot be beaten');
   const thin = trainAndDecide('next_purchase_30d', make(false).slice(0, 100).map((r) => ({ ...r, label: r.label > 300000 ? 1 : 0 })), null, '2026-09-01');

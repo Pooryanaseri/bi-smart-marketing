@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, clearSuggestions, client } from './helpers.mjs';
+import { asClaims, asRole, clearSuggestions, client, unprovenMessageUplift } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const JOB = { sub: '00000000-0000-0000-0000-00000000a0b4', role: 'authenticated', seller_id: A };
@@ -25,6 +25,7 @@ async function prepare() {
     await clearSuggestions(db);
     await db.query('UPDATE public.messaging_settings SET messaging_enabled = true WHERE seller_id = $1', [A]);
   });
+  await asRole(db, 'none', () => unprovenMessageUplift(db, A), 'app_worker');
   await call('SELECT public.generate_suggestions($1::date) AS r', [SEED_ANCHOR]);
 }
 // only the campaigns made from this test's suggestions (the nightly job may have made others earlier)

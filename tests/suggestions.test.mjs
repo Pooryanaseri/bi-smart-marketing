@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, clearSuggestions, client, expectSqlError, ignorePriceSensitivity, ownerOf, tenant } from './helpers.mjs';
+import { asClaims, asRole, clearSuggestions, client, expectSqlError, ignorePriceSensitivity, ownerOf, tenant, unprovenMessageUplift } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -103,6 +103,7 @@ test('cross-sell only suggests an in-stock product the customer has not bought, 
 test('escalation ladder: failures move to wallet credit (needs approval), then discount, then stop', async () => {
   await asClaims(db, JOB(A), async () => {
     await clear();
+    await asRole(db, 'none', () => unprovenMessageUplift(db, A), 'app_worker');
     await generate();
     const wb = (await all()).find((s) => s.suggestion_type === 'winback');
     const cust = wb.customer_id;

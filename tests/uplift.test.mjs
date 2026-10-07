@@ -205,3 +205,55 @@ test('isolation: B sees none of A\'s corrections or experiments', async () => {
     assert.equal((await q1('SELECT count(*)::int n FROM public.uplift_corrections WHERE seller_id = $1', [A])).n, 0);
   });
 });
+
+test('0040: uplift evidence compares within campaigns (no Simpson), uses the 95% lower bound and shrinks to the target window', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await isolate();
+    // measured outcomes already in the dev database are set aside (rolled back)
+    await fixture("UPDATE public.action_outcome_logs SET outcome = 'insufficient_sample' WHERE seller_id = $1 AND action_type = 'campaign'", [A]);
+    const outcome = (id, nt, xt, nc, xc) => fixture(`INSERT INTO public.action_outcome_logs (seller_id, action_id, action_type, outcome, measured_at, evidence)
+      VALUES ($1, $2, 'campaign', 'not_positive', now(), $3::jsonb)`,
+      [A, id, JSON.stringify({ treatment: { customers: nt, converters: xt }, control: { customers: nc, converters: xc } })]);
+    const ev = async (sql, params) => (await asRole(db, 'none', () => q1(`SELECT ${sql} AS e`, params))).e;
+    // Simpson: each campaign has the same rate in both groups; summing raw counts would claim +48 pp
+    for (const [nt, xt, nc, xc] of [[40, 36, 10, 9], [10, 1, 40, 4]]) {
+      await outcome(await experiment({ objective: 'clearance', segment: 'UPL-simpson', nt: 0, nc: 0, convT: 0, convC: 0 }), nt, xt, nc, xc);
+    }
+    const s = await ev("app.message_uplift_evidence($1, 'clearance', 2)", [A]);
+    assert.equal(s.source, 'measured');
+    assert.equal(Number(s.measured_uplift_pp), 0);
+    assert.equal(Number(s.used_uplift_pp), 0);
+    // a point estimate whose interval holds 0 is not used: Δ = 10 pp, SE = 7.07 pp -> lower bound < 0 -> 0
+    await outcome(await experiment({ objective: 'retention', segment: 'UPL-lo', nt: 0, nc: 0, convT: 0, convC: 0, days: 21 }), 50, 10, 50, 5);
+    const lo = await ev("app.message_uplift_evidence($1, 'retention', 2)", [A]);
+    assert.equal(Number(lo.measured_uplift_pp), 10);
+    assert.equal(Number(lo.used_uplift_pp), 0);
+    // a clear effect over a 21-day window: lower bound 30 - 1.96·5.74 = 18.75 pp; for a 7-day target, × 7/21
+    await outcome(await experiment({ objective: 'onboarding', segment: 'UPL-hi', nt: 0, nc: 0, convT: 0, convC: 0, days: 21 }), 100, 40, 100, 10);
+    const hi = await ev("app.message_uplift_evidence($1, 'onboarding', 2)", [A]);
+    const lb = (0.3 - 1.96 * Math.sqrt(0.4 * 0.6 / 100 + 0.1 * 0.9 / 100)) * 100;
+    assert.equal(Number(hi.used_uplift_pp), Number(lb.toFixed(2)));
+    assert.equal(Number(hi.measured_window_days), 21);
+    const w7 = await ev('app.uplift_for_window($1::jsonb, 7)', [JSON.stringify(hi)]);
+    assert.equal(Number(w7.used_uplift_pp), Number((Number(hi.used_uplift_pp) * 7 / 21).toFixed(2)));
+    assert.equal(Number(w7.measured_used_uplift_pp), Number(hi.used_uplift_pp));
+    // never stretched to a longer window; an unproven default is an assumption and stays
+    assert.equal(Number((await ev('app.uplift_for_window($1::jsonb, 60)', [JSON.stringify(hi)])).used_uplift_pp), Number(hi.used_uplift_pp));
+    assert.equal(Number((await ev("app.uplift_for_window(app.message_uplift_evidence($1, 'winback', 2), 7)", [A])).used_uplift_pp), 2);
+  });
+});
+
+test('0040: a campaign is "positive" only when ΔNetProfit and the conversion uplift are both significant', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await isolate();
+    const unsure = await experiment({ objective: 'clearance', segment: 'UPL-m1', nt: 20, nc: 20, convT: 4, convC: 1 });
+    const sure = await experiment({ objective: 'clearance', segment: 'UPL-m2', nt: 60, nc: 60, convT: 30, convC: 3 });
+    const m = async (id) => (await asWorker(A, () => q1('SELECT app.measure_campaign_at($1, $2::date) AS r', [id, AS_OF]))).r;
+    const a = await m(unsure), b = await m(sure);
+    assert.ok(Number(a.delta_net_profit) > 0, 'the point estimate is positive ...');
+    assert.equal(a.outcome, 'not_positive', '... but not significant');
+    assert.ok(Number(a.delta_net_profit_95[0]) < 0);
+    assert.equal(b.outcome, 'positive');
+    assert.ok(Number(b.delta_net_profit_95[0]) > 0 && Number(b.conversion_z_score) >= 1.96);
+  });
+});

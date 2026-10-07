@@ -95,7 +95,11 @@ test('measurement equals an independent intent-to-treat computation', async () =
     const incremental = Math.round(t.n * (t.profit / t.n - c.profit / c.n));
     assert.equal(Number(m.incremental_net_profit), incremental);
     assert.equal(Number(m.delta_net_profit), incremental - Number(m.message_cost));
-    assert.equal(m.outcome, Number(m.delta_net_profit) > 0 ? 'positive' : 'not_positive');
+    // positive only when the lower 95% bound of ΔNetProfit is above zero (migration 0040) ...
+    const [lo, hi] = m.delta_net_profit_95.map(Number);
+    assert.ok(lo <= Number(m.delta_net_profit) && Number(m.delta_net_profit) <= hi);
+    // ... and the conversion uplift is significant (seed: profit interval above 0 but z = 1.39 -> not_positive)
+    assert.equal(m.outcome, lo > 0 && Number(m.conversion_z_score) >= 1.96 ? 'positive' : 'not_positive');
     assert.equal((await q1('SELECT status FROM public.campaigns WHERE id = $1', [C.winback.id])).status, 'measured');
     const log = await q1("SELECT outcome FROM public.action_outcome_logs WHERE action_id = $1", [C.winback.id]);
     assert.equal(log.outcome, m.outcome);

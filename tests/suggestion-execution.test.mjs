@@ -118,6 +118,17 @@ test('kill switch and quiet hours hold the campaign; it is sent on a later run',
 test('outcomes after 7 days: purchase, no purchase, held-out control; the ladder moves only on real failures', async () => {
   await asClaims(db, JOB, async () => {
     await prepare();
+    // campaigns first (kill switch on, nothing sent), so the random control draw can be checked: the test needs two treated
+    // winback customers (a buyer and a non-buyer); with a small audience the 20% control share can leave only one
+    await asOwnerDb(() => db.query('UPDATE public.messaging_settings SET messaging_enabled = false WHERE seller_id = $1', [A]));
+    await call('SELECT public.execute_suggestions($1::date, $2::timestamptz) AS r', [SEED_ANCHOR, DISPATCH_AT]);
+    await asRole(db, 'none', () => db.query(`UPDATE public.campaign_assignments a SET group_name = 'treatment'
+      WHERE a.id IN (SELECT a2.id FROM public.campaign_assignments a2 JOIN public.smart_suggestions s ON s.campaign_id = a2.campaign_id AND s.customer_id = a2.customer_id
+                     WHERE s.suggestion_type = 'winback' AND a2.group_name = 'control' ORDER BY a2.customer_id
+                     LIMIT greatest(0, 2 - (SELECT count(*) FROM public.campaign_assignments a3 JOIN public.smart_suggestions s3
+                                              ON s3.campaign_id = a3.campaign_id AND s3.customer_id = a3.customer_id
+                                             WHERE s3.suggestion_type = 'winback' AND a3.group_name = 'treatment')))`), 'app_worker');
+    await asOwnerDb(() => db.query('UPDATE public.messaging_settings SET messaging_enabled = true WHERE seller_id = $1', [A]));
     await call('SELECT public.execute_suggestions($1::date, $2::timestamptz) AS r', [SEED_ANCHOR, DISPATCH_AT]);
     const executed = await asOwnerDb(async () => (await db.query(
       "SELECT * FROM public.smart_suggestions WHERE status = 'executed' AND suggestion_type = 'winback' ORDER BY customer_id")).rows);

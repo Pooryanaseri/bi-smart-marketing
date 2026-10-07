@@ -12,6 +12,7 @@ import { redeemPoints } from '@/modules/loyalty';
 import { decideReferral, inviteReferral } from '@/modules/referral';
 import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection } from '@/modules/uplift';
+import { disableCrawler, recordPrice, setConnector, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -195,4 +196,54 @@ export async function decideCorrectionAction(formData: FormData) {
   await withTenant(claims, (db) => decideCorrection(db, id, approve, note));
   revalidatePath('/uplift');
   redirect('/uplift#corr-h');
+}
+
+/** A member tracks a competitor's offer of one of the seller's products (PDF §17). */
+export async function trackCompetitorAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const productId = String(formData.get('productId') ?? '');
+  const name = String(formData.get('competitorName') ?? '').trim();
+  const url = String(formData.get('sourceUrl') ?? '').trim() || null;
+  const price = parseAmount(String(formData.get('price') ?? ''));
+  const key = String(formData.get('key') ?? '');
+  if (!UUID_RE.test(productId) || !name || !KEY_RE.test(key)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, async (db) => {
+    const t = await trackProduct(db, productId, name, 'manual', url, null);
+    if (price > 0) await recordPrice(db, t.tracking_id, price, 'in_stock', null, 'manual', `ui-price:${key}`);
+  });
+  revalidatePath('/competitors');
+  redirect('/competitors');
+}
+
+/** A member records a competitor price seen by hand (manual source; never an automatic price change of ours). */
+export async function recordCompetitorPriceAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const id = String(formData.get('trackingId') ?? '');
+  const price = parseAmount(String(formData.get('price') ?? ''));
+  const availability = String(formData.get('availability') ?? 'in_stock');
+  const key = String(formData.get('key') ?? '');
+  if (!UUID_RE.test(id) || !KEY_RE.test(key) || !(price > 0) || !['in_stock', 'out_of_stock', 'unknown'].includes(availability)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => recordPrice(db, id, price, availability, null, 'manual', `ui-price:${key}`));
+  revalidatePath('/competitors');
+  redirect('/competitors');
+}
+
+/** Owner turns a connector on (with a legal attestation) or off; any member can pull the kill switch for all. */
+export async function competitorConnectorAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const op = String(formData.get('op') ?? '');
+  if (op === 'kill') {
+    await withTenant(claims, (db) => disableCrawler(db));
+  } else {
+    if (claims.seller_role !== 'owner') throw new Error('فقط مالک اتصال را روشن یا خاموش می‌کند.');
+    const source = String(formData.get('source') ?? '').trim();
+    if (!/^[a-z][a-z0-9_]{1,30}$/.test(source)) throw new Error('نام منبع نامعتبر است.');
+    const attestation = String(formData.get('attestation') ?? '').trim() || null;
+    await withTenant(claims, (db) => setConnector(db, source, op === 'enable', attestation, null));
+  }
+  revalidatePath('/competitors');
+  redirect('/competitors#conn-h');
 }

@@ -1,0 +1,119 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { randomUUID } from 'node:crypto';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { faDateTime, faDec, faInt, faTomanCompact } from '@/lib/format';
+import { competitorConnectorAction, recordCompetitorPriceAction, trackCompetitorAction } from '../actions';
+import { ALERT_FA, AVAILABILITY_FA, getAlerts, getConnectors, getTracked, RECOMMENDATION_FA } from '@/modules/competitors';
+
+export const dynamic = 'force-dynamic';
+
+/** Competitor prices (PDF §17): manual tracking, alerts with a margin-aware recommendation; connectors only after legal review. */
+export default async function CompetitorsPage() {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const asOf = analyticsAsOf();
+  const owner = claims.seller_role === 'owner';
+  const d = await withTenant(claims, async (db) => ({
+    tracked: await getTracked(db), alerts: await getAlerts(db, asOf), connectors: await getConnectors(db),
+    products: (await db.query('SELECT id, sku, name FROM public.products WHERE is_active ORDER BY sku')).rows,
+  }));
+  const active = d.alerts.filter((a) => a.alert !== 'none');
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>قیمت رقبا</h1>
+          <div className="muted">ثبت دستی قیمت رقیب و هشدار با پیشنهاد سودمحور · قیمت شما هرگز خودکار تغییر نمی‌کند</div>
+        </div>
+        <div className="topbar-actions"><Link href="/basket" className="btn">سبد و باندل</Link><Link href="/" className="btn">داشبورد</Link></div>
+      </header>
+
+      <section className="section" aria-labelledby="al-h">
+        <div className="section-head"><h2 id="al-h">هشدارها</h2><span className="muted">{active.length ? `${faInt(active.length)} مورد` : 'هشداری نیست'}</span></div>
+        {d.alerts.length === 0 ? <p className="notice">هنوز قیمت رقیبی ثبت نشده است.</p> : (
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>کالا</th><th>رقیب</th><th className="num">قیمت ما</th><th className="num">قیمت رقیب</th><th className="num">فاصله</th>
+              <th className="num">حاشیه اگر هم‌قیمت شویم</th><th>هشدار</th><th>پیشنهاد</th></tr></thead>
+            <tbody>{d.alerts.map((a) => (
+              <tr key={a.tracking_id}><td>{a.product_name} <bdi dir="ltr" className="muted">{a.sku}</bdi></td><td>{a.competitor_name}</td>
+                <td className="num">{faTomanCompact(a.our_price)}</td>
+                <td className="num">{faTomanCompact(a.competitor_price)}{a.change_pct != null && Number(a.change_pct) !== 0 ? <span className="muted"> ({Number(a.change_pct) > 0 ? '+' : ''}{faDec(a.change_pct)}٪)</span> : null}</td>
+                <td className="num">{a.gap_pct == null ? '—' : `${faDec(a.gap_pct)}٪`}</td>
+                <td className="num">{faTomanCompact(a.margin_if_matched)}</td>
+                <td>{a.alert === 'none' ? '—' : <strong>{ALERT_FA[a.alert]}</strong>}{a.availability === 'out_of_stock' ? ' · رقیب ناموجود' : ''}</td>
+                <td>{RECOMMENDATION_FA[a.recommendation] ?? a.recommendation}</td></tr>
+            ))}</tbody>
+          </table></div></div>
+        )}
+        <p className="muted">فاصله = (قیمت ما − قیمت رقیب) ÷ قیمت ما. اگر هم‌قیمت شدن سود هر واحد را صفر یا منفی کند، پیشنهاد مزیت خدماتی است نه تخفیف (GR-06)؛ اگر کالا باندل معنادار دارد، باندل. هر تغییر قیمت تصمیم مالک است (PDF §17).</p>
+      </section>
+
+      <section className="section" aria-labelledby="tr-h">
+        <div className="section-head"><h2 id="tr-h">کالاهای ردیابی‌شده</h2></div>
+        {d.tracked.length > 0 && (
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>کالا</th><th>رقیب</th><th>منبع</th><th className="num">قیمت فعلی</th><th>وضعیت کالا نزد رقیب</th><th>آخرین بررسی</th><th>ثبت قیمت جدید</th></tr></thead>
+            <tbody>{d.tracked.map((t) => (
+              <tr key={t.id}><td>{t.product_name}</td><td>{t.competitor_name}{t.source_url ? <> · <a href={t.source_url} target="_blank" rel="noopener noreferrer nofollow">لینک</a></> : null}</td>
+                <td>{t.source === 'manual' ? 'دستی' : t.source}</td><td className="num">{t.current_price ? faTomanCompact(t.current_price) : '—'}</td>
+                <td>{AVAILABILITY_FA[t.availability]}</td><td>{t.checked_at ? faDateTime(t.checked_at) : '—'}</td>
+                <td>{t.source === 'manual' && (
+                  <form action={recordCompetitorPriceAction} className="inline-form">
+                    <input type="hidden" name="trackingId" value={t.id} />
+                    <input type="hidden" name="key" value={randomUUID()} />
+                    <input name="price" inputMode="numeric" placeholder="قیمت (تومان)" aria-label="قیمت رقیب" required />
+                    <select name="availability" aria-label="موجودی رقیب" defaultValue="in_stock">
+                      <option value="in_stock">موجود</option><option value="out_of_stock">ناموجود</option><option value="unknown">نامعلوم</option>
+                    </select>
+                    <button type="submit" className="btn">ثبت</button>
+                  </form>)}</td></tr>
+            ))}</tbody>
+          </table></div></div>
+        )}
+        <div className="card" style={{ marginBlockStart: 12 }}><div className="card-body">
+          <form action={trackCompetitorAction} className="inline-form">
+            <input type="hidden" name="key" value={randomUUID()} />
+            <select name="productId" aria-label="کالا" required>{d.products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}</select>
+            <input name="competitorName" placeholder="نام رقیب" aria-label="نام رقیب" required />
+            <input name="sourceUrl" placeholder="لینک https (اختیاری)" aria-label="لینک" dir="ltr" />
+            <input name="price" inputMode="numeric" placeholder="قیمت فعلی (تومان، اختیاری)" aria-label="قیمت فعلی" />
+            <button type="submit" className="btn btn-primary">افزودن رقیب</button>
+          </form>
+          <p className="muted" style={{ marginBlockEnd: 0 }}>فقط نام، لینک و قیمت ذخیره می‌شود؛ لینک فقط https و بدون نام کاربری و رمز.</p>
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="conn-h">
+        <div className="section-head"><h2 id="conn-h">اتصال‌های خودکار</h2>
+          <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (Kill Switch)</button></form></div>
+        <p className="notice">بررسی خودکار سایت‌ها یا Aggregatorها (مثل ترب) فقط پس از بررسی قانونی: اولویت با API رسمی، رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت (PDF §17). هنوز هیچ آداپتور شبکه‌ای نصب نیست؛ Ghost Shopper پیاده نشده است.</p>
+        {d.connectors.length > 0 && (
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>منبع</th><th>وضعیت</th><th>تأییدیه قانونی</th><th className="num">در صف</th><th>سلامت</th></tr></thead>
+            <tbody>{d.connectors.map((c) => (
+              <tr key={c.source}><td><bdi dir="ltr">{c.source}</bdi></td><td>{c.enabled ? 'روشن' : 'خاموش'}</td>
+                <td className="wrap">{c.legal_attestation ? `${c.legal_attestation} (${faDateTime(c.legal_attested_at)})` : '—'}</td>
+                <td className="num">{faInt(c.queued)}</td>
+                <td>{c.circuit_open_until && new Date(c.circuit_open_until) > new Date() ? `قطع موقت (Circuit Breaker) تا ${faDateTime(c.circuit_open_until)}`
+                  : c.consecutive_failures ? `${faInt(c.consecutive_failures)} خطای پیاپی` : c.last_success_at ? `آخرین موفقیت ${faDateTime(c.last_success_at)}` : '—'}</td></tr>
+            ))}</tbody>
+          </table></div></div>
+        )}
+        {owner && (
+          <div className="card" style={{ marginBlockStart: 12 }}><div className="card-body">
+            <form action={competitorConnectorAction} className="inline-form">
+              <input name="source" placeholder="نام منبع (لاتین)" aria-label="نام منبع" dir="ltr" required />
+              <input name="attestation" placeholder="تأییدیه قانونی: کدام API یا قانون استفاده بررسی شد، محدودیت درخواست" aria-label="تأییدیه قانونی" />
+              <button type="submit" name="op" value="enable" className="btn">روشن کردن</button>
+              <button type="submit" name="op" value="disable" className="btn">خاموش کردن</button>
+            </form>
+          </div></div>
+        )}
+      </section>
+    </main>
+  );
+}

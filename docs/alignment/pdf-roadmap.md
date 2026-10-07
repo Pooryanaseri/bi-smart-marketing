@@ -22,10 +22,10 @@
 | ۱۴. Decision و Action Engine | کمپین‌ها و Smart Suggestions با ریسک، تأیید، انقضا و «بدون اقدام» (`0020`)؛ اجرای پیشنهادهای تأییدشده از مسیر کمپین (`0021`)؛ پله شارژ کیف پول (`0024`) و تخفیف هدفمند (`0025`) با دروازه GR-06 و تأیید دوگانه مالک؛ کل نردبان PDF اجرا می‌شود | `smart_suggestions` |
 | ۱۵. Learning Loop | سنجش کمپین؛ نردبان تشدید در پیشنهادها (`0020`)؛ ثبت نتیجه ۷روزه هر پیشنهاد با ستون‌های PDF (`0021`)؛ مقایسه با انتظار و خوداصلاحی پارامترها با تأیید مالک (`0036`) | `action_outcome_logs`، `record_suggestion_outcomes`، `uplift_analysis`، `propose_corrections` |
 | ۱۶. Internal Benchmark | انجام شد (`0019`): تجمیع شبانه، قاعده حداقل ۵ فروشگاه با RLS | `market_stats`، `my_benchmark` |
-| ۱۷. رقبا و Ghost Shopper | — | فاز ۵ (آخر، پس از بررسی قانونی) |
+| ۱۷. رقبا و Ghost Shopper | بخش ۱ (`0038`): ردیابی و ثبت دستی/CSV، هشدار سودمحور بدون تغییر خودکار قیمت، صف، محدودیت درخواست، Backoff، Circuit Breaker، Kill Switch و تأییدیه قانونی؛ آداپتور شبکه‌ای و Ghost Shopper منتظر بررسی قانونی | `competitor_tracking`، `competitor_alerts`، `/competitors` |
 | ۱۸. KPI | چارچوب کامل (`0028`): مشتری، فروش، سود، موجودی، پیشنهاد، عملیاتی با تعریف و شواهد؛ شاخص‌های بدون داده با دلیل؛ KPI رفرال در فاز ۳ | `kpi_summary`، `/kpi` |
 | ۱۹. امنیت و حریم خصوصی | عمده موارد انجام شده؛ رضایت جدا برای پیامک و ایمیل (`0022`) | RLS، نقش‌ها، کاربر کم‌امتیاز، ممیزی، رضایت هر کانال، حذف داده، ورود واقعی |
-| ۲۰. API و Job | REST API v1 برای Customers، Analytics، Suggestions، Campaigns، Wallet، Inventory (`docs/api.md`)؛ Idempotency-Key برای هر نوشتن (`0027`)؛ Loyalty/Referral/Competitors در فاز ۳ و ۵؛ Job‌های شبانه ایدمپوتنت و tenant-aware | `app/api/v1`، `src/lib/api.ts` |
+| ۲۰. API و Job | REST API v1 برای Customers، Analytics، Suggestions، Campaigns، Wallet، Inventory (`docs/api.md`)؛ Idempotency-Key برای هر نوشتن (`0027`)؛ Loyalty/Referral (فاز ۳) و Competitors (فاز ۵، `0038`)؛ Job‌های شبانه ایدمپوتنت و tenant-aware | `app/api/v1`، `src/lib/api.ts` |
 | ۲۱. مدل‌سازی، UI، تست، Observability | فاز ۴ بخش ۱ (`0032`): ثبت مدل‌ها، مدل ریزش لجستیک با تقسیم زمانی، کالیبراسیون، قهرمان/چالشگر، جایگزین قاعده، حداقل داده، توضیح، PSI و ارزیابی زنده؛ بخش ۲ (`0033`): خرید ۳۰ روز آینده و CLV ۱۸۰ روزه روی همان چارچوب؛ بخش ۳ (`0034`): پیش‌بینی فروش هفتگی با آزمون روش‌ها، فصلی‌بودن دسته‌ها، اثر رویدادها و سیگنال تأمین؛ بخش ۴ (`0035`): سبد پیشرفته (فیشر، BH، بازه Lift، پایداری، دسته‌ها) و باندل با قیمت‌گذاری GR-06 و تصمیم مالک؛ بخش ۵ (`0036`): تحلیل Uplift هر بخش و خوداصلاحی با تأیید مالک. فاز ۴ کامل شد؛ پس از آن (`0037`): p0 دروازه‌های GR-06 از مدل خرید بعدی و فروش مکمل فقط از جفت‌های معنادار | `ml_models`، `/models`، `job:train-models` |
 
 ## فاز ۰ (این مرحله) — نگاشت مدل داده PDF
@@ -40,7 +40,7 @@
 | Inventory Events | `unit_cost, source, invoice_id` اضافه شد |
 | Customer Events | جدول ساخته شد (فقط‌افزودنی برای مستأجر) |
 | Smart Suggestions (`0020`)، Wallet (`0023`)، Market Stats (`0019`) | انجام شد |
-| Loyalty، Referral Logs، Competitor Tracking | فازهای ۳ و ۵ |
+| Loyalty، Referral Logs، Competitor Tracking | فاز ۳ (`0030`، `0031`) و فاز ۵ (`0038`) |
 | Audit Logs | `audit_log` (زنجیره هش)؛ `ip_address/user_agent` در فاز ۲ با API |
 | Events Calendar | موجود؛ ستون‌های `region, activation_offset_days…` در فاز ۲ |
 | Action Outcome Logs | ستون‌های سطح پیشنهاد اضافه شد (`0021`) |

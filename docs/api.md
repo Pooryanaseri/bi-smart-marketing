@@ -52,7 +52,13 @@
 | | `POST /referrals/register` `{customer_id, referral_code}` | عضو | هنگام ثبت‌نام؛ امتیاز تقلب؛ هدیه خرید اول معرفی‌شده |
 | | `POST /referrals/{id}/approve-reward` `{approve?, note?}` | مالک | بازبینی دستی معرفی مشکوک |
 
-Competitors در فاز ۵ اضافه می‌شود.
+| Competitors | `GET\|POST /competitors/tracked-products` `{product_id, competitor_name, source?, source_url?, competitor_product_identifier?}` | عضو | ردیابی پیشنهاد رقیب؛ لینک فقط https بدون اطلاعات ورود |
+| | `POST /competitors/{id}/prices` `{price, availability?, observed_at?, origin?: manual\|csv}` | عضو | ثبت قیمت دیده‌شده؛ کلید Idempotency همان کلید مشاهده است |
+| | `GET /competitors/alerts?all=` | عضو | هشدار رقیب ارزان‌تر، تغییر معنادار یا قیمت قدیمی با پیشنهاد سودمحور؛ هرگز تغییر خودکار قیمت |
+| | `POST /competitors/{id}/check` | عضو | بررسی خودکار در صف؛ تا اتصال منبع (با تأییدیه قانونی مالک) روشن نباشد 409 |
+| | `POST /competitors/crawler/disable` | عضو | Kill Switch: همه اتصال‌های بیرونی خاموش و صف متوقف |
+
+Ghost Shopper و آداپتور شبکه‌ای منابع بیرونی تا بررسی قانونی پیاده نشده‌اند.
 
 ## آزمون
 `npm run test:api` اپ ساخته‌شده را با `next start` بالا می‌آورد و همه گروه‌ها را روی HTTP واقعی می‌آزماید (توکن‌ها با یک `JWT_SECRET` تصادفی همان اجرا امضا می‌شوند). فقط روی پایگاه داده آزمایشی اجرا شود (CI)؛ نوشتن‌ها ثبت می‌شوند.

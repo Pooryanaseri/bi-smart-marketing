@@ -125,6 +125,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Link href="/forecast" className="btn">پیش‌بینی فروش</Link>
           <Link href="/basket" className="btn">سبد و باندل</Link>
           <Link href="/uplift" className="btn">اثر کمپین‌ها</Link>
+          <Link href="/competitors" className="btn">قیمت رقبا</Link>
           <Link href="/models" className="btn">مدل‌ها</Link>
           <Link href="/import" className="btn">ورود داده</Link>
           <form action="/api/logout" method="post">

@@ -116,6 +116,21 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.equal((await call('GET', '/corrections', { tok: STAFF })).status, 200);
   assert.equal((await call('POST', `/corrections/${randomUUID()}/decide`, { tok: STAFF, body: { approve: true } })).status, 403);
   assert.equal((await call('POST', `/corrections/${randomUUID()}/decide`, { body: { approve: true } })).status, 404);
+  // competitor alert path (PDF §21 E2E): track, record a cheaper price, see the alert; our price never changes
+  const anyProduct = (await call('GET', '/inventory/velocity')).json.data.products?.[0];
+  if (anyProduct) {
+    const pid = anyProduct.product_id;
+    const tr = await call('POST', '/competitors/tracked-products', { tok: STAFF, body: { product_id: pid, competitor_name: `رقیب ${randomUUID().slice(0, 6)}` } });
+    assert.equal(tr.status, 201, JSON.stringify(tr.json));
+    const tid = tr.json.data.tracking.tracking_id;
+    assert.equal((await call('POST', `/competitors/${tid}/prices`, { tok: STAFF, body: { price: 1000, availability: 'in_stock' } })).status, 201);
+    const al = (await call('GET', '/competitors/alerts', { tok: STAFF })).json.data.alerts.find((x) => x.tracking_id === tid);
+    assert.equal(al.alert, 'competitor_lower');
+    assert.ok(['service_perk', 'bundle', 'price_review'].includes(al.recommendation));
+    assert.equal((await call('POST', `/competitors/${tid}/check`, { tok: STAFF })).status, 409, 'a manual source has no automatic check');
+    assert.equal((await call('POST', '/competitors/tracked-products', { body: { product_id: pid, competitor_name: 'x', source: 'fixture', source_url: 'http://insecure.test/p' } })).status, 422);
+    assert.equal((await call('POST', '/competitors/crawler/disable', { tok: STAFF })).status, 200);
+  }
   const bd = (await call('GET', '/analytics/bundles')).json.data;
   assert.ok(bd.rules.length > 0 && bd.rules.every((r) => Number(r.q_value) >= Number(r.p_value) - 1e-6));
   const cand = bd.candidates[0];

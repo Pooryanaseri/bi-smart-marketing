@@ -15,6 +15,12 @@ interface GroupResult {
   mean_net_profit: number | null;
 }
 
+export interface CampaignPower {
+  treatment: number; control: number; organic_rate: number; window_days: number;
+  mde_pp: number | null; planning_uplift_pp: number; planning_uplift_source: 'measured_point_estimate' | 'assumed';
+  needed_audience: number | null; verdict: 'adequate' | 'underpowered' | 'no_expected_effect' | 'no_experiment';
+}
+
 export interface MeasurementEvidence {
   window: { from: string; to: string; days: number; complete: boolean };
   treatment: GroupResult;
@@ -86,6 +92,8 @@ export interface Campaign {
     thresholds?: { min_group_size?: number };
     measurable?: boolean;
     incentive_estimate?: IncentiveEstimate | null;
+    /** Statistical power of the experiment (migration 0042). */
+    power?: CampaignPower | null;
   } | null;
   startsAt: string | null;
   approvedAt: string | null;

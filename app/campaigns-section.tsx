@@ -1,7 +1,7 @@
 import { decideCampaignAction, dispatchCampaignAction } from './actions';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import {
-  CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, outcomeMeta, REASON_LABEL, STATUS_META, TRIGGER_LABEL,
+  CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, outcomeMeta, REASON_LABEL, type CampaignPower, STATUS_META, TRIGGER_LABEL,
   type Campaign, type IncentiveEstimate, type MeasurementEvidence,
 } from '@/modules/action-engine';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
@@ -70,6 +70,8 @@ function CampaignCard({ c, canDecide }: { c: Campaign; canDecide: boolean }) {
             با این مخاطب، نتیجه «نمونه ناکافی» خواهد بود؛ مخاطب یا درصد گروه کنترل را بازبینی کنید.
           </div>
         )}
+
+        {c.risk?.power && ['pending_approval', 'approved'].includes(c.status) && <PowerNote p={c.risk.power} />}
 
         {c.decisionNote && c.status === 'draft' && (
           <div className="notice danger-notice">
@@ -157,6 +159,27 @@ function UpliftSource({ u }: { u: NonNullable<IncentiveEstimate['uplift']> }) {
       اگر این کمپین با گروه کنترل کافی سنجیده شود، کمپین‌های بعدی با همین مشوق به‌جای این فرض از نتیجه واقعی آن استفاده می‌کنند.
     </li>
   );
+}
+
+/** Sample size before launch (0042): can this audience show the effect we hope for? Advice, not a block. */
+function PowerNote({ p }: { p: CampaignPower }) {
+  const src = p.planning_uplift_source === 'measured_point_estimate' ? 'برآورد کمپین‌های قبلی همین هدف' : 'فرض تنظیمات';
+  if (p.verdict === 'adequate') {
+    return <p className="muted">حجم نمونه کافی است: کوچک‌ترین اثری که این آزمون می‌تواند ببیند {faDec(p.mde_pp)} واحد درصد است و اثر مورد انتظار ({src}) {faDec(p.planning_uplift_pp)} واحد درصد.</p>;
+  }
+  if (p.verdict === 'underpowered') {
+    return (
+      <div className="notice warn-notice">
+        حجم نمونه کم است: با این مخاطب فقط اثری بزرگ‌تر از {faDec(p.mde_pp)} واحد درصد دیده می‌شود، ولی اثر مورد انتظار ({src}) {faDec(p.planning_uplift_pp)} واحد درصد است.
+        نتیجه به احتمال زیاد «قطعی نیست» خواهد شد. برای دیدن این اثر حدود {faInt(p.needed_audience)} مشتری (آزمون و کنترل با همین نسبت) لازم است؛
+        مخاطب را بزرگ‌تر یا پنجره سنجش را بلندتر کنید، یا آگاهانه به‌عنوان آزمایش کوچک اجرا کنید.
+      </div>
+    );
+  }
+  if (p.verdict === 'no_expected_effect') {
+    return <p className="muted">اثری برای این کمپین پیش‌بینی نمی‌شود (اثر اندازه‌گیری‌شده قبلی صفر یا منفی بوده است)؛ کوچک‌ترین اثر قابل‌دیدن {faDec(p.mde_pp)} واحد درصد.</p>;
+  }
+  return null;
 }
 
 function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof typeof OUTCOME_META }) {

@@ -23,6 +23,9 @@ export default async function BasketPage() {
   const d = await withTenant(claims, async (db) => ({
     rules: await getSignificantRules(db, asOf), cats: await getCategoryRules(db, asOf), cands: await getBundleCandidates(db, asOf),
     offers: await getBundleOffers(db), perf: await getBundlePerformance(db, asOf),
+    resp: (await db.query('SELECT * FROM public.category_discount_response($1::date)', [asOf])).rows as {
+      category_id: string; category_name: string; weeks: number; discounted_weeks: number; avg_discount_pct: string;
+      slope_lo: string; slope_hi: string; units_change_per_10pp: string; verdict: 'responsive' | 'unresponsive' | 'unknown' }[],
   }));
   // one row per unordered pair with at least the minimum co-purchases, strongest first
   const seen = new Set<string>();
@@ -73,6 +76,21 @@ export default async function BasketPage() {
               <td>{c.significant ? <strong>معنادار</strong> : '—'}</td></tr>
           ))}</tbody>
         </table></div></div>
+      </section>
+
+      <section className="section" aria-labelledby="resp-h">
+        <div className="section-head"><h2 id="resp-h">واکنش فروش دسته‌ها به تخفیف</h2><span className="muted">۵۲ هفته اخیر · مشاهده‌ای، نه آزمایش</span></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th>دسته</th><th className="num">هفته (با تخفیف)</th><th className="num">میانگین تخفیف</th><th className="num">تغییر فروش با ۱۰ واحد تخفیف بیشتر</th><th>نتیجه</th></tr></thead>
+          <tbody>{d.resp.length === 0 && <tr><td colSpan={5} className="muted">هنوز فروش دسته‌بندی‌شده‌ای نیست.</td></tr>}
+            {d.resp.map((r) => (
+              <tr key={r.category_id}><td>{r.category_name}</td><td className="num">{faInt(r.weeks)} ({faInt(r.discounted_weeks)})</td>
+                <td className="num">{faDec(r.avg_discount_pct)}٪</td>
+                <td className="num">{r.units_change_per_10pp == null ? '—' : `${faDec(Number(r.units_change_per_10pp) * 100)}٪`}</td>
+                <td>{r.verdict === 'unresponsive' ? <strong>تخفیف فروش را بالا نمی‌برد</strong> : r.verdict === 'responsive' ? 'تخفیف فروش را بالا می‌برد' : 'هنوز معلوم نیست'}</td></tr>
+            ))}</tbody>
+        </table></div></div>
+        <p className="muted">برای هر دسته، رابطه فروش هفتگی با عمق تخفیف همان هفته با بازه اطمینان ۹۵٪ سنجیده می‌شود. چون تخفیف‌ها تصادفی نبوده‌اند، این عدد فقط برای خودداری از تخفیف به کار می‌رود: برای مشتریانی که دسته اصلی‌شان «تخفیف فروش را بالا نمی‌برد» است، پله تخفیف هدفمند پیشنهاد نمی‌شود؛ هیچ‌وقت برای تخفیف بزرگ‌تر استفاده نمی‌شود.</p>
       </section>
 
       <section className="section" aria-labelledby="cand-h">

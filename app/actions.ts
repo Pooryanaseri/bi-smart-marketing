@@ -14,6 +14,7 @@ import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
+import { setDeliverySettings } from '@/modules/settings';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -196,6 +197,21 @@ export async function decideCorrectionAction(formData: FormData) {
   await withTenant(claims, (db) => decideCorrection(db, id, approve, note));
   revalidatePath('/uplift');
   redirect('/uplift#corr-h');
+}
+
+/** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
+export async function deliverySettingsAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه تنظیمات ارسال را تغییر می‌دهد.');
+  const int = (name: string, min: number, max: number) => {
+    const n = parseAmount(String(formData.get(name) ?? '').trim());
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`مقدار «${name}» باید عدد صحیح بین ${min} و ${max} باشد.`);
+    return n;
+  };
+  const v = { sendTime: formData.get('sendTime') === 'on', fatigueMax: int('fatigueMax', 0, 20), cooldownDays: int('cooldownDays', 1, 365) };
+  await withTenant(claims, (db) => setDeliverySettings(db, v));
+  revalidatePath('/settings');
+  redirect('/settings#delivery-h');
 }
 
 /** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */

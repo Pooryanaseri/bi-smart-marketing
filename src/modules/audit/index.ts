@@ -71,6 +71,8 @@ const FIELD_LABEL: Record<string, string> = {
   max_rewards_per_year: 'سقف پاداش سالانه', min_order_amount: 'حداقل مبلغ سفارش', points_valid_days: 'مهلت امتیاز',
   tier_valid_days: 'مهلت رده', tier_window_days: 'بازه محاسبه رده', toman_per_point: 'تومان به ازای هر امتیاز',
   point_value_toman: 'ارزش هر امتیاز', min_redeem_points: 'حداقل امتیاز برای استفاده', min_points: 'حداقل امتیاز',
+  send_time_optimization: 'ارسال در ساعت معمول خرید', fatigue_max_unanswered: 'پیام بی‌پاسخ تا استراحت',
+  fatigue_cooldown_days: 'مدت استراحت مشتری', global_holdout_pct: 'سهم گروه کنترل سراسری', global_holdout_since: 'شروع گروه کنترل سراسری',
   benefits: 'مزایا', timezone: 'منطقه زمانی', event_date: 'تاریخ', end_date: 'تاریخ پایان', expires_at: 'انقضا',
 };
 

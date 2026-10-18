@@ -163,6 +163,8 @@ test('seasonality: per-category indices average to 1 over covered days; cancelle
 
 test('event effect: a past event against its 28 days before; an upcoming one inherits its type\'s mean and says on how many', async () => {
   await asClaims(db, ownerOf(A), async () => {
+    // only this test's events count as holidays (the dev calendar may hold real occasions; rolled back)
+    await db.query("UPDATE public.events_calendar SET type = 'other' WHERE type = 'holiday'");
     const ev = (await q1("INSERT INTO public.events_calendar (title, event_date, end_date, type) VALUES ('حراج آزمون', '2026-08-10', '2026-08-12', 'holiday') RETURNING id")).id;
     await db.query("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('مناسبت آینده', '2026-11-01', 'holiday')");
     await db.query("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('حراج آینده آزمون', '2026-11-05', 'seasonal')");

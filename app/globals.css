@@ -208,3 +208,8 @@ table.ab th, table.ab td { white-space: normal; }
 .seg-control { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 860px) { .hero-figure { font-size: 32px; } .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .kpi-tile { padding: 12px; } .kpi-tile .kpi-value { font-size: 18px; } }
 .plain-list { margin: 0 0 8px; padding-inline-start: 18px; display: grid; gap: 4px; }
+
+/* "Today" inbox (item 10): one column of decision cards; actions wrap on phones */
+.today-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.today-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.today-actions input[name="note"] { min-inline-size: 0; flex: 1 1 160px; }

@@ -16,6 +16,14 @@ import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackPro
 import { analyticsAsOf } from '@/lib/as-of';
 import { setDeliverySettings, setMonthlyBudget } from '@/modules/settings';
 
+/** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
+function backToToday(formData: FormData) {
+  if (formData.get('back') === '/today') {
+    revalidatePath('/today');
+    redirect('/today');
+  }
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Human approval / rejection of a pending campaign (GR-07). The database re-checks the owner role. */
@@ -29,6 +37,7 @@ export async function decideCampaignAction(formData: FormData) {
   if (decision === 'reject' && !note) throw new Error('برای رد کمپین دلیل لازم است.');
   await withTenant(claims, (db) => decideCampaign(db, campaignId, decision === 'approve', note));
   revalidatePath('/');
+  backToToday(formData);
 }
 
 /** Owner starts an approved campaign: queues messages for the treatment group. */
@@ -128,6 +137,7 @@ export async function decideReferralAction(formData: FormData) {
   if (decision === 'reject' && !note) throw new Error('برای رد دلیل لازم است.');
   await withTenant(claims, (db) => decideReferral(db, id, decision === 'approve', note));
   revalidatePath(`/customers/${customerId}`);
+  backToToday(formData);
   redirect(`/customers/${customerId}`);
 }
 
@@ -157,6 +167,7 @@ export async function decideSuggestionAction(formData: FormData) {
   if (decision === 'reject' && !note) throw new Error('برای رد پیشنهاد دلیل لازم است.');
   await withTenant(claims, (db) => decideSuggestion(db, id, decision === 'approve', note));
   revalidatePath('/');
+  backToToday(formData);
 }
 
 /** A member proposes a bundle from the candidates; the discount must be profitable at the uplift cap (GR-06, checked in SQL). */
@@ -182,6 +193,7 @@ export async function decideBundleAction(formData: FormData) {
   if (decision !== 'approve' && !note) throw new Error('رد یا پایان باندل دلیل لازم دارد.');
   await withTenant(claims, (db) => decideBundle(db, id, decision as 'approve' | 'reject' | 'retire', note));
   revalidatePath('/basket');
+  backToToday(formData);
   redirect('/basket#offers-h');
 }
 
@@ -196,6 +208,7 @@ export async function decideCorrectionAction(formData: FormData) {
   if (!approve && !note) throw new Error('رد پیشنهاد دلیل لازم دارد.');
   await withTenant(claims, (db) => decideCorrection(db, id, approve, note));
   revalidatePath('/uplift');
+  backToToday(formData);
   redirect('/uplift#corr-h');
 }
 

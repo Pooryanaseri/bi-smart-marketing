@@ -1,0 +1,85 @@
+import type { PoolClient } from 'pg';
+import { faDec, faInt } from '@/lib/format';
+import { TRIGGER_LABEL } from '@/modules/action-engine';
+
+/**
+ * "Today": every decision waiting for the owner and every alert, in one list (GR-07 approvals in one place).
+ * Decisions first, by expected incremental net profit; then alerts. Each item carries its evidence (GR-09).
+ */
+export type InboxKind = 'campaign' | 'suggestion' | 'bundle' | 'correction' | 'referral' | 'alert';
+export interface InboxItem {
+  kind: InboxKind;
+  id: string;
+  title: string;
+  detail: string;
+  expectedProfit: number | null;
+  link: string;
+  customerId?: string;
+  decidable: boolean;
+}
+
+const n = (v: unknown) => (v == null ? null : Number(v));
+
+export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[]> {
+  const items: InboxItem[] = [];
+  const camps = (await db.query(`SELECT id, name, risk FROM public.campaigns WHERE status = 'pending_approval' ORDER BY submitted_at`)).rows;
+  for (const c of camps) {
+    const est = c.risk?.incentive_estimate, power = c.risk?.power;
+    items.push({
+      kind: 'campaign', id: c.id, title: `کمپین «${c.name}» منتظر تأیید است`, link: '/#campaigns-h', decidable: true,
+      expectedProfit: n(est?.expected_delta_net_profit),
+      detail: [
+        `آزمون ${faInt(c.risk?.audience?.treatment ?? null)} / کنترل ${faInt(c.risk?.audience?.control ?? null)} مشتری`,
+        (c.risk?.approval_triggers ?? []).length ? `دلیل تأیید انسانی: ${(c.risk.approval_triggers as string[]).map((t) => TRIGGER_LABEL[t] ?? t).join('، ')}` : null,
+        power?.verdict === 'underpowered' ? `حجم نمونه کم است (کوچک‌ترین اثر قابل‌دیدن ${faDec(power.mde_pp)} واحد درصد)` : null,
+      ].filter(Boolean).join(' · '),
+    });
+  }
+  const sugg = (await db.query(`SELECT s.id, s.customer_id, s.title, s.description, s.expected_net_profit, s.recommended_incentive,
+      coalesce(nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), ''), cu.code) AS customer
+    FROM public.smart_suggestions s LEFT JOIN public.customers cu ON cu.seller_id = s.seller_id AND cu.id = s.customer_id
+    WHERE s.status = 'pending_approval' AND (s.expires_at IS NULL OR s.expires_at > now()) ORDER BY s.expected_net_profit DESC NULLS LAST LIMIT 50`)).rows;
+  for (const s of sugg) {
+    items.push({ kind: 'suggestion', id: s.id, customerId: s.customer_id, title: `${s.title}${s.customer ? ` · ${s.customer}` : ''}`,
+      detail: s.description, expectedProfit: n(s.expected_net_profit), link: s.customer_id ? `/customers/${s.customer_id}` : '/', decidable: true });
+  }
+  const bundles = (await db.query(`SELECT b.id, pa.name AS a, pb.name AS b, b.discount_pct, b.evidence FROM public.bundle_offers b
+    JOIN public.products pa ON pa.id = b.antecedent_product_id JOIN public.products pb ON pb.id = b.consequent_product_id
+    WHERE b.status = 'proposed' ORDER BY b.created_at`)).rows;
+  for (const b of bundles) {
+    items.push({ kind: 'bundle', id: b.id, title: `باندل «${b.a} + ${b.b}» با ${faDec(b.discount_pct)}٪ تخفیف`, link: '/basket#offers-h', decidable: true,
+      detail: 'پیشنهاد باندل؛ سود در سقف افزایش اثبات‌نشده بررسی شده است', expectedProfit: n(b.evidence?.delta_net_profit_per_a_order_at_cap) });
+  }
+  const corr = (await db.query(`SELECT id, kind, stratum, current_value, proposed_value FROM public.uplift_corrections WHERE status = 'proposed' ORDER BY created_at`)).rows;
+  for (const k of corr) {
+    items.push({ kind: 'correction', id: k.id, link: '/uplift#corr-h', decidable: true, expectedProfit: null,
+      title: k.kind === 'uplift_cap' ? 'اصلاح خودکار: پایین آوردن سقف اثر فرضی' : 'اصلاح خودکار: توقف یک هدف برای یک سگمنت',
+      detail: k.kind === 'uplift_cap' ? `از ${faDec(k.current_value)} به ${faDec(k.proposed_value)} واحد درصد` : `${k.stratum?.objective ?? ''} × ${k.stratum?.segment ?? ''}` });
+  }
+  const refs = (await db.query(`SELECT r.id, r.referee_id, r.fraud_score, r.fraud_reasons FROM public.referral_logs r WHERE r.status = 'review' ORDER BY r.created_at`)).rows;
+  for (const r of refs) {
+    items.push({ kind: 'referral', id: r.id, customerId: r.referee_id, link: `/customers/${r.referee_id}`, decidable: true, expectedProfit: null,
+      title: 'معرفی دوست نیاز به بررسی دارد', detail: `امتیاز تقلب ${faDec(r.fraud_score)}` });
+  }
+
+  // alerts (no decision here; a link to where it is handled)
+  const regate = (await db.query(`SELECT count(*)::int AS n FROM public.campaigns WHERE status = 'approved' AND decision_note = 'regate_non_incremental_profit'`)).rows[0].n;
+  if (regate) items.push({ kind: 'alert', id: 'regate', title: `${faInt(regate)} کمپین تأییدشده ارسال نشد`, link: '/#campaigns-h', decidable: false, expectedProfit: null,
+    detail: 'با داده‌های امروز سود خالص افزایشی مورد انتظار مشوق مثبت نیست؛ بررسی یا لغو کنید.' });
+  const short = (await db.query(`SELECT count(*) FILTER (WHERE signal = 'expected_shortfall')::int AS n FROM public.forecast_restock_signals($1::date)`, [asOf])).rows[0].n;
+  if (short) items.push({ kind: 'alert', id: 'restock', title: `${faInt(short)} کالا در ۴ هفته آینده کم می‌آید`, link: '/forecast', decidable: false, expectedProfit: null,
+    detail: 'تقاضای پیش‌بینی‌شده از موجودی بیشتر است؛ سفارش خرید را بررسی کنید.' });
+  const comp = (await db.query(`SELECT count(*) FILTER (WHERE alert <> 'none')::int AS n FROM public.competitor_alerts($1::date)`, [asOf])).rows[0].n;
+  if (comp) items.push({ kind: 'alert', id: 'competitors', title: `${faInt(comp)} هشدار قیمت رقبا`, link: '/competitors', decidable: false, expectedProfit: null,
+    detail: 'تغییر یا فاصله قیمت رقیب؛ قیمت شما هرگز خودکار تغییر نمی‌کند.' });
+  const drift = (await db.query(`SELECT count(DISTINCT model_key)::int AS n FROM public.ml_runs r
+    WHERE run_type = 'score' AND drift_flag AND created_at = (SELECT max(created_at) FROM public.ml_runs x WHERE x.model_key = r.model_key AND x.run_type = 'score')`)).rows[0].n;
+  if (drift) items.push({ kind: 'alert', id: 'drift', title: `رانش در ${faInt(drift)} مدل`, link: '/models', decidable: false, expectedProfit: null,
+    detail: 'جمعیت امروز با جمعیتی که مدل روی آن سنجیده شد فرق دارد؛ آموزش دوباره لازم است.' });
+  const budget = (await db.query('SELECT public.marketing_budget_status(now()) AS r')).rows[0]?.r;
+  if (budget?.budget != null && Number(budget.remaining) <= 0) items.push({ kind: 'alert', id: 'budget', title: 'بودجه ماهانه بازاریابی تمام شده است',
+    link: '/settings#budget-h', decidable: false, expectedProfit: null, detail: 'پیشنهادهای تأییدشده تا ماه بعد یا افزایش بودجه منتظر می‌مانند.' });
+
+  const rank = (i: InboxItem) => (i.kind === 'alert' ? 1 : 0);
+  return items.sort((a, b) => rank(a) - rank(b) || (b.expectedProfit ?? -Infinity) - (a.expectedProfit ?? -Infinity));
+}

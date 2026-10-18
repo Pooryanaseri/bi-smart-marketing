@@ -62,10 +62,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
         WHERE i.customer_id = $1
         GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
-    return { c, rfm, price, invoices, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
+    const recs = (await db.query('SELECT * FROM public.personal_recommendations($1, $2::date, 5)', [id, asOf])).rows;
+    const recEval = (await db.query('SELECT metrics, validated FROM public.recommendation_evaluations ORDER BY as_of DESC LIMIT 1')).rows[0] ?? null;
+    return { c, rfm, price, invoices, recs, recEval, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, price, invoices, suggestions, wallet, loyalty, referral } = data;
+  const { c, rfm, price, invoices, suggestions, wallet, loyalty, referral, recs, recEval } = data;
   const predictions = MODEL_KEYS.flatMap((k) => (data.predictions[k] ? [data.predictions[k]] : []));
   const seg = rfm?.segment as Segment | undefined;
   const canGrant = claims.seller_role === 'owner';
@@ -311,6 +313,22 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </tr>
             ))}</tbody>
           </table></div></div>
+        </section>
+      )}
+
+      {!c.erased && recs.length > 0 && (
+        <section className="section" aria-labelledby="pr-h">
+          <div className="section-head"><h2 id="pr-h">کالاهای پیشنهادی برای این مشتری</h2>
+            <span className="muted">{recEval?.validated ? 'روش در آزمون اخیر از «پرفروش‌ترین‌ها» بهتر بوده است' : 'هنوز اعتبارسنجی نشده: فقط به‌عنوان ایده'}</span></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>کالا</th><th>چرا</th><th className="num">موجودی</th></tr></thead>
+            <tbody>{recs.map((r) => (
+              <tr key={r.product_id}><td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi></td>
+                <td className="wrap">چون «{r.because_product}» را خریده است؛ {faInt(r.co_customers)} مشتری هر دو را خریده‌اند</td>
+                <td className="num">{faInt(r.on_hand)}</td></tr>
+            ))}</tbody>
+          </table></div></div>
+          {recEval && <p className="muted">آزمون اخیر: از {faInt(recEval.metrics.test_customers)} مشتری بازگشتی، {faPct(recEval.metrics.hit_rate_personal)} یکی از ۵ پیشنهاد شخصی را در ۶۰ روز بعد خریدند؛ با ۵ کالای پرفروش {faPct(recEval.metrics.hit_rate_popularity)}.</p>}
         </section>
       )}
 

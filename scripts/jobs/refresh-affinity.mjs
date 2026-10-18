@@ -34,8 +34,10 @@ async function refreshSeller(client, sellerId, asOf) {
       JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId }),
     ]);
     const { rows: [r] } = await client.query('SELECT public.refresh_product_affinity_rules($1::date) AS result', [asOf]);
+    // personal recommendations (migration 0048): item-item similarity + its offline evaluation
+    const { rows: [sim] } = await client.query('SELECT public.refresh_product_similarity($1::date) AS result', [asOf]);
     await client.query('COMMIT');
-    return r.result;
+    return { ...r.result, similarity: sim.result };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     throw e;
@@ -53,7 +55,8 @@ async function main() {
       for (let attempt = 1; ; attempt++) {
         try {
           const r = await refreshSeller(client, s.id, asOf);
-          console.log(`✓ ${s.name}: ${r.active_rules} active rules (${r.reused ? 'reused' : 'computed'}, key ${r.idempotency_key})`);
+          console.log(`✓ ${s.name}: ${r.active_rules} active rules (${r.reused ? 'reused' : 'computed'}, key ${r.idempotency_key}); `
+            + `${r.similarity.pairs} similar product pairs, personal hit rate ${r.similarity.hit_rate_personal ?? '—'} vs best sellers ${r.similarity.hit_rate_popularity ?? '—'} (${r.similarity.test_customers} test customers)`);
           break;
         } catch (e) {
           if (attempt >= MAX_ATTEMPTS) {

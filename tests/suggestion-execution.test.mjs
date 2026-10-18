@@ -169,3 +169,32 @@ test('only the worker runs execution and outcomes', async () => {
     }
   }
 });
+
+test('0050 budget: with a monthly budget only the best expected profit per toman runs; the rest waits, still approved', async () => {
+  await asClaims(db, JOB, async () => {
+    await prepare();
+    const approved = await asOwnerDb(async () => (await db.query(`SELECT id, expected_net_profit, recommended_incentive, reason_metadata_json
+      FROM public.smart_suggestions WHERE seller_id = $1 AND status = 'approved' AND campaign_id IS NULL AND customer_id IS NOT NULL`, [A])).rows);
+    assert.ok(approved.length >= 3, `${approved.length} approved suggestions`);
+    const st0 = await call('SELECT public.marketing_budget_status($1::timestamptz) AS r', [DISPATCH_AT]);
+    assert.equal(st0.budget, null, 'no budget = no limit');
+    // room for exactly two plain messages (100 toman each) on top of what this month already spent
+    await asOwnerDb(() => db.query('UPDATE public.messaging_settings SET monthly_marketing_budget = $1 WHERE seller_id = $2', [Number(st0.spent) + 250, A]));
+    const st = await call('SELECT public.marketing_budget_status($1::timestamptz) AS r', [DISPATCH_AT]);
+    assert.equal(Number(st.remaining), 250);
+    const r = await call('SELECT public.execute_suggestions($1::date, $2::timestamptz) AS r', [SEED_ANCHOR, DISPATCH_AT]);
+    assert.ok(r.waiting_for_budget > 0);
+    const taken = await asOwnerDb(async () => (await db.query(`SELECT id FROM public.smart_suggestions WHERE id = ANY ($1) AND campaign_id IS NOT NULL`,
+      [approved.map((a) => a.id)])).rows.map((x) => x.id));
+    // independent ranking: expected net profit per toman of cost, then id
+    const cost = (s) => 100 + (s.recommended_incentive === 'wallet_credit' ? Number(s.reason_metadata_json.wallet?.credit_amount ?? 0)
+      : s.recommended_incentive === 'discount' ? (Number(s.reason_metadata_json.discount?.discount_pct ?? 0) / 100) * Number(s.reason_metadata_json.aov ?? 0) : 0);
+    const ranked = [...approved].sort((a, b) => Number(b.expected_net_profit) / cost(b) - Number(a.expected_net_profit) / cost(a) || (a.id < b.id ? -1 : 1));
+    let cum = 0;
+    const expect = ranked.filter((s) => (cum += cost(s)) <= 250).map((s) => s.id).sort();
+    assert.deepEqual([...taken].sort(), expect);
+    const waiting = await asOwnerDb(async () => (await db.query(`SELECT count(*)::int n FROM public.smart_suggestions WHERE id = ANY ($1) AND status = 'approved' AND campaign_id IS NULL`,
+      [approved.map((a) => a.id)])).rows[0].n);
+    assert.equal(waiting, approved.length - expect.length);
+  });
+});

@@ -14,7 +14,7 @@ import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
-import { setDeliverySettings } from '@/modules/settings';
+import { setDeliverySettings, setMonthlyBudget } from '@/modules/settings';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -212,6 +212,18 @@ export async function deliverySettingsAction(formData: FormData) {
   await withTenant(claims, (db) => setDeliverySettings(db, v));
   revalidatePath('/settings');
   redirect('/settings#delivery-h');
+}
+
+/** Owner: monthly marketing budget in toman; empty = no limit. */
+export async function budgetAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه بودجه را تعیین می‌کند.');
+  const raw = String(formData.get('budget') ?? '').trim();
+  const budget = raw ? parseAmount(raw) : null;
+  if (budget !== null && !(Number.isInteger(budget) && budget >= 0)) throw new Error('بودجه باید عدد صحیح نامنفی (تومان) باشد؛ برای «بدون سقف» خالی بگذارید.');
+  await withTenant(claims, (db) => setMonthlyBudget(db, budget));
+  revalidatePath('/settings');
+  redirect('/settings#budget-h');
 }
 
 /** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */

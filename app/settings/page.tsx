@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
-import { faDate, faDec, faInt } from '@/lib/format';
-import { getMarketingSettings } from '@/modules/settings';
-import { deliverySettingsAction } from '../actions';
+import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
+import { getBudgetStatus, getMarketingSettings } from '@/modules/settings';
+import { budgetAction, deliverySettingsAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ export default async function SettingsPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const s = await withTenant(claims, (db) => getMarketingSettings(db));
+  const { s, b } = await withTenant(claims, async (db) => ({ s: await getMarketingSettings(db), b: await getBudgetStatus(db) }));
 
   return (
     <main className="shell">
@@ -37,6 +37,20 @@ export default async function SettingsPage() {
               <span>ساعت سکوت: {time(s.quiet_hours_start)} تا {time(s.quiet_hours_end)}</span>
               <span>گروه کنترل سراسری: {s.global_holdout_pct > 0 ? `${faDec(s.global_holdout_pct)}٪ از ${s.global_holdout_since ? faDate(s.global_holdout_since.slice(0, 10)) : '—'}` : 'خاموش'} (<Link href="/uplift#hold-h">تنظیم</Link>)</span>
             </div>
+          </section>
+
+          <section className="section" aria-labelledby="budget-h">
+            <div className="section-head"><h2 id="budget-h">بودجه ماهانه بازاریابی</h2>
+              <span className="muted">{b?.budget == null ? 'بدون سقف' : `${faTomanCompact(b.remaining)} مانده از ${faTomanCompact(b.budget)}`}</span></div>
+            <div className="card"><div className="card-body">
+              {b && <p style={{ marginBlockStart: 0 }}>خرج این ماه: {faTomanCompact(b.spent)} (پیام {faTomanCompact(b.spent_messages)}، شارژ کیف پول {faTomanCompact(b.spent_wallet_credit)})</p>}
+              <form action={budgetAction} className="inline-form">
+                <label htmlFor="budget">سقف ماهانه (تومان؛ خالی = بدون سقف)</label>
+                <input id="budget" name="budget" inputMode="numeric" defaultValue={s.monthly_marketing_budget == null ? '' : String(s.monthly_marketing_budget)} disabled={!owner} />
+                {owner && <button type="submit" className="btn">ذخیره</button>}
+              </form>
+              <p className="muted" style={{ marginBlockEnd: 0 }}>با سقف بودجه، پیشنهادهای تأییدشده به ترتیب «سود خالص افزایشی مورد انتظار به ازای هر تومان هزینه» اجرا می‌شوند تا بودجه تمام شود؛ بقیه تأییدشده می‌مانند و در اجرای بعدی یا ماه بعد بررسی می‌شوند. هزینه = پیام + شارژ کیف پول یا تخفیف.</p>
+            </div></div>
           </section>
 
           <section className="section" aria-labelledby="delivery-h">

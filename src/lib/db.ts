@@ -62,6 +62,12 @@ async function connect(): Promise<PoolClient> {
  * verified JWT claims, so every query is filtered by RLS on seller_id — the
  * connection's own privileges are never used to read tenant data.
  */
+/** Liveness only (GET /api/health): one round trip, no role switch, no data. */
+export async function pingDatabase(): Promise<boolean> {
+  const client = await connect();
+  try { await client.query('SELECT 1'); return true; } finally { client.release(); }
+}
+
 export async function withTenant<T>(claims: TenantClaims, fn: (db: PoolClient) => Promise<T>): Promise<T> {
   const client = await connect();
   try {

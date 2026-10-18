@@ -86,3 +86,20 @@ test('effect: marketed vs holdout since the start, equal to an independent compu
     assert.ok(Number(r.net_lo) <= Number(r.net_per_marketed) && Number(r.net_per_marketed) <= Number(r.net_hi));
   });
 });
+
+test('a holdout started after the audience snapshot is honoured at dispatch (0044)', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const id = await campaign('holdout پس از ثبت');
+    const r = await submit(id);
+    if (r.status === 'pending_approval') await db.query("SELECT public.decide_campaign($1, true, 'بررسی شد')", [id]);
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET messaging_enabled = true WHERE seller_id = $1', [A]));
+    await setPct(20);
+    await asRole(db, 'app_worker', () => db.query("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z')", [id]));
+    const logs = (await db.query('SELECT customer_id, status, suppression_reason FROM public.campaign_logs WHERE campaign_id = $1', [id])).rows;
+    assert.ok(logs.length > 0);
+    for (const l of logs) {
+      assert.equal(l.suppression_reason === 'global_holdout', inHoldout(l.customer_id, 20), l.customer_id);
+      if (inHoldout(l.customer_id, 20)) assert.equal(l.status, 'suppressed');
+    }
+  });
+});

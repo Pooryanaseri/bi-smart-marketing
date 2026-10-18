@@ -117,3 +117,32 @@ test('the cap is an owner setting, audited; the evidence function is not exposed
     assert.equal(r.x, false, role);
   }
 });
+
+test('0044 re-gate: an approved discount that is no longer profitable at dispatch is not sent; it goes out when the evidence allows', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const id = await discountCampaign(10);
+    const r = await submit(id);
+    assert.equal(r.accepted, true);
+    // the re-gate uses the submit formula: same date, same data -> the same number
+    const same = (await asRole(db, 'none', () => q1("SELECT app.incentive_estimate($1, $2, '2026-10-01') AS e", [A, id]))).e;
+    assert.equal(Number(same.expected_delta_net_profit), Number(r.incentive_estimate.expected_delta_net_profit));
+    await db.query("SELECT public.decide_campaign($1, true, 'تخفیف کوچک، بررسی شد')", [id]);
+    const settings = (sql) => asRole(db, 'none', () => db.query(`UPDATE public.messaging_settings SET ${sql} WHERE seller_id = $1`, [A]));
+    await settings('messaging_enabled = true');
+    const dispatch = () => asRole(db, 'app_worker', async () => (await q1("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z') AS r", [id])).r);
+    // after approval the evidence changes: the unproven uplift is now capped near zero
+    await settings('unproven_uplift_cap_pp = 0.01');
+    const d1 = await dispatch();
+    assert.deepEqual([d1.dispatched, d1.reason], [false, 'regate_non_incremental_profit']);
+    assert.ok(Number(d1.estimate.expected_delta_net_profit) <= 0);
+    const c1 = await q1('SELECT status, decision_note, risk FROM public.campaigns WHERE id = $1', [id]);
+    assert.deepEqual([c1.status, c1.decision_note], ['approved', 'regate_non_incremental_profit']);
+    assert.ok(c1.risk.regate, 'the evidence is kept on the campaign');
+    assert.equal(Number((await q1('SELECT count(*) n FROM public.campaign_logs WHERE campaign_id = $1', [id])).n), 0, 'nothing sent');
+    // the evidence allows it again: it is sent
+    await settings('unproven_uplift_cap_pp = 10');
+    const d2 = await dispatch();
+    assert.equal(d2.dispatched, true);
+    assert.equal((await q1('SELECT status FROM public.campaigns WHERE id = $1', [id])).status, 'running');
+  });
+});

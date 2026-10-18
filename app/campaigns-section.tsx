@@ -73,6 +73,12 @@ function CampaignCard({ c, canDecide }: { c: Campaign; canDecide: boolean }) {
 
         {c.risk?.power && ['pending_approval', 'approved'].includes(c.status) && <PowerNote p={c.risk.power} />}
 
+        {c.decisionNote === 'regate_non_incremental_profit' && c.status === 'approved' && (
+          <div className="notice warn-notice">
+            <strong>ارسال متوقف ماند: </strong>{REASON_LABEL[c.decisionNote]}
+            {c.risk?.regate && <EstimateDetails e={c.risk.regate} />}
+          </div>
+        )}
         {c.decisionNote && c.status === 'draft' && (
           <div className="notice danger-notice">
             <strong>ارسال برای تأیید رد شد: </strong>{REASON_LABEL[c.decisionNote] ?? c.decisionNote}

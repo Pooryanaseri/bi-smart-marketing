@@ -94,6 +94,8 @@ export interface Campaign {
     incentive_estimate?: IncentiveEstimate | null;
     /** Statistical power of the experiment (migration 0042). */
     power?: CampaignPower | null;
+    /** Re-estimate at dispatch (migration 0044). */
+    regate?: IncentiveEstimate | null;
   } | null;
   startsAt: string | null;
   approvedAt: string | null;
@@ -161,6 +163,7 @@ export const DISPATCH_NOTICE: Record<string, string> = {
   kill_switch: 'ارسال پیام برای این فروشگاه خاموش است (Kill Switch). ابتدا ارسال را در تنظیمات فعال کنید.',
   quiet_hours: 'اکنون ساعت سکوت (۲۲ تا ۸) است؛ پیامی صف نشد. پس از ساعت ۸ دوباره تلاش کنید.',
   campaign_finished: 'این کمپین پایان یافته است.',
+  regate_non_incremental_profit: 'ارسال نشد: با داده‌های امروز، سود خالص افزایشی مورد انتظار این مشوق دیگر مثبت نیست. کمپین تأییدشده می‌ماند و در هر اجرا دوباره بررسی می‌شود؛ اگر لازم نیست، آن را لغو کنید.',
   queued: 'پیام‌های گروه آزمون در صف ارسال قرار گرفتند. ارسال واقعی فقط وقتی انجام می‌شود که کلید سراسری MESSAGING_ENABLED هم روشن باشد.',
 };
 
@@ -197,6 +200,7 @@ export function outcomeMeta(outcome: Outcome, delta: number | null | undefined):
 }
 
 export const REASON_LABEL: Record<string, string> = {
+  regate_non_incremental_profit: 'هنگام ارسال دوباره بررسی شد: با داده‌های امروز سود خالص افزایشی مورد انتظار مثبت نیست؛ ارسال نشد.',
   non_incremental_profit: 'سود خالص افزایشی مورد انتظار مثبت نیست (GR-06)؛ تخفیف فقط به مشتریانی می‌رسد که بدون آن هم می‌خریدند.',
   deadline_without_calendar_event: 'متن پیام مهلت یا فوریت دارد اما به رویداد واقعی آینده در تقویم وصل نیست (GR-05).',
   fake_social_proof_or_timer: 'متن پیام آمار ساختگی یا شمارش معکوس دارد (GR-05).',

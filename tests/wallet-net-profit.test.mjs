@@ -30,6 +30,13 @@ const newInvoice = async (cust, at, total = 1_000_000, profit = 300_000) => (awa
   `INSERT INTO public.invoices (customer_id, order_number, status, subtotal, total_amount, net_profit, purchased_at)
    VALUES ($1, $2, 'completed', $3, $3, $4, $5::timestamptz) RETURNING id`, [cust, `W-${randomUUID().slice(0, 8)}`, total, profit, at])).id;
 const credit = (c, amount) => r('SELECT public.wallet_credit($1, $2, $3, NULL, $4) AS r', [c, amount, 'هدیه آزمون', key()]);
+/**
+ * A spend at a fixed time inside the campaign credit's validity (the real clock expires it after 2026-10-15).
+ * The dated ledger function runs as its owner role, as the public wallet_debit does (the invoice sync needs it).
+ */
+const debitAt = (c, amount, invoice = null) => asRole(db, 'app_definer', () => db.query(
+  "SELECT app.wallet_debit_at($1, $2, $3, 'خرید', $4, $5, $6, '2026-10-03T12:00:00Z'::timestamptz)",
+  [A, c, amount, invoice ? 'invoice' : 'manual', invoice, key()]));
 const debit = (c, amount, invoice = null) => r('SELECT public.wallet_debit($1, $2, $3, $4, $5) AS r', [c, amount, 'خرید', invoice, key()]);
 
 test('wallet money on an invoice lowers its net profit everywhere; a refund restores it', async () => {
@@ -89,12 +96,12 @@ test('campaign measurement charges spent credit once: inside the window\'s invoi
     const measure = () => asWorker(() => r("SELECT app.measure_campaign_at($1, '2026-10-09') AS r", [id]));
 
     const m0 = await measure();
-    await debit(spender, 8_000, inv);                    // spent on the window's invoice
+    await debitAt(spender, 8_000, inv);                  // spent on the window's invoice
     const m1 = await measure();
     assert.equal(Number(m1.wallet_cost), 0, 'already inside the invoice\'s net profit');
     assert.equal(Number(m1.wallet_spent_total), 8_000);
     assert.equal(Number(m1.treatment.net_profit), Number(m0.treatment.net_profit) - 8_000);
-    await debit(spender, 2_000);                         // spent without an invoice
+    await debitAt(spender, 2_000);                       // spent without an invoice
     const m2 = await measure();
     assert.equal(Number(m2.wallet_cost), 2_000);
     assert.equal(Number(m2.wallet_spent_total), 10_000);

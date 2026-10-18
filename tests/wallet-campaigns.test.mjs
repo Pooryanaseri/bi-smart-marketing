@@ -34,6 +34,14 @@ const walletCampaign = async (credit, extra = {}) => (await q1(
    RETURNING id`, [
     `سلام، نگارین اعتبار ${credit} تومانی در کیف پول شما شارژ کرد که ۱۴ روز برای خرید بعدی قابل استفاده است.`,
     credit, extra.uplift ?? 5, extra.budget ?? null])).id;
+/**
+ * A spend two days after the dispatch (inside the credit's validity and the attribution window). Dated on purpose:
+ * with the real clock the 14-day credit of 2026-10-01 is expired after 2026-10-15 and the test broke by date.
+ */
+const SPEND_AT = '2026-10-03T10:00:00Z';
+const spendAt = (customer, amount) => asRole(db, 'app_definer', () => db.query(
+  "SELECT app.wallet_debit_at($1, $2, $3, 'خرید با اعتبار', 'manual', NULL, $4, $5::timestamptz)",
+  [A, customer, amount, `test-${randomUUID()}`, SPEND_AT]));
 const submit = (id) => asWorker(() => r("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]));
 const dispatch = (id, at = NOW) => asWorker(() => r('SELECT app.dispatch_campaign_at($1, $2::timestamptz) AS r', [id, at]));
 const campaignCredits = (id) => db.query(
@@ -95,7 +103,7 @@ test('dispatch credits only queued treatment customers, once; control never gets
 
     // one treated customer spends 8,000 of it; the measurement charges that to the campaign
     const spender = credits[0].customer_id;
-    await r('SELECT public.wallet_debit($1, 8000, $2, NULL, $3) AS r', [spender, 'خرید با اعتبار', `test-${randomUUID()}`]);
+    await spendAt(spender, 8000);
     const m = await asWorker(() => r("SELECT app.measure_campaign_at($1, '2026-10-09') AS r", [id]));
     assert.equal(Number(m.wallet_cost), 8_000);
     assert.equal(Number(m.delta_net_profit), Number(m.incremental_net_profit) - Number(m.message_cost) - 8_000);
@@ -170,7 +178,7 @@ test('ladder step 2 end to end: owner approves the suggestion and the campaign; 
     assert.ok(credited.length > 0);
     // a treated customer spends 5,000; after the window the outcome records it
     const spender = credited[0].customer_id;
-    await r('SELECT public.wallet_debit($1, 5000, $2, NULL, $3) AS r', [spender, 'خرید با اعتبار', `test-${randomUUID()}`]);
+    await spendAt(spender, 5000);
     await asWorker(() => db.query("SELECT public.record_suggestion_outcomes('2026-10-09')"));
     const o = await q1(`SELECT o.wallet_used, o.incentive_type FROM public.action_outcome_logs o
       JOIN public.smart_suggestions s ON s.id = o.suggestion_id WHERE s.customer_id = $1 AND o.action_type = 'suggestion'`, [spender]);

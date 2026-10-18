@@ -15,6 +15,7 @@ import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 import { setDeliverySettings, setMonthlyBudget, setOwnerNotify } from '@/modules/settings';
+import { addOccasions } from '@/modules/calendar';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -251,6 +252,17 @@ export async function ownerNotifyAction(formData: FormData) {
   await withTenant(claims, (db) => setOwnerNotify(db, enabled, raw || null));
   revalidatePath('/settings');
   redirect('/settings#notify-h');
+}
+
+/** Owner: add the Iranian occasions of a Jalali year to the calendar (only missing ones). */
+export async function addOccasionsAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه تقویم را تغییر می‌دهد.');
+  const jy = parseAmount(String(formData.get('year') ?? ''));
+  if (!Number.isInteger(jy) || jy < 1400 || jy > 1420) throw new Error('سال شمسی نامعتبر است.');
+  const added = await withTenant(claims, (db) => addOccasions(db, jy));
+  revalidatePath('/calendar');
+  redirect(`/calendar?added=${added}`);
 }
 
 /** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */

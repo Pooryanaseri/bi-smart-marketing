@@ -28,3 +28,23 @@ export const getCorrections = async (db: PoolClient) =>
 export async function decideCorrection(db: PoolClient, id: string, approve: boolean, note: string | null) {
   return (await db.query('SELECT public.decide_correction($1, $2, $3) AS r', [id, approve, note])).rows[0].r;
 }
+
+/** Global holdout (migration 0043): total effect of all marketing vs a stable random share that gets none. */
+export interface HoldoutEffect {
+  status: 'off' | 'too_early' | 'insufficient' | 'measured';
+  holdout_pct: number; since?: string; days_observed?: number; min_days?: number;
+  holdout?: number; marketed?: number; conv_holdout?: number; conv_marketed?: number;
+  uplift_pp?: number; uplift_pp_lo?: number; uplift_pp_hi?: number;
+  message_cost_per_marketed?: number; net_per_marketed?: number; net_lo?: number; net_hi?: number;
+  total_incremental_net?: number; verdict?: string;
+}
+
+export async function getHoldoutEffect(db: PoolClient, asOf: string, days = 30): Promise<HoldoutEffect> {
+  return (await db.query('SELECT public.global_holdout_effect($1::date, $2) AS r', [asOf, days])).rows[0].r;
+}
+
+/** Owner: the share of customers held out of all marketing (0 = off). The start date is kept by the database. */
+export async function setHoldoutPct(db: PoolClient, pct: number) {
+  const { rowCount } = await db.query('UPDATE public.messaging_settings SET global_holdout_pct = $1', [pct]);
+  if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد.');
+}

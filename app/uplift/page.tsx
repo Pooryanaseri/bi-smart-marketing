@@ -4,9 +4,9 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faSigned, faTomanCompact } from '@/lib/format';
-import { decideCorrectionAction } from '../actions';
+import { decideCorrectionAction, holdoutAction } from '../actions';
 import {
-  DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getUplift, stratumFa, VERDICT_FA,
+  DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getUplift, stratumFa, VERDICT_FA,
 } from '@/modules/uplift';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
   const owner = claims.seller_role === 'owner';
   const d = await withTenant(claims, async (db) => ({
     overall: (await getUplift(db, asOf, 'overall'))[0], rows: await getUplift(db, asOf, dim),
-    exp: await getExpectationVsRealized(db, asOf), corr: await getCorrections(db),
+    exp: await getExpectationVsRealized(db, asOf), corr: await getCorrections(db), hold: await getHoldoutEffect(db, asOf, 30),
   }));
   const o = d.overall;
   // a headline number only when the effect is established (both bounds above zero); otherwise it is an estimate
@@ -56,6 +56,35 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             <div className="kpi kpi-tile"><div className="kpi-label">نتیجه</div><div className="kpi-value">{VERDICT_FA[o.verdict] ?? o.verdict}</div>
               <div className="kpi-note">نرخ خرید: آزمون {faPct(o.conv_treated)}، کنترل {faPct(o.conv_control)}</div></div>
           </div>
+        )}
+      </section>
+
+      <section className="section" aria-labelledby="hold-h">
+        <div className="section-head"><h2 id="hold-h">اثر کل بازاریابی (گروه کنترل سراسری)</h2>
+          <span className="muted">{d.hold.status === 'off' ? 'خاموش' : `${faDec(d.hold.holdout_pct)}٪ مشتریان هیچ پیام بازاریابی نمی‌گیرند`}</span></div>
+        {d.hold.status === 'off' && <p className="notice">گروه کنترل هر کمپین کوچک است و نتیجه‌ها اغلب قطعی نمی‌شوند. با کنار گذاشتن سهمی ثابت و تصادفی از مشتریان (پیشنهاد: ۵٪) از همه کمپین‌ها، اثر واقعی کل بازاریابی روی خرید و سود خالص سنجیده می‌شود.</p>}
+        {d.hold.status === 'too_early' && <p className="notice">از شروع گروه کنترل سراسری {faDec(d.hold.days_observed ?? 0)} روز گذشته است؛ نتیجه پس از دست‌کم {faInt(d.hold.min_days ?? 7)} روز نمایش داده می‌شود.</p>}
+        {d.hold.status === 'insufficient' && <p className="notice">مشتری کافی در دو گروه نیست.</p>}
+        {d.hold.status === 'measured' && (
+          <div className="kpi-grid">
+            <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید به‌خاطر بازاریابی</div>
+              <div className="kpi-value">{d.hold.verdict === 'profitable' ? `${pp(d.hold.uplift_pp ?? null)} واحد درصد` : 'هنوز معلوم نیست'}</div>
+              <div className="kpi-note">بازه ۹۵٪: {pp(d.hold.uplift_pp_lo ?? null)} تا {pp(d.hold.uplift_pp_hi ?? null)} · خرید: بازاریابی‌شده {faPct(d.hold.conv_marketed)}، کنترل {faPct(d.hold.conv_holdout)}</div></div>
+            <div className="kpi kpi-tile"><div className="kpi-label">سود خالص افزایشی هر مشتری (پس از هزینه پیام)</div>
+              <div className="kpi-value">{d.hold.verdict === 'profitable' ? faTomanCompact(d.hold.net_per_marketed) : 'هنوز معلوم نیست'}</div>
+              <div className="kpi-note">برآورد {faTomanCompact(d.hold.net_per_marketed)}؛ بازه {faTomanCompact(d.hold.net_lo)} تا {faTomanCompact(d.hold.net_hi)}</div></div>
+            <div className="kpi kpi-tile"><div className="kpi-label">مجموع سود افزایشی ۳۰ روز اخیر</div>
+              <div className="kpi-value">{faTomanCompact(d.hold.total_incremental_net)}</div>
+              <div className="kpi-note">{faInt(d.hold.marketed)} مشتری بازاریابی‌شده، {faInt(d.hold.holdout)} در کنترل · نتیجه: {VERDICT_FA[d.hold.verdict ?? ''] ?? '—'}</div></div>
+          </div>
+        )}
+        {owner && (
+          <form action={holdoutAction} className="inline-form" style={{ marginBlockStart: 12 }}>
+            <label htmlFor="hold-pct">سهم گروه کنترل سراسری (۰ تا ۲۰٪؛ ۰ = خاموش)</label>
+            <input id="hold-pct" name="pct" inputMode="numeric" defaultValue={String(d.hold.holdout_pct ?? 0)} />
+            <button type="submit" className="btn">ذخیره</button>
+            <span className="muted">هر تغییر دوره سنجش را از نو شروع می‌کند.</span>
+          </form>
         )}
       </section>
 

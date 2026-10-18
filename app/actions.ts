@@ -11,7 +11,7 @@ import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
 import { redeemPoints } from '@/modules/loyalty';
 import { decideReferral, inviteReferral } from '@/modules/referral';
 import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
-import { decideCorrection } from '@/modules/uplift';
+import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 
@@ -196,6 +196,18 @@ export async function decideCorrectionAction(formData: FormData) {
   await withTenant(claims, (db) => decideCorrection(db, id, approve, note));
   revalidatePath('/uplift');
   redirect('/uplift#corr-h');
+}
+
+/** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */
+export async function holdoutAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه گروه کنترل سراسری را تنظیم می‌کند.');
+  const raw = String(formData.get('pct') ?? '').trim();
+  const pct = raw ? parseAmount(raw) : 0;
+  if (!Number.isInteger(pct) || pct < 0 || pct > 20) throw new Error('درصد باید عدد صحیح بین ۰ و ۲۰ باشد.');
+  await withTenant(claims, (db) => setHoldoutPct(db, pct));
+  revalidatePath('/uplift');
+  redirect('/uplift#hold-h');
 }
 
 /** A member tracks a competitor's offer of one of the seller's products (PDF §17). */

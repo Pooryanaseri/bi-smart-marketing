@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDateTime, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
-import { decisionFa, FEATURE_FA, listModels, listRuns, MODEL_FA, MODEL_KEYS, MODEL_STATUS_FA, type Metric, type ModelRow } from '@/modules/ml';
+import { decisionFa, FEATURE_FA, getUpliftModel, listModels, listRuns, MODEL_FA, MODEL_KEYS, MODEL_STATUS_FA, type Metric, type ModelRow } from '@/modules/ml';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,7 +64,7 @@ function ModelCard({ m }: { m: ModelRow }) {
 export default async function ModelsPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  const { models, runs } = await withTenant(claims, async (db) => ({ models: await listModels(db), runs: await listRuns(db) }));
+  const { models, runs, uplift } = await withTenant(claims, async (db) => ({ models: await listModels(db), runs: await listRuns(db), uplift: await getUpliftModel(db) }));
 
   return (
     <main className="shell">
@@ -98,6 +98,19 @@ export default async function ModelsPage() {
           })}</tbody>
         </table></div></div>
         <p className="muted">رانش ۰٫۲ یا بیشتر یعنی جمعیت امروز با جمعیت اعتبارسنجی مدل فرق دارد؛ آموزش دوباره و بازبینی لازم است.</p>
+      </section>
+
+      <section className="section" aria-labelledby="up-h">
+        <div className="section-head"><h2 id="up-h">مدل اثر پیام (Uplift)</h2>
+          <span className="muted">{uplift.champion ? <>مدل فعال <bdi dir="ltr">{uplift.champion.version}</bdi></> : 'بدون مدل فعال: کمپین‌ها با قاعده سگمنت هدف می‌گیرند'}</span></div>
+        <p className="muted">به جای ارسال به همه یک سگمنت، پیش‌بینی می‌کند پیام رفتار کدام مشتری را واقعاً تغییر می‌دهد (احتمال خرید با پیام منهای بدون پیام). فقط وقتی فعال می‌شود که روی کمپین‌های اخیر بهتر از انتخاب تصادفی باشد (ضریب Qini با اطمینان بالای صفر)، و فقط برای کمپینی که حداقل اثر پیش‌بینی‌شده را بخواهد.</p>
+        {uplift.latest ? (
+          <div className="card"><div className="card-body">
+            <div>آخرین آموزش: {MODEL_STATUS_FA[uplift.latest.status] ?? uplift.latest.status} · {faDate(uplift.latest.trained_at)}</div>
+            <div className="muted wrap"><bdi dir="ltr">{uplift.latest.decision_reason}</bdi></div>
+            {uplift.scores.customers > 0 && <div>{faInt(uplift.scores.customers)} مشتری امتیاز گرفته‌اند: {faInt(uplift.scores.positive)} با اثر مثبت، {faInt(uplift.scores.negative)} با اثر منفی (پیام برایشان مضر پیش‌بینی می‌شود).</div>}
+          </div></div>
+        ) : <p className="notice">هنوز آموزش ندیده است (<bdi dir="ltr">npm run job:train-uplift</bdi>). داده لازم: دست‌کم ۲۰۰ مشتری آزمون و ۱۰۰ کنترل از کمپین‌های سنجیده‌شده.</p>}
       </section>
 
       {models.length === 0 && <p className="notice">هنوز مدلی آموزش داده نشده است. Job آموزش هفتگی (<bdi dir="ltr">npm run job:train-models</bdi>) آن را می‌سازد.</p>}

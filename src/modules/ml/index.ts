@@ -90,3 +90,19 @@ export function decisionFa(m: ModelRow): string {
   if (m.status === 'champion' || m.status === 'retired') return `ارتقا یافت؛ ${base}.`;
   return `چالشگر ماند (در همه معیارها به اندازه لازم بهتر از قاعده یا قهرمان نبود)؛ ${base}.`;
 }
+
+/** Uplift model (migration 0045): latest registry entry, the champion if any, and the stored scores. */
+export interface UpliftModelState {
+  latest: { version: string; status: string; decision_reason: string; trained_at: string; metrics: Record<string, unknown>; training: Record<string, unknown> } | null;
+  champion: { version: string; promoted_at: string | null } | null;
+  scores: { customers: number; as_of: string | null; positive: number; negative: number };
+}
+
+export async function getUpliftModel(db: PoolClient): Promise<UpliftModelState> {
+  const latest = (await db.query(`SELECT version, status, decision_reason, (trained_at AT TIME ZONE 'Asia/Tehran')::date::text AS trained_at, metrics, training FROM public.ml_models
+    WHERE model_key = 'uplift_tlearner' ORDER BY ml_models.trained_at DESC LIMIT 1`)).rows[0] ?? null;
+  const champion = (await db.query(`SELECT version, promoted_at FROM public.ml_models WHERE model_key = 'uplift_tlearner' AND status = 'champion' LIMIT 1`)).rows[0] ?? null;
+  const sc = (await db.query(`SELECT count(*)::int AS customers, max(as_of)::text AS as_of, count(*) FILTER (WHERE uplift_pp > 0)::int AS positive,
+    count(*) FILTER (WHERE uplift_pp < 0)::int AS negative FROM public.uplift_scores`)).rows[0];
+  return { latest, champion, scores: sc };
+}

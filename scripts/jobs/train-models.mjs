@@ -26,7 +26,7 @@ const CUTOFFS = 12, VALIDATION_CUTOFFS = 2;
 export const MIN_TRAIN_ROWS = 200, MIN_CLASS = 20, MIN_VALIDATION_ROWS = 30;
 export const CHURN_FEATURES = ['log_recency', 'log_orders', 'log_frequency', 'log_monetary', 'log_aov', 'single_purchase',
   'recency_over_ipi', 'return_rate', 'discount_ratio'];
-const VALUE_FEATURES = [...CHURN_FEATURES, 'log_net_profit', 'avg_margin'];
+export const VALUE_FEATURES = [...CHURN_FEATURES, 'log_net_profit', 'avg_margin'];
 
 /** Mirrors app.ml_spec (SQL is the source of the target and the rule; this adds the learning side). */
 export const SPECS = {

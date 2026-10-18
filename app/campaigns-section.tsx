@@ -1,4 +1,5 @@
 import { decideCampaignAction, dispatchCampaignAction } from './actions';
+import { Help } from './help';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import {
   CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, outcomeMeta, REASON_LABEL, type CampaignPower, STATUS_META, TRIGGER_LABEL,
@@ -17,7 +18,7 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notic
       <div className="section-head">
         <h2>کمپین‌ها و موتور اقدام</h2>
         <span className={`badge ${messagingEnabled ? 'success' : 'danger'}`}>
-          {messagingEnabled ? 'ارسال پیام فعال است' : 'ارسال پیام خاموش است (Kill Switch)'}
+          {messagingEnabled ? 'ارسال پیام فعال است' : 'ارسال پیام خاموش است (کلید قطع اضطراری)'}
         </span>
       </div>
       {notice && DISPATCH_NOTICE[notice] && (
@@ -176,6 +177,7 @@ function PowerNote({ p }: { p: CampaignPower }) {
   if (p.verdict === 'underpowered') {
     return (
       <div className="notice warn-notice">
+        <Help term="mde" />{' '}
         حجم نمونه کم است: با این مخاطب فقط اثری بزرگ‌تر از {faDec(p.mde_pp)} واحد درصد دیده می‌شود، ولی اثر مورد انتظار ({src}) {faDec(p.planning_uplift_pp)} واحد درصد است.
         نتیجه به احتمال زیاد «قطعی نیست» خواهد شد. برای دیدن این اثر حدود {faInt(p.needed_audience)} مشتری (آزمون و کنترل با همین نسبت) لازم است؛
         مخاطب را بزرگ‌تر یا پنجره سنجش را بلندتر کنید، یا آگاهانه به‌عنوان آزمایش کوچک اجرا کنید.

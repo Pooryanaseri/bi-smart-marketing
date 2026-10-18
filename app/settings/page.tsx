@@ -32,7 +32,7 @@ export default async function SettingsPage() {
           <section className="section" aria-labelledby="now-h">
             <div className="section-head"><h2 id="now-h">وضعیت فعلی</h2></div>
             <div className="chips">
-              <span>ارسال پیام: {s.messaging_enabled ? 'روشن' : 'خاموش (Kill Switch)'}</span>
+              <span>ارسال پیام: {s.messaging_enabled ? 'روشن' : 'خاموش (کلید قطع اضطراری)'}</span>
               <span>سقف روزانه هر مشتری: {faInt(s.daily_message_cap)} پیام</span>
               <span>ساعت سکوت: {time(s.quiet_hours_start)} تا {time(s.quiet_hours_end)}</span>
               <span>گروه کنترل سراسری: {s.global_holdout_pct > 0 ? `${faDec(s.global_holdout_pct)}٪ از ${s.global_holdout_since ? faDate(s.global_holdout_since.slice(0, 10)) : '—'}` : 'خاموش'} (<Link href="/uplift#hold-h">تنظیم</Link>)</span>

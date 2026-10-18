@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Help } from '../help';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -40,7 +41,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
       </header>
 
       <section className="section" aria-labelledby="ov-h">
-        <div className="section-head"><h2 id="ov-h">همه کمپین‌ها</h2></div>
+        <div className="section-head"><h2 id="ov-h">همه کمپین‌ها</h2><span><Help term="uplift" /> <Help term="ci95" /></span></div>
         {!o ? <p className="notice">هنوز کمپینی با پنجره سنجش کامل نیست؛ بدون گروه کنترل هیچ اثری ادعا نمی‌شود.</p> : (
           <div className="kpi-grid">
             <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید</div>
@@ -60,7 +61,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
       </section>
 
       <section className="section" aria-labelledby="hold-h">
-        <div className="section-head"><h2 id="hold-h">اثر کل بازاریابی (گروه کنترل سراسری)</h2>
+        <div className="section-head"><h2 id="hold-h">اثر کل بازاریابی (گروه کنترل سراسری)</h2><Help term="holdout" />
           <span className="muted">{d.hold.status === 'off' ? 'خاموش' : `${faDec(d.hold.holdout_pct)}٪ مشتریان هیچ پیام بازاریابی نمی‌گیرند`}</span></div>
         {d.hold.status === 'off' && <p className="notice">گروه کنترل هر کمپین کوچک است و نتیجه‌ها اغلب قطعی نمی‌شوند. با کنار گذاشتن سهمی ثابت و تصادفی از مشتریان (پیشنهاد: ۵٪) از همه کمپین‌ها، اثر واقعی کل بازاریابی روی خرید و سود خالص سنجیده می‌شود.</p>}
         {d.hold.status === 'too_early' && <p className="notice">از شروع گروه کنترل سراسری {faDec(d.hold.days_observed ?? 0)} روز گذشته است؛ نتیجه پس از دست‌کم {faInt(d.hold.min_days ?? 7)} روز نمایش داده می‌شود.</p>}
@@ -114,7 +115,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         <div className="section-head"><h2 id="exp-h">انتظار در برابر واقعیت</h2><span className="muted">کمپین‌های مشوق‌دار سنجیده‌شده</span></div>
         {d.exp.length === 0 ? <p className="notice">هنوز کمپین مشوق‌داری سنجیده نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table>
-            <thead><tr><th>کمپین</th><th className="num">افزایش فرض‌شده</th><th className="num">افزایش سنجیده</th><th className="num">ΔNetProfit مورد انتظار</th><th className="num">ΔNetProfit واقعی</th></tr></thead>
+            <thead><tr><th>کمپین</th><th className="num">افزایش فرض‌شده</th><th className="num">افزایش سنجیده</th><th className="num">سود خالص افزایشی مورد انتظار</th><th className="num">سود خالص افزایشی واقعی</th></tr></thead>
             <tbody>{d.exp.map((e) => (
               <tr key={e.campaign_id}><td>{e.name}</td><td className="num">{pp(e.assumed_uplift_pp)}</td><td className="num">{pp(e.realized_uplift_pp)}</td>
                 <td className="num">{faTomanCompact(e.expected_delta)}</td><td className="num">{faTomanCompact(e.realized_delta)}</td></tr>
@@ -148,7 +149,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             ))}</tbody>
           </table></div></div>
         )}
-        <p className="muted">PDF §۱۵: اقدام ناموفق کورکورانه تکرار نمی‌شود. اگر کمپین‌های مشوق‌دار کمتر از فرض اثر داشته‌اند، سقف فرض پایین می‌آید تا دروازه سود (GR-06) واقع‌بینانه‌تر شود؛ اگر یک هدف برای یک سگمنت با اطمینان زیان‌ده بوده، آن ترکیب ۹۰ روز از مخاطبان کمپین‌ها کنار می‌رود (علت ثبت‌شده: uplift_suppressed).</p>
+        <p className="muted">اقدام ناموفق کورکورانه تکرار نمی‌شود. اگر کمپین‌های مشوق‌دار کمتر از فرض اثر داشته‌اند، سقف فرض پایین می‌آید تا دروازه سود واقع‌بینانه‌تر شود؛ اگر یک هدف برای یک سگمنت با اطمینان زیان‌ده بوده، آن ترکیب ۹۰ روز از مخاطبان کمپین‌ها کنار می‌رود.</p>
       </section>
     </main>
   );

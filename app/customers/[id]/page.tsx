@@ -127,7 +127,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <div className="section-head"><h2 id="loyalty-h">باشگاه مشتریان</h2>
           {loyalty && <span className="muted">رده {loyalty.tier_name ?? '—'}{loyalty.tier_expires_at ? ` تا ${faDate(loyalty.tier_expires_at)}` : ''}</span>}</div>
         {!loyalty ? (
-          <p className="notice">هنوز امتیازی محاسبه نشده است (Job شبانه وفاداری فقط خریدهای معتبرِ گذشته از بازه مرجوعی را امتیاز می‌دهد).</p>
+          <p className="notice">هنوز امتیازی محاسبه نشده است (محاسبه شبانه وفاداری فقط خریدهای معتبرِ گذشته از بازه مرجوعی را امتیاز می‌دهد).</p>
         ) : (
           <div className="card"><div className="card-body">
             <div className="sales-stats">
@@ -292,7 +292,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 <li className="muted">واکنش به ارسال رایگان و باندل: هنوز ثبت نمی‌شود.</li>
               </ul>
               <p style={{ marginBlockEnd: 0 }}>مشوق مناسب: {(price.recommended_incentives as string[]).map((x) => INCENTIVE_FA[x] ?? x).join('، ')}.
-                {' '}تخفیف یا شارژ فقط وقتی سود خالص افزایشی مثبت باشد (GR-06).</p>
+                {' '}تخفیف یا شارژ فقط وقتی سود خالص افزایشی مثبت باشد.</p>
             </div></div>
           )}
         </section>

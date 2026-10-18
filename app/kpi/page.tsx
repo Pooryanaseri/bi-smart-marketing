@@ -98,7 +98,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
           </div>
         </section>
       ))}
-      <p className="muted">هر عدد از تابع <bdi dir="ltr">kpi_summary</bdi> می‌آید و تعریف و شواهدش کنارش است (GR-09). شاخصی که داده‌اش هنوز نیست با دلیل خالی می‌ماند، نه عدد ساختگی.</p>
+      <p className="muted">هر عدد از تابع <bdi dir="ltr">kpi_summary</bdi> می‌آید و تعریف و شواهدش کنارش است. شاخصی که داده‌اش هنوز نیست با دلیل خالی می‌ماند، نه عدد ساختگی.</p>
     </main>
   );
 }

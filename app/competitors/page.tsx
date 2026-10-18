@@ -49,7 +49,7 @@ export default async function CompetitorsPage() {
             ))}</tbody>
           </table></div></div>
         )}
-        <p className="muted">فاصله = (قیمت ما − قیمت رقیب) ÷ قیمت ما. اگر هم‌قیمت شدن سود هر واحد را صفر یا منفی کند، پیشنهاد مزیت خدماتی است نه تخفیف (GR-06)؛ اگر کالا باندل معنادار دارد، باندل. هر تغییر قیمت تصمیم مالک است (PDF §17).</p>
+        <p className="muted">فاصله = (قیمت ما − قیمت رقیب) ÷ قیمت ما. اگر هم‌قیمت شدن سود هر واحد را صفر یا منفی کند، پیشنهاد مزیت خدماتی است نه تخفیف؛ اگر کالا باندل معنادار دارد، باندل. هر تغییر قیمت تصمیم مالک است.</p>
       </section>
 
       <section className="section" aria-labelledby="tr-h">
@@ -90,8 +90,8 @@ export default async function CompetitorsPage() {
 
       <section className="section" aria-labelledby="conn-h">
         <div className="section-head"><h2 id="conn-h">اتصال‌های خودکار</h2>
-          <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (Kill Switch)</button></form></div>
-        <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت (PDF §17). وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا) و از اپراتور پلتفرم بخواهید آن را به فروشگاه شما و میزبان API متصل کند، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید. Ghost Shopper پیاده نشده است.</p>
+          <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (کلید قطع اضطراری)</button></form></div>
+        <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت. وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا) و از اپراتور پلتفرم بخواهید آن را به فروشگاه شما و میزبان API متصل کند، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید. Ghost Shopper پیاده نشده است.</p>
         {d.connectors.length > 0 && (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>منبع</th><th>وضعیت</th><th>آداپتور و نشانی</th><th>تأییدیه قانونی</th><th className="num">در صف</th><th>سلامت</th></tr></thead>
@@ -100,7 +100,7 @@ export default async function CompetitorsPage() {
                 <td className="wrap">{c.adapter === 'fixture' ? 'آزمایشی (فایل محلی)' : c.config?.url_template ? <><bdi dir="ltr">{c.config.url_template}</bdi> · هر {faInt(c.refresh_hours)} ساعت</> : 'تنظیم نشده'}</td>
                 <td className="wrap">{c.legal_attestation ? `${c.legal_attestation} (${faDateTime(c.legal_attested_at)})` : '—'}</td>
                 <td className="num">{faInt(c.queued)}</td>
-                <td>{c.circuit_open_until && new Date(c.circuit_open_until) > new Date() ? `قطع موقت (Circuit Breaker) تا ${faDateTime(c.circuit_open_until)}`
+                <td>{c.circuit_open_until && new Date(c.circuit_open_until) > new Date() ? `قطع موقت تا ${faDateTime(c.circuit_open_until)}`
                   : c.consecutive_failures ? `${faInt(c.consecutive_failures)} خطای پیاپی` : c.last_success_at ? `آخرین موفقیت ${faDateTime(c.last_success_at)}` : '—'}</td></tr>
             ))}</tbody>
           </table></div></div>

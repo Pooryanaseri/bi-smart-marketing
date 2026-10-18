@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
-import { INCENTIVE_LABEL, LADDER, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Suggestion } from '@/modules/suggestions';
+import { INCENTIVE_LABEL, LADDER, REASON_CODE_FA, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Suggestion } from '@/modules/suggestions';
 import { decideSuggestionAction } from './actions';
 
 /** Decision & Action Engine (PDF §14): every open suggestion with its evidence (GR-09). */
@@ -28,7 +28,7 @@ export function SuggestionsSection({ items, summary, outcomes, canDecide }: {
         </p>
       )}
       {items.length === 0 ? (
-        <div className="card"><div className="empty">پیشنهاد بازی نیست. Job شبانه پیشنهادها را از سگمنت‌ها، موجودی و قواعد سبد خرید می‌سازد.</div></div>
+        <div className="card"><div className="empty">پیشنهاد بازی نیست. محاسبه شبانه پیشنهادها را از سگمنت‌ها، موجودی و قواعد سبد خرید می‌سازد.</div></div>
       ) : (
         <div className="card"><div className="table-wrap"><table className="sugg-table">
           <thead><tr><th>پیشنهاد</th><th>هدف</th><th>کانال و لحن</th><th className="num">سود خالص مورد انتظار</th><th>وضعیت</th><th>چرا؟</th></tr></thead>
@@ -102,7 +102,7 @@ function Evidence({ s }: { s: Suggestion }) {
         {r.ladder && <li>پله {faInt(r.ladder.step + 1)} از نردبان پیگیری ({LADDER[r.ladder.step]})؛ {faInt(r.ladder.previous_failures)} اقدام ناموفق قبلی</li>}
         {'days_no_sale' in r && <li>{faInt(r.days_no_sale as number)} روز بدون فروش · موجودی {faInt(r.on_hand as number)} · ارزش {faTomanCompact(r.stock_value as number)}</li>}
         {typeof r.formula === 'string' && <li dir="ltr" style={{ textAlign: 'end' }}>{String(r.formula)}</li>}
-        <li>اطمینان: {faPct(s.confidence)} · کد دلیل: <bdi dir="ltr">{s.reasonCode}</bdi></li>
+        <li>اطمینان: {faPct(s.confidence)} · دلیل: {REASON_CODE_FA[s.reasonCode] ?? s.reasonCode}</li>
       </ul>
     </details>
   );

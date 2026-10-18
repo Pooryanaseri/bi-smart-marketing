@@ -160,7 +160,7 @@ export async function dispatchCampaign(db: PoolClient, campaignId: string): Prom
 }
 
 export const DISPATCH_NOTICE: Record<string, string> = {
-  kill_switch: 'ارسال پیام برای این فروشگاه خاموش است (Kill Switch). ابتدا ارسال را در تنظیمات فعال کنید.',
+  kill_switch: 'ارسال پیام برای این فروشگاه خاموش است (کلید قطع اضطراری). ابتدا ارسال را در تنظیمات فعال کنید.',
   quiet_hours: 'اکنون ساعت سکوت (۲۲ تا ۸) است؛ پیامی صف نشد. پس از ساعت ۸ دوباره تلاش کنید.',
   campaign_finished: 'این کمپین پایان یافته است.',
   regate_non_incremental_profit: 'ارسال نشد: با داده‌های امروز، سود خالص افزایشی مورد انتظار این مشوق دیگر مثبت نیست. کمپین تأییدشده می‌ماند و در هر اجرا دوباره بررسی می‌شود؛ اگر لازم نیست، آن را لغو کنید.',
@@ -201,9 +201,9 @@ export function outcomeMeta(outcome: Outcome, delta: number | null | undefined):
 
 export const REASON_LABEL: Record<string, string> = {
   regate_non_incremental_profit: 'هنگام ارسال دوباره بررسی شد: با داده‌های امروز سود خالص افزایشی مورد انتظار مثبت نیست؛ ارسال نشد.',
-  non_incremental_profit: 'سود خالص افزایشی مورد انتظار مثبت نیست (GR-06)؛ تخفیف فقط به مشتریانی می‌رسد که بدون آن هم می‌خریدند.',
-  deadline_without_calendar_event: 'متن پیام مهلت یا فوریت دارد اما به رویداد واقعی آینده در تقویم وصل نیست (GR-05).',
-  fake_social_proof_or_timer: 'متن پیام آمار ساختگی یا شمارش معکوس دارد (GR-05).',
+  non_incremental_profit: 'سود خالص افزایشی مورد انتظار مثبت نیست؛ تخفیف فقط به مشتریانی می‌رسد که بدون آن هم می‌خریدند.',
+  deadline_without_calendar_event: 'متن پیام مهلت یا فوریت دارد اما به رویداد واقعی آینده در تقویم وصل نیست.',
+  fake_social_proof_or_timer: 'متن پیام آمار ساختگی یا شمارش معکوس دارد.',
   discount_above_max: 'درصد تخفیف از سقف مجاز فروشگاه بیشتر است.',
 };
 

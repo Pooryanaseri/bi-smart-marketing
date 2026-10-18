@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Help } from '../help';
 import { redirect } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
 import { getSessionClaims } from '@/lib/auth';
@@ -43,16 +44,16 @@ export default async function BasketPage() {
       <header className="topbar">
         <div>
           <h1>سبد خرید و باندل</h1>
-          <div className="muted">{faDate(asOf)} · پنجره {faInt(d.rules[0]?.evidence?.window_days ?? 180)} روز · فقط فاکتورهای معتبر (GR-08)</div>
+          <div className="muted">{faDate(asOf)} · پنجره {faInt(d.rules[0]?.evidence?.window_days ?? 180)} روز · فقط فاکتورهای معتبر</div>
         </div>
         <div className="topbar-actions"><Link href="/forecast" className="btn">پیش‌بینی فروش</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
       <section className="section" aria-labelledby="sig-h">
-        <div className="section-head"><h2 id="sig-h">کدام هم‌خریدها واقعی‌اند؟</h2>
+        <div className="section-head"><h2 id="sig-h">کدام هم‌خریدها واقعی‌اند؟</h2><span><Help term="lift" /> <Help term="q" /></span>
           <span className="muted">{faInt(sig)} جفت معنادار از {tested ? faInt(Number(tested)) : '—'} جفت آزموده</span></div>
         <div className="card"><div className="table-wrap"><table>
-          <thead><tr><th>جفت کالا</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">بازه ۹۵٪</th><th className="num">q (BH)</th>
+          <thead><tr><th>جفت کالا</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">بازه ۹۵٪</th><th className="num">احتمال تصادف (q)</th>
             <th className="num">Lift نیمه قدیم / جدید</th><th>نتیجه</th></tr></thead>
           <tbody>{pairs.length === 0 && <tr><td colSpan={7} className="muted">هنوز جفت کالایی با هم‌خرید کافی برای آزمون نیست.</td></tr>}{pairs.map((r) => (
             <tr key={`${r.antecedent_product_id}${r.consequent_product_id}`}>
@@ -100,7 +101,7 @@ export default async function BasketPage() {
             <div className="section-head"><h3>{c.antecedent_name} + {c.consequent_name}</h3>
               <span className="muted">احتمال خرید دومی همراه اولی {faPct(c.confidence)} · Lift {faDec(c.lift)}{c.consequent_dead_stock ? ' · کالای دوم راکد است' : ''}</span></div>
             <div className="table-wrap"><table>
-              <thead><tr><th className="num">تخفیف</th><th className="num">مبلغ تخفیف</th><th className="num">افزایش لازم برای سود (نقطه سربه‌سر)</th><th className="num">ΔNetProfit هر سفارش اول با سقف {faDec(Number(c.uplift_cap) * 100)} واحد درصد</th></tr></thead>
+              <thead><tr><th className="num">تخفیف</th><th className="num">مبلغ تخفیف</th><th className="num">افزایش لازم برای سود (نقطه سربه‌سر)</th><th className="num">سود خالص افزایشی هر سفارش اول با سقف {faDec(Number(c.uplift_cap) * 100)} واحد درصد</th></tr></thead>
               <tbody>{c.ladder.map((s: { discount_pct: number; discount_toman: number; breakeven_uplift_pp: number | null; delta_net_profit_per_a_order_at_cap: number; profitable_at_cap: boolean }) => (
                 <tr key={s.discount_pct}><td className="num">{faInt(s.discount_pct)}٪</td><td className="num">{faTomanCompact(s.discount_toman)}</td>
                   <td className="num">{s.breakeven_uplift_pp == null ? 'هرگز (تخفیف بیش از سود)' : `${faDec(s.breakeven_uplift_pp)} واحد درصد`}</td>
@@ -109,7 +110,7 @@ export default async function BasketPage() {
             </table></div>
             <p>{c.recommendation === 'discount_bundle'
               ? `پیشنهاد: ارزان‌ترین تخفیف سودآور، ${faInt(c.recommended_discount_pct)}٪. فقط اگر باندل خرید کالای دوم را دست‌کم ${faDec(c.ladder.find((s: { discount_pct: number }) => Number(s.discount_pct) === Number(c.recommended_discount_pct))?.breakeven_uplift_pp)} واحد درصد بالا ببرد سود دارد؛ این افزایش هنوز اندازه‌گیری نشده و سقف مجاز فرض است، نه وعده.`
-              : 'پیشنهاد: دو کالا را کنار هم نمایش بده، بدون تخفیف؛ هیچ تخفیفی با سقف افزایش اثبات‌نشده سودآور نیست (GR-06).'}</p>
+              : 'پیشنهاد: دو کالا را کنار هم نمایش بده، بدون تخفیف؛ هیچ تخفیفی با سقف افزایش اثبات‌نشده سودآور نیست.'}</p>
             {live.has(`${c.antecedent_product_id}|${c.consequent_product_id}`) ? <p className="muted">برای این جفت پیشنهاد فعال ثبت شده است.</p> : (
               <form action={proposeBundleAction} className="inline-form">
                 <input type="hidden" name="antecedent" value={c.antecedent_product_id} />

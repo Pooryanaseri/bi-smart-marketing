@@ -87,3 +87,12 @@ export async function getOutcomeSummary(db: PoolClient) {
   return { treated: r.treated, treatedBuyers: r.treated_buyers, control: r.control, controlBuyers: r.control_buyers,
            treatedNetProfit: Number(r.treated_net_profit) };
 }
+
+/** Why a suggestion exists or was held back, in plain Persian (reason_code from generate_suggestions). */
+export const REASON_CODE_FA: Record<string, string> = {
+  segment_at_risk: 'مشتری در معرض ریزش است', segment_churned: 'مشتری مدتی است خرید نکرده (ریزش‌کرده)', segment_vip: 'مشتری ویژه است',
+  segment_new: 'مشتری تازه است', affinity_rule: 'کالایی که معمولاً با خرید قبلی او خریده می‌شود', dead_stock_rule: 'کالای راکد',
+  restock_rule: 'نیاز به سفارش دوباره کالا', escalation_exhausted: 'پله‌های پیگیری تمام شده؛ دیگر پیگیری نمی‌شود',
+  price_sensitivity_low: 'این مشتری به قیمت حساس نیست؛ پول خرج نمی‌شود', price_sensitivity_medium: 'حساسیت قیمتی متوسط؛ تخفیف داده نمی‌شود',
+  expected_net_profit_not_positive: 'سود خالص افزایشی مورد انتظار مثبت نیست', category_unresponsive_to_discount: 'دسته اصلی این مشتری با تخفیف بیشتر فروش نمی‌رود',
+};

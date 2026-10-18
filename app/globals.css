@@ -213,3 +213,8 @@ table.ab th, table.ab td { white-space: normal; }
 .today-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .today-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .today-actions input[name="note"] { min-inline-size: 0; flex: 1 1 160px; }
+
+/* "What does this mean?" (item 11) */
+.help { display: inline-block; font-size: 13px; color: var(--text-2); }
+.help summary { cursor: pointer; text-decoration: underline dotted; }
+.help p { margin: 4px 0 0; max-inline-size: 60ch; }

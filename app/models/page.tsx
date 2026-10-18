@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Help } from '../help';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -77,7 +78,7 @@ export default async function ModelsPage() {
       </header>
 
       <section className="section" aria-labelledby="st-h">
-        <div className="section-head"><h2 id="st-h">وضعیت فعلی</h2></div>
+        <div className="section-head"><h2 id="st-h">وضعیت فعلی</h2><span><Help term="auc" /> <Help term="psi" /></span></div>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>مدل</th><th>منبع پیش‌بینی</th><th className="num">آخرین امتیازدهی</th><th className="num">رانش (PSI)</th><th>ارزیابی زنده</th></tr></thead>
           <tbody>{MODEL_KEYS.map((k) => {
@@ -101,7 +102,7 @@ export default async function ModelsPage() {
       </section>
 
       <section className="section" aria-labelledby="up-h">
-        <div className="section-head"><h2 id="up-h">مدل اثر پیام (Uplift)</h2>
+        <div className="section-head"><h2 id="up-h">مدل اثر پیام (Uplift)</h2><Help term="qini" />
           <span className="muted">{uplift.champion ? <>مدل فعال <bdi dir="ltr">{uplift.champion.version}</bdi></> : 'بدون مدل فعال: کمپین‌ها با قاعده سگمنت هدف می‌گیرند'}</span></div>
         <p className="muted">به جای ارسال به همه یک سگمنت، پیش‌بینی می‌کند پیام رفتار کدام مشتری را واقعاً تغییر می‌دهد (احتمال خرید با پیام منهای بدون پیام). فقط وقتی فعال می‌شود که روی کمپین‌های اخیر بهتر از انتخاب تصادفی باشد (ضریب Qini با اطمینان بالای صفر)، و فقط برای کمپینی که حداقل اثر پیش‌بینی‌شده را بخواهد.</p>
         {uplift.latest ? (
@@ -136,7 +137,7 @@ export default async function ModelsPage() {
           </table></div></div>
         </section>
       )}
-      <p className="muted">ویژگی‌ها در SQL و نقطه‌به‌نقطه از فاکتورهای معتبر ساخته می‌شوند (GR-08). مدل فقط وقتی جایگزین قاعده می‌شود که روی داده اعتبارسنجی زمانی در همه معیارها بهتر باشد؛ مدل CLV باید پرارزش‌ترین ۱۰٪ مشتریان را هم دست‌کم به خوبی قاعده پیدا کند (GR-09).</p>
+      <p className="muted">ویژگی‌ها در SQL و نقطه‌به‌نقطه از فاکتورهای معتبر ساخته می‌شوند. مدل فقط وقتی جایگزین قاعده می‌شود که روی داده اعتبارسنجی زمانی در همه معیارها بهتر باشد؛ مدل CLV باید پرارزش‌ترین ۱۰٪ مشتریان را هم دست‌کم به خوبی قاعده پیدا کند.</p>
     </main>
   );
 }

@@ -89,7 +89,7 @@ export const SIGNAL_META: Record<InventorySignal, { label: string; tone: 'danger
   dead_stock: {
     label: 'موجودی راکد',
     tone: 'warning',
-    action: 'کالا مدتی فروش نداشته است. کمپین تخلیه فقط در صورتی که سود خالص افزایشی مثبت باشد (GR-06).',
+    action: 'کالا مدتی فروش نداشته است. کمپین تخلیه فقط در صورتی که سود خالص افزایشی مثبت باشد.',
   },
   low_velocity: {
     label: 'گردش کند',

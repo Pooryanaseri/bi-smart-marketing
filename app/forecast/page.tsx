@@ -85,7 +85,7 @@ export default async function ForecastPage() {
       <header className="topbar">
         <div>
           <h1>پیش‌بینی فروش و فصل</h1>
-          <div className="muted">{run ? `پیش‌بینی ${faDate(run.as_of)} · هفته شنبه تا جمعه · فقط فاکتورهای معتبر (GR-08)` : 'هنوز پیش‌بینی‌ای ساخته نشده است'}</div>
+          <div className="muted">{run ? `پیش‌بینی ${faDate(run.as_of)} · هفته شنبه تا جمعه · فقط فاکتورهای معتبر` : 'هنوز پیش‌بینی‌ای ساخته نشده است'}</div>
         </div>
         <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
@@ -108,7 +108,7 @@ export default async function ForecastPage() {
                 <div className="kpi-note">میانگین خطای نسبی پیش‌بینی ۱ تا ۴ هفته از ۸ نقطه شروع اخیر</div></div>
             </div>
             <div className="card"><div className="card-body"><ForecastChart actual={d.actual} forecast={rev} /></div></div>
-            {revChoice && <p className="muted">{choiceFa(revChoice, run.backtests.filter((b) => b.scope === 'seller' && b.metric === 'revenue'))} بازه ۸۰٪ از خطاهای همین روش در آزمون گذشته ساخته شده، نه از فرض. این پیش‌بینی برای برنامه‌ریزی است و در هیچ پیامی به مشتری ادعا نمی‌شود (GR-05).</p>}
+            {revChoice && <p className="muted">{choiceFa(revChoice, run.backtests.filter((b) => b.scope === 'seller' && b.metric === 'revenue'))} بازه ۸۰٪ از خطاهای همین روش در آزمون گذشته ساخته شده، نه از فرض. این پیش‌بینی برای برنامه‌ریزی است و در هیچ پیامی به مشتری ادعا نمی‌شود.</p>}
             <details className="evidence"><summary>جدول ۱۲ هفته</summary>
               <div className="table-wrap"><table>
                 <thead><tr><th>هفته از</th><th className="num">درآمد</th><th className="num">بازه ۸۰٪</th><th className="num">سود خالص</th><th className="num">تعداد</th></tr></thead>
@@ -132,7 +132,7 @@ export default async function ForecastPage() {
                   <td>{r.signal === 'covered' ? SIGNAL_FA.covered : <strong>{SIGNAL_FA[r.signal]}</strong>}</td></tr>
               ))}</tbody>
             </table></div></div>
-            <p className="muted">هشدار داشبورد است، نه پیام به مشتری (PDF §6). کالایی که داده کافی ندارد اینجا نیست.</p>
+            <p className="muted">هشدار داشبورد است، نه پیام به مشتری. کالایی که داده کافی ندارد اینجا نیست.</p>
           </section>
 
           <section className="section" aria-labelledby="c-h">

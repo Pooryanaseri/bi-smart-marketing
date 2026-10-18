@@ -218,3 +218,7 @@ table.ab th, table.ab td { white-space: normal; }
 .help { display: inline-block; font-size: 13px; color: var(--text-2); }
 .help summary { cursor: pointer; text-decoration: underline dotted; }
 .help p { margin: 4px 0 0; max-inline-size: 60ch; }
+
+/* SMS preview (item 12): the text exactly as sent, wrapped */
+.sms-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-2, var(--surface)); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: 10px; margin: 8px 0; font: inherit; direction: rtl; text-align: start; }

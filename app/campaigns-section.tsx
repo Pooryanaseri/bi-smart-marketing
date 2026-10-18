@@ -1,5 +1,6 @@
 import { decideCampaignAction, dispatchCampaignAction } from './actions';
 import { Help } from './help';
+import { sentText, smsParts } from '@/lib/sms.mjs';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import {
   CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, outcomeMeta, REASON_LABEL, type CampaignPower, STATUS_META, TRIGGER_LABEL,
@@ -7,9 +8,10 @@ import {
 } from '@/modules/action-engine';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 
-export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notice }: {
+export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notice, smsCost = 100 }: {
   campaigns: Campaign[];
   messagingEnabled: boolean;
+  smsCost?: number;
   canDecide: boolean;
   notice?: string | null;
 }) {
@@ -28,14 +30,14 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notic
         <div className="card"><div className="empty">هنوز کمپینی تعریف نشده است.</div></div>
       ) : (
         <div className="campaigns">
-          {campaigns.map((c) => <CampaignCard key={c.id} c={c} canDecide={canDecide} />)}
+          {campaigns.map((c) => <CampaignCard key={c.id} c={c} canDecide={canDecide} smsCost={smsCost} />)}
         </div>
       )}
     </section>
   );
 }
 
-function CampaignCard({ c, canDecide }: { c: Campaign; canDecide: boolean }) {
+function CampaignCard({ c, canDecide, smsCost }: { c: Campaign; canDecide: boolean; smsCost: number }) {
   const status = STATUS_META[c.status];
   const audience = c.risk?.audience;
   const estimate = c.risk?.incentive_estimate;
@@ -56,6 +58,9 @@ function CampaignCard({ c, canDecide }: { c: Campaign; canDecide: boolean }) {
         </header>
 
         <blockquote className="message">{c.message}</blockquote>
+        {c.channel === 'sms' && ['draft', 'pending_approval', 'approved'].includes(c.status) && (
+          <MessagePreview message={c.message} treated={c.risk?.audience?.treatment ?? null} smsCost={smsCost} />
+        )}
 
         {audience && (
           <div className="chips">
@@ -165,6 +170,24 @@ function UpliftSource({ u }: { u: NonNullable<IncentiveEstimate['uplift']> }) {
       منبع: هنوز کمپین سنجیده‌شده‌ای با این نوع مشوق نیست؛ عدد واردشده ({faDec(u.asserted_uplift_pp)}) با سقف {faDec(u.cap_pp ?? null)} واحد محدود شد.
       اگر این کمپین با گروه کنترل کافی سنجیده شود، کمپین‌های بعدی با همین مشوق به‌جای این فرض از نتیجه واقعی آن استفاده می‌کنند.
     </li>
+  );
+}
+
+/** What the customer receives (with the opt-out link), its SMS parts and the real message cost (item 12). */
+function MessagePreview({ message, treated, smsCost }: { message: string; treated: number | null; smsCost: number }) {
+  const text = sentText(message);
+  const p = smsParts(text), alone = smsParts(message);
+  return (
+    <details className="evidence">
+      <summary>پیش‌نمایش پیامک: {faInt(p.chars)} نویسه · {faInt(p.parts)} بخش{treated != null ? ` · هزینه حدود ${faTomanCompact(treated * p.parts * smsCost)}` : ''}</summary>
+      <pre className="sms-preview">{text}</pre>
+      <p className="muted" style={{ margin: 0 }}>
+        پیامک فارسی تا ۷۰ نویسه یک بخش است و بیشتر از آن هر ۶۷ نویسه یک بخش. پیوند لغو اشتراک که برای هر مشتری جداگانه ساخته می‌شود
+        {' '}{faInt(p.chars - alone.chars)} نویسه اضافه می‌کند. اگر سرویس پیامک شما هر بخش را جدا حساب کند، هزینه هر پیام {faInt(p.parts)} برابر
+        {' '}{faTomanCompact(smsCost)} است{treated != null ? ` و برای ${faInt(treated)} مشتری گروه آزمون حدود ${faTomanCompact(treated * p.parts * smsCost)}` : ''}.
+        برآورد سود کمپین فعلاً هزینه هر پیام را یک‌بخشی حساب می‌کند.
+      </p>
+    </details>
   );
 }
 

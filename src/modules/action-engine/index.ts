@@ -144,6 +144,12 @@ export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
   }));
 }
 
+/** Cost of one SMS part as configured (messaging_settings.cost_per_message_sms). */
+export async function getSmsCost(db: PoolClient): Promise<number> {
+  const { rows } = await db.query('SELECT cost_per_message_sms::float8 AS c FROM public.messaging_settings LIMIT 1');
+  return rows[0]?.c ?? 100;
+}
+
 export async function getMessagingEnabled(db: PoolClient): Promise<boolean> {
   const { rows } = await db.query('SELECT messaging_enabled FROM public.messaging_settings LIMIT 1');
   return rows[0]?.messaging_enabled ?? false;

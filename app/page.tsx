@@ -13,7 +13,7 @@ import {
   ERASE_NOTICE, explainSegment, getCustomerRfm, SEGMENT_META, SEGMENT_ORDER, summarizeSegments, type Segment,
 } from '@/modules/customer-intelligence';
 import { explainRule, getBasketRules } from '@/modules/recommender';
-import { getCampaigns, getMessagingEnabled } from '@/modules/action-engine';
+import { getCampaigns, getMessagingEnabled, getSmsCost } from '@/modules/action-engine';
 import { CampaignsSection } from './campaigns-section';
 import { eraseCustomerAction } from './actions';
 import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
@@ -76,6 +76,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       basket: await getBasketRules(db, asOf),
       campaigns: await getCampaigns(db),
       messagingEnabled: await getMessagingEnabled(db),
+      smsCost: await getSmsCost(db),
       // RLS returns audit rows to owners only; staff get an empty trail.
       audit: claims.seller_role === 'owner' ? await getAuditTrail(db) : null,
       quality: await getDataQuality(db),
@@ -149,7 +150,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <SuggestionsSection items={data.suggestions} summary={data.suggestionSummary} outcomes={data.suggestionOutcomes} canDecide={claims.seller_role === 'owner'} />
 
-      <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} canDecide={claims.seller_role === 'owner'} notice={notice} />
+      <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} smsCost={data.smsCost} canDecide={claims.seller_role === 'owner'} notice={notice} />
 
       <section className="section">
         <div className="section-head">

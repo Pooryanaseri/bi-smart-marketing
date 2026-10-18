@@ -64,6 +64,16 @@ const canon = (h) => lookup.get(String(h).toLowerCase().replace(/‌/g, ' ').tri
 
 export const MAX_ROWS = 5000;
 
+/** How each header of the file was understood: the field it fills, or null (ignored). For the import preview. */
+export function columnMapping(kind, text) {
+  const table = parseCsv(text);
+  if (!table.length) return [];
+  return table[0].map((h) => {
+    const f = kind === 'invoices' && canon(h) === 'code' ? 'customer_code' : canon(h);
+    return { header: String(h).trim(), field: f };
+  });
+}
+
 /** CSV text -> { rows, unknownColumns } shaped for import_batch(kind, ...). */
 export function csvToImportRows(kind, text) {
   const table = parseCsv(text);

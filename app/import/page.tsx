@@ -3,8 +3,10 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDateTime, faInt } from '@/lib/format';
-import { getBatchIssues, getRecentBatches, ISSUE_LABEL, KIND_LABEL, type ImportIssue } from '@/modules/ingestion';
-import { importCsvAction } from './actions';
+
+const daysAgo = (t: string | null) => (t ? Math.floor((Date.now() - Date.parse(t)) / 86_400_000) : null);
+import { getBatchIssues, getDataFreshness, getDataQuality, getRecentBatches, ISSUE_LABEL, KIND_LABEL, type ImportIssue } from '@/modules/ingestion';
+import { ImportWizard } from './wizard';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +27,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   const data = await withTenant(claims, async (db) => ({
     batches: await getRecentBatches(db),
     issues: selected ? await getBatchIssues(db, selected) : [],
+    quality: await getDataQuality(db), fresh: await getDataFreshness(db),
   }));
   const current = data.batches.find((b) => b.id === selected) ?? null;
 
@@ -43,17 +46,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       <section className="section">
         <div className="card"><div className="card-body">
           {isOwner ? (
-            <form action={importCsvAction} className="import-form">
-              <label htmlFor="kind">نوع داده</label>
-              <select id="kind" name="kind" className="input" defaultValue="customers" required>
-                <option value="customers">مشتریان</option>
-                <option value="products">کالاها</option>
-                <option value="invoices">فاکتورها (هر خط یک ردیف کالا)</option>
-              </select>
-              <label htmlFor="file">فایل CSV (UTF-8، حداکثر ۲ مگابایت)</label>
-              <input id="file" name="file" type="file" accept=".csv,text/csv" className="input" required />
-              <button className="btn btn-primary" type="submit">بررسی و ورود</button>
-            </form>
+            <ImportWizard issueLabel={ISSUE_LABEL} />
           ) : (
             <p className="notice">فقط مالک فروشگاه می‌تواند داده وارد کند. شما نتیجه ورودهای قبلی را می‌بینید.</p>
           )}
@@ -88,6 +81,34 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           {data.issues.length > 0 && <IssueTable issues={data.issues} />}
         </section>
       )}
+
+      <section className="section" aria-labelledby="health-h">
+        <div className="section-head"><h2 id="health-h">سلامت داده</h2><span className="muted">تحلیل‌ها فقط به اندازه داده‌ها درست‌اند</span></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th>مورد</th><th>وضعیت</th><th>یعنی چه</th></tr></thead>
+          <tbody>
+            {([
+              ['آخرین فاکتور', data.fresh.last_invoice, 3, 'اگر فروش ثبت نشود، بخش‌بندی مشتری و پیشنهادها کهنه می‌شوند.'],
+              ['آخرین ورود داده', data.fresh.last_import, 7, 'ورود منظم (مثلاً روزانه) داده‌ها را تازه نگه می‌دارد.'],
+              ['آخرین محاسبه شبانه', data.fresh.last_analytics, 2, 'بخش‌بندی و شاخص‌ها هر شب دوباره محاسبه می‌شوند.'],
+              ['آخرین پیش‌بینی فروش', data.fresh.last_forecast, 8, 'پیش‌بینی هفتگی ساخته می‌شود.'],
+              ['آخرین امتیازدهی مدل‌ها', data.fresh.last_model_score, 8, 'مدل‌ها هفتگی امتیاز می‌دهند.'],
+            ] as const).map(([label, t, max, why]) => {
+              const d = daysAgo(t);
+              return (
+                <tr key={label}><td>{label}</td>
+                  <td>{t == null ? <span className="badge warning">هرگز</span> : <span className={`badge ${d! > max ? 'warning' : 'success'}`}>{faDateTime(t)}{d! > max ? ` · ${faInt(d)} روز پیش` : ''}</span>}</td>
+                  <td className="wrap muted">{why}</td></tr>
+              );
+            })}
+            <tr><td>کالای بدون بهای تمام‌شده</td><td>{faInt(data.quality.products_without_cost)}</td><td className="wrap muted">بدون بها، سود خالص و تصمیم تخفیف ممکن نیست.</td></tr>
+            <tr><td>کالا با حاشیه منفی</td><td>{faInt(data.quality.products_negative_margin)}</td><td className="wrap muted">قیمت فروش کمتر از بها؛ درستی قیمت‌ها را بررسی کنید.</td></tr>
+            <tr><td>فاکتور با جمع ناهمخوان</td><td>{faInt(data.quality.invoices_total_mismatch)}</td><td className="wrap muted">جمع اقلام با مبلغ فاکتور یکی نیست.</td></tr>
+            <tr><td>فاکتور بدون قلم کالا</td><td>{faInt(data.quality.invoices_without_items)}</td><td className="wrap muted">برای سبد خرید و پیشنهاد کالا قابل استفاده نیست.</td></tr>
+            <tr><td>مشتری بدون راه تماس</td><td>{faInt(data.quality.customers_without_contact)}</td><td className="wrap muted">بدون موبایل یا ایمیل، پیامی نمی‌گیرد.</td></tr>
+          </tbody>
+        </table></div></div>
+      </section>
 
       <section className="section" aria-labelledby="hist-h">
         <div className="section-head"><h2 id="hist-h">ورودهای اخیر</h2></div>

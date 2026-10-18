@@ -222,3 +222,11 @@ table.ab th, table.ab td { white-space: normal; }
 /* SMS preview (item 12): the text exactly as sent, wrapped */
 .sms-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-2, var(--surface)); border: 1px solid var(--border);
   border-radius: var(--radius-md); padding: 10px; margin: 8px 0; font: inherit; direction: rtl; text-align: start; }
+
+/* import wizard (item 14) */
+.steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.steps li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); font-size: 13px; }
+.steps li.current { border-color: var(--primary, currentColor); color: inherit; font-weight: 700; }
+.steps li.done { opacity: .7; }
+.mapping { margin: 6px 0 0; padding-inline-start: 18px; columns: 2 220px; }
+.danger-text { color: var(--danger); }

@@ -56,3 +56,29 @@ export const ISSUE_LABEL: Record<string, string> = {
   inactive_product: 'کالا غیرفعال است', total_mismatch: 'جمع کل فایل با جمع محاسبه‌شده نمی‌خواند؛ جمع محاسبه‌شده ذخیره شد',
   stock_not_synced: 'موجودی این فاکتور جای دیگری ثبت شده؛ دوباره جابه‌جا نشد', row_rejected_by_database: 'پایگاه داده این ردیف را نپذیرفت',
 };
+
+/**
+ * Dry run of an import (the wizard's step 2): the real import function inside a savepoint that is rolled back,
+ * so every row gets the same checks and the same messages as a real import, and nothing is stored.
+ */
+export async function previewImport(db: PoolClient, kind: ImportKind, rows: unknown[]): Promise<{ summary: ImportSummary; issues: ImportIssue[] }> {
+  await db.query('SAVEPOINT import_preview');
+  try {
+    const summary = await importBatch(db, kind, `preview-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, rows);
+    const issues = await getBatchIssues(db, summary.batch_id, 100);
+    return { summary, issues };
+  } finally {
+    await db.query('ROLLBACK TO SAVEPOINT import_preview');
+  }
+}
+
+/** Data health: freshness of each input and output, next to data_quality_summary (shown on /import). */
+export interface DataFreshness { last_invoice: string | null; last_import: string | null; last_analytics: string | null; last_forecast: string | null; last_model_score: string | null }
+export async function getDataFreshness(db: PoolClient): Promise<DataFreshness> {
+  return (await db.query(`SELECT
+      (SELECT max(purchased_at)::text FROM public.invoices) AS last_invoice,
+      (SELECT max(finished_at)::text FROM public.import_batches) AS last_import,
+      (SELECT max(computed_at)::text FROM public.customer_metrics_daily) AS last_analytics,
+      (SELECT max(created_at)::text FROM public.sales_forecasts) AS last_forecast,
+      (SELECT max(created_at)::text FROM public.ml_runs WHERE run_type = 'score') AS last_model_score`)).rows[0];
+}

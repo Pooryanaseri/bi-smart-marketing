@@ -73,7 +73,7 @@ const FIELD_LABEL: Record<string, string> = {
   point_value_toman: 'ارزش هر امتیاز', min_redeem_points: 'حداقل امتیاز برای استفاده', min_points: 'حداقل امتیاز',
   send_time_optimization: 'ارسال در ساعت معمول خرید', fatigue_max_unanswered: 'پیام بی‌پاسخ تا استراحت',
   fatigue_cooldown_days: 'مدت استراحت مشتری', global_holdout_pct: 'سهم گروه کنترل سراسری', global_holdout_since: 'شروع گروه کنترل سراسری',
-  monthly_marketing_budget: 'بودجه ماهانه بازاریابی',
+  monthly_marketing_budget: 'بودجه ماهانه بازاریابی', owner_notify_enabled: 'اعلان به مالک', owner_notify_phone: 'شماره اعلان مالک',
   benefits: 'مزایا', timezone: 'منطقه زمانی', event_date: 'تاریخ', end_date: 'تاریخ پایان', expires_at: 'انقضا',
 };
 

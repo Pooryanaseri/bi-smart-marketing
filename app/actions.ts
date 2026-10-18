@@ -14,7 +14,7 @@ import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
-import { setDeliverySettings, setMonthlyBudget } from '@/modules/settings';
+import { setDeliverySettings, setMonthlyBudget, setOwnerNotify } from '@/modules/settings';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -237,6 +237,20 @@ export async function budgetAction(formData: FormData) {
   await withTenant(claims, (db) => setMonthlyBudget(db, budget));
   revalidatePath('/settings');
   redirect('/settings#budget-h');
+}
+
+/** Owner: a daily SMS when decisions wait (digits may be Persian; stored as +98... or 09...). */
+export async function ownerNotifyAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
+  const enabled = formData.get('enabled') === 'on';
+  const raw = String(formData.get('phone') ?? '').trim()
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[\s-]/g, '');
+  if (raw && !/^\+?[0-9]{10,15}$/.test(raw)) throw new Error('شماره همراه نامعتبر است.');
+  if (enabled && !raw) throw new Error('برای روشن کردن اعلان، شماره همراه لازم است.');
+  await withTenant(claims, (db) => setOwnerNotify(db, enabled, raw || null));
+  revalidatePath('/settings');
+  redirect('/settings#notify-h');
 }
 
 /** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */

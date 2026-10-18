@@ -34,6 +34,7 @@
     "job:train-churn": "node --env-file-if-exists=.env.local scripts/jobs/train-churn.mjs",
     "job:train-models": "node --env-file-if-exists=.env.local scripts/jobs/train-models.mjs",
     "job:train-uplift": "node --env-file-if-exists=.env.local scripts/jobs/train-uplift.mjs",
+    "job:notify-owner": "node --env-file-if-exists=.env.local scripts/jobs/notify-owner.mjs",
     "job:forecast-sales": "node --env-file-if-exists=.env.local scripts/jobs/forecast-sales.mjs",
     "job:self-correction": "node --env-file-if-exists=.env.local scripts/jobs/self-correction.mjs",
     "job:competitor-checks": "node --env-file-if-exists=.env.local scripts/jobs/competitor-checks.mjs",

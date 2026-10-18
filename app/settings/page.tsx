@@ -4,7 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { getBudgetStatus, getMarketingSettings } from '@/modules/settings';
-import { budgetAction, deliverySettingsAction } from '../actions';
+import { budgetAction, deliverySettingsAction, ownerNotifyAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +37,19 @@ export default async function SettingsPage() {
               <span>ساعت سکوت: {time(s.quiet_hours_start)} تا {time(s.quiet_hours_end)}</span>
               <span>گروه کنترل سراسری: {s.global_holdout_pct > 0 ? `${faDec(s.global_holdout_pct)}٪ از ${s.global_holdout_since ? faDate(s.global_holdout_since.slice(0, 10)) : '—'}` : 'خاموش'} (<Link href="/uplift#hold-h">تنظیم</Link>)</span>
             </div>
+          </section>
+
+          <section className="section" aria-labelledby="notify-h">
+            <div className="section-head"><h2 id="notify-h">اعلان تصمیم‌ها به مالک</h2><span className="muted">{s.owner_notify_enabled ? 'روشن' : 'خاموش'}</span></div>
+            <div className="card"><div className="card-body">
+              <form action={ownerNotifyAction} className="inline-form">
+                <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، پیامک بده</label>
+                <label htmlFor="phone">شماره همراه مالک</label>
+                <input id="phone" name="phone" inputMode="tel" dir="ltr" defaultValue={s.owner_notify_phone ?? ''} disabled={!owner} placeholder="09121234567" />
+                {owner && <button type="submit" className="btn">ذخیره</button>}
+              </form>
+              <p className="muted" style={{ marginBlockEnd: 0 }}>پیامک فقط شمار موارد و پیوند صفحه «امروز چه کنم؟» را دارد و هیچ اطلاعاتی از مشتریان در آن نیست؛ روزی یک بار. تأیید از گوشی در همان صفحه انجام می‌شود.</p>
+            </div></div>
           </section>
 
           <section className="section" aria-labelledby="budget-h">

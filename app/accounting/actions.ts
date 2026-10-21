@@ -103,7 +103,7 @@ export async function moneyAction(fd: FormData) {
     if (!['receipt', 'payment', 'transfer', 'capital', 'owner_draw'].includes(kind)) throw Object.assign(new Error('input'), { code: '22023' });
     await postMoney(db, { kind, idempotency_key: text(fd.get('key'), 80), date: isoDate(fd.get('date')), amount: amount(fd.get('amount')),
       account_id: uuidOrNull(fd.get('account_id')), to_account_id: uuidOrNull(fd.get('to_account_id')), customer_id: uuidOrNull(fd.get('customer_id')),
-      supplier_id: uuidOrNull(fd.get('supplier_id')), note: text(fd.get('note')) });
+      supplier_id: uuidOrNull(fd.get('supplier_id')), note: text(fd.get('note')), fee: kind === 'transfer' ? amount(fd.get('fee')) : 0 });
     return `ok=${kind}`;
   });
 }

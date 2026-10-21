@@ -442,3 +442,36 @@ test('0066: cash on delivery is owed by the courier, not the gateway; a changed 
     await balanced();
   });
 });
+
+test('0067: a transfer with a fee empties the gateway in one entry; fee rules; reversal undoes it', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const pr = await product();
+    const commit = async () => { await db.query('SET CONSTRAINTS ALL IMMEDIATE'); await db.query('SET CONSTRAINTS ALL DEFERRED'); };
+    const bal = async (code) => Number((await q1(`SELECT coalesce(sum(l.debit - l.credit), 0) AS b FROM public.acc_lines l
+      JOIN public.acc_accounts a ON a.id = l.account_id WHERE a.code = $1`, [code])).b);
+    const id = async (code) => (await q1('SELECT id FROM public.acc_accounts WHERE code = $1', [code])).id;
+    await db.query('SELECT public.acc_init()');
+    await r('SELECT public.import_batch($1, $2, $3::jsonb) AS r', ['invoices', key(), JSON.stringify([{ order_number: 'FEE-1', status: 'completed',
+      purchased_at: new Date().toISOString(), shipping_cost: 0, tax_amount: 0, items: [{ sku: pr.sku, quantity: 1, unit_price: 200000 }] }])]);
+    await commit();
+    assert.equal(await bal('1107'), 200000);
+    const bank = await id('1102');
+    const fee0 = await bal('6105'); const bank0 = await bal('1102');
+    const money = (p) => q1('SELECT public.acc_money($1::jsonb) AS id', [JSON.stringify({ kind: 'transfer', idempotency_key: key(), ...p })]);
+    // the gateway pays out 198,000 of the 200,000 it holds
+    const tr = await money({ account_id: await id('1107'), to_account_id: bank, amount: 200000, fee: 2000 });
+    assert.equal(await bal('1107'), 0, 'the clearing account is exactly zero');
+    assert.equal(await bal('1102') - bank0, 198000);
+    assert.equal(await bal('6105') - fee0, 2000, 'the fee is an expense');
+    assert.equal((await q1('SELECT count(*)::int AS n FROM public.acc_lines WHERE entry_id = $1', [tr.id])).n, 3, 'one document');
+    // refusals
+    await expectSqlError(db, 'SELECT public.acc_money($1::jsonb)', [JSON.stringify({ kind: 'transfer', idempotency_key: key(), account_id: bank, to_account_id: await id('1101'), amount: 1000, fee: 1000 })], '22023');
+    await expectSqlError(db, 'SELECT public.acc_money($1::jsonb)', [JSON.stringify({ kind: 'transfer', idempotency_key: key(), account_id: bank, to_account_id: await id('1101'), amount: 1000, fee: -5 })], '22023');
+    await expectSqlError(db, 'SELECT public.acc_money($1::jsonb)', [JSON.stringify({ kind: 'capital', idempotency_key: key(), account_id: bank, amount: 1000, fee: 10 })], '22023');
+    // the generic reversal undoes all three lines
+    await db.query('SELECT public.acc_reverse_entry($1, $2)', [tr.id, 'اشتباه']);
+    assert.equal(await bal('1107'), 200000);
+    assert.equal(await bal('6105'), fee0);
+    await balanced();
+  });
+});

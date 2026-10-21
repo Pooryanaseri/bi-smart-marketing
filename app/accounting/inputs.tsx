@@ -2,7 +2,7 @@
 
 import { useState, type MouseEvent } from 'react';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
-import { expenseAction } from './actions';
+import { expenseAction, moneyAction } from './actions';
 
 // Inputs for people who type amounts all day: Persian digits with thousands separators as they type
 // (۱٬۲۵۰٬۰۰۰ تومان), Jalali dates picked from day/month/year, and a confirmation before anything is undone.
@@ -117,6 +117,53 @@ export function ExpenseForm({ formKey, expenseAccounts, money, suppliers }: {
       <label className="acc-field" htmlFor="exp-note"><span>توضیح</span><input id="exp-note" name="note" className="input" maxLength={200} /></label>
       <JalaliDateField id="exp-date" label="تاریخ" name="date" />
       <button className="btn btn-primary" type="submit">ثبت هزینه</button>
+    </form>
+  );
+}
+
+/**
+ * Transfer between money accounts. The gateway, the courier or the bank may keep a fee: the amount leaves the
+ * source, amount − fee arrives, the fee is booked as «کارمزد بانک و درگاه» in the same document.
+ */
+export function TransferForm({ formKey, from, to }: {
+  formKey: string; from: { id: string; label: string; balance: number }[]; to: { id: string; label: string }[];
+}) {
+  const [src, setSrc] = useState('');
+  const [amt, setAmt] = useState('');
+  const [fee, setFee] = useState('');
+  const bal = from.find((a) => a.id === src)?.balance;
+  const arrives = Number(amt || 0) - Number(fee || 0);
+  return (
+    <form action={moneyAction} className="card card-body acc-form">
+      <h3>انتقال بین حساب‌ها</h3>
+      <input type="hidden" name="kind" value="transfer" /><input type="hidden" name="key" value={formKey} />
+      <label className="acc-field" htmlFor="tr-from"><span>از</span>
+        <select id="tr-from" name="account_id" className="input" required value={src} onChange={(e) => setSrc(e.target.value)}>
+          <option value="" disabled>انتخاب کنید</option>
+          {from.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+      </label>
+      {bal !== undefined && (
+        <p className="muted acc-mini">مانده: {grouped(String(Math.max(0, Math.round(bal))))} تومان
+          {bal > 0 && <> · <button type="button" className="btn" onClick={() => setAmt(String(Math.round(bal)))}>کل مانده</button></>}
+        </p>
+      )}
+      <label className="acc-field" htmlFor="tr-to"><span>به</span>
+        <select id="tr-to" name="to_account_id" className="input" required defaultValue="">
+          <option value="" disabled>انتخاب کنید</option>
+          {to.filter((o) => o.id !== src).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+      </label>
+      <AmountField id="tr-amount" label="مبلغ (از حساب مبدأ)" name="amount" value={amt} onChange={setAmt} required />
+      <AmountField id="tr-fee" label="کارمزد کسرشده (اگر هست)" name="fee" value={fee} onChange={setFee} />
+      {Number(fee || 0) > 0 && (
+        <p className={arrives > 0 ? 'muted acc-mini' : 'notice danger-notice'} role="status">
+          {arrives > 0 ? <>به مقصد می‌رسد: {grouped(String(arrives))} تومان · کارمزد به هزینه «کارمزد بانک و درگاه»</> : 'کارمزد باید کمتر از مبلغ باشد.'}
+        </p>
+      )}
+      <label className="acc-field" htmlFor="tr-note"><span>توضیح</span><input id="tr-note" name="note" className="input" maxLength={200} /></label>
+      <JalaliDateField id="tr-date" label="تاریخ" name="date" />
+      <button className="btn btn-primary" type="submit" disabled={Number(fee || 0) > 0 && arrives <= 0}>ثبت انتقال</button>
     </form>
   );
 }

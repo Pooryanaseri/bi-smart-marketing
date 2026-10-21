@@ -14,7 +14,7 @@ import {
   stockCountAction, supplierAction, voidChequeAction, voidPurchaseAction, voidSaleAction,
 } from './actions';
 import { OpeningForm, PurchaseForm, SaleForm } from './forms';
-import { AmountField, ConfirmSubmit, ExpenseForm, JalaliDateField } from './inputs';
+import { AmountField, ConfirmSubmit, ExpenseForm, JalaliDateField, TransferForm } from './inputs';
 
 export const dynamic = 'force-dynamic';
 
@@ -169,14 +169,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
               <Note /><DateInput />
               <button className="btn btn-primary" type="submit">ثبت پرداخت</button>
             </form>
-            <form action={moneyAction} className="card card-body acc-form">
-              <h3>انتقال بین حساب‌ها</h3>
-              <input type="hidden" name="kind" value="transfer" /><input type="hidden" name="key" value={`tr-${key}`} />
-              <Select name="account_id" label="از" options={allMoney.map((m) => ({ id: m.id, label: m.name }))} />
-              <Select name="to_account_id" label="به" options={money.map((m) => ({ id: m.id, label: m.name }))} />
-              <Amount name="amount" label="مبلغ" /><Note /><DateInput />
-              <button className="btn btn-primary" type="submit">ثبت انتقال</button>
-            </form>
+            <TransferForm key={`tr-${key}`} formKey={`tr-${key}`} to={money.map((m) => ({ id: m.id, label: m.name }))}
+              from={allMoney.map((m) => ({ id: m.id, label: m.name, balance: d.balances.find((b) => b.account_id === m.id)?.balance ?? 0 }))} />
             {owner && (
               <form action={moneyAction} className="card card-body acc-form">
                 <h3>آورده یا برداشت مالک</h3>

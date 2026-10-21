@@ -475,3 +475,70 @@ test('0067: a transfer with a fee empties the gateway in one entry; fee rules; r
     await balanced();
   });
 });
+
+test('0069: a recurring expense is booked by the worker on its day, once per month; a reversed one is not rebooked; digest counts', async () => {
+  const { duePeriods } = await import('../scripts/jobs/accounting-autopilot.mjs');
+  assert.deepEqual(duePeriods('2026-10-21', 31), [{ period: '1405-06', date: '2026-09-22' }], 'day 31 in a 30-day Mehr = 30 Mehr, not yet');
+  assert.deepEqual(duePeriods('2026-10-21', 1).map((p) => p.period), ['1405-06', '1405-07']);
+  assert.deepEqual(duePeriods('2026-03-25', 30), [{ period: '1404-12', date: '2026-03-20' }], '29-day Esfand');
+  const WORKER = { sub: '00000000-0000-0000-0000-00000000a0c9', role: 'authenticated', seller_id: A };
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query('SELECT public.acc_init()');
+    const rent = (await q1("SELECT id FROM public.acc_accounts WHERE code = '6101'")).id;
+    const cash = (await q1("SELECT id FROM public.acc_accounts WHERE code = '1101'")).id;
+    const bal = async (id) => Number((await q1('SELECT coalesce(sum(debit - credit), 0) AS b FROM public.acc_lines WHERE account_id = $1', [id])).b);
+    const rule = (await q1('SELECT public.acc_create_recurring($1::jsonb) AS id', [JSON.stringify({ title: 'اجاره مغازه', account_id: rent,
+      amount: '۱۵٬۰۰۰٬۰۰۰', day: '1', paid_from: cash, starts_on: '2026-08-01' })])).id;
+    await expectSqlError(db, 'SELECT public.acc_create_recurring($1::jsonb)', [JSON.stringify({ title: 'x', account_id: rent, amount: 1, day: '1', paid_from: cash })], '22023');
+    await expectSqlError(db, 'SELECT public.acc_autopilot_rules()', [], '42501');
+    const asWorker = async (fn) => {
+      await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(WORKER)]);
+      try { return await asRole(db, 'app_worker', fn); }
+      finally { await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]); }
+    };
+    const post = (period, date) => asWorker(() => q1('SELECT public.acc_autopilot_post_recurring($1, $2, $3::date) AS s', [rule, period, date])).then((r) => r.s);
+    const rent0 = await bal(rent);
+    assert.equal(await post('1405-06', '2026-08-23'), 'posted');
+    assert.equal(await post('1405-06', '2026-08-23'), 'already', 'a month once');
+    assert.equal(await post('1405-07', '2026-09-23'), 'posted');
+    assert.equal(await post('1405-05', '2026-07-23'), 'not_yet', 'before the rule started');
+    assert.equal(await post('1405-09', '2099-01-01'), 'not_yet', 'never in the future');
+    assert.equal(await bal(rent) - rent0, 30000000);
+    const r = await q1('SELECT last_period, last_entry_id, last_error FROM public.acc_recurring WHERE id = $1', [rule]);
+    assert.equal(r.last_period, '1405-07');
+    // the owner reverses Mehr's rent (paid another way): the worker does not book it again
+    await db.query('SELECT public.acc_reverse_entry($1, $2)', [r.last_entry_id, 'پرداخت دستی']);
+    assert.equal(await post('1405-07', '2026-09-23'), 'already');
+    assert.equal(await bal(rent) - rent0, 15000000);
+    // a locked month: booked on the first open day, as a system posting (not the staff 7-day window)
+    await asRole(db, 'none', () => db.query("UPDATE public.acc_settings SET locked_until = '2026-10-10' WHERE seller_id = $1", [A]));
+    const util = (await q1("SELECT id FROM public.acc_accounts WHERE code = '6106'")).id;
+    const rule2 = (await q1('SELECT public.acc_create_recurring($1::jsonb) AS id', [JSON.stringify({ title: 'قبض‌ها', account_id: util,
+      amount: 400000, day: '1', paid_from: cash, starts_on: '2026-08-01' })])).id;
+    const post2 = (period, date) => asWorker(() => q1('SELECT public.acc_autopilot_post_recurring($1, $2, $3::date) AS s', [rule2, period, date])).then((x) => x.s);
+    assert.equal(await post2('1405-07', '2026-09-23'), 'posted');
+    const e2 = await q1('SELECT e.entry_date::text AS d FROM public.acc_recurring r JOIN public.acc_entries e ON e.id = r.last_entry_id WHERE r.id = $1', [rule2]);
+    assert.equal(e2.d, '2026-10-11', 'inside the locked period: the day after the lock');
+    // a failure is kept on the rule (its expense account was turned off), never raised
+    await db.query('SELECT public.acc_set_account_active($1, false)', [util]);
+    assert.equal(await post2('1405-08', '2026-10-23'), 'not_yet', 'not due yet');
+    await asRole(db, 'none', () => db.query("UPDATE public.acc_recurring SET last_period = NULL WHERE id = $1", [rule2]));
+    await db.query("SELECT public.acc_set_recurring_active($1, true)", [rule2]);
+    const rule3 = (await q1('SELECT public.acc_create_recurring($1::jsonb) AS id', [JSON.stringify({ title: 'شارژ ساختمان', account_id: rent,
+      amount: 100000, day: '2', paid_from: cash, starts_on: '2026-08-01' })])).id;
+    await db.query('SELECT public.acc_set_account_active($1, false)', [rent]);
+    assert.equal(await asWorker(() => q1('SELECT public.acc_autopilot_post_recurring($1, $2, $3::date) AS s', [rule3, '1405-07', '2026-09-24'])).then((x) => x.s), 'error');
+    assert.match((await q1('SELECT last_error FROM public.acc_recurring WHERE id = $1', [rule3])).last_error, /^1405-07: account .* is inactive/);
+    // the morning SMS counts an open cheque due tomorrow and the failed booking
+    await db.query('SELECT public.acc_cheque($1::jsonb)', [JSON.stringify({ direction: 'received', idempotency_key: key(), cheque_number: '123', amount: 1000,
+      due_date: new Date(Date.now() + 864e5).toISOString().slice(0, 10), customer_id: await customer() })]);
+    await asRole(db, 'none', () => db.query("UPDATE public.messaging_settings SET owner_notify_enabled = true, owner_notify_phone = '09120000000' WHERE seller_id = $1", [A]));
+    const sum = await asWorker(async () => (await q1('SELECT summary FROM public.claim_owner_digest(current_date)')).summary);
+    assert.equal(Number(sum.cheques_due), 1, JSON.stringify(sum));
+    assert.ok(Number(sum.acc_problems) >= 1, JSON.stringify(sum));
+    const { digestText } = await import('../scripts/jobs/notify-owner.mjs');
+    assert.match(digestText(sum, 'https://shop.example.ir'), /چک با سررسید نزدیک[\s\S]*\nحسابداری: https:\/\/shop\.example\.ir\/accounting\?tab=cheques$/);
+    await db.query('SELECT public.acc_set_account_active($1, true)', [rent]);
+    await balanced();
+  });
+});

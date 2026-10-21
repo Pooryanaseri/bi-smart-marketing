@@ -2,7 +2,7 @@
 
 import { useState, type MouseEvent } from 'react';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
-import { expenseAction, moneyAction } from './actions';
+import { expenseAction, moneyAction, recurringAction } from './actions';
 
 // Inputs for people who type amounts all day: Persian digits with thousands separators as they type
 // (۱٬۲۵۰٬۰۰۰ تومان), Jalali dates picked from day/month/year, and a confirmation before anything is undone.
@@ -164,6 +164,54 @@ export function TransferForm({ formKey, from, to }: {
       <label className="acc-field" htmlFor="tr-note"><span>توضیح</span><input id="tr-note" name="note" className="input" maxLength={200} /></label>
       <JalaliDateField id="tr-date" label="تاریخ" name="date" />
       <button className="btn btn-primary" type="submit" disabled={Number(fee || 0) > 0 && arrives <= 0}>ثبت انتقال</button>
+    </form>
+  );
+}
+
+/** A fixed monthly expense (rent, salary, internet) the nightly worker books by itself on its day of the Jalali month. */
+export function RecurringForm({ expenseAccounts, money, suppliers }: {
+  expenseAccounts: { id: string; label: string }[]; money: { id: string; label: string }[]; suppliers: { id: string; label: string }[];
+}) {
+  const [mode, setMode] = useState<'paid' | 'owed'>('paid');
+  return (
+    <form action={recurringAction} className="card card-body acc-form">
+      <h3>هزینه ثابت ماهانه (ثبت خودکار)</h3>
+      <p className="muted acc-mini">یک بار تعریف کنید؛ هر ماه در همان روز خودکار ثبت می‌شود. از ماه بعد اگر روزش در این ماه گذشته باشد.</p>
+      <input type="hidden" name="mode" value={mode} />
+      <label className="acc-field" htmlFor="rec-title"><span>عنوان</span><input id="rec-title" name="title" className="input" required minLength={2} maxLength={80} placeholder="اجاره مغازه" /></label>
+      <label className="acc-field" htmlFor="rec-acc"><span>بابت</span>
+        <select id="rec-acc" name="account_id" className="input" required defaultValue="">
+          <option value="" disabled>انتخاب کنید (اجاره، حقوق، …)</option>
+          {expenseAccounts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+      </label>
+      <AmountField id="rec-amount" label="مبلغ ماهانه" name="amount" required />
+      <label className="acc-field" htmlFor="rec-day"><span>روز ماه (شمسی)</span>
+        <select id="rec-day" name="day" className="input" required defaultValue="1">
+          {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{faNum(i + 1)}</option>)}
+        </select>
+      </label>
+      <fieldset className="acc-choice"><legend>پرداخت</legend>
+        <label><input type="radio" checked={mode === 'paid'} onChange={() => setMode('paid')} /> از حساب پرداخت می‌شود</label>
+        <label><input type="radio" checked={mode === 'owed'} onChange={() => setMode('owed')} disabled={!suppliers.length} /> بدهی به تأمین‌کننده می‌شود</label>
+      </fieldset>
+      {mode === 'paid' ? (
+        <label className="acc-field" htmlFor="rec-from"><span>از حساب</span>
+          <select id="rec-from" name="paid_from" className="input" required defaultValue="">
+            <option value="" disabled>انتخاب کنید</option>
+            {money.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      ) : (
+        <label className="acc-field" htmlFor="rec-sup"><span>بدهی به</span>
+          <select id="rec-sup" name="supplier_id" className="input" required defaultValue="">
+            <option value="" disabled>انتخاب کنید</option>
+            {suppliers.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      )}
+      <p className="muted acc-mini">روزهای ۳۱ در ماه‌های ۳۰ روزه، روز آخر ماه ثبت می‌شود.</p>
+      <button className="btn btn-primary" type="submit">ذخیره</button>
     </form>
   );
 }

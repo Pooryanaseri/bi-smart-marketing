@@ -14,13 +14,16 @@ import { providerFromEnv } from '../lib/sms-providers.mjs';
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c7';
 const FA = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 const LABELS = [['campaigns', 'کمپین'], ['suggestions', 'پیشنهاد'], ['bundles', 'باندل'], ['corrections', 'اصلاح خودکار'], ['referrals', 'معرفی'],
-  ['held_back', 'کمپین ارسال‌نشده']];
+  ['held_back', 'کمپین ارسال‌نشده'], ['cheques_due', 'چک با سررسید نزدیک'], ['acc_problems', 'ثبت ناموفق در حسابداری']];
+const ACCOUNTING = ['cheques_due', 'acc_problems'];
 
 /** The digest text (pure, tested). */
 export function digestText(summary, baseUrl) {
   const parts = LABELS.filter(([k]) => Number(summary[k]) > 0).map(([k, fa]) => `${FA(summary[k])} ${fa}`);
   const total = LABELS.reduce((a, [k]) => a + Number(summary[k] ?? 0), 0);
-  return `${FA(total)} مورد منتظر تصمیم شماست: ${parts.join('، ')}.\nبررسی: ${String(baseUrl).replace(/\/$/, '')}/today`;
+  const base = String(baseUrl).replace(/\/$/, '');
+  const books = ACCOUNTING.some((k) => Number(summary[k]) > 0) ? `\nحسابداری: ${base}/accounting?tab=${Number(summary.cheques_due) > 0 ? 'cheques' : 'reports'}` : '';
+  return `${FA(total)} مورد منتظر تصمیم شماست: ${parts.join('، ')}.\nبررسی: ${base}/today${books}`;
 }
 
 export async function runSeller(client, sellerId, day, { provider, baseUrl }) {

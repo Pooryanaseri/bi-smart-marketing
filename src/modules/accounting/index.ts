@@ -137,6 +137,7 @@ const call = async (db: PoolClient, fn: string, arg: unknown) => (await db.query
 export const postSale = (db: PoolClient, p: unknown) => call(db, 'acc_sale', p);
 export const postPurchase = (db: PoolClient, p: unknown) => call(db, 'acc_purchase', p);
 export const postExpense = (db: PoolClient, p: unknown) => call(db, 'acc_expense', p);
+export const createRecurring = (db: PoolClient, p: unknown) => call(db, 'acc_create_recurring', p);
 export const postMoney = (db: PoolClient, p: unknown) => call(db, 'acc_money', p);
 export const postCheque = (db: PoolClient, p: unknown) => call(db, 'acc_cheque', p);
 export const postOpening = (db: PoolClient, p: unknown) => call(db, 'acc_opening', p);
@@ -242,4 +243,19 @@ export function accountingError(e: unknown): keyof typeof ACC_ERRORS {
   if (err.code === 'P0002') return 'not_found';
   if (err.code === '22P02' || err.code === '22007' || err.code === '22008') return 'value';
   return 'failed';
+}
+
+/** Recurring expenses (0069): booked by the nightly worker on their day of the Jalali month. Owner only. */
+export interface RecurringRow { id: string; title: string; account: string; amount: number; day_of_month: number; source: string; active: boolean;
+  last_period: string | null; last_error: string | null }
+export async function getRecurring(db: PoolClient): Promise<RecurringRow[]> {
+  return (await db.query(`SELECT r.id, r.title, a.name AS account, r.amount::float8 AS amount, r.day_of_month, coalesce(m.name, s.name) AS source,
+      r.active, r.last_period, r.last_error
+    FROM public.acc_recurring r JOIN public.acc_accounts a ON a.seller_id = r.seller_id AND a.id = r.expense_account_id
+    LEFT JOIN public.acc_accounts m ON m.seller_id = r.seller_id AND m.id = r.paid_from
+    LEFT JOIN public.suppliers s ON s.seller_id = r.seller_id AND s.id = r.supplier_id
+    ORDER BY r.active DESC, r.day_of_month, r.title`)).rows;
+}
+export async function setRecurringActive(db: PoolClient, id: string, active: boolean) {
+  await db.query('SELECT public.acc_set_recurring_active($1, $2)', [id, active]);
 }

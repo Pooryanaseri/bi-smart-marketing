@@ -8,7 +8,7 @@ import { withTenant } from '@/lib/db';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import {
   accountingError, cashClose, createAccount, createSupplier, postCheque, postExpense, postMoney, postOpening, postPurchase, postSale,
-  postStockCount, reconcileStock, retryImported, reverseEntry, setLock, settleCheque, voidCheque, voidPurchase, voidSale,
+  createRecurring, postStockCount, reconcileStock, setRecurringActive, retryImported, reverseEntry, setLock, settleCheque, voidCheque, voidPurchase, voidSale,
 } from '@/modules/accounting';
 
 // Every accounting form posts here. The database decides what is allowed (role, balance, lock date);
@@ -223,4 +223,21 @@ export async function reconcileStockAction(fd: FormData) {
 /** Owner: book again the imported sales that could not be booked (e.g. after moving the lock date). */
 export async function retryImportedAction() {
   await run('reports', async (db) => `ok=retried&d=${await retryImported(db)}`);
+}
+
+/** Owner: a fixed monthly expense the worker books by itself (rent, salary, internet). */
+export async function recurringAction(fd: FormData) {
+  await run('setup', async (db) => {
+    const owed = fd.get('mode') === 'owed';
+    await createRecurring(db, { title: text(fd.get('title'), 80), account_id: uuidOrNull(fd.get('account_id')), amount: amount(fd.get('amount')),
+      day: digits(fd.get('day')).replace(/\D/g, '').slice(0, 2), paid_from: owed ? null : uuidOrNull(fd.get('paid_from')), supplier_id: owed ? uuidOrNull(fd.get('supplier_id')) : null });
+    return 'ok=recurring';
+  });
+}
+
+export async function recurringActiveAction(fd: FormData) {
+  await run('setup', async (db) => {
+    await setRecurringActive(db, String(uuidOrNull(fd.get('id'))), fd.get('active') === 'true');
+    return 'ok=recurring_state';
+  });
 }

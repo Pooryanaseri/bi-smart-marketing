@@ -1,25 +1,38 @@
 import { NextResponse } from 'next/server';
-import { pingDatabase } from '@/lib/db';
+import { pingDatabase, schedulerHeartbeat } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 // Open to an uptime monitor without login, so a flood must not take the pool's connections:
 // one database ping per 5 seconds at most, shared by concurrent requests.
-let last: { at: number; result: Promise<{ ok: boolean; ms: number }> } | null = null;
+type Ping = { ok: boolean; ms: number; worker?: { minutes_since: number | null; failing: string[] } };
+let last: { at: number; result: Promise<Ping> } | null = null;
 
-function ping(): Promise<{ ok: boolean; ms: number }> {
+// once the built-in scheduler (npm run worker) has run, a worker silent for longer than this is an outage:
+// it can no longer alert by itself, so the uptime monitor watching this endpoint does
+const WORKER_STALE_MIN = 15;
+
+function ping(): Promise<Ping> {
   const now = Date.now();
   if (!last || now - last.at > 5_000) {
     const t0 = now;
-    last = { at: now, result: pingDatabase().then(() => ({ ok: true, ms: Date.now() - t0 }), () => ({ ok: false, ms: Date.now() - t0 })) };
+    last = { at: now, result: pingDatabase().then(
+      async () => ({ ok: true, ms: Date.now() - t0, worker: await schedulerHeartbeat().catch(() => undefined) }),
+      () => ({ ok: false, ms: Date.now() - t0 })) };
   }
   return last.result;
 }
 
-/** GET /api/health — liveness for an uptime monitor: the app answers and the database answers. No data. */
+/**
+ * GET /api/health — liveness for an uptime monitor: the app and the database answer, and the background worker
+ * beats (when it has ever run). No data: counts, minutes and job names only.
+ */
 export async function GET() {
   const r = await ping();
-  return r.ok
-    ? NextResponse.json({ ok: true, db: true, ms: r.ms }, { headers: { 'cache-control': 'no-store' } })
-    : NextResponse.json({ ok: false, db: false }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  const headers = { 'cache-control': 'no-store' };
+  if (!r.ok) return NextResponse.json({ ok: false, db: false }, { status: 503, headers });
+  const m = r.worker?.minutes_since;
+  const workerOk = m === null || m === undefined || m <= WORKER_STALE_MIN;
+  const worker = r.worker ? { ok: workerOk, minutes_since: m, failing: r.worker.failing } : undefined;
+  return NextResponse.json({ ok: workerOk, db: true, ms: r.ms, worker }, { status: workerOk ? 200 : 503, headers });
 }

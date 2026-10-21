@@ -43,6 +43,7 @@ npm run db:login-roles          # رمز کاربران ورود app_runtime و 
 npm run seed                    # داده نمونه فارسی (idempotent)
 npm run job:affinity -- --as-of=2026-10-01   # ذخیره قواعد فعال سبد خرید
 npm run demo:campaigns          # اجرای سه کمپین نمونه از مسیر واقعی گردش کار
+npm run worker                    # زمان‌بند داخلی: همه کارها سر وقت خودشان (جایگزین cron دستی؛ docs/automation.md)
 npm run job:nightly               # عکس شبانه RFM/موجودی + قواعد سبد خرید (هر شب یک بار)
 MESSAGING_ENABLED=true npm run job:outbox    # ارسال صف پیام‌ها (پیش‌فرض: sandbox → .outbox/sandbox.jsonl)
 npm run audit:rls               # ممیزی RLS — باید RESULT: PASS بدهد
@@ -55,6 +56,7 @@ DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
 
 | فرمان | کار |
 |---|---|
+| `npm run worker` / `worker:once` | زمان‌بند داخلی (`0068`): همه کارهای پس‌زمینه سر وقت خودشان، بدون اجرای دوباره، با جبران نوبت جامانده و تلاش دوباره؛ جزئیات در [docs/automation.md](docs/automation.md) |
 | `npm run migrate` / `migrate:down` / `migrate:status` | اعمال / برگرداندن آخرین / وضعیت migrationها |
 | `npm run seed` | upsert داده نمونه؛ فقط روی پایگاه داده محلی |
 | `npm run demo:campaigns` | کمپین‌های نمونه: بازگشت (سنجیده‌شده)، تخفیف VIP (رد با GR-06)، فروش مکمل (منتظر تأیید شما) |

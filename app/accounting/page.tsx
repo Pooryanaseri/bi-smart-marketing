@@ -7,14 +7,14 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import {
   ACC_ERRORS, getAccounts, getCheques, getCustomerOptions, getLedger, getLockDate, getMoneyBalances, getPartyBalances, getProfitLoss,
-  getImportedSummary, getPurchases, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
+  getImportedSummary, getPurchases, getRecurring, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
 } from '@/modules/accounting';
 import {
-  accountAction, cashCloseAction, chequeAction, lockAction, moneyAction, reconcileStockAction, retryImportedAction, reverseEntryAction, settleChequeAction,
+  accountAction, cashCloseAction, recurringActiveAction, chequeAction, lockAction, moneyAction, reconcileStockAction, retryImportedAction, reverseEntryAction, settleChequeAction,
   stockCountAction, supplierAction, voidChequeAction, voidPurchaseAction, voidSaleAction,
 } from './actions';
 import { OpeningForm, PurchaseForm, SaleForm } from './forms';
-import { AmountField, ConfirmSubmit, ExpenseForm, JalaliDateField, TransferForm } from './inputs';
+import { AmountField, ConfirmSubmit, ExpenseForm, JalaliDateField, RecurringForm, TransferForm } from './inputs';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,7 @@ const KIND_FA: Record<string, string> = {
 const OK_FA: Record<string, string> = {
   sale: 'فاکتور فروش ثبت شد.', purchase: 'خرید ثبت شد.', expense: 'هزینه ثبت شد.', receipt: 'دریافت از مشتری ثبت شد.', payment: 'پرداخت ثبت شد.',
   transfer: 'انتقال ثبت شد.', capital: 'آورده ثبت شد.', owner_draw: 'برداشت مالک ثبت شد.', cheque: 'چک ثبت شد.', cheque_clear: 'وصول چک ثبت شد.',
-  cheque_bounce: 'برگشت چک ثبت شد؛ بدهی به حساب طرف برگشت.', count: 'شمارش ثبت شد.', close: 'صندوق بسته شد.', supplier: 'تأمین‌کننده اضافه شد.',
+  cheque_bounce: 'برگشت چک ثبت شد؛ بدهی به حساب طرف برگشت.', count: 'شمارش ثبت شد.', close: 'صندوق بسته شد.', supplier: 'تأمین‌کننده اضافه شد.', recurring: 'هزینه ثابت ذخیره شد؛ از این پس خودکار ثبت می‌شود.', recurring_state: 'وضعیت هزینه ثابت تغییر کرد.',
   returned: 'مرجوعی ثبت شد: کالا به انبار و پول از همان حساب‌ها برگشت.', cancelled: 'فاکتور ابطال شد.', purchase_void: 'خرید ابطال شد.',
   reversed: 'سند برگشت خورد.', account: 'حساب اضافه شد.', lock: 'تاریخ قفل دفاتر ثبت شد.', opening: 'مانده‌های افتتاحیه ثبت شد.',
   cheque_void: 'چک باطل شد.', reconciled: 'حساب موجودی کالا با انبار تطبیق داده شد.', retried: 'فروش‌های واردشده دوباره ثبت شدند.',
@@ -83,7 +83,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
         ledger: ledgerKey ? { kind: ledgerKey[1], id: ledgerKey[2], rows: await getLedger(db, { [ledgerKey[1]]: ledgerKey[2] }, from, to) } : null,
       };
     }
-    return { ...base, products: await getSaleProducts(db), customers: await getCustomerOptions(db), lock: await getLockDate(db) };
+    return { ...base, products: await getSaleProducts(db), customers: await getCustomerOptions(db), lock: await getLockDate(db), recurring: await getRecurring(db) };
   });
 
   const allMoney = d.accounts.filter((a) => ['cash', 'bank', 'pos'].includes(a.kind) && a.active).map((a) => ({ id: a.id, name: a.name, kind: a.kind, code: a.code }));
@@ -423,7 +423,26 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
               <button className="btn btn-primary" type="submit">ثبت قفل</button>
             </form>
             <SupplierForm back="setup" />
+            <RecurringForm expenseAccounts={expenseAccounts.map((a) => ({ id: a.id, label: a.name }))}
+              money={money.map((m) => ({ id: m.id, label: m.name }))} suppliers={supplierOpts} />
           </div>
+          {'recurring' in d && d.recurring.length > 0 && (
+            <>
+              <h3>هزینه‌های ثابت ماهانه</h3>
+              <div className="card"><div className="table-wrap"><table>
+                <thead><tr><th>عنوان</th><th>بابت</th><th className="num">مبلغ</th><th>روز ماه</th><th>پرداخت</th><th>آخرین ثبت</th><th /></tr></thead>
+                <tbody>{d.recurring.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.title}{!r.active && <span className="muted"> · متوقف</span>}
+                      {r.last_error && <div className="danger-text acc-mini">ثبت نشد: {r.last_error}</div>}</td>
+                    <td>{r.account}</td><td className="num">{faInt(r.amount)}</td><td>{faInt(r.day_of_month)}</td><td>{r.source}</td>
+                    <td>{r.last_period ? r.last_period.replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[Number(x)]).replace('-', '/') : '—'}</td>
+                    <td><form action={recurringActiveAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="active" value={String(!r.active)} />
+                      <button className="btn" type="submit">{r.active ? 'توقف' : 'ادامه'}</button></form></td>
+                  </tr>))}</tbody>
+              </table></div></div>
+            </>
+          )}
           <h3>حساب‌ها</h3>
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>کد</th><th>نام</th><th>نوع</th></tr></thead>

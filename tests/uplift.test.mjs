@@ -67,8 +67,13 @@ test('pooled uplift = weighted mean of within-campaign differences, with the rig
   await asClaims(db, ownerOf(A), async () => {
     await isolate();
     const cells = [{ nt: 40, nc: 10, convT: 10, convC: 1 }, { nt: 30, nc: 20, convT: 3, convC: 2 }];
-    for (const c of cells) await experiment({ segment: 'UPL-math', ...c, objective: 'clearance' });
+    const ids = [];
+    for (const c of cells) ids.push(await experiment({ segment: 'UPL-math', ...c, objective: 'clearance' }));
     const r = await row('objective_segment', 'clearance / UPL-math');
+    // one SMS costs cost_per_message_sms per part of the text with its opt-out link (0057)
+    const smsCost = Number((await q1(`SELECT DISTINCT m.cost_per_message_sms * app.sms_parts(c.message, m.sms_footer_chars) AS v
+      FROM public.campaigns c JOIN public.messaging_settings m ON m.seller_id = c.seller_id WHERE c.id = ANY ($1)`, [ids])).v);
+    assert.ok(smsCost >= 100);
     let sw = 0, sd = 0, sv = 0, sdp = 0, svp = 0;
     for (const { nt, nc, convT, convC } of cells) {
       const w = (nt * nc) / (nt + nc), pt = convT / nt, pc = convC / nc;
@@ -83,7 +88,7 @@ test('pooled uplift = weighted mean of within-campaign differences, with the rig
     assert.ok(Math.abs(Number(r.uplift_pp_lo) - 100 * (d - 1.96 * se)) < 0.006);
     assert.ok(Math.abs(Number(r.profit_uplift) - dp) <= 1);
     assert.ok(Math.abs(Number(r.profit_uplift_hi) - (dp + 1.96 * sep)) <= 1);
-    assert.equal(Number(r.net_per_treated), Math.round(dp - 100), 'minus the SMS cost per treated customer');
+    assert.equal(Number(r.net_per_treated), Math.round(dp - smsCost), 'minus the SMS cost per treated customer');
     // pooling raw counts would give another (Simpson-prone) answer: the weighted estimate is what is reported
     const raw = 100 * (13 / 70 - 3 / 30);
     assert.notEqual(Math.round(Number(r.uplift_pp)), Math.round(raw));

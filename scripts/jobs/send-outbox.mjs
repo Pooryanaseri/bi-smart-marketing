@@ -16,6 +16,7 @@ import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { renderMessage } from '../../src/lib/opt-out-token.mjs';
+import { sentText } from '../../src/lib/sms.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-0000000005e0';
 
@@ -94,6 +95,9 @@ async function main() {
   const secret = process.env.OPT_OUT_SECRET;
   const baseUrl = process.env.APP_BASE_URL;
   if (!secret || !baseUrl) throw new Error('OPT_OUT_SECRET and APP_BASE_URL are required (every message carries an opt-out link)');
+  // profit gates price an SMS by its parts with an opt-out link of messaging_settings.sms_footer_chars (default 96, 0057)
+  const footer = sentText('', baseUrl).length;
+  if (footer > 96) console.warn(`⚠ the opt-out link adds ${footer} characters; set messaging_settings.sms_footer_chars to at least ${footer} so profit gates price every SMS part`);
   const nowArg = process.argv.find((a) => a.startsWith('--now='))?.slice('--now='.length);
   const provider = providerFromEnv();
   const client = new pg.Client({ connectionString: jobsDatabaseUrl() });

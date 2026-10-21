@@ -402,3 +402,43 @@ test('0065: wallet credit spent on an imported order is a cost, not money the ga
     await balanced();
   });
 });
+
+test('0066: cash on delivery is owed by the courier, not the gateway; a changed payment method rebooks; unknown values only warn', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const pr = await product();
+    const commit = async () => { await db.query('SET CONSTRAINTS ALL IMMEDIATE'); await db.query('SET CONSTRAINTS ALL DEFERRED'); };
+    const bal = async (code) => Number((await q1(`SELECT coalesce(sum(l.debit - l.credit), 0) AS b FROM public.acc_lines l
+      JOIN public.acc_accounts a ON a.id = l.account_id WHERE a.code = $1`, [code])).b);
+    const order = (no, pm) => ({ order_number: no, status: 'completed', purchased_at: new Date().toISOString(), shipping_cost: 10000, tax_amount: 0,
+      ...(pm === undefined ? {} : { payment_method: pm }), items: [{ sku: pr.sku, quantity: 1, unit_price: 100000 }] });
+    const imp = (rows) => r('SELECT public.import_batch($1, $2, $3::jsonb) AS r', ['invoices', key(), JSON.stringify(rows)]);
+    const pmOf = async (no) => (await q1('SELECT payment_method FROM public.invoices WHERE order_number = $1', [no])).payment_method;
+    await db.query('SELECT public.acc_init()');
+    const res = await imp([order('COD-1', 'پرداخت‌در محل'), order('ONL-1', 'online'), order('UNK-1', 'کارت به کارت')]);
+    await commit();
+    assert.equal(await pmOf('COD-1'), 'cod');
+    assert.equal(await pmOf('ONL-1'), 'online');
+    assert.equal(await pmOf('UNK-1'), null);
+    const w = await q1("SELECT severity, value_preview FROM public.import_errors WHERE batch_id = $1 AND code = 'unknown_payment_method'", [res.batch_id]);
+    assert.deepEqual(w, { severity: 'warning', value_preview: 'کارت به کارت' });
+    assert.equal(await bal('1108'), 110000, 'the courier owes the cash on delivery');
+    assert.equal(await bal('1107'), 220000, 'online and unknown wait on the gateway as before');
+    assert.equal((await q1("SELECT kind FROM public.acc_accounts WHERE code = '1108'")).kind, 'bank');
+    // a later delivery without a method keeps it; the shop corrects COD-1 to online: rebooked on the gateway
+    await imp([order('COD-1')]);
+    await commit();
+    assert.equal(await pmOf('COD-1'), 'cod');
+    assert.equal(await bal('1108'), 110000);
+    await imp([order('COD-1', 'online')]);
+    await commit();
+    assert.equal(await bal('1108'), 0);
+    assert.equal(await bal('1107'), 330000);
+    assert.equal((await q1("SELECT state FROM public.acc_invoice_postings p JOIN public.invoices i ON i.id = p.invoice_id WHERE i.order_number = 'COD-1'")).state, 'posted');
+    // and back to COD: booked on the courier again (0065 key)
+    await imp([order('COD-1', 'cod')]);
+    await commit();
+    assert.equal(await bal('1108'), 110000);
+    assert.equal(await bal('1107'), 220000);
+    await balanced();
+  });
+});

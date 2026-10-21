@@ -87,8 +87,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
   });
 
   const allMoney = d.accounts.filter((a) => ['cash', 'bank', 'pos'].includes(a.kind) && a.active).map((a) => ({ id: a.id, name: a.name, kind: a.kind, code: a.code }));
-  // the clearing account of imported sales (1107) is for transfers to the bank, not a way a customer pays at the counter
-  const money = allMoney.filter((a) => a.code !== '1107');
+  // the clearing accounts of imported sales (1107 gateway, 1108 courier) are for transfers to the bank, not a way a customer pays at the counter
+  const money = allMoney.filter((a) => a.code !== '1107' && a.code !== '1108');
   const expenseAccounts = d.accounts.filter((a) => a.kind === 'expense' && a.active);
   const supplierOpts = d.suppliers.filter((s) => s.active).map((s) => ({ id: s.id, label: s.name }));
   const okText = pick(OK_FA, sp.ok);
@@ -348,7 +348,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
             <p className="muted" style={{ margin: '4px 0' }}>
               از {faDate(d.imported.books_started_on)} خودکار در دفاتر ثبت می‌شوند: {faInt(d.imported.posted)} فروش در دفاتر
               {d.imported.not_in_books > 0 && <> · {faInt(d.imported.not_in_books)} مرجوع یا لغوشده (بیرون از دفاتر)</>}.
-              پولشان در حساب «فروش‌های اینترنتی و واردشده (درگاه)» است؛ وقتی درگاه به بانک واریز کرد، از «دریافت و پرداخت» انتقال بزنید.
+              پولشان در حساب «فروش‌های اینترنتی و واردشده (درگاه)» است و فروش‌های پرداخت در محل در «طلب از پیک و پست»؛
+              وقتی درگاه یا پیک پول را داد، از «دریافت و پرداخت» به صندوق یا بانک انتقال بزنید.
             </p>
             {d.imported.errors.length > 0 && (
               <>

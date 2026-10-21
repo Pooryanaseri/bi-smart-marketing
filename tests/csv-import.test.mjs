@@ -30,4 +30,8 @@ test('every template parses into at least one row with its key column', () => {
   assert.equal(csvToImportRows('customers', TEMPLATES.customers).rows[0].code, 'C-1001');
   assert.equal(csvToImportRows('products', TEMPLATES.products).rows[0].sku, 'P-501');
   assert.equal(csvToImportRows('invoices', TEMPLATES.invoices).rows[0].items.length, 1);
+  const pm = csvToImportRows('invoices', 'شماره فاکتور,روش پرداخت,کد کالا,تعداد,قیمت واحد\nF-1,پرداخت در محل,P-1,1,1000\nF-1,پرداخت در محل,P-2,1,2000\n').rows;
+  assert.equal(pm.length, 1);
+  assert.equal(pm[0].payment_method, 'پرداخت در محل', 'payment method is an order field, not an item field');
+  assert.ok(!('payment_method' in pm[0].items[0]));
 });

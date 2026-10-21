@@ -91,11 +91,13 @@ npm run sms:test -- --to=09xxxxxxxxx --confirm
 { "sent_at": "2026-10-01T10:00:05+03:30",
   "customers": [{ "code": "C1", "first_name": "…", "phone": "09…" }],
   "invoices":  [{ "order_number": "S-1", "customer_code": "C1", "status": "completed",
-                  "purchased_at": "2026-10-01T10:00:00+03:30", "total_amount": 120000,
+                  "purchased_at": "2026-10-01T10:00:00+03:30", "total_amount": 120000, "payment_method": "cod",
                   "items": [{ "sku": "A1", "quantity": 1, "unit_price": 120000 }] }] }
 ```
 
-ستون‌ها همان قالب ورود CSV است. از فیلدهای رضایت (`marketing_consent`، `consent_sms`، `consent_email`) فقط «خیر» (لغو اشتراک) اعمال می‌شود؛ «بله» هرگز رضایت نمی‌سازد.
+ستون‌ها همان قالب ورود CSV است. `payment_method` اختیاری است: `cod` (پرداخت در محل) یا `online` (درگاه)؛ «پرداخت در محل» و «آنلاین» هم پذیرفته می‌شود. مقدار ناشناخته فقط هشدار می‌دهد. در ووکامرس `cod` پرداخت در محل است، `bacs` و `cheque` نامعلوم می‌مانند و بقیه درگاه حساب می‌شوند. حسابداری پرداخت در محل را به‌جای درگاه روی «طلب از پیک و پست» (1108) ثبت می‌کند (مایگریشن `0066`).
+
+از فیلدهای رضایت (`marketing_consent`، `consent_sms`، `consent_email`) فقط «خیر» (لغو اشتراک) اعمال می‌شود؛ «بله» هرگز رضایت نمی‌سازد.
 
 ### بازگشت
 

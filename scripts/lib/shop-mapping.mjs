@@ -16,6 +16,13 @@ const orderKey = (v) => String(v ?? '').trim().toUpperCase().slice(0, 100);
 
 // WooCommerce order status -> import status; null = not final yet (wait for the next update)
 const WOO_STATUS = { completed: 'completed', cancelled: 'cancelled', failed: 'cancelled', refunded: 'returned' };
+// WooCommerce payment_method -> 'cod' (the courier collects) | 'online' (a gateway) | null (unknown: bank transfer, cheque, none)
+const WOO_OFFLINE = new Set(['bacs', 'cheque']);
+const wooPayment = (v) => {
+  const m = String(v ?? '').trim().toLowerCase();
+  if (m === 'cod') return 'cod';
+  return m && !WOO_OFFLINE.has(m) ? 'online' : null;
+};
 
 /** Iranian mobile -> 09xxxxxxxxx, else null. */
 export function normalizeMobile(v) {
@@ -59,6 +66,7 @@ export function mapWooOrder(o) {
     discount_amount: 0,
     total_amount: num(o.total),
     currency: str(o.currency),
+    payment_method: wooPayment(o.payment_method),
     items,
   };
   // the shop's own modification time orders the deliveries: an older one never overwrites a newer one

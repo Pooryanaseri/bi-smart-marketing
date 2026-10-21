@@ -42,6 +42,10 @@ test('woo mapping: final statuses only, Iranian mobile, line discount, no consen
   assert.equal(mapWooOrder(woo()).customer.code, 'WC-P09120001122', 'guest: code from the mobile');
   assert.equal(mapWooOrder(woo({ billing: {} })).customer, null, 'guest without a mobile: invoice without customer');
   assert.deepEqual(m.version, { order_key: 'WC-9001', modified_at: '2026-10-01T09:06:00Z' });
+  // payment: cash on delivery, a gateway, or unknown (bank transfer, cheque, none)
+  for (const [pm, want] of [['cod', 'cod'], ['COD', 'cod'], ['zarinpal', 'online'], ['bacs', null], ['cheque', null], ['', null], [undefined, null]]) {
+    assert.equal(mapWooOrder(woo({ payment_method: pm })).invoice.payment_method, want, String(pm));
+  }
   // a shop passes on opt-outs, never consent
   assert.deepEqual(mapGeneric({ customers: [{ code: 'g1', consent_sms: true, marketing_consent: 'yes' }] }).customers[0], { code: 'g1' });
   assert.deepEqual(mapGeneric({ customers: [{ code: 'g2', consent_sms: false, consent_email: 'خیر', marketing_consent: 'true' }] }).customers[0],

@@ -188,11 +188,11 @@ test('GR-05: deadline wording needs a real future calendar event; fake social pr
     const noEvent = await newCampaign({ message: urgent });
     assert.equal((await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [noEvent])).reason, 'deadline_without_calendar_event');
 
-    const past = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('گذشته', '2026-09-01', 'promotion') RETURNING id")).id;
+    const past = (await asRole(db, 'none', () => q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('گذشته', '2026-09-01', 'promotion') RETURNING id"))).id;
     const pastEvent = await newCampaign({ message: urgent, calendar_event_id: past });
     assert.equal((await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [pastEvent])).reason, 'deadline_without_calendar_event');
 
-    const future = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('آینده', '2026-10-15', 'promotion') RETURNING id")).id;
+    const future = (await asRole(db, 'none', () => q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('آینده', '2026-10-15', 'promotion') RETURNING id"))).id;
     const ok = await newCampaign({ message: urgent, calendar_event_id: future });
     assert.equal((await w("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [ok])).accepted, true);
 
@@ -219,7 +219,7 @@ test('GR-06: a discount for "valuable" customers is refused when expected ΔNetP
 
 test('GR-07: a discount campaign waits for a human owner; machines cannot approve or skip', async () => {
   await asClaims(db, tenant(A), async () => {
-    const future = (await q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('حراج', '2026-10-15', 'promotion') RETURNING id")).id;
+    const future = (await asRole(db, 'none', () => q1("INSERT INTO public.events_calendar (title, event_date, type) VALUES ('حراج', '2026-10-15', 'promotion') RETURNING id"))).id;
     const id = await newCampaign({ objective: 'cross_sell', audience: { segments: ['At Risk'] }, incentive_type: 'discount',
       incentive_discount_pct: 5, expected_uplift_pct: 10, calendar_event_id: future,
       message: 'در حراج پاییزه خرید بعدی شما ۵٪ تخفیف دارد.' });

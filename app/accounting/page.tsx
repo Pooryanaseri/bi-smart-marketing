@@ -7,13 +7,14 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import {
   ACC_ERRORS, getAccounts, getCheques, getCustomerOptions, getLedger, getLockDate, getMoneyBalances, getPartyBalances, getProfitLoss,
-  getPurchases, getRecent, getSaleProducts, getSales, getSuppliers, getTrialBalance, initBooks,
+  getPurchases, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
 } from '@/modules/accounting';
 import {
-  accountAction, cashCloseAction, chequeAction, expenseAction, lockAction, moneyAction, reverseEntryAction, settleChequeAction,
-  stockCountAction, supplierAction, voidPurchaseAction, voidSaleAction,
+  accountAction, cashCloseAction, chequeAction, lockAction, moneyAction, reconcileStockAction, reverseEntryAction, settleChequeAction,
+  stockCountAction, supplierAction, voidChequeAction, voidPurchaseAction, voidSaleAction,
 } from './actions';
 import { OpeningForm, PurchaseForm, SaleForm } from './forms';
+import { AmountField, ConfirmSubmit, ExpenseForm, JalaliDateField } from './inputs';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,8 +33,11 @@ const OK_FA: Record<string, string> = {
   cheque_bounce: 'برگشت چک ثبت شد؛ بدهی به حساب طرف برگشت.', count: 'شمارش ثبت شد.', close: 'صندوق بسته شد.', supplier: 'تأمین‌کننده اضافه شد.',
   returned: 'مرجوعی ثبت شد: کالا به انبار و پول از همان حساب‌ها برگشت.', cancelled: 'فاکتور ابطال شد.', purchase_void: 'خرید ابطال شد.',
   reversed: 'سند برگشت خورد.', account: 'حساب اضافه شد.', lock: 'تاریخ قفل دفاتر ثبت شد.', opening: 'مانده‌های افتتاحیه ثبت شد.',
+  cheque_void: 'چک باطل شد.', reconciled: 'حساب موجودی کالا با انبار تطبیق داده شد.',
 };
-const REVERSIBLE = new Set(['expense', 'receipt', 'payment', 'transfer', 'opening', 'capital', 'owner_draw', 'cash_close']);
+// only the fixed texts: a key like "__proto__" or "constructor" finds nothing
+const pick = (table: Record<string, string>, k?: string) => (k && Object.hasOwn(table, k) ? table[k] : null);
+const REVERSIBLE = new Set(['expense', 'receipt', 'payment', 'transfer', 'capital', 'owner_draw']);
 
 const tm = (v: number) => `${faInt(v)} تومان`;
 const jalaliText = (iso: string) => { const j = isoToJalali(iso); return `${j.jy}/${j.jm}/${j.jd}`; };
@@ -70,9 +74,10 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
     if (tab === 'stock') return { ...base, products: await getSaleProducts(db), balances: await getMoneyBalances(db) };
     if (tab === 'docs') return { ...base, recent: await getRecent(db, 50), sales: await getSales(db, 30), purchases: await getPurchases(db, 30) };
     if (tab === 'reports') {
+      const stock = await getStockValue(db);
       const ledgerKey = sp.ledger?.match(/^(customer|supplier|account):([0-9a-f-]{36})$/i);
       return {
-        ...base, pl: await getProfitLoss(db, from, to), balances: await getMoneyBalances(db), parties: await getPartyBalances(db),
+        ...base, stock, pl: await getProfitLoss(db, from, to), balances: await getMoneyBalances(db), parties: await getPartyBalances(db),
         trial: await getTrialBalance(db, to),
         ledger: ledgerKey ? { kind: ledgerKey[1], id: ledgerKey[2], rows: await getLedger(db, { [ledgerKey[1]]: ledgerKey[2] }, from, to) } : null,
       };
@@ -83,8 +88,10 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
   const money = d.accounts.filter((a) => ['cash', 'bank', 'pos'].includes(a.kind) && a.active).map((a) => ({ id: a.id, name: a.name, kind: a.kind }));
   const expenseAccounts = d.accounts.filter((a) => a.kind === 'expense' && a.active);
   const supplierOpts = d.suppliers.filter((s) => s.active).map((s) => ({ id: s.id, label: s.name }));
-  const okText = sp.ok ? OK_FA[sp.ok] : null;
-  const errText = sp.err ? ACC_ERRORS[sp.err] : null;
+  const okText = pick(OK_FA, sp.ok);
+  const errText = pick(ACC_ERRORS, sp.err);
+  // the average cost is the owner's: staff record purchases with the supplier's price, not the book cost
+  const products = 'products' in d ? (owner ? d.products : d.products.map((p) => ({ ...p, cost_price: 0 }))) : [];
   const diff = Number(sp.d ?? 0);
 
   return (
@@ -92,7 +99,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
       <header className="topbar">
         <div>
           <h1>حسابداری</h1>
-          <div className="muted">دفتر روزانه فروشگاه · هر سند دوطرفه ثبت می‌شود و پاک‌شدنی نیست؛ اصلاح با سند برگشت</div>
+          <div className="muted">فروش، خرید، هزینه و صندوق فروشگاه در یک جا · اشتباه پاک نمی‌شود، با «برگشت» اصلاح می‌شود</div>
         </div>
         <div className="topbar-actions"><Link href="/today" className="btn">امروز چه کنم؟</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
@@ -114,9 +121,9 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
 
       {tab === 'sale' && 'products' in d && 'customers' in d && 'sales' in d && (
         <section className="section" aria-labelledby="sale-h">
-          <div className="section-head"><h2 id="sale-h">فاکتور فروش</h2><span className="muted">بهای تمام‌شده هر کالا: میانگین موزون خریدها</span></div>
+          <div className="section-head"><h2 id="sale-h">فاکتور فروش</h2><span className="muted">سود هر فروش با میانگین قیمت خرید کالا حساب می‌شود</span></div>
           <div className="card"><div className="card-body">
-            <SaleForm products={d.products} customers={d.customers} money={money} />
+            <SaleForm key={sp.inv ?? 'new'} products={products} customers={d.customers} money={money} />
           </div></div>
           <h3>فروش‌های اخیر</h3>
           <SalesTable sales={d.sales} />
@@ -125,11 +132,11 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
 
       {tab === 'purchase' && 'products' in d && 'purchases' in d && (
         <section className="section" aria-labelledby="pu-h">
-          <div className="section-head"><h2 id="pu-h">خرید از تأمین‌کننده</h2><span className="muted">کالا به انبار؛ بهای تمام‌شده به‌روز می‌شود</span></div>
-          <div className="card"><div className="card-body"><PurchaseForm products={d.products} suppliers={supplierOpts} money={money} /></div></div>
+          <div className="section-head"><h2 id="pu-h">خرید از تأمین‌کننده</h2><span className="muted">کالا به انبار می‌رود و میانگین قیمت خرید به‌روز می‌شود</span></div>
+          <div className="card"><div className="card-body"><PurchaseForm key={sp.n ?? 'new'} products={products} suppliers={supplierOpts} money={money} /></div></div>
           <SupplierForm back="purchase" />
           <h3>خریدهای اخیر</h3>
-          <PurchasesTable purchases={d.purchases} />
+          {owner ? <PurchasesTable purchases={d.purchases} /> : <p className="muted">فهرست و قیمت خریدها را فقط مالک می‌بیند.</p>}
         </section>
       )}
 
@@ -138,20 +145,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           <div className="section-head"><h2 id="money-h">دریافت و پرداخت</h2></div>
           <Balances balances={d.balances} />
           <div className="acc-cards">
-            <form action={expenseAction} className="card card-body acc-form">
-              <h3>هزینه</h3>
-              <input type="hidden" name="key" value={`exp-${key}`} />
-              <Select name="account_id" label="نوع هزینه" options={expenseAccounts.map((a) => ({ id: a.id, label: a.name }))} />
-              <Amount name="amount" label="مبلغ" />
-              <fieldset className="acc-inline"><legend className="sr-only">پرداخت</legend>
-                <label><input type="radio" name="mode" value="paid" defaultChecked /> پرداخت از</label>
-                <Select name="paid_from" label="حساب" options={money.map((m) => ({ id: m.id, label: m.name }))} optional />
-                <label><input type="radio" name="mode" value="owed" /> بدهی به</label>
-                <Select name="supplier_id" label="تأمین‌کننده" options={supplierOpts} optional />
-              </fieldset>
-              <Note /><DateInput />
-              <button className="btn btn-primary" type="submit">ثبت هزینه</button>
-            </form>
+            <ExpenseForm formKey={`exp-${key}`} expenseAccounts={expenseAccounts.map((a) => ({ id: a.id, label: a.name }))}
+              money={money.map((m) => ({ id: m.id, label: m.name }))} suppliers={supplierOpts} />
             <form action={moneyAction} className="card card-body acc-form">
               <h3>دریافت از مشتری</h3>
               <input type="hidden" name="kind" value="receipt" /><input type="hidden" name="key" value={`rec-${key}`} />
@@ -208,7 +203,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
                     <td>{c.direction === 'received' ? 'دریافتی' : 'صادره'}</td><td dir="ltr">{c.cheque_number}{c.bank_name ? ` · ${c.bank_name}` : ''}</td>
                     <td>{c.party ?? '—'}</td><td className="num">{faInt(c.amount)}</td>
                     <td>{faDate(c.due_date)}{c.status === 'open' && <span className={days <= 3 ? ' danger-text' : ' muted'}> ({days >= 0 ? `${faInt(days)} روز مانده` : `${faInt(-days)} روز گذشته`})</span>}</td>
-                    <td>{c.status === 'open' ? 'باز' : c.status === 'cleared' ? `وصول ${faDate(c.settled_on)}` : `برگشتی ${faDate(c.settled_on)}`}</td>
+                    <td>{c.status === 'open' ? 'باز' : c.status === 'cleared' ? `وصول ${faDate(c.settled_on)}` : c.status === 'void' ? 'باطل' : `برگشتی ${faDate(c.settled_on)}`}</td>
                     <td>{c.status === 'open' && (
                       <div className="inline-form">
                         <form action={settleChequeAction} className="inline-form">
@@ -216,8 +211,15 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
                           <select name="account_id" className="input" aria-label="حساب وصول">{money.filter((m) => m.kind !== 'cash' || c.direction === 'received').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
                           <button className="btn" type="submit">وصول شد</button>
                         </form>
-                        <form action={settleChequeAction}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="action" value="bounce" />
-                          <button className="btn btn-danger" type="submit">برگشت خورد</button></form>
+                        {owner && (
+                          <form action={settleChequeAction}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="action" value="bounce" />
+                            <ConfirmSubmit label="برگشت خورد" message={`چک ${c.cheque_number} به مبلغ ${faInt(c.amount)} تومان برگشت خورده ثبت شود؟ مبلغ دوباره به حساب ${c.party ?? 'طرف حساب'} برمی‌گردد.`} /></form>
+                        )}
+                        {owner && (
+                          <form action={voidChequeAction} className="inline-form"><input type="hidden" name="id" value={c.id} />
+                            <input type="hidden" name="reason" value="ابطال چک ثبت‌شده به اشتباه" />
+                            <ConfirmSubmit label="ابطال (ثبت اشتباه)" message={`چک ${c.cheque_number} از دفاتر حذف شود؟ (با سند برگشت؛ فقط برای ثبت اشتباه)`} /></form>
+                        )}
                       </div>
                     )}</td>
                   </tr>
@@ -282,8 +284,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
                     {e.source_type === 'invoice' && e.kind === 'sale' && e.source_id && <Link href={`/accounting/invoices/${e.source_id}`}>چاپ</Link>}
                     {owner && REVERSIBLE.has(e.kind) && !e.reversed && (
                       <form action={reverseEntryAction} className="inline-form"><input type="hidden" name="id" value={e.entry_id} />
-                        <input name="reason" className="input" placeholder="دلیل برگشت" required minLength={3} aria-label="دلیل برگشت" />
-                        <button className="btn btn-danger" type="submit">برگشت سند</button></form>
+                        <input name="reason" className="input" placeholder="دلیل برگشت" required minLength={3} aria-label={`دلیل برگشت سند ${e.entry_no}`} />
+                        <ConfirmSubmit label="برگشت سند" message={`سند ${e.entry_no} (${e.description}) با یک سند برگشت خنثی شود؟`} /></form>
                     )}
                   </td>
                 </tr>
@@ -306,8 +308,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           <div className="section-head"><h2 id="rep-h">گزارش‌ها</h2>
             <form className="inline-form" method="get" action="/accounting">
               <input type="hidden" name="tab" value="reports" />
-              <label>از <input name="from" className="input" dir="ltr" defaultValue={jalaliText(from)} size={10} /></label>
-              <label>تا <input name="to" className="input" dir="ltr" defaultValue={jalaliText(to)} size={10} /></label>
+              <JalaliDateField id="rep-from" label="از" name="from" defaultValue={jalaliText(from)} years={[-2, -1, 0]} required />
+              <JalaliDateField id="rep-to" label="تا" name="to" defaultValue={jalaliText(to)} years={[-2, -1, 0]} required />
               <button className="btn" type="submit">نمایش</button>
             </form>
           </div>
@@ -327,6 +329,16 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           )}
           <h3>موجودی حساب‌ها</h3>
           <Balances balances={d.balances} />
+          <div className="card" style={{ marginBlockStart: 12 }}><div className="card-body">
+            ارزش کالای انبار (با میانگین قیمت خرید): <b>{tm(d.stock.stock_value)}</b> · در دفاتر: {tm(d.stock.book_value)}
+            {d.stock.difference !== 0 && (
+              <form action={reconcileStockAction} className="inline-form" style={{ marginBlockStart: 8 }}>
+                <input type="hidden" name="key" value={`rec-${key}`} />
+                <span className="muted">اختلاف {tm(d.stock.difference)}: کالایی بیرون از حسابداری جابه‌جا شده (ورود فایل، فروشگاه اینترنتی) یا قیمت خرید دستی تغییر کرده است.</span>
+                <ConfirmSubmit danger={false} label="تطبیق دفاتر با انبار" message={`اختلاف ${faInt(d.stock.difference)} تومان در «کسری و اضافی انبار» ثبت شود؟`} />
+              </form>
+            )}
+          </div></div>
           <h3>طلب و بدهی</h3>
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>طرف حساب</th><th>نوع</th><th className="num">مانده</th><th>آخرین سند</th><th /></tr></thead>
@@ -393,7 +405,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
             <form action={lockAction} className="card card-body acc-form">
               <h3>قفل دفاتر</h3>
               <p className="muted">پس از تحویل به حسابدار، هیچ سندی با تاریخ تا این روز ثبت یا برگشت نمی‌شود.{d.lock && ` قفل فعلی: ${faDate(d.lock)}`}</p>
-              <label className="acc-field"><span>قفل تا تاریخ</span><input name="until" className="input" dir="ltr" required placeholder="1405/06/31" /></label>
+              <JalaliDateField id="lock-until" label="قفل تا تاریخ" name="until" years={[-2, -1, 0]} required />
               <button className="btn btn-primary" type="submit">ثبت قفل</button>
             </form>
             <SupplierForm back="setup" />
@@ -406,7 +418,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           </table></div></div>
           <h3>مانده‌های افتتاحیه (انتقال از نرم‌افزار قبلی)</h3>
           <div className="card"><div className="card-body">
-            <OpeningForm products={d.products} customers={d.customers} suppliers={supplierOpts} money={money} />
+            <OpeningForm key={sp.ok ?? 'new'} products={products} customers={d.customers} suppliers={supplierOpts} money={money} />
           </div></div>
         </section>
       )}
@@ -424,18 +436,20 @@ function Select({ name, label, options, optional }: { name: string; label: strin
     </label>
   );
 }
+// ids must be unique on the page (several forms have an amount and a date)
+const uid = (p: string) => `${p}-${randomUUID().slice(0, 8)}`;
 function Amount({ name, label }: { name: string; label: string }) {
-  return <label className="acc-field"><span>{label}</span><input name={name} className="input" inputMode="numeric" dir="ltr" required placeholder="0" /></label>;
+  return <AmountField id={uid(name)} name={name} label={label} required />;
 }
 const Note = () => <label className="acc-field"><span>توضیح</span><input name="note" className="input" maxLength={200} /></label>;
-const DateInput = () => <label className="acc-field"><span>تاریخ (خالی = امروز)</span><input name="date" className="input" dir="ltr" placeholder="1405/07/29" /></label>;
+const DateInput = () => <JalaliDateField id={uid('date')} label="تاریخ" name="date" />;
 function ChequeFields() {
   return (
     <>
       <label className="acc-field"><span>شماره چک</span><input name="cheque_number" className="input" dir="ltr" required maxLength={40} /></label>
       <label className="acc-field"><span>بانک</span><input name="bank_name" className="input" maxLength={60} /></label>
       <Amount name="amount" label="مبلغ" />
-      <label className="acc-field"><span>سررسید</span><input name="due_date" className="input" dir="ltr" required placeholder="1405/08/15" /></label>
+      <JalaliDateField id={uid('due')} label="سررسید" name="due_date" years={[0, 1, 2]} required />
       <DateInput />
     </>
   );
@@ -467,7 +481,7 @@ function SalesTable({ sales, withVoid }: { sales: { id: string; order_number: st
     <div className="card"><div className="table-wrap"><table>
       <thead><tr><th>شماره</th><th>تاریخ</th><th>مشتری</th><th className="num">مبلغ</th><th>وضعیت</th><th /></tr></thead>
       <tbody>
-        {sales.length === 0 && <tr><td colSpan={6} className="empty">فاکتوری ثبت نشده است.</td></tr>}
+        {sales.length === 0 && <tr><td colSpan={6} className="empty">هنوز فاکتوری ثبت نشده است؛ اولین فروش را با فرم بالا ثبت کنید.</td></tr>}
         {sales.map((s) => (
           <tr key={s.id}>
             <td dir="ltr">{s.order_number}</td><td>{faDate(s.purchased_at)}</td><td>{s.customer ?? 'گذری'}</td><td className="num">{faInt(s.total_amount)}</td>
@@ -475,9 +489,12 @@ function SalesTable({ sales, withVoid }: { sales: { id: string; order_number: st
             <td><div className="inline-form"><Link href={`/accounting/invoices/${s.id}`}>چاپ</Link>
               {withVoid && s.status === 'completed' && (
                 <form action={voidSaleAction} className="inline-form"><input type="hidden" name="id" value={s.id} />
-                  <select name="mode" className="input" aria-label="نوع"><option value="returned">مرجوعی</option><option value="cancelled">ابطال</option></select>
-                  <input name="reason" className="input" placeholder="دلیل" required minLength={3} aria-label="دلیل" />
-                  <button className="btn btn-danger" type="submit">ثبت</button></form>
+                  <input name="reason" className="input" placeholder="دلیل" required minLength={3} aria-label={`دلیل برای فاکتور ${s.order_number}`} />
+                  <ConfirmSubmit name="mode" value="returned" label="ثبت مرجوعی"
+                    message={`فاکتور ${s.order_number} به مبلغ ${faInt(s.total_amount)} تومان مرجوع شود؟ کالا به انبار و پول از همان حساب‌ها برمی‌گردد.`} />
+                  <ConfirmSubmit name="mode" value="cancelled" label="ابطال فاکتور"
+                    message={`فاکتور ${s.order_number} باطل شود؟ (فقط برای فاکتوری که به اشتباه ثبت شده؛ اثرش روی انبار و حساب‌ها حذف می‌شود)`} />
+                </form>
               )}</div></td>
           </tr>
         ))}
@@ -497,8 +514,8 @@ function PurchasesTable({ purchases, withVoid }: { purchases: { id: string; purc
             <td className="num">{faInt(p.total_amount)}</td><td className="num">{faInt(p.paid_amount)}</td><td>{STATUS_FA[p.status] ?? p.status}</td>
             {withVoid && <td>{p.status === 'posted' && (
               <form action={voidPurchaseAction} className="inline-form"><input type="hidden" name="id" value={p.id} />
-                <input name="reason" className="input" placeholder="دلیل" required minLength={3} aria-label="دلیل" />
-                <button className="btn btn-danger" type="submit">ابطال</button></form>
+                <input name="reason" className="input" placeholder="دلیل" required minLength={3} aria-label={`دلیل ابطال خرید ${p.purchase_no}`} />
+                <ConfirmSubmit label="ابطال خرید" message={`خرید شماره ${p.purchase_no} به مبلغ ${faInt(p.total_amount)} تومان باطل شود؟ کالا از انبار کم می‌شود.`} /></form>
             )}</td>}
           </tr>
         ))}

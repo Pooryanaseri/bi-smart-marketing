@@ -37,7 +37,11 @@ test('chart and access: system accounts on first use; staff record but never see
       payments: [{ account_id: await acc('cash'), amount: 100000 }] }]);
     assert.equal((await db.query('SELECT 1 FROM public.acc_entries')).rowCount, 0, 'staff do not read the journal');
     assert.equal((await db.query('SELECT 1 FROM public.acc_lines')).rowCount, 0);
-    assert.equal((await db.query('SELECT * FROM public.acc_recent(10)')).rowCount, 1, 'staff see what they recorded');
+    // what this staff member recorded: the sale (and the opening stock valuation booked when the books started, 0063)
+    assert.ok((await db.query("SELECT 1 FROM public.acc_recent(10) WHERE kind = 'sale'")).rowCount === 1, 'staff see what they recorded');
+    // 0063: the commit-time balance check passes for staff too (it ran as the caller and saw no lines)
+    await db.query('SET CONSTRAINTS ALL IMMEDIATE');
+    await db.query('SET CONSTRAINTS ALL DEFERRED');
     await expectSqlError(db, 'SELECT * FROM public.acc_trial_balance(current_date)', [], '42501');
     await expectSqlError(db, "SELECT public.acc_set_lock(current_date - 30)", [], '42501');
     await expectSqlError(db, "SELECT public.acc_create_account('bank', 'بانک دوم')", [], '42501');
@@ -209,11 +213,11 @@ test('profit and loss: sales - cost of goods - expenses; cheques; opening; stock
     const pr = await product();
     const cash = await acc('cash'), bank = await acc('bank');
     const c = await customer();
-    const pl0 = await r('SELECT public.acc_profit_loss(current_date, current_date) AS r');
+    const pl0 = await r("SELECT public.acc_profit_loss((now() AT TIME ZONE 'Asia/Tehran')::date, (now() AT TIME ZONE 'Asia/Tehran')::date) AS r");
     await db.query('SELECT public.acc_sale($1)', [{ idempotency_key: key(), customer_id: c, items: [{ product_id: pr.id, quantity: 1, unit_price: 200000 }] }]);
     const rent = (await q1("SELECT id FROM public.acc_accounts WHERE code = '6101'")).id;
     await db.query('SELECT public.acc_expense($1)', [{ idempotency_key: key(), account_id: rent, amount: 50000, paid_from: cash, note: 'اجاره' }]);
-    const pl = await r('SELECT public.acc_profit_loss(current_date, current_date) AS r');
+    const pl = await r("SELECT public.acc_profit_loss((now() AT TIME ZONE 'Asia/Tehran')::date, (now() AT TIME ZONE 'Asia/Tehran')::date) AS r");
     assert.equal(Number(pl.total_income) - Number(pl0.total_income), 200000);
     assert.equal(Number(pl.cost_of_sales) - Number(pl0.cost_of_sales), Math.round(pr.cost));
     assert.equal(Number(pl.total_expenses) - Number(pl0.total_expenses), 50000);
@@ -264,5 +268,54 @@ test('tenants: another seller sees none of it and cannot use these accounts or p
     const bProduct = (await q1('SELECT id FROM public.products ORDER BY sku LIMIT 1')).id;
     await expectSqlError(db, 'SELECT public.acc_sale($1)', [{ idempotency_key: key(), items: [{ product_id: bProduct, quantity: 1, unit_price: 1000 }],
       payments: [{ account_id: cash, amount: 1000 }] }], '22023');
+  });
+});
+
+test('0063: keys are required; void after sale refused; locks before stock moves; staff limits; inventory account = stock value', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query('SELECT public.acc_init()');
+    const cash = await acc('cash');
+    const pr = await product();
+    const exp = (await q1("SELECT id FROM public.acc_accounts WHERE code = '6101'")).id;
+    // the stock already on hand was valued into the books before the first entry
+    const sv = async () => r('SELECT public.acc_stock_value() AS r');
+    assert.equal(Number((await sv()).difference), 0, 'inventory account = stock at average cost when the books start');
+    // keys
+    await expectSqlError(db, 'SELECT public.acc_expense($1)', [{ account_id: exp, amount: 1000, paid_from: cash }], '22023');
+    await expectSqlError(db, 'SELECT public.acc_money($1)', [{ kind: 'capital', amount: 1000, account_id: cash }], '22023');
+    await expectSqlError(db, 'SELECT public.acc_stock_count($1)', [{ product_id: pr.id, counted: 1 }], '22023');
+    // sales and purchases keep the inventory account equal to the stock value
+    const sup = (await q1("SELECT public.acc_create_supplier('تأمین ۶۳') AS id")).id;
+    const pu = await r('SELECT public.acc_purchase($1) AS r', [{ idempotency_key: key(), supplier_id: sup, items: [{ product_id: pr.id, quantity: 3, unit_cost: 33333 }], shipping: 1000 }]);
+    await db.query('SELECT public.acc_sale($1)', [{ idempotency_key: key(), items: [{ product_id: pr.id, quantity: (await onHand(pr.id)), unit_price: 1000 }],
+      payments: [{ account_id: cash, amount: (await onHand(pr.id)) * 1000 }] }]);
+    assert.ok(Math.abs(Number((await sv()).difference)) <= 5, `rounding only: ${JSON.stringify(await sv())}`);
+    // the goods of that purchase are sold: it cannot be voided any more
+    await expectSqlError(db, "SELECT public.acc_void_purchase($1, 'دیرتر')", [pu.purchase_id], '22023');
+    // stock moved outside the books (a CSV import or the shop) shows up and is booked by the owner
+    await db.query("INSERT INTO public.inventory_events (product_id, event_type, quantity, occurred_at, unit_cost, source) VALUES ($1, 'receipt', 4, now(), 100, 'import')", [pr.id]);
+    assert.ok(Number((await sv()).difference) > 0);
+    await db.query('SELECT public.acc_reconcile_stock($1)', [key()]);
+    assert.equal(Number((await sv()).difference), 0);
+    // a stock count inside the locked period moves nothing
+    await db.query('SELECT public.acc_set_lock(current_date - 20)');
+    const before = await onHand(pr.id);
+    await expectSqlError(db, 'SELECT public.acc_stock_count($1)', [{ idempotency_key: key(), product_id: pr.id, counted: before + 5,
+      date: new Date(Date.now() - 25 * 864e5).toISOString().slice(0, 10) }], '55000');
+    assert.equal(await onHand(pr.id), before);
+    // a mistyped open cheque is voided by the owner; staff cannot bounce one
+    const c = await customer();
+    const ch = (await q1('SELECT public.acc_cheque($1) AS id', [{ direction: 'received', idempotency_key: key(), cheque_number: '6301', amount: 5000, due_date: '2026-12-01', customer_id: c }])).id;
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(tenant(A))]);
+    await expectSqlError(db, "SELECT public.acc_settle_cheque($1, 'bounce')", [ch], '42501');
+    // staff: no old dates, no direct change of the average cost
+    await expectSqlError(db, 'SELECT public.acc_expense($1)', [{ idempotency_key: key(), account_id: exp, amount: 1000, paid_from: cash,
+      date: new Date(Date.now() - 9 * 864e5).toISOString().slice(0, 10) }], '42501');
+    await expectSqlError(db, 'UPDATE public.products SET cost_price = 1 WHERE id = $1', [pr.id], '42501');
+    assert.equal((await db.query('SELECT 1 FROM public.acc_purchases')).rowCount, 0, 'purchase prices are the owner\'s');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+    await db.query("SELECT public.acc_void_cheque($1, 'شماره اشتباه')", [ch]);
+    assert.equal((await q1('SELECT status FROM public.acc_cheques WHERE id = $1', [ch])).status, 'void');
+    await balanced();
   });
 });

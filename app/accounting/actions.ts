@@ -5,10 +5,10 @@ import { redirect } from 'next/navigation';
 import type { PoolClient } from 'pg';
 import { getSessionClaims, type TenantClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
-import { jalaliToIso } from '@/lib/jalali.mjs';
+import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import {
   accountingError, cashClose, createAccount, createSupplier, postCheque, postExpense, postMoney, postOpening, postPurchase, postSale,
-  postStockCount, reverseEntry, setLock, settleCheque, voidPurchase, voidSale,
+  postStockCount, reconcileStock, reverseEntry, setLock, settleCheque, voidCheque, voidPurchase, voidSale,
 } from '@/modules/accounting';
 
 // Every accounting form posts here. The database decides what is allowed (role, balance, lock date);
@@ -29,7 +29,12 @@ function isoDate(v: unknown): string | undefined {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   const m = s.match(/^(1[34]\d{2})[/.-](\d{1,2})[/.-](\d{1,2})$/);
   if (!m) throw Object.assign(new Error('bad date'), { code: '22007' });
-  return jalaliToIso(Number(m[1]), Number(m[2]), Number(m[3]));
+  const [jy, jm, jd] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const iso = jalaliToIso(jy, jm, jd);
+  // a day that does not exist (1405/13/40, 1405/7/31) is refused, not rolled over into another date
+  const back = isoToJalali(iso);
+  if (jm < 1 || jm > 12 || jd < 1 || back.jy !== jy || back.jm !== jm || back.jd !== jd) throw Object.assign(new Error('bad date'), { code: '22007' });
+  return iso;
 }
 
 async function run(tab: Tab, fn: (db: PoolClient, claims: TenantClaims) => Promise<string>) {
@@ -197,5 +202,20 @@ export async function openingAction(fd: FormData) {
       stock: rows('stock', 'product_id', (x) => ({ quantity: Math.trunc(amount(x.quantity)), unit_cost: amount(x.unit_cost) })),
     });
     return 'ok=opening';
+  });
+}
+
+export async function voidChequeAction(fd: FormData) {
+  await run('cheques', async (db) => {
+    await voidCheque(db, String(uuidOrNull(fd.get('id'))), text(fd.get('reason')));
+    return 'ok=cheque_void';
+  });
+}
+
+/** Owner: book the difference between the stock (at average cost) and the inventory account. */
+export async function reconcileStockAction(fd: FormData) {
+  await run('reports', async (db) => {
+    await reconcileStock(db, text(fd.get('key'), 80));
+    return 'ok=reconciled';
   });
 }

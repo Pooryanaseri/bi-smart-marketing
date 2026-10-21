@@ -23,7 +23,7 @@ export interface ProfitLoss {
 }
 export interface Cheque {
   id: string; direction: 'received' | 'issued'; cheque_number: string; bank_name: string | null; amount: number; due_date: string;
-  status: 'open' | 'cleared' | 'bounced'; party: string | null; settled_on: string | null;
+  status: 'open' | 'cleared' | 'bounced' | 'void'; party: string | null; settled_on: string | null;
 }
 export interface PurchaseRow { id: string; purchase_no: number; purchase_date: string; supplier: string; reference: string | null; total_amount: number; paid_amount: number; status: string }
 export interface SaleRow { id: string; order_number: string; purchased_at: string; customer: string | null; total_amount: number; status: string }
@@ -163,6 +163,15 @@ export async function createSupplier(db: PoolClient, name: string, phone: string
 export async function createAccount(db: PoolClient, kind: string, name: string) {
   return (await db.query('SELECT public.acc_create_account($1, $2) AS r', [kind, name])).rows[0].r as string;
 }
+export async function voidCheque(db: PoolClient, id: string, reason: string) {
+  return (await db.query('SELECT public.acc_void_cheque($1, $2) AS r', [id, reason])).rows[0].r;
+}
+export async function reconcileStock(db: PoolClient, key: string) {
+  return (await db.query('SELECT public.acc_reconcile_stock($1) AS r', [key])).rows[0].r;
+}
+export async function getStockValue(db: PoolClient): Promise<{ stock_value: number; book_value: number; difference: number }> {
+  return num((await db.query('SELECT public.acc_stock_value() AS r')).rows[0].r, ['stock_value', 'book_value', 'difference']);
+}
 export async function setLock(db: PoolClient, until: string) {
   await db.query('SELECT public.acc_set_lock($1::date)', [until]);
 }
@@ -197,6 +206,8 @@ export const ACC_ERRORS: Record<string, string> = {
   not_found: 'مورد انتخاب‌شده پیدا نشد.',
   value: 'یکی از مقدارها (تاریخ یا عدد) نامعتبر است.',
   input: 'ورودی فرم ناقص است.',
+  sold: 'کالاهای این خرید فروخته شده‌اند؛ ابطال ممکن نیست. به‌جای آن شمارش انبار یا خرید جدید ثبت کنید.',
+  staff_date: 'کارمند فقط اسناد ۷ روز اخیر را ثبت می‌کند؛ تاریخ قدیمی‌تر را مالک ثبت کند.',
   failed: 'ثبت انجام نشد؛ ورودی‌ها را بررسی کنید.',
 };
 
@@ -210,9 +221,10 @@ export function accountingError(e: unknown): keyof typeof ACC_ERRORS {
     [/choose the customer|needs the customer|unknown customer/, 'customer'], [/cash, bank or card-reader|active cash account/, 'money_account'],
     [/expense account/, 'expense_account'], [/paid from a money account/, 'paid_or_owed'], [/two different accounts/, 'same_account'],
     [/amount must be positive|cannot be negative|counted amount/, 'amount'], [/only the owner/, 'owner'],
-    [/already (reversed|void|returned|cancelled|cleared|bounced)|this invoice is already|this cheque is already/, 'closed'],
+    [/idempotency_key is required/, 'input'],
+    [/already (reversed|void|returned|cancelled|cleared|bounced)|this invoice is already|this cheque is already|already void/, 'closed'],
     [/undo this from its document/, 'from_document'], [/reason is required/, 'reason'], [/nothing to open/, 'nothing'],
-    [/lock date cannot be in the future/, 'lock_future'],
+    [/lock date cannot be in the future/, 'lock_future'], [/already sold/, 'sold'], [/last 7 days/, 'staff_date'],
   ];
   for (const [re, key] of known) if (re.test(m)) return key;
   if (err.code === '23505') return err.constraint?.includes('cash_closes') ? 'cash_closed'

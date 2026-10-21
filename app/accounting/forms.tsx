@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { openingAction, purchaseAction, saleAction } from './actions';
+import { AmountField, JalaliDateField, digitsOnly, grouped } from './inputs';
 
 // Forms with rows (items, payments) build one JSON payload; the server action validates it and the database
 // posts it. Each form gets its idempotency key once when it mounts: a double click never records twice.
@@ -24,24 +25,16 @@ function Submit({ label }: { label: string }) {
 }
 
 function Money({ label, value, onChange, id }: { label: string; value: string; onChange: (v: string) => void; id: string }) {
-  return (
-    <label className="acc-field" htmlFor={id}><span>{label}</span>
-      <input id={id} className="input" inputMode="numeric" dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" />
-    </label>
-  );
+  return <AmountField id={id} label={label} value={value} onChange={onChange} />;
 }
 
 function DateField({ value, onChange, id }: { value: string; onChange: (v: string) => void; id: string }) {
-  return (
-    <label className="acc-field" htmlFor={id}><span>تاریخ (خالی = امروز)</span>
-      <input id={id} className="input" dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} placeholder="1405/07/29" />
-    </label>
-  );
+  return <JalaliDateField id={id} label="تاریخ" value={value} onChange={onChange} />;
 }
 
 interface Row { product: string; qty: string; price: string; disc: string }
 
-/** Sale invoice: items, discounts, shipping, tax; paid from one or more money accounts, the rest on the customer's account. */
+/** Sale invoice: items, then one tap for how it was paid (card reader, cash, bank, on account, or split). */
 export function SaleForm({ products, customers, money }: { products: ProductOpt[]; customers: Opt[]; money: MoneyOpt[] }) {
   const [key] = useState(newKey);
   const byLabel = useMemo(() => new Map(products.map((p) => [productLabel(p), p])), [products]);
@@ -49,13 +42,17 @@ export function SaleForm({ products, customers, money }: { products: ProductOpt[
   const [rows, setRows] = useState<Row[]>([{ product: '', qty: '1', price: '', disc: '' }]);
   const [customer, setCustomer] = useState('');
   const [disc, setDisc] = useState(''); const [ship, setShip] = useState(''); const [tax, setTax] = useState('');
+  // most sales are paid in full on the card reader: that is the default
+  const [mode, setMode] = useState<string>(money.find((m) => m.kind === 'pos')?.id ?? money[0]?.id ?? 'credit');
   const [pay, setPay] = useState<Record<string, string>>({});
   const [date, setDate] = useState(''); const [note, setNote] = useState('');
 
   const lines = rows.map((r) => { const p = byLabel.get(r.product); const q = Math.trunc(n(r.qty)); return { p, q, amount: q * n(r.price) - n(r.disc) }; });
   const goods = lines.reduce((t, l) => t + (l.p ? l.amount : 0), 0) - n(disc);
   const total = goods + n(ship) + n(tax);
-  const paid = money.reduce((t, m) => t + n(pay[m.id] ?? ''), 0);
+  const payments = mode === 'split' ? money.map((m) => ({ account_id: m.id, amount: n(pay[m.id] ?? '') })).filter((x) => x.amount > 0)
+    : mode === 'credit' ? [] : [{ account_id: mode, amount: Math.max(total, 0) }];
+  const paid = payments.reduce((t, x) => t + x.amount, 0);
   const due = total - paid;
   const customerId = custByLabel.get(customer) ?? '';
   const setRow = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, k) => {
@@ -68,19 +65,15 @@ export function SaleForm({ products, customers, money }: { products: ProductOpt[
   const payload = JSON.stringify({
     idempotency_key: key, date, customer_id: customerId || null, note,
     items: lines.flatMap((l, i) => (l.p ? [{ product_id: l.p.id, quantity: l.q, unit_price: n(rows[i].price), discount_amount: n(rows[i].disc) }] : [])),
-    discount_amount: n(disc), shipping: n(ship), tax: n(tax),
-    payments: money.map((m) => ({ account_id: m.id, amount: n(pay[m.id] ?? '') })).filter((x) => x.amount > 0),
+    discount_amount: n(disc), shipping: n(ship), tax: n(tax), payments,
   });
+  if (!products.length) return <p className="notice">هنوز کالایی تعریف نشده است. کالاها را از <a href="/import">ورود داده</a> اضافه کنید.</p>;
 
   return (
     <form action={saleAction} className="acc-form">
       <input type="hidden" name="payload" value={payload} />
       <datalist id="sale-products">{products.map((p) => <option key={p.id} value={productLabel(p)}>{`موجودی ${fa(p.on_hand)}`}</option>)}</datalist>
       <datalist id="sale-customers">{customers.map((c) => <option key={c.id} value={c.label} />)}</datalist>
-      <label className="acc-field" htmlFor="sale-customer"><span>مشتری (برای فروش نسیه لازم است)</span>
-        <input id="sale-customer" className="input" list="sale-customers" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="نام، کد یا خالی برای مشتری گذری" />
-      </label>
-      {customer && !customerId && <p className="muted">مشتری از فهرست انتخاب نشده؛ فاکتور بدون مشتری ثبت می‌شود.</p>}
 
       <fieldset className="acc-rows"><legend>کالاها</legend>
         {rows.map((r, i) => {
@@ -89,44 +82,58 @@ export function SaleForm({ products, customers, money }: { products: ProductOpt[
             <div key={i} className="acc-row">
               <input className="input acc-product" list="sale-products" aria-label={`کالای ردیف ${i + 1}`} value={r.product}
                      onChange={(e) => setRow(i, { product: e.target.value })} placeholder="نام یا کد کالا" />
-              <input className="input acc-num" inputMode="numeric" dir="ltr" aria-label="تعداد" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} />
-              <input className="input acc-num" inputMode="numeric" dir="ltr" aria-label="قیمت واحد" value={r.price} onChange={(e) => setRow(i, { price: e.target.value })} placeholder="قیمت" />
-              <input className="input acc-num" inputMode="numeric" dir="ltr" aria-label="تخفیف ردیف" value={r.disc} onChange={(e) => setRow(i, { disc: e.target.value })} placeholder="تخفیف" />
-              <span className="muted acc-line">{p ? `${fa(lines[i].amount)} تومان${p.on_hand < lines[i].q ? ' · بیش از موجودی' : ''}` : r.product ? 'از فهرست انتخاب کنید' : ''}</span>
+              <label className="acc-mini"><span aria-hidden="true">تعداد</span>
+                <input className="input" inputMode="numeric" aria-label={`تعداد ردیف ${i + 1}`} value={grouped(digitsOnly(r.qty))} onChange={(e) => setRow(i, { qty: digitsOnly(e.target.value) })} /></label>
+              <label className="acc-mini"><span aria-hidden="true">قیمت واحد</span>
+                <input className="input" inputMode="numeric" aria-label={`قیمت واحد ردیف ${i + 1}`} value={grouped(digitsOnly(r.price))} onChange={(e) => setRow(i, { price: digitsOnly(e.target.value) })} placeholder="۰" /></label>
+              <label className="acc-mini"><span aria-hidden="true">تخفیف</span>
+                <input className="input" inputMode="numeric" aria-label={`تخفیف ردیف ${i + 1}`} value={grouped(digitsOnly(r.disc))} onChange={(e) => setRow(i, { disc: digitsOnly(e.target.value) })} placeholder="۰" /></label>
               {rows.length > 1 && <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} aria-label={`حذف ردیف ${i + 1}`}>×</button>}
+              <span className="muted acc-line">{p ? `${fa(lines[i].amount)} تومان${p.on_hand < lines[i].q ? ' · بیش از موجودی انبار' : ''}` : r.product ? 'از فهرست انتخاب کنید' : ''}</span>
             </div>
           );
         })}
-        <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, { product: '', qty: '1', price: '', disc: '' }])}>+ ردیف</button>
+        <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, { product: '', qty: '1', price: '', disc: '' }])}>+ کالای دیگر</button>
       </fieldset>
 
-      <div className="acc-grid">
-        <Money id="sale-disc" label="تخفیف فاکتور" value={disc} onChange={setDisc} />
-        <Money id="sale-ship" label="هزینه ارسال" value={ship} onChange={setShip} />
-        <Money id="sale-tax" label="مالیات بر ارزش افزوده" value={tax} onChange={setTax} />
-        <DateField id="sale-date" value={date} onChange={setDate} />
-      </div>
-
-      <fieldset className="acc-rows"><legend>دریافت</legend>
-        <div className="acc-grid">
-          {money.map((m) => (
-            <div key={m.id} className="acc-pay">
-              <Money id={`sale-pay-${m.id}`} label={m.name} value={pay[m.id] ?? ''} onChange={(v) => setPay((x) => ({ ...x, [m.id]: v }))} />
-              <button type="button" className="btn" onClick={() => setPay({ [m.id]: String(Math.max(total, 0)) })}>کل مبلغ</button>
-            </div>
-          ))}
+      <fieldset className="acc-choice"><legend>پرداخت</legend>
+        <div className="seg-control">
+          {money.map((m) => <button key={m.id} type="button" className={`btn${mode === m.id ? ' btn-primary' : ''}`} aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.name}</button>)}
+          <button type="button" className={`btn${mode === 'credit' ? ' btn-primary' : ''}`} aria-pressed={mode === 'credit'} onClick={() => setMode('credit')}>نسیه</button>
+          <button type="button" className={`btn${mode === 'split' ? ' btn-primary' : ''}`} aria-pressed={mode === 'split'} onClick={() => setMode('split')}>ترکیبی</button>
         </div>
+        {mode === 'split' && (
+          <div className="acc-grid">
+            {money.map((m) => <AmountField key={m.id} id={`sale-pay-${m.id}`} label={m.name} value={pay[m.id] ?? ''} onChange={(v) => setPay((x) => ({ ...x, [m.id]: v }))} />)}
+          </div>
+        )}
       </fieldset>
 
-      <label className="acc-field" htmlFor="sale-note"><span>توضیح</span>
-        <input id="sale-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+      <label className="acc-field" htmlFor="sale-customer"><span>مشتری {due > 0 ? '(برای نسیه لازم است)' : '(اختیاری)'}</span>
+        <input id="sale-customer" className="input" list="sale-customers" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="نام یا کد؛ خالی = مشتری گذری" />
       </label>
-      <div className="acc-total" aria-live="polite">
-        <span>جمع فاکتور: <b>{fa(total)}</b> تومان</span>
-        <span>دریافت‌شده: {fa(paid)}</span>
-        <span className={due > 0 ? 'danger-text' : ''}>{due > 0 ? `نسیه (روی حساب مشتری): ${fa(due)}` : due < 0 ? `بیش از جمع: ${fa(-due)}` : 'تسویه کامل'}</span>
+      {customer && !customerId && <p className="muted">این مشتری در فهرست نیست؛ فاکتور بدون مشتری ثبت می‌شود.</p>}
+
+      <details className="acc-more">
+        <summary>تخفیف فاکتور، ارسال، مالیات، تاریخ و توضیح</summary>
+        <div className="acc-grid">
+          <AmountField id="sale-disc" label="تخفیف کل فاکتور" value={disc} onChange={setDisc} />
+          <AmountField id="sale-ship" label="هزینه ارسال" value={ship} onChange={setShip} />
+          <AmountField id="sale-tax" label="مالیات بر ارزش افزوده" value={tax} onChange={setTax} />
+        </div>
+        <JalaliDateField id="sale-date" label="تاریخ فاکتور" value={date} onChange={setDate} />
+        <label className="acc-field" htmlFor="sale-note"><span>توضیح</span>
+          <input id="sale-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+        </label>
+      </details>
+
+      <div className="acc-sticky">
+        <div className="acc-total" aria-live="polite">
+          <span>جمع: <b>{fa(total)}</b> تومان</span>
+          <span className={due > 0 ? 'danger-text' : ''}>{due > 0 ? `نسیه: ${fa(due)}` : due < 0 ? `بیش از جمع: ${fa(-due)}` : 'تسویه کامل'}</span>
+        </div>
+        <Submit label="ثبت فاکتور" />
       </div>
-      <Submit label="ثبت فاکتور" />
     </form>
   );
 }
@@ -179,8 +186,10 @@ export function PurchaseForm({ products, suppliers, money }: { products: Product
           <div key={i} className="acc-row">
             <input className="input acc-product" list="purchase-products" aria-label={`کالای ردیف ${i + 1}`} value={r.product}
                    onChange={(e) => setRow(i, { product: e.target.value })} placeholder="نام یا کد کالا" />
-            <input className="input acc-num" inputMode="numeric" dir="ltr" aria-label="تعداد" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} />
-            <input className="input acc-num" inputMode="numeric" dir="ltr" aria-label="بهای واحد" value={r.cost} onChange={(e) => setRow(i, { cost: e.target.value })} placeholder="بهای واحد" />
+            <label className="acc-mini"><span aria-hidden="true">تعداد</span>
+              <input className="input" inputMode="numeric" aria-label={`تعداد ردیف ${i + 1}`} value={grouped(digitsOnly(r.qty))} onChange={(e) => setRow(i, { qty: digitsOnly(e.target.value) })} /></label>
+            <label className="acc-mini"><span aria-hidden="true">قیمت خرید هر واحد</span>
+              <input className="input" inputMode="numeric" aria-label={`قیمت خرید واحد ردیف ${i + 1}`} value={grouped(digitsOnly(r.cost))} onChange={(e) => setRow(i, { cost: digitsOnly(e.target.value) })} placeholder="۰" /></label>
             <span className="muted acc-line">{lines[i].p ? `${fa(lines[i].q * lines[i].c)} تومان` : r.product ? 'از فهرست انتخاب کنید' : ''}</span>
             {rows.length > 1 && <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} aria-label={`حذف ردیف ${i + 1}`}>×</button>}
           </div>

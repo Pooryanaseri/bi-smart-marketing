@@ -15,3 +15,6 @@ bi-claude-starter.zip
 
 # local sandbox SMS outbox
 .outbox/
+
+# the worker container environment (deploy/worker)
+deploy/worker/worker.env

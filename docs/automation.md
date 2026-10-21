@@ -25,12 +25,30 @@
 
 - **نوبت جامانده:** اگر worker ساعت ۰۰:۴۰ خاموش بود، با روشن‌شدن یک بار کار شب را انجام می‌دهد.
 - **کلیدهای قطع** همان قبلی‌ها هستند: `MESSAGING_ENABLED`، `SHOP_WEBHOOKS_ENABLED`، `COMPETITOR_CRAWLER_ENABLED`، `OWNER_NOTIFICATIONS_ENABLED`.
-- **اجرا:**
-  - روی سرور یا کانتینر: `npm run worker` (با `JOBS_DATABASE_URL` نقش `app_jobs`) زیر systemd یا `restart: always`.
+- **اجرا:** راه پیشنهادی Docker است (بخش بعد). بدون Docker:
+  - روی سرور: `npm run worker` (با `JOBS_DATABASE_URL` نقش `app_jobs`) زیر systemd.
   - روی سکویی که فقط cron دارد: `npm run worker:once` هر دقیقه.
   - Vercel فرایند همیشه‌روشن ندارد؛ worker را روی یک سرور کوچک یا سرویس کانتینری اجرا کنید.
 
-نمونه systemd:
+## راه‌اندازی یک‌مرحله‌ای با Docker (`deploy/worker`)
+
+روی هر سروری که Docker دارد (حتی کوچک‌ترین سرور مجازی):
+
+```bash
+git clone <repo> && cd bi-smart-marketing
+cp deploy/worker/worker.env.example deploy/worker/worker.env   # یک بار پر کنید
+docker compose -f deploy/worker/compose.yml up -d --build
+```
+
+- **بعد از خرابی یا ری‌استارت سرور خودش دوباره روشن می‌شود** (`restart: unless-stopped`). آزموده شد: پس از کشتن فرایند worker، کانتینر خودکار دوباره بالا آمد.
+- **سلامت:** `docker ps` وضعیت `healthy` را نشان می‌دهد وقتی worker در ۳ دقیقه اخیر در پایگاه داده ضربان زده باشد (`node scripts/worker.mjs --health`).
+- **ایمنی تصویر:** فقط `scripts`، کتابخانه‌های لازم و `pg` در تصویر است (بدون Next/React، بدون تست‌ها، بدون هیچ فایل `.env`؛ `.dockerignore`)؛ با کاربر غیر root اجرا می‌شود؛ نسخه Node و همه بسته‌ها قفل‌شده‌اند. اسرار فقط در `worker.env` روی همان سرورند (در git نیست).
+- **توقف مرتب:** `docker compose -f deploy/worker/compose.yml down` کار در حال اجرا را متوقف و «ناموفق» ثبت می‌کند تا نوبت بعد دوباره انجام شود.
+- **لاگ‌ها:** `docker compose -f deploy/worker/compose.yml logs -f` (حداکثر ۵۰ مگابایت نگه داشته می‌شود).
+- **به‌روزرسانی:** `git pull && docker compose -f deploy/worker/compose.yml up -d --build`. مایگریشن‌ها را worker اجرا نمی‌کند؛ پیش از آن جداگانه و با برنامه بازگشت اجرا شوند (GR-10).
+- CI در هر push تصویر را می‌سازد و بررسی می‌کند (job `worker-image`)، و یک دور واقعی worker و بررسی سلامتش را روی پایگاه داده CI اجرا می‌کند.
+
+نمونه systemd (بدون Docker):
 
 ```ini
 [Service]

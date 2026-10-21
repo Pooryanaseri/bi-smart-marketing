@@ -154,11 +154,34 @@ jobs:
       - name: Outbox worker respects the global kill switch (MESSAGING_ENABLED unset)
         run: npm run job:outbox | tee /tmp/outbox.log && grep -q "global kill switch" /tmp/outbox.log
 
+      - name: Accounting autopilot (recurring expenses, retry of imported sales; nothing due on a fresh seed)
+        run: npm run job:accounting-autopilot -- --today=2026-10-01
+
       - name: Tests
         run: npm test
+
+      - name: Built-in scheduler - one tick runs every due job, beats, and is healthy
+        run: |
+          npm run worker:once | tee /tmp/worker.log
+          grep -q "nightly \[" /tmp/worker.log && ! grep -qE "^✗ (nightly|shop-events|outbox) " /tmp/worker.log
+          node --env-file-if-exists=.env.local scripts/worker.mjs --health
 
       - name: Build
         run: npm run build
 
       - name: REST API v1 end to end (built app over HTTP; runtime login, random JWT secret)
         run: npm run test:api
+
+  worker-image:
+    name: worker container image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build deploy/worker/Dockerfile
+        run: docker build -f deploy/worker/Dockerfile -t bi-smart-marketing-worker:ci .
+      - name: The image holds the worker, pg and nothing secret
+        run: |
+          docker run --rm bi-smart-marketing-worker:ci node scripts/worker.mjs --list
+          docker run --rm bi-smart-marketing-worker:ci node -e "require('pg')"
+          docker run --rm bi-smart-marketing-worker:ci sh -c '! ls -a | grep -q "^\.env" && ! test -d node_modules/next && test "$(id -u)" != 0'

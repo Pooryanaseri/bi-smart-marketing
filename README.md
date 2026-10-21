@@ -57,6 +57,7 @@ DEV_LOGIN_ENABLED=true ANALYTICS_AS_OF=2026-10-01 npm run dev
 | فرمان | کار |
 |---|---|
 | `npm run worker` / `worker:once` | زمان‌بند داخلی (`0068`): همه کارهای پس‌زمینه سر وقت خودشان، بدون اجرای دوباره، با جبران نوبت جامانده و تلاش دوباره؛ جزئیات در [docs/automation.md](docs/automation.md) |
+| `docker compose -f deploy/worker/compose.yml up -d --build` | راه‌اندازی یک‌مرحله‌ای worker روی هر سرور با Docker؛ پس از خرابی یا ری‌استارت خودش برمی‌گردد ([docs/automation.md](docs/automation.md)) |
 | `/status` (صفحه) | وضعیت سامانه برای مالک (`0070`): آیا کارهای خودکار سالم‌اند، چه چیزی منتظر شماست، و اگر مشکلی هست چه باید کرد |
 | `npm run migrate` / `migrate:down` / `migrate:status` | اعمال / برگرداندن آخرین / وضعیت migrationها |
 | `npm run seed` | upsert داده نمونه؛ فقط روی پایگاه داده محلی |

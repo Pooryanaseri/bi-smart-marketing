@@ -80,15 +80,22 @@ export function slotFor(spec, at) {
   return 'W' + addDays(l.date, -days);
 }
 
+// the job processes running now: stopped with the worker (their runs are recorded as failed, retried later)
+const children = new Set();
+let stopping = false;
+
 /** Run one script of scripts/jobs as a child process; resolves { code, note } (note: the last stderr line, trimmed). */
 function runScript(name, timeoutMin) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(JOBS_DIR, `${name}.mjs`)], { env: process.env, stdio: ['ignore', 'inherit', 'pipe'] });
+    children.add(child);
     let err = '';
     child.stderr.on('data', (d) => { process.stderr.write(d); err = (err + d).slice(-2000); });
     const timer = setTimeout(() => { err += `\ntimeout after ${timeoutMin} min`; child.kill('SIGTERM'); }, timeoutMin * 60000);
     child.on('close', (code, signal) => {
+      children.delete(child);
       clearTimeout(timer);
+      if (stopping) err += '\nstopped with the worker';
       const last = err.trim().split('\n').filter(Boolean).pop() ?? '';
       resolve({ code: code ?? (signal ? 128 : 1), note: last ? `${name}: ${last}`.slice(0, 300) : null });
     });
@@ -131,11 +138,16 @@ async function runJob(client, spec, slot) {
   return ok;
 }
 
-/** One tick: beat, then every due job in timetable order (one at a time: the database is shared with the app). */
+/**
+ * One tick: beat, then every due job in timetable order, one after another (the database is shared with the app).
+ * Ticks start every minute even while an earlier one is still busy with a long job: the claim keeps a job from
+ * running twice, so the minute jobs and the heartbeat go on during a long nightly run.
+ */
 export async function tick(client, at = new Date(), timetable = TIMETABLE) {
   await asWorker(client, "SELECT public.scheduler_finish('_worker', 'heartbeat', true, 0, NULL)");
   const ran = [];
   for (const spec of timetable) {
+    if (stopping) break;
     const slot = slotFor(spec, at);
     if (!slot) continue;
     const ok = await runJob(client, spec, slot);
@@ -144,28 +156,76 @@ export async function tick(client, at = new Date(), timetable = TIMETABLE) {
   return ran;
 }
 
+const MAX_TICKS = 4;   // ticks in flight at most (a database that hangs must not pile them up)
+
+/** One tick with its own connection. */
+async function runTick() {
+  const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
+  try {
+    await client.connect();
+    await tick(client);
+    return true;
+  } catch (e) {
+    console.error(`worker: tick failed: ${e.message}`);
+    return false;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+/** --health (container health check): exit 0 when the heartbeat is at most 3 minutes old. */
+async function health() {
+  const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
+  await client.connect();
+  try {
+    const hb = await asWorker(client, 'SELECT public.scheduler_heartbeat() AS h');
+    const m = hb.h.minutes_since;
+    console.log(`worker heartbeat: ${m === null ? 'never' : `${m} min ago`}${hb.h.failing.length ? `; failing: ${hb.h.failing.join(', ')}` : ''}`);
+    return m !== null && Number(m) <= 3;
+  } finally {
+    await client.end();
+  }
+}
+
 async function main() {
   if (process.argv.includes('--list')) {
     const now = new Date();
     for (const s of TIMETABLE) console.log(`${s.job.padEnd(18)} ${s.every ? `every ${s.every} min` : s.daily ? `daily ${s.daily}` : `weekly ${s.weekly.dow}@${s.weekly.at}`}  slot now: ${slotFor(s, now) ?? '— (outside its window)'}`);
     return;
   }
-  const once = process.argv.includes('--once');
-  const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
-  await client.connect();
-  let stop = false;
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stop = true; console.log(`worker: ${sig}, stopping after this tick`); });
-  console.log(`worker: started (${once ? 'one tick' : 'every minute'}; ${TIMETABLE.length} jobs; ${TZ})`);
-  try {
-    do {
-      try { await tick(client); } catch (e) { console.error(`worker: tick failed: ${e.message}`); if (once) process.exitCode = 1; }
-      if (once || stop) break;
-      // until the next whole minute (a long run delays the next tick; its slot is still due then)
-      await new Promise((r) => setTimeout(r, Math.max(1000, 60000 - (Date.now() % 60000))));
-    } while (!stop);
-  } finally {
-    await client.end();
+  if (process.argv.includes('--health')) {
+    process.exitCode = (await health()) ? 0 : 1;
+    return;
   }
+  const once = process.argv.includes('--once');
+  console.log(`worker: started (${once ? 'one tick' : 'every minute'}; ${TIMETABLE.length} jobs; ${TZ})`);
+  if (once) {
+    if (!(await runTick())) process.exitCode = 1;
+    return;
+  }
+  const inflight = new Set();
+  let wake = () => {};
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.on(sig, () => {
+      if (stopping) return;
+      stopping = true;
+      console.log(`worker: ${sig}: stopping ${children.size} running job(s); their runs are retried later`);
+      for (const c of children) c.kill('SIGTERM');
+      wake();
+    });
+  }
+  while (!stopping) {
+    if (inflight.size < MAX_TICKS) {
+      const t = runTick().finally(() => inflight.delete(t));
+      inflight.add(t);
+    } else {
+      console.error(`worker: ${inflight.size} ticks still busy; skipping this minute`);
+    }
+    // until the next whole minute, or a stop signal
+    await new Promise((r) => { wake = r; setTimeout(r, Math.max(1000, 60000 - (Date.now() % 60000))); });
+  }
+  await Promise.allSettled([...inflight]);
+  console.log('worker: stopped');
 }
 
 if (isMain(import.meta.url)) main().catch((e) => { console.error(`❌ worker: ${e.message}`); process.exit(1); });

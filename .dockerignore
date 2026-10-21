@@ -1,0 +1,15 @@
+# Never in an image: secrets, local data, build output, the git history
+.env
+.env.*
+!.env.example
+deploy/worker/worker.env
+.git
+node_modules
+.next
+.outbox
+out
+*.tsbuildinfo
+tests
+docs
+.claude
+.github

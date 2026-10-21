@@ -172,6 +172,13 @@ export async function reconcileStock(db: PoolClient, key: string) {
 export async function getStockValue(db: PoolClient): Promise<{ stock_value: number; book_value: number; difference: number }> {
   return num((await db.query('SELECT public.acc_stock_value() AS r')).rows[0].r, ['stock_value', 'book_value', 'difference']);
 }
+export interface ImportedSummary { posted: number; not_in_books: number; errors: { invoice_id: string; order_number: string; error: string }[]; books_started_on: string }
+export async function getImportedSummary(db: PoolClient): Promise<ImportedSummary> {
+  return num((await db.query('SELECT public.acc_imported_summary() AS r')).rows[0].r, ['posted', 'not_in_books']);
+}
+export async function retryImported(db: PoolClient): Promise<number> {
+  return Number((await db.query('SELECT public.acc_retry_imported() AS n')).rows[0].n);
+}
 export async function setLock(db: PoolClient, until: string) {
   await db.query('SELECT public.acc_set_lock($1::date)', [until]);
 }

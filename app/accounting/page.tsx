@@ -7,10 +7,10 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import {
   ACC_ERRORS, getAccounts, getCheques, getCustomerOptions, getLedger, getLockDate, getMoneyBalances, getPartyBalances, getProfitLoss,
-  getPurchases, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
+  getImportedSummary, getPurchases, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
 } from '@/modules/accounting';
 import {
-  accountAction, cashCloseAction, chequeAction, lockAction, moneyAction, reconcileStockAction, reverseEntryAction, settleChequeAction,
+  accountAction, cashCloseAction, chequeAction, lockAction, moneyAction, reconcileStockAction, retryImportedAction, reverseEntryAction, settleChequeAction,
   stockCountAction, supplierAction, voidChequeAction, voidPurchaseAction, voidSaleAction,
 } from './actions';
 import { OpeningForm, PurchaseForm, SaleForm } from './forms';
@@ -33,7 +33,7 @@ const OK_FA: Record<string, string> = {
   cheque_bounce: 'برگشت چک ثبت شد؛ بدهی به حساب طرف برگشت.', count: 'شمارش ثبت شد.', close: 'صندوق بسته شد.', supplier: 'تأمین‌کننده اضافه شد.',
   returned: 'مرجوعی ثبت شد: کالا به انبار و پول از همان حساب‌ها برگشت.', cancelled: 'فاکتور ابطال شد.', purchase_void: 'خرید ابطال شد.',
   reversed: 'سند برگشت خورد.', account: 'حساب اضافه شد.', lock: 'تاریخ قفل دفاتر ثبت شد.', opening: 'مانده‌های افتتاحیه ثبت شد.',
-  cheque_void: 'چک باطل شد.', reconciled: 'حساب موجودی کالا با انبار تطبیق داده شد.',
+  cheque_void: 'چک باطل شد.', reconciled: 'حساب موجودی کالا با انبار تطبیق داده شد.', retried: 'فروش‌های واردشده دوباره ثبت شدند.',
 };
 // only the fixed texts: a key like "__proto__" or "constructor" finds nothing
 const pick = (table: Record<string, string>, k?: string) => (k && Object.hasOwn(table, k) ? table[k] : null);
@@ -75,9 +75,10 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
     if (tab === 'docs') return { ...base, recent: await getRecent(db, 50), sales: await getSales(db, 30), purchases: await getPurchases(db, 30) };
     if (tab === 'reports') {
       const stock = await getStockValue(db);
+      const imported = await getImportedSummary(db);
       const ledgerKey = sp.ledger?.match(/^(customer|supplier|account):([0-9a-f-]{36})$/i);
       return {
-        ...base, stock, pl: await getProfitLoss(db, from, to), balances: await getMoneyBalances(db), parties: await getPartyBalances(db),
+        ...base, stock, imported, pl: await getProfitLoss(db, from, to), balances: await getMoneyBalances(db), parties: await getPartyBalances(db),
         trial: await getTrialBalance(db, to),
         ledger: ledgerKey ? { kind: ledgerKey[1], id: ledgerKey[2], rows: await getLedger(db, { [ledgerKey[1]]: ledgerKey[2] }, from, to) } : null,
       };
@@ -85,7 +86,9 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
     return { ...base, products: await getSaleProducts(db), customers: await getCustomerOptions(db), lock: await getLockDate(db) };
   });
 
-  const money = d.accounts.filter((a) => ['cash', 'bank', 'pos'].includes(a.kind) && a.active).map((a) => ({ id: a.id, name: a.name, kind: a.kind }));
+  const allMoney = d.accounts.filter((a) => ['cash', 'bank', 'pos'].includes(a.kind) && a.active).map((a) => ({ id: a.id, name: a.name, kind: a.kind, code: a.code }));
+  // the clearing account of imported sales (1107) is for transfers to the bank, not a way a customer pays at the counter
+  const money = allMoney.filter((a) => a.code !== '1107');
   const expenseAccounts = d.accounts.filter((a) => a.kind === 'expense' && a.active);
   const supplierOpts = d.suppliers.filter((s) => s.active).map((s) => ({ id: s.id, label: s.name }));
   const okText = pick(OK_FA, sp.ok);
@@ -115,6 +118,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           {okText}
           {sp.ok === 'sale' && sp.inv && /^[0-9a-f-]{36}$/i.test(sp.inv) && <> <Link href={`/accounting/invoices/${sp.inv}`}>چاپ فاکتور</Link></>}
           {(sp.ok === 'count' || sp.ok === 'close') && Number.isFinite(diff) && <> اختلاف: {faInt(diff)}{sp.ok === 'close' ? ' تومان' : ' عدد'}</>}
+          {sp.ok === 'retried' && Number.isFinite(diff) && <> ({faInt(diff)} مورد)</>}
         </p>
       )}
       {errText && <p className="notice danger-notice" role="alert">{errText}</p>}
@@ -168,7 +172,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
             <form action={moneyAction} className="card card-body acc-form">
               <h3>انتقال بین حساب‌ها</h3>
               <input type="hidden" name="kind" value="transfer" /><input type="hidden" name="key" value={`tr-${key}`} />
-              <Select name="account_id" label="از" options={money.map((m) => ({ id: m.id, label: m.name }))} />
+              <Select name="account_id" label="از" options={allMoney.map((m) => ({ id: m.id, label: m.name }))} />
               <Select name="to_account_id" label="به" options={money.map((m) => ({ id: m.id, label: m.name }))} />
               <Amount name="amount" label="مبلغ" /><Note /><DateInput />
               <button className="btn btn-primary" type="submit">ثبت انتقال</button>
@@ -337,6 +341,21 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
                 <span className="muted">اختلاف {tm(d.stock.difference)}: کالایی بیرون از حسابداری جابه‌جا شده (ورود فایل، فروشگاه اینترنتی) یا قیمت خرید دستی تغییر کرده است.</span>
                 <ConfirmSubmit danger={false} label="تطبیق دفاتر با انبار" message={`اختلاف ${faInt(d.stock.difference)} تومان در «کسری و اضافی انبار» ثبت شود؟`} />
               </form>
+            )}
+          </div></div>
+          <div className="card" style={{ marginBlockStart: 12 }}><div className="card-body">
+            <b>فروش‌های فروشگاه اینترنتی و فایل</b>
+            <p className="muted" style={{ margin: '4px 0' }}>
+              از {faDate(d.imported.books_started_on)} خودکار در دفاتر ثبت می‌شوند: {faInt(d.imported.posted)} فروش در دفاتر
+              {d.imported.not_in_books > 0 && <> · {faInt(d.imported.not_in_books)} مرجوع یا لغوشده (بیرون از دفاتر)</>}.
+              پولشان در حساب «فروش‌های اینترنتی و واردشده (درگاه)» است؛ وقتی درگاه به بانک واریز کرد، از «دریافت و پرداخت» انتقال بزنید.
+            </p>
+            {d.imported.errors.length > 0 && (
+              <>
+                <p className="notice danger-notice">{faInt(d.imported.errors.length)} فروش ثبت نشد: {d.imported.errors.slice(0, 10).map((e) => e.order_number).join('، ')}
+                  {' '}(معمولاً به‌خاطر قفل دفاتر یا کالای بدون قیمت خرید).</p>
+                <form action={retryImportedAction}><button className="btn" type="submit">ثبت دوباره</button></form>
+              </>
             )}
           </div></div>
           <h3>طلب و بدهی</h3>

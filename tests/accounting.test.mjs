@@ -319,3 +319,50 @@ test('0063: keys are required; void after sale refused; locks before stock moves
     await balanced();
   });
 });
+
+test('0064: sales imported from the shop or a CSV are booked at commit, follow refunds, skip history, respect the lock', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const pr = await product();
+    const stamp = (d) => new Date(Date.now() - d * 864e5).toISOString();
+    const order = (no, status, daysAgo, qty = 2) => ({ order_number: no, status, purchased_at: stamp(daysAgo), shipping_cost: 10000, tax_amount: 0,
+      items: [{ sku: pr.sku, quantity: qty, unit_price: 100000 }] });
+    const imp = (rows) => r('SELECT public.import_batch($1, $2, $3::jsonb) AS r', ['invoices', key(), JSON.stringify(rows)]);
+    const commit = async () => { await db.query('SET CONSTRAINTS ALL IMMEDIATE'); await db.query('SET CONSTRAINTS ALL DEFERRED'); };
+    const posting = async (no) => q1(`SELECT p.state, p.entry_id, p.error FROM public.acc_invoice_postings p JOIN public.invoices i ON i.id = p.invoice_id
+      WHERE i.order_number = $1`, [no]);
+    const gateway = async () => Number((await q1("SELECT coalesce(sum(l.debit - l.credit), 0) AS b FROM public.acc_lines l JOIN public.acc_accounts a ON a.id = l.account_id WHERE a.code = '1107'")).b);
+    // a CSV batch is the very first thing in the books: the opening stock is valued before its sales
+    await db.query('SELECT public.acc_init()');
+    await imp([order('IMP-1', 'completed', 0), order('IMP-2', 'completed', 0, 1)]);
+    await commit();
+    assert.equal((await posting('IMP-1')).state, 'posted', JSON.stringify(await posting('IMP-1')));
+    assert.equal(await gateway(), 2 * 100000 + 10000 + 100000 + 10000, 'money of imported sales waits in the clearing account');
+    const sv = await r('SELECT public.acc_stock_value() AS r');
+    assert.ok(Math.abs(Number(sv.difference)) <= 5, `inventory account = stock: ${JSON.stringify(sv)}`);
+    // the shop refunds IMP-1: the books follow
+    await imp([order('IMP-1', 'refunded', 0)]);
+    await commit();
+    assert.equal((await posting('IMP-1')).state, 'not_in_books');
+    assert.equal(await gateway(), 100000 + 10000);
+    assert.equal((await q1("SELECT count(*)::int AS n FROM public.acc_entries WHERE kind = 'reversal' AND description LIKE '%IMP-1%'")).n, 1);
+    // dated before the books started: history, not booked
+    await imp([order('IMP-OLD', 'completed', 40)]);
+    await commit();
+    assert.equal(await posting('IMP-OLD'), undefined);
+    // the shop worker (not a person): an order of 10 days ago, after an earlier start of the books, is booked; a lock moves it
+    await asRole(db, 'none', () => db.query("UPDATE public.acc_settings SET books_started_on = current_date - 30, locked_until = current_date - 5 WHERE seller_id = $1", [A]));
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: '00000000-0000-0000-0000-00000000a0c8', role: 'authenticated', seller_id: A })]);
+    await asRole(db, 'app_worker', () => db.query('SELECT public.import_batch($1, $2, $3::jsonb)', ['invoices', key(), JSON.stringify([order('IMP-W', 'completed', 10)])]));
+    await asRole(db, 'app_worker', () => commit());
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+    const w = await posting('IMP-W');
+    assert.equal(w.state, 'posted', JSON.stringify(w));
+    const d = await q1("SELECT entry_date::text AS d, (SELECT locked_until + 1 FROM public.acc_settings)::text AS l FROM public.acc_entries WHERE id = $1", [w.entry_id]);
+    assert.equal(d.d, d.l, 'inside the locked period: dated the day after the lock');
+    const s = await r('SELECT public.acc_imported_summary() AS r');
+    assert.ok(Number(s.posted) >= 2);
+    assert.deepEqual(s.errors, []);
+    assert.equal(Number((await q1('SELECT public.acc_retry_imported() AS n')).n), 0);
+    await balanced();
+  });
+});

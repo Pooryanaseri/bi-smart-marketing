@@ -8,7 +8,7 @@ import { withTenant } from '@/lib/db';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import {
   accountingError, cashClose, createAccount, createSupplier, postCheque, postExpense, postMoney, postOpening, postPurchase, postSale,
-  postStockCount, reconcileStock, reverseEntry, setLock, settleCheque, voidCheque, voidPurchase, voidSale,
+  postStockCount, reconcileStock, retryImported, reverseEntry, setLock, settleCheque, voidCheque, voidPurchase, voidSale,
 } from '@/modules/accounting';
 
 // Every accounting form posts here. The database decides what is allowed (role, balance, lock date);
@@ -218,4 +218,9 @@ export async function reconcileStockAction(fd: FormData) {
     await reconcileStock(db, text(fd.get('key'), 80));
     return 'ok=reconciled';
   });
+}
+
+/** Owner: book again the imported sales that could not be booked (e.g. after moving the lock date). */
+export async function retryImportedAction() {
+  await run('reports', async (db) => `ok=retried&d=${await retryImported(db)}`);
 }

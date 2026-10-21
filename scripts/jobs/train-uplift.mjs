@@ -63,11 +63,13 @@ export function decideUplift(rows, champion, asOf, names = VALUE_FEATURES) {
   const m = fitTLearner(train, names);
   const sc = test.map((r) => scoreTLearner(m, r.features).uplift);
   const tr = test.map((r) => r.group_name === 'treatment'), y = test.map((r) => Number(r.converted));
-  const q = qini(sc, tr, y), b = qiniBootstrap(sc, tr, y);
+  // by campaign: validation pools several campaigns with different control shares and base rates
+  const strata = test.map((r) => r.campaign_id);
+  const q = qini(sc, tr, y, 10, strata), b = qiniBootstrap(sc, tr, y, { strata });
   let qChamp = null;
   if (champion?.coefficients?.treatment && champion.features?.names?.length === names.length) {
     const cm = { treatment: asModel(champion.coefficients.treatment), control: asModel(champion.coefficients.control) };
-    qChamp = qini(test.map((r) => scoreTLearner(cm, r.features).uplift), tr, y);
+    qChamp = qini(test.map((r) => scoreTLearner(cm, r.features).uplift), tr, y, 10, strata);
   }
   const beatsRandom = q && b && b.lo > 0;
   const beatsChampion = !qChamp || q.coefficient >= qChamp.coefficient;

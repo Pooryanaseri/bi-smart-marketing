@@ -83,13 +83,13 @@ test('shop events: owner-only setup, off by default, queue once per delivery, im
     const order = woo({ line_items: items, total: String(sku.price + 30000) });
 
     assert.equal((await pub('SELECT * FROM public.shop_integration_for_webhook($1)', [id])).rowCount, 0, 'disabled: invisible to the webhook');
-    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3) AS s', [id, 'd1', order])).rows[0].s, 'disabled');
+    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3, 1) AS s', [id, 'd1', order])).rows[0].s, 'disabled');
     await db.query('SELECT public.set_shop_integration($1, true)', [id]);
     assert.equal((await pub('SELECT secret_version FROM public.shop_integration_for_webhook($1)', [id])).rows[0].secret_version, 1);
-    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3) AS s', [id, 'd1', order])).rows[0].s, 'queued');
-    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3) AS s', [id, 'd1', order])).rows[0].s, 'duplicate', 'same delivery id');
-    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3) AS s', [id, 'd2', woo({ status: 'processing' })])).rows[0].s, 'queued');
-    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3) AS s', [id, 'd3', woo({ number: '9002', line_items: [{ sku: 'NO-SUCH-SKU', quantity: 1, subtotal: '1000', total: '1000' }] })])).rows[0].s, 'queued');
+    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3, 1) AS s', [id, 'd1', order])).rows[0].s, 'queued');
+    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3, 1) AS s', [id, 'd1', order])).rows[0].s, 'duplicate', 'same delivery id');
+    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3, 1) AS s', [id, 'd2', woo({ status: 'processing' })])).rows[0].s, 'queued');
+    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3, 1) AS s', [id, 'd3', woo({ number: '9002', line_items: [{ sku: 'NO-SUCH-SKU', quantity: 1, subtotal: '1000', total: '1000' }] })])).rows[0].s, 'queued');
     await db.query('SET LOCAL ROLE app_public_actions');
     await expectSqlError(db, 'SELECT * FROM public.shop_events', [], '42501');   // the webhook role reads nothing
     await expectSqlError(db, 'SELECT * FROM public.shop_integrations', [], '42501');
@@ -118,18 +118,18 @@ test('shop events: owner-only setup, off by default, queue once per delivery, im
 
     // order versions: a refund (newer) is imported; a late or replayed older "completed" never rolls it back
     const refund = woo({ status: 'refunded', line_items: items, total: String(sku.price + 30000), date_modified_gmt: '2026-10-02T08:00:00' });
-    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd4', refund]);
+    await pub('SELECT public.receive_shop_event($1, $2, $3, 1)', [id, 'd4', refund]);
     assert.equal((await run()).processed, 1);
     assert.equal((await inv()).status, 'returned');
-    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd5-replay', order]);
-    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd6-same-time', { ...refund, status: 'completed' }]);
+    await pub('SELECT public.receive_shop_event($1, $2, $3, 1)', [id, 'd5-replay', order]);
+    await pub('SELECT public.receive_shop_event($1, $2, $3, 1)', [id, 'd6-same-time', { ...refund, status: 'completed' }]);
     assert.deepEqual(await run(), { processed: 0, skipped: 2, failed: 0, rejected_rows: 0 });
     assert.equal((await inv()).status, 'returned', 'still refunded');
     assert.equal((await q1("SELECT result FROM public.shop_events WHERE delivery_id = 'd5-replay'")).result.reason, 'not_newer');
     assert.equal((await q1("SELECT count(*)::int AS n FROM public.v_valid_invoices WHERE order_number = 'WC-9001' AND status = 'completed'")).n, 0);
 
     // a failed event keeps its payload only while it can still be retried; a stuck claim is taken again after 30 minutes
-    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd7', woo({ number: '9003', date_modified_gmt: '2026-10-03T00:00:00' })]);
+    await pub('SELECT public.receive_shop_event($1, $2, $3, 1)', [id, 'd7', woo({ number: '9003', date_modified_gmt: '2026-10-03T00:00:00' })]);
     await asRole(db, 'none', () => db.query("UPDATE public.shop_events SET status = 'processing', attempts = 1, claimed_at = now() - interval '31 minutes' WHERE delivery_id = 'd7'"));
     const worker = { sub: '00000000-0000-0000-0000-00000000a0c8', role: 'authenticated', seller_id: A };
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(worker)]);
@@ -147,8 +147,19 @@ test('shop events: owner-only setup, off by default, queue once per delivery, im
     assert.equal((await asRole(db, 'app_worker', () => db.query('SELECT 1 FROM public.claim_shop_events(10)'))).rowCount, 0, 'no fourth attempt');
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
 
-    const r = (await db.query('SELECT public.set_shop_integration($1, false, true) AS r', [id])).rows[0].r;
+    // 0058: rotation keeps the on/off state and the old key version is refused at once
+    const rot = (await db.query('SELECT public.set_shop_integration($1, NULL, true) AS r', [id])).rows[0].r;
+    assert.deepEqual([rot.enabled, rot.secret_version], [true, 2]);
+    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3, 1) AS s', [id, 'd8-old-key', order])).rows[0].s, 'stale_key');
+    assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3, 2) AS s', [id, 'd9', woo({ number: '9004', date_modified_gmt: '2026-10-04T00:00:00' })])).rows[0].s, 'queued');
+    // turning it off: the queued event is never imported and its personal data is dropped
+    const r = (await db.query('SELECT public.set_shop_integration($1, false, false) AS r', [id])).rows[0].r;
     assert.deepEqual([r.enabled, r.secret_version], [false, 2]);
+    const d9 = await q1("SELECT status, payload, result FROM public.shop_events WHERE delivery_id = 'd9'");
+    assert.deepEqual([d9.status, d9.payload, d9.result], ['skipped', { removed_after_processing: true }, { reason: 'connection_turned_off' }]);
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(worker)]);
+    assert.equal((await asRole(db, 'app_worker', () => db.query('SELECT 1 FROM public.claim_shop_events(10)'))).rowCount, 0, 'nothing from a connection that is off');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(tenant(A))]);
     assert.equal((await db.query('SELECT 1 FROM public.shop_events')).rowCount, 0, 'staff do not see raw events');
     assert.equal((await db.query('SELECT 1 FROM public.shop_order_versions')).rowCount, 0, 'staff do not see order versions');

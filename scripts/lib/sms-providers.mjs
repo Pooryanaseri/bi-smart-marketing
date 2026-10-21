@@ -99,6 +99,8 @@ export function httpProvider({ url, bodyTemplate, authHeader, authValue, idPath,
 }
 
 export function providerFromEnv(env = process.env) {
+  // in production a missing setting is an error: the sandbox would record real phones as "sent" (review 0058)
+  if (env.NODE_ENV === 'production' && !env.SMS_PROVIDER) throw new Error('SMS_PROVIDER must be set in production (sandbox, kavenegar or http)');
   const name = env.SMS_PROVIDER ?? 'sandbox';
   if (name === 'sandbox') return sandboxProvider({ file: env.SANDBOX_OUTBOX_FILE });
   if (name === 'kavenegar') return kavenegarProvider({ apiKey: env.KAVENEGAR_API_KEY, sender: env.KAVENEGAR_SENDER });

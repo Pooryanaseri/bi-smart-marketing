@@ -33,9 +33,9 @@ function overBudget(key: string, limit: number, now: number): boolean {
   return h.n > limit;
 }
 
-async function connection(id: string, now: number): Promise<Conn> {
+async function connection(id: string, now: number, fresh = false): Promise<Conn> {
   const c = cache.get(id);
-  if (c && now - c.at < (c.conn ? CACHE_MS : MISS_CACHE_MS)) return c.conn;
+  if (!fresh && c && now - c.at < (c.conn ? CACHE_MS : MISS_CACHE_MS)) return c.conn;
   const conn = await withPublicActions(async (db) =>
     ((await db.query('SELECT kind, secret_version FROM public.shop_integration_for_webhook($1)', [id])).rows[0] as Conn) ?? null);
   if (cache.size > 10_000) cache.clear();
@@ -67,7 +67,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const { id } = await ctx.params;
   if (!UUID.test(id)) return NextResponse.json({ error: 'not found' }, { status: 404 });
   const now = Date.now();
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  // the client can put anything first in x-forwarded-for; the platform's own value is x-real-ip or the last entry
+  const ip = req.headers.get('x-real-ip')?.trim() || req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() || 'unknown';
   if (overBudget(`ip:${ip}`, PER_IP_PER_MIN, now) || overBudget(`id:${id.toLowerCase()}`, PER_ID_PER_MIN, now)) {
     return NextResponse.json({ error: 'too many requests' }, { status: 429, headers: { 'retry-after': '60' } });
   }
@@ -75,16 +76,22 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const raw = await readCapped(req);
   if (raw === null) return NextResponse.json({ error: 'payload too large' }, { status: 413 });
 
-  const conn = await connection(id.toLowerCase(), now);
+  let conn = await connection(id.toLowerCase(), now);
   // a disabled or unknown connection looks the same from outside
   if (!conn) return NextResponse.json({ error: 'not found' }, { status: 404 });
 
   // WooCommerce checks a new webhook URL with an unsigned form ping ("webhook_id=12")
   if (conn.kind === 'woocommerce' && /^webhook_id=\d+$/.test(raw.trim())) return NextResponse.json({ status: 'ping' });
 
-  if (!verifyShopSignature(conn.kind, raw, req.headers, shopWebhookSecret(master, id.toLowerCase(), conn.secret_version))) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  let signed = verifyShopSignature(conn.kind, raw, req.headers, shopWebhookSecret(master, id.toLowerCase(), conn.secret_version));
+  // a key rotated since the lookup was cached: look again, at most once per 5 s per connection
+  const cachedAt = cache.get(id.toLowerCase())?.at ?? now;
+  if (!signed && now - cachedAt > MISS_CACHE_MS) {
+    conn = await connection(id.toLowerCase(), now, true);
+    if (!conn) return NextResponse.json({ error: 'not found' }, { status: 404 });
+    signed = verifyShopSignature(conn.kind, raw, req.headers, shopWebhookSecret(master, id.toLowerCase(), conn.secret_version));
   }
+  if (!signed) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { return NextResponse.json({ error: 'expected JSON' }, { status: 400 }); }
   if (!payload || typeof payload !== 'object') return NextResponse.json({ error: 'expected a JSON object' }, { status: 400 });
@@ -97,8 +104,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   }
 
   const status = await withPublicActions(async (db) =>
-    (await db.query('SELECT public.receive_shop_event($1, $2, $3::jsonb) AS s', [id.toLowerCase(), deliveryId(conn.kind, raw, req.headers), raw])).rows[0].s as string);
+    (await db.query('SELECT public.receive_shop_event($1, $2, $3::jsonb, $4) AS s',
+      [id.toLowerCase(), deliveryId(conn.kind, raw, req.headers), raw, conn.secret_version])).rows[0].s as string);
   if (status === 'disabled') { cache.delete(id.toLowerCase()); return NextResponse.json({ error: 'not found' }, { status: 404 }); }
+  // signed with the previous key: refused at once by the database, whatever the cache says
+  if (status === 'stale_key') { cache.delete(id.toLowerCase()); return NextResponse.json({ error: 'unauthorized' }, { status: 401 }); }
   if (status === 'too_large') return NextResponse.json({ error: 'payload too large' }, { status: 413 });
   return NextResponse.json({ status }, { status: status === 'queued' ? 202 : 200 });
 }

@@ -22,13 +22,13 @@ async function buyer(localTimes) {
 }
 const pref = (c, now) => asRole(db, 'none', async () => (await q1('SELECT app.preferred_send_at($1, $2, $3::timestamptz) AS t', [A, c, now])).t);
 
-test('the usual purchase hour, later today or tomorrow; never in quiet hours; not without enough history', async () => {
+test('the usual purchase hour later today, never on a later day; never in quiet hours; not without enough history', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const evening = await buyer(['2026-08-01 19:10', '2026-08-20 19:40', '2026-09-05 19:05', '2026-09-10 12:00']);
     // 10:30 Tehran -> 19:00 Tehran the same day = 15:30 UTC
     assert.equal((await pref(evening, '2026-10-01T07:00:00Z')).toISOString(), '2026-10-01T15:30:00.000Z');
-    // 20:30 Tehran -> tomorrow 19:00
-    assert.equal((await pref(evening, '2026-10-01T17:00:00Z')).toISOString(), '2026-10-02T15:30:00.000Z');
+    // 20:30 Tehran: the hour has passed -> send now, not tomorrow (a later day escaped the daily cap, 0058)
+    assert.equal(await pref(evening, '2026-10-01T17:00:00Z'), null);
     const night = await buyer(['2026-08-01 23:10', '2026-08-20 23:40', '2026-09-05 23:05']);
     assert.equal(await pref(night, '2026-10-01T07:00:00Z'), null, 'the usual hour is in the quiet hours: send now instead');
     const few = await buyer(['2026-08-01 19:10', '2026-08-20 19:40']);

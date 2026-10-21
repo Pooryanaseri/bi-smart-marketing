@@ -74,6 +74,7 @@ export async function createShopIntegration(db: PoolClient, kind: string, name: 
   return (await db.query('SELECT public.create_shop_integration($1, $2) AS id', [kind, name])).rows[0].id;
 }
 
-export async function setShopIntegration(db: PoolClient, id: string, enabled: boolean, rotate: boolean) {
+/** enabled null = keep the current state (key rotation). */
+export async function setShopIntegration(db: PoolClient, id: string, enabled: boolean | null, rotate: boolean) {
   await db.query('SELECT public.set_shop_integration($1, $2, $3)', [id, enabled, rotate]);
 }

@@ -49,14 +49,18 @@ test('power: MDE and needed audience follow the formulas; a tiny audience is und
   });
 });
 
-test('power: a measured objective plans with its measured point estimate, scaled to the window', async () => {
+test('power: a measured objective plans with the lower 95% bound of its uplift (not the optimistic point estimate)', async () => {
   await asClaims(db, ownerOf(A), async () => {
     // the seed's measured winback campaign: 21-day window, point estimate 14.09 pp (not significant)
     const r = await submit(await campaign({ objective: 'winback', segments: ['At Risk', 'Churned'], days: 7 }));
     const ev = (await asRole(db, 'none', () => q1("SELECT app.message_uplift_evidence($1, 'winback', 2) AS e", [A]))).e;
     if (ev.source !== 'measured') return;   // the dev database may hold no measured winback outcome
-    assert.equal(r.power.planning_uplift_source, 'measured_point_estimate');
-    const expected = Math.max(0, Number(ev.measured_uplift_pp)) * Math.min(1, 7 / Number(ev.measured_window_days));
-    assert.ok(Math.abs(Number(r.power.planning_uplift_pp) - expected) < 0.01);
+    assert.equal(r.power.planning_uplift_source, 'measured_lower_95');
+    const pt = Number(ev.treatment.conversion_rate), pc = Number(ev.control.conversion_rate);
+    const se = Math.sqrt(pt * (1 - pt) / Number(ev.treatment.customers) + pc * (1 - pc) / Number(ev.control.customers));
+    const expected = Math.max(0, Number(ev.measured_uplift_pp) - 196 * se) * Math.min(1, 7 / Number(ev.measured_window_days));
+    assert.ok(Math.abs(Number(r.power.planning_uplift_pp) - expected) < 0.01, `${r.power.planning_uplift_pp} vs ${expected}`);
+    // not significant: the lower bound is 0, so no effect is expected and none is promised
+    if (Number(ev.measured_uplift_pp) - 196 * se <= 0) assert.equal(r.power.verdict, 'no_expected_effect');
   });
 });

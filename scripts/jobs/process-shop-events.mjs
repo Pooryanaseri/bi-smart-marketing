@@ -62,8 +62,8 @@ export async function runSeller(client, sellerId, { limit = 50 } = {}) {
       totals.processed++;
     } catch (e) {
       totals.failed++;
-      // the owner sees a code, not the database message (it may quote row values); the job log has the detail
-      console.error(`  event ${ev.event_id}: ${e.message}`);
+      // a database message may quote row values (names, phones): the log gets the code and constraint only
+      console.error(`  event ${ev.event_id}: ${e.code ?? 'error'}${e.constraint ? ` (${e.constraint})` : ''}`);
       await inTx(() => client.query('SELECT public.complete_shop_event($1, $2, NULL, $3)', [ev.event_id, 'failed', e.code ? `database error ${e.code}` : 'worker error']));
     }
   }
@@ -71,6 +71,10 @@ export async function runSeller(client, sellerId, { limit = 50 } = {}) {
 }
 
 async function main() {
+  if (process.env.SHOP_WEBHOOKS_ENABLED !== 'true') {
+    console.log('shop orders: global switch is off (SHOP_WEBHOOKS_ENABLED != "true"); nothing imported');
+    return;
+  }
   const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
   await client.connect();
   let failed = 0;

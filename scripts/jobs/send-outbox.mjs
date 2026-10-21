@@ -48,6 +48,8 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
     const counts = { claimed: 0, sent: 0, retry: 0, failed: 0, skipped: 0, errors: 0 };
     let batch;
     try {
+      // profit gates price an SMS by its parts; the real opt-out link length is known only here (0058)
+      await asTenant(client, sellerId, () => client.query('SELECT public.note_sms_footer($1)', [sentText('', baseUrl).length]));
       batch = await asTenant(client, sellerId, async () =>
         (await client.query('SELECT * FROM public.claim_outbox_batch($1, $2::timestamptz)', [limit, now])).rows
       );
@@ -95,9 +97,7 @@ async function main() {
   const secret = process.env.OPT_OUT_SECRET;
   const baseUrl = process.env.APP_BASE_URL;
   if (!secret || !baseUrl) throw new Error('OPT_OUT_SECRET and APP_BASE_URL are required (every message carries an opt-out link)');
-  // profit gates price an SMS by its parts with an opt-out link of messaging_settings.sms_footer_chars (default 96, 0057)
-  const footer = sentText('', baseUrl).length;
-  if (footer > 96) console.warn(`⚠ the opt-out link adds ${footer} characters; set messaging_settings.sms_footer_chars to at least ${footer} so profit gates price every SMS part`);
+  // the real opt-out link length is recorded per seller before each batch (note_sms_footer, 0058)
   const nowArg = process.argv.find((a) => a.startsWith('--now='))?.slice('--now='.length);
   const provider = providerFromEnv();
   const client = new pg.Client({ connectionString: jobsDatabaseUrl() });

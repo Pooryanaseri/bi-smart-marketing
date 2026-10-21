@@ -71,8 +71,20 @@ test('effect: marketed vs holdout since the start, equal to an independent compu
       await db.query("UPDATE public.messaging_settings SET global_holdout_since = app.day_start($1::date - 60) WHERE seller_id = $2", [SEED_ANCHOR, A]);
       await db.query('SET LOCAL session_replication_role = origin');
     });
+    // the seed's ~90 customers: far too few for a verdict (0058: 200 customers and 10 buyers per side)
+    const small = (await q1('SELECT public.global_holdout_effect($1::date, 30) AS r', [SEED_ANCHOR])).r;
+    assert.equal(small.status, 'insufficient');
+    assert.ok(small.needs);
+    // add 3000 synthetic customers (rolled back), a quarter of them buying once in the window
+    await asRole(db, 'none', () => db.query(`
+      WITH c AS (
+        INSERT INTO public.customers (seller_id, code, created_at)
+        SELECT $1, 'HOLD-' || g, app.day_start($2::date - 90) FROM generate_series(1, 3000) g RETURNING id, code)
+      INSERT INTO public.invoices (seller_id, customer_id, order_number, status, subtotal, total_amount, net_profit, purchased_at)
+      SELECT $1, c.id, 'HOLD-INV-' || c.code, 'completed', 100000, 100000, 20000, app.day_start($2::date - 10)
+      FROM c WHERE substr(c.code, 6)::int % 4 = 0`, [A, SEED_ANCHOR]));
     const r = (await q1('SELECT public.global_holdout_effect($1::date, 30) AS r', [SEED_ANCHOR])).r;
-    assert.equal(r.status, 'measured');
+    assert.equal(r.status, 'measured', JSON.stringify(r));
     const rows = (await db.query(`SELECT cu.id, (count(i.id) > 0)::int conv, coalesce(sum(i.net_profit), 0)::float8 profit
       FROM public.customers cu LEFT JOIN public.v_valid_invoices i ON i.customer_id = cu.id AND i.status = 'completed'
         AND i.purchased_at >= app.day_start($1::date - 30) AND i.purchased_at < app.day_start($1::date)

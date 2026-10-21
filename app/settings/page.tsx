@@ -51,7 +51,7 @@ export default async function SettingsPage() {
               <form action={ownerNotifyAction} className="inline-form">
                 <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، پیامک بده</label>
                 <label htmlFor="phone">شماره همراه مالک</label>
-                <input id="phone" name="phone" inputMode="tel" dir="ltr" defaultValue={s.owner_notify_phone ?? ''} disabled={!owner} placeholder="09121234567" />
+                <input id="phone" name="phone" inputMode="tel" dir="ltr" defaultValue={owner ? s.owner_notify_phone ?? '' : ''} disabled={!owner} placeholder="09121234567" />
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
               <p className="muted" style={{ marginBlockEnd: 0 }}>پیامک فقط شمار موارد و پیوند صفحه «امروز چه کنم؟» را دارد و هیچ اطلاعاتی از مشتریان در آن نیست؛ روزی یک بار. تأیید از گوشی در همان صفحه انجام می‌شود.</p>
@@ -131,8 +131,8 @@ export default async function SettingsPage() {
                           <input type="hidden" name="op" value={c.enabled ? 'disable' : 'enable'} />
                           <button className="btn" type="submit">{c.enabled ? 'خاموش کن' : 'روشن کن'}</button></form>
                         <form action={shopIntegrationAction}><input type="hidden" name="id" value={c.id} />
-                          <input type="hidden" name="op" value="rotate" /><input type="hidden" name="enabled" value={String(c.enabled)} />
-                          <button className="btn" type="submit">کلید تازه (کلید قبلی تا ۳۰ ثانیه دیگر باطل می‌شود)</button></form>
+                          <input type="hidden" name="op" value="rotate" />
+                          <button className="btn" type="submit">کلید تازه (کلید قبلی فوراً باطل می‌شود)</button></form>
                       </div>
                     </li>
                   ))}

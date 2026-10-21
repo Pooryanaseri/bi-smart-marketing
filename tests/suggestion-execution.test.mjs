@@ -193,8 +193,12 @@ test('0050 budget: with a monthly budget only the best expected profit per toman
     const cost = (s) => msg + (s.recommended_incentive === 'wallet_credit' ? Number(s.reason_metadata_json.wallet?.credit_amount ?? 0)
       : s.recommended_incentive === 'discount' ? (Number(s.reason_metadata_json.discount?.discount_pct ?? 0) / 100) * Number(s.reason_metadata_json.aov ?? 0) : 0);
     const ranked = [...approved].sort((a, b) => Number(b.expected_net_profit) / cost(b) - Number(a.expected_net_profit) / cost(a) || (a.id < b.id ? -1 : 1));
-    let cum = 0;
-    const expect = ranked.filter((s) => (cum += cost(s)) <= room).map((s) => s.id).sort();
+    // greedy that skips what does not fit and goes on, positive expected profit only (0058)
+    let left = room;
+    const expect = ranked.filter((s) => {
+      if (Number(s.expected_net_profit) > 0 && cost(s) <= left) { left -= cost(s); return true; }
+      return false;
+    }).map((s) => s.id).sort();
     assert.deepEqual([...taken].sort(), expect);
     const waiting = await asOwnerDb(async () => (await db.query(`SELECT count(*)::int n FROM public.smart_suggestions WHERE id = ANY ($1) AND status = 'approved' AND campaign_id IS NULL`,
       [approved.map((a) => a.id)])).rows[0].n);

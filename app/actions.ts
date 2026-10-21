@@ -275,7 +275,7 @@ export async function shopIntegrationAction(formData: FormData) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('اتصال نامعتبر است.');
   const op = String(formData.get('op') ?? '');
   if (!['enable', 'disable', 'rotate'].includes(op)) throw new Error('عملیات نامعتبر است.');
-  await withTenant(claims, (db) => setShopIntegration(db, id, op !== 'disable' && (op === 'enable' || formData.get('enabled') === 'true'), op === 'rotate'));
+  await withTenant(claims, (db) => setShopIntegration(db, id, op === 'rotate' ? null : op === 'enable', op === 'rotate'));
   revalidatePath('/settings');
   redirect('/settings#shop-h');
 }

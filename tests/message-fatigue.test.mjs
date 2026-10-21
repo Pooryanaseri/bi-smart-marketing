@@ -64,3 +64,22 @@ test('a resting customer is excluded from a new campaign (reason message_fatigue
     assert.equal(a.exclusion_reason, 'message_fatigue');
   });
 });
+
+test('0058: a message is judged only after its 7-day answer window; later purchases do not leak into a past evaluation', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const c = (await q1('INSERT INTO public.customers (code) VALUES ($1) RETURNING id', [`FT-${randomUUID().slice(0, 6)}`])).id;
+    await sent(c, '2026-08-01T08:00:00Z');
+    await sent(c, '2026-08-20T08:00:00Z');
+    await sent(c, '2026-09-30T23:00:00Z');                 // one hour before the evaluation
+    const f = await fatigue(c, '2026-10-01T00:00:00Z');
+    assert.equal(f.unanswered_in_a_row, 2, 'the last message still has time to be answered');
+    assert.equal(f.fatigued, false);
+    // a week later it counts
+    assert.equal((await fatigue(c, '2026-10-08T00:00:00Z')).fatigued, true);
+    // a purchase after the evaluation time does not answer anything as of that time
+    await q1(`INSERT INTO public.invoices (customer_id, order_number, status, subtotal, total_amount, net_profit, purchased_at)
+      VALUES ($1, $2, 'completed', 1000, 1000, 100, '2026-10-03T10:00:00Z') RETURNING id`, [c, `FT-${randomUUID().slice(0, 8)}`]);
+    assert.equal((await fatigue(c, '2026-10-02T00:00:00Z')).unanswered_in_a_row, 2);
+    assert.equal((await fatigue(c, '2026-10-08T00:00:00Z')).unanswered_in_a_row, 0, 'answered within its window');
+  });
+});

@@ -18,6 +18,13 @@ test('the earliest week whose daily revenue rose with 95% confidence is the sugg
     const sale = (at, amount) => db.query(`INSERT INTO public.invoices (customer_id, order_number, status, subtotal, total_amount, net_profit, purchased_at)
       VALUES ($1, $2, 'completed', $3::numeric, $3::numeric, 1000, $4)`, [c, `OC-${randomUUID().slice(0, 8)}`, amount, at]);
     const D = '2020-06-01';
+    // a seller with no sales before the window has an empty baseline, not a quiet one: no suggestion (0058)
+    for (let k = -14; k < 0; k++) await sale(day(D, k), 300_000 + (k % 3) * 5_000);
+    const young = (await q1('SELECT public.occasion_lead_effect($1::date) AS e', [D])).e;
+    assert.equal(young.history_before_window, false);
+    assert.equal(young.suggested_start_days_before, null);
+    await db.query("DELETE FROM public.invoices WHERE customer_id = $1", [c]);
+    await sale(day(D, -200), 100_000);   // sales history before the window
     // baseline 100k/day with small noise; the last 14 days before the occasion ~3x
     for (let k = -49; k < 0; k++) await sale(day(D, k), (k >= -14 ? 300_000 : 100_000) + (k % 3) * 5_000);
     const e = (await q1('SELECT public.occasion_lead_effect($1::date) AS e', [D])).e;

@@ -7,20 +7,29 @@ import { fit, predict } from './logreg.mjs';
  * at each cut the incremental buyers are Yt − Yc·Nt/Nc (control scaled to the treated count), per treated
  * customer of the whole sample. The coefficient is the area between that curve and the straight line of
  * random targeting: > 0 means the ranking finds the customers a message moves better than chance.
+ * With strata (the campaign of each row), control buyers are scaled by their own campaign's treated/control
+ * ratio: pooling campaigns with different control shares and base rates otherwise gives a positive Qini to a
+ * model with no uplift at all, when its score merely tells the campaigns apart (Simpson; review 0058).
  */
-export function qini(scores, treated, y, cuts = 10) {
+export function qini(scores, treated, y, cuts = 10, strata = null) {
   const idx = scores.map((s, i) => i).sort((a, b) => scores[b] - scores[a] || a - b);
   const totT = treated.filter(Boolean).length;
   if (!totT || totT === treated.length) return null;
+  let ratio = null;
+  if (strata) {
+    const nT = new Map(), nC = new Map();
+    strata.forEach((s, i) => (treated[i] ? nT : nC).set(s, ((treated[i] ? nT : nC).get(s) ?? 0) + 1));
+    ratio = new Map([...nT.keys()].map((s) => [s, nC.get(s) ? nT.get(s) / nC.get(s) : 0]));
+  }
   const curve = [];
-  let nt = 0, nc = 0, yt = 0, yc = 0, k = 0;
+  let nt = 0, nc = 0, yt = 0, yc = 0, ycScaled = 0, k = 0;
   for (let c = 1; c <= cuts; c++) {
     const end = Math.round((c / cuts) * idx.length);
     for (; k < end; k++) {
       const i = idx[k];
-      if (treated[i]) { nt++; yt += y[i]; } else { nc++; yc += y[i]; }
+      if (treated[i]) { nt++; yt += y[i]; } else { nc++; yc += y[i]; if (ratio) ycScaled += y[i] * (ratio.get(strata[i]) ?? 0); }
     }
-    curve.push({ share: c / cuts, gain: (yt - (nc ? (yc * nt) / nc : 0)) / totT });
+    curve.push({ share: c / cuts, gain: (yt - (ratio ? ycScaled : nc ? (yc * nt) / nc : 0)) / totT });
   }
   const total = curve[curve.length - 1].gain;
   const coefficient = curve.reduce((a, p) => a + (p.gain - p.share * total) / cuts, 0);
@@ -30,13 +39,19 @@ export function qini(scores, treated, y, cuts = 10) {
 /** Deterministic PRNG (Park–Miller) for the bootstrap. */
 const prng = (seed) => { let s = seed % 2147483647 || 1; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
 
-/** Percentile bootstrap of the Qini coefficient (resampling customers), 5th and 95th percentiles. */
-export function qiniBootstrap(scores, treated, y, { reps = 200, seed = 7 } = {}) {
-  const rnd = prng(seed), n = scores.length, out = [];
+/** Percentile bootstrap of the Qini coefficient (resampling customers within each stratum), 5th and 95th percentiles. */
+export function qiniBootstrap(scores, treated, y, { reps = 200, seed = 7, strata = null } = {}) {
+  const rnd = prng(seed), out = [];
+  const groups = strata ? [...new Set(strata)].map((g) => strata.flatMap((s, i) => (s === g ? [i] : []))) : [scores.map((_, i) => i)];
   for (let r = 0; r < reps; r++) {
-    const s = [], t = [], yy = [];
-    for (let i = 0; i < n; i++) { const j = Math.floor(rnd() * n); s.push(scores[j]); t.push(treated[j]); yy.push(y[j]); }
-    const q = qini(s, t, yy);
+    const s = [], t = [], yy = [], st = [];
+    for (const members of groups) {
+      for (let k = 0; k < members.length; k++) {
+        const j = members[Math.floor(rnd() * members.length)];
+        s.push(scores[j]); t.push(treated[j]); yy.push(y[j]); st.push(strata ? strata[j] : null);
+      }
+    }
+    const q = qini(s, t, yy, 10, strata ? st : null);
     if (q) out.push(q.coefficient);
   }
   out.sort((a, b) => a - b);

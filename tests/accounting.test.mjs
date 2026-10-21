@@ -366,3 +366,39 @@ test('0064: sales imported from the shop or a CSV are booked at commit, follow r
     await balanced();
   });
 });
+
+test('0065: wallet credit spent on an imported order is a cost, not money the gateway owes; its refund rebooks the order', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const pr = await product();
+    const cust = await q1('SELECT id, code FROM public.customers WHERE erased_at IS NULL ORDER BY code LIMIT 1');
+    const commit = async () => { await db.query('SET CONSTRAINTS ALL IMMEDIATE'); await db.query('SET CONSTRAINTS ALL DEFERRED'); };
+    const bal = async (code) => Number((await q1(`SELECT coalesce(sum(l.debit - l.credit), 0) AS b FROM public.acc_lines l
+      JOIN public.acc_accounts a ON a.id = l.account_id WHERE a.code = $1`, [code])).b);
+    await db.query('SELECT public.acc_init()');
+    await r('SELECT public.import_batch($1, $2, $3::jsonb) AS r', ['invoices', key(), JSON.stringify([{ order_number: 'IMP-WAL', status: 'completed',
+      customer_code: cust.code, purchased_at: new Date().toISOString(), shipping_cost: 10000, tax_amount: 0,
+      items: [{ sku: pr.sku, quantity: 1, unit_price: 100000 }] }])]);
+    await commit();
+    const inv = (await q1("SELECT id FROM public.invoices WHERE order_number = 'IMP-WAL'")).id;
+    const g0 = await bal('1107');
+    assert.equal(g0, 110000);
+    // the customer pays 30,000 of it with campaign credit
+    await db.query('SELECT public.wallet_credit($1, 30000, $2, NULL, $3)', [cust.id, 'هدیه کمپین', key()]);
+    const tx = await q1('SELECT public.wallet_debit($1, 30000, $2, $3, $4) AS id', [cust.id, 'خرید', inv, key()]);
+    await commit();
+    assert.equal(await bal('1107'), 80000, 'the gateway pays only what the customer paid');
+    assert.equal(await bal('6108'), 30000, 'wallet credit spent is a cost');
+    assert.equal((await q1("SELECT kind FROM public.acc_accounts WHERE code = '6108'")).kind, 'wallet_credit');
+    const p = await q1('SELECT state, error FROM public.acc_invoice_postings WHERE invoice_id = $1', [inv]);
+    assert.equal(p.state, 'posted', JSON.stringify(p));
+    // the expense form does not offer it and the owner cannot turn it off
+    const wa = (await q1("SELECT id FROM public.acc_accounts WHERE code = '6108'")).id;
+    await expectSqlError(db, 'SELECT public.acc_set_account_active($1, false)', [wa], '22023');
+    // the wallet payment is refunded: the order is rebooked fully on the gateway
+    await db.query('SELECT public.wallet_reverse($1, $2, $3)', [tx.id.transaction_id, 'برگشت', key()]);
+    await commit();
+    assert.equal(await bal('1107'), 110000);
+    assert.equal(await bal('6108'), 0);
+    await balanced();
+  });
+});

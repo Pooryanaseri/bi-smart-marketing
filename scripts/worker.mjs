@@ -32,6 +32,7 @@ const NIGHTLY = ['expire-wallet', 'purge-idempotency', 'refresh-analytics', 'ref
  * The timetable. every: minutes between runs; daily: 'HH:MM'; weekly: { dow (0 = Sunday … 5 = Friday), at }.
  * attempts: tries per slot; timeout and backoff in minutes (the pause grows with each attempt).
  * window: how many minutes after its time a missed daily run may still start (none = any time until the next one).
+ * okExit: exit codes that mean the job ran (default 0); health-check exits 3 when it found problems to report.
  */
 export const TIMETABLE = [
   { job: 'shop-events', every: 1, steps: ['process-shop-events'], attempts: 1, timeout: 10 },
@@ -44,7 +45,7 @@ export const TIMETABLE = [
   { job: 'train-uplift', weekly: { dow: 5, at: '05:00' }, steps: ['train-uplift'], attempts: 2, timeout: 120, backoff: 60 },
   { job: 'purge-runs', daily: '05:30', builtin: 'purge', attempts: 2, timeout: 5, backoff: 30 },
   // last: it reports on what the jobs before it in the same tick just did
-  { job: 'health-check', every: 60, steps: ['health-check'], attempts: 1, timeout: 10 },
+  { job: 'health-check', every: 60, steps: ['health-check'], attempts: 1, timeout: 10, okExit: [0, 3] },
 ];
 
 /** Wall-clock parts of an instant in Tehran. */
@@ -113,6 +114,7 @@ async function runJob(client, spec, slot) {
     [spec.job, slot, spec.attempts, spec.timeout, spec.backoff ?? 5]);
   if (!claim.n) return null;
   const t0 = Date.now();
+  const okExit = spec.okExit ?? [0];
   let res = { code: 0, note: null };
   if (spec.builtin === 'purge') {
     const r = await asWorker(client, 'SELECT public.scheduler_purge() AS n');
@@ -120,12 +122,13 @@ async function runJob(client, spec, slot) {
   } else {
     for (const step of spec.steps) {
       res = await runScript(step, spec.timeout);
-      if (res.code !== 0) break;
+      if (!okExit.includes(res.code)) break;
     }
   }
-  await asWorker(client, 'SELECT public.scheduler_finish($1, $2, $3, $4, $5)', [spec.job, slot, res.code === 0, res.code, res.note]);
-  console.log(`${res.code === 0 ? '✓' : '✗'} ${spec.job} [${slot}] attempt ${claim.n} in ${Math.round((Date.now() - t0) / 1000)} s${res.code ? ` (exit ${res.code})` : ''}`);
-  return res.code === 0;
+  const ok = okExit.includes(res.code);
+  await asWorker(client, 'SELECT public.scheduler_finish($1, $2, $3, $4, $5)', [spec.job, slot, ok, res.code, res.note]);
+  console.log(`${ok ? '✓' : '✗'} ${spec.job} [${slot}] attempt ${claim.n} in ${Math.round((Date.now() - t0) / 1000)} s${res.code ? ` (exit ${res.code})` : ''}`);
+  return ok;
 }
 
 /** One tick: beat, then every due job in timetable order (one at a time: the database is shared with the app). */

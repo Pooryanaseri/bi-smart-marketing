@@ -133,6 +133,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Link href="/calendar" className="btn">تقویم</Link>
           <Link href="/settings" className="btn">تنظیمات</Link>
           <Link href="/import" className="btn">ورود داده</Link>
+          {claims.seller_role === 'owner' && <Link href="/status" className="btn">وضعیت سامانه</Link>}
           <form action="/api/logout" method="post">
             <button className="btn" type="submit">خروج</button>
           </form>

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Monitoring job (migration 0054): runs ops_health for every active seller, prints the result, optionally posts
-// the problems to an ops webhook, and exits 1 when anything is critical (so cron / the scheduler alerts too).
+// the problems to an ops webhook, and exits 3 when anything is critical (so a plain cron alerts too); 1 = the check itself failed.
 //
 //   node scripts/jobs/health-check.mjs [--now=ISO]
 //
@@ -60,7 +60,8 @@ async function main() {
   if (text && process.env.OPS_ALERT_WEBHOOK_URL) {
     await postWebhook(process.env.OPS_ALERT_WEBHOOK_URL, text).catch((e) => console.error(`✗ webhook: ${e.message}`));
   }
-  if (results.some((r) => r.health.status === 'critical')) process.exit(1);
+  // 3, not 1: the scheduler records "ran and found problems" as a run that worked (the problems are on /status)
+  if (results.some((r) => r.health.status === 'critical')) process.exit(3);
 }
 
 if (isMain(import.meta.url)) {

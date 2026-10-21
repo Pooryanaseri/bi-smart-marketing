@@ -279,3 +279,19 @@ table.ab th, table.ab td { white-space: normal; }
 @media print { @page { size: A5; margin: 8mm; } .shell { padding: 0; } }
 .acc-mini { display: grid; gap: 2px; flex: 1 1 90px; min-inline-size: 0; font-size: 11px; color: var(--text-2); }
 .acc-mini .input { flex: none; inline-size: 100%; }
+
+/* system status (/status, 0070) */
+.status-verdict { margin-block: 16px; border-inline-start: 6px solid var(--border); }
+.status-verdict h2 { margin: 0 0 4px; font-size: 18px; }
+.status-verdict p { margin: 0; color: var(--text-2); }
+.status-success { border-inline-start-color: var(--success); background: var(--success-soft); }
+.status-warning { border-inline-start-color: var(--warning); background: var(--warning-soft); }
+.status-danger { border-inline-start-color: var(--danger); background: var(--danger-soft); }
+.status-todo { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.status-todo .card-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.status-list { list-style: none; padding: 0; margin: 0; }
+.status-list li { padding: 10px 16px; border-block-end: 1px solid var(--border); }
+.status-list li:last-child { border-block-end: 0; }
+.status-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.status-row .badge { flex-shrink: 0; }
+.status-sub { font-size: 12px; margin-block-start: 2px; }

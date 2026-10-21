@@ -1,0 +1,508 @@
+import { randomUUID } from 'node:crypto';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { faDate, faInt } from '@/lib/format';
+import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
+import {
+  ACC_ERRORS, getAccounts, getCheques, getCustomerOptions, getLedger, getLockDate, getMoneyBalances, getPartyBalances, getProfitLoss,
+  getPurchases, getRecent, getSaleProducts, getSales, getSuppliers, getTrialBalance, initBooks,
+} from '@/modules/accounting';
+import {
+  accountAction, cashCloseAction, chequeAction, expenseAction, lockAction, moneyAction, reverseEntryAction, settleChequeAction,
+  stockCountAction, supplierAction, voidPurchaseAction, voidSaleAction,
+} from './actions';
+import { OpeningForm, PurchaseForm, SaleForm } from './forms';
+
+export const dynamic = 'force-dynamic';
+
+const TABS = [
+  ['sale', 'فروش'], ['purchase', 'خرید'], ['money', 'دریافت و پرداخت'], ['cheques', 'چک‌ها'], ['stock', 'انبار و صندوق'],
+  ['docs', 'اسناد'], ['reports', 'گزارش‌ها'], ['setup', 'تنظیمات دفاتر'],
+] as const;
+const OWNER_TABS = new Set(['reports', 'setup']);
+const KIND_FA: Record<string, string> = {
+  sale: 'فروش', purchase: 'خرید', expense: 'هزینه', receipt: 'دریافت', payment: 'پرداخت', transfer: 'انتقال', cheque: 'چک',
+  opening: 'افتتاحیه', stock_adjustment: 'شمارش انبار', cash_close: 'بستن صندوق', capital: 'آورده', owner_draw: 'برداشت', reversal: 'برگشت',
+};
+const OK_FA: Record<string, string> = {
+  sale: 'فاکتور فروش ثبت شد.', purchase: 'خرید ثبت شد.', expense: 'هزینه ثبت شد.', receipt: 'دریافت از مشتری ثبت شد.', payment: 'پرداخت ثبت شد.',
+  transfer: 'انتقال ثبت شد.', capital: 'آورده ثبت شد.', owner_draw: 'برداشت مالک ثبت شد.', cheque: 'چک ثبت شد.', cheque_clear: 'وصول چک ثبت شد.',
+  cheque_bounce: 'برگشت چک ثبت شد؛ بدهی به حساب طرف برگشت.', count: 'شمارش ثبت شد.', close: 'صندوق بسته شد.', supplier: 'تأمین‌کننده اضافه شد.',
+  returned: 'مرجوعی ثبت شد: کالا به انبار و پول از همان حساب‌ها برگشت.', cancelled: 'فاکتور ابطال شد.', purchase_void: 'خرید ابطال شد.',
+  reversed: 'سند برگشت خورد.', account: 'حساب اضافه شد.', lock: 'تاریخ قفل دفاتر ثبت شد.', opening: 'مانده‌های افتتاحیه ثبت شد.',
+};
+const REVERSIBLE = new Set(['expense', 'receipt', 'payment', 'transfer', 'opening', 'capital', 'owner_draw', 'cash_close']);
+
+const tm = (v: number) => `${faInt(v)} تومان`;
+const jalaliText = (iso: string) => { const j = isoToJalali(iso); return `${j.jy}/${j.jm}/${j.jd}`; };
+function toIso(v: string | undefined, fallback: string): string {
+  const s = (v ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const m = s.match(/^(1[34]\d{2})[/.-](\d{1,2})[/.-](\d{1,2})$/);
+  return m ? jalaliToIso(Number(m[1]), Number(m[2]), Number(m[3])) : /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
+}
+
+type SP = Promise<Record<string, string | undefined>>;
+
+/** Accounting for a micro business: one place for the daily books. */
+export default async function AccountingPage({ searchParams }: { searchParams: SP }) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const sp = await searchParams;
+  const owner = claims.seller_role === 'owner';
+  const requested = TABS.find(([t]) => t === sp.tab)?.[0] ?? 'sale';
+  const tab = !owner && OWNER_TABS.has(requested) ? 'sale' : requested;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
+  const tj = isoToJalali(today);
+  const monthStart = jalaliToIso(tj.jy, tj.jm, 1);
+  const from = toIso(sp.from, monthStart), to = toIso(sp.to, today);
+  const key = randomUUID();   // one per render: a double submit of the same form is the same document
+
+  const d = await withTenant(claims, async (db) => {
+    await initBooks(db);
+    const accounts = await getAccounts(db);
+    const base = { accounts, suppliers: await getSuppliers(db) };
+    if (tab === 'sale') return { ...base, products: await getSaleProducts(db), customers: await getCustomerOptions(db), sales: await getSales(db, 15) };
+    if (tab === 'purchase') return { ...base, products: await getSaleProducts(db), purchases: await getPurchases(db, 15) };
+    if (tab === 'money') return { ...base, customers: await getCustomerOptions(db), balances: await getMoneyBalances(db) };
+    if (tab === 'cheques') return { ...base, customers: await getCustomerOptions(db), cheques: await getCheques(db) };
+    if (tab === 'stock') return { ...base, products: await getSaleProducts(db), balances: await getMoneyBalances(db) };
+    if (tab === 'docs') return { ...base, recent: await getRecent(db, 50), sales: await getSales(db, 30), purchases: await getPurchases(db, 30) };
+    if (tab === 'reports') {
+      const ledgerKey = sp.ledger?.match(/^(customer|supplier|account):([0-9a-f-]{36})$/i);
+      return {
+        ...base, pl: await getProfitLoss(db, from, to), balances: await getMoneyBalances(db), parties: await getPartyBalances(db),
+        trial: await getTrialBalance(db, to),
+        ledger: ledgerKey ? { kind: ledgerKey[1], id: ledgerKey[2], rows: await getLedger(db, { [ledgerKey[1]]: ledgerKey[2] }, from, to) } : null,
+      };
+    }
+    return { ...base, products: await getSaleProducts(db), customers: await getCustomerOptions(db), lock: await getLockDate(db) };
+  });
+
+  const money = d.accounts.filter((a) => ['cash', 'bank', 'pos'].includes(a.kind) && a.active).map((a) => ({ id: a.id, name: a.name, kind: a.kind }));
+  const expenseAccounts = d.accounts.filter((a) => a.kind === 'expense' && a.active);
+  const supplierOpts = d.suppliers.filter((s) => s.active).map((s) => ({ id: s.id, label: s.name }));
+  const okText = sp.ok ? OK_FA[sp.ok] : null;
+  const errText = sp.err ? ACC_ERRORS[sp.err] : null;
+  const diff = Number(sp.d ?? 0);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>حسابداری</h1>
+          <div className="muted">دفتر روزانه فروشگاه · هر سند دوطرفه ثبت می‌شود و پاک‌شدنی نیست؛ اصلاح با سند برگشت</div>
+        </div>
+        <div className="topbar-actions"><Link href="/today" className="btn">امروز چه کنم؟</Link><Link href="/" className="btn">داشبورد</Link></div>
+      </header>
+
+      <nav className="acc-tabs" aria-label="بخش‌های حسابداری">
+        {TABS.filter(([t]) => owner || !OWNER_TABS.has(t)).map(([t, label]) => (
+          <Link key={t} href={`/accounting?tab=${t}`} className={`btn${t === tab ? ' btn-primary' : ''}`} aria-current={t === tab ? 'page' : undefined}>{label}</Link>
+        ))}
+      </nav>
+
+      {okText && (
+        <p className="notice" role="status">
+          {okText}
+          {sp.ok === 'sale' && sp.inv && /^[0-9a-f-]{36}$/i.test(sp.inv) && <> <Link href={`/accounting/invoices/${sp.inv}`}>چاپ فاکتور</Link></>}
+          {(sp.ok === 'count' || sp.ok === 'close') && Number.isFinite(diff) && <> اختلاف: {faInt(diff)}{sp.ok === 'close' ? ' تومان' : ' عدد'}</>}
+        </p>
+      )}
+      {errText && <p className="notice danger-notice" role="alert">{errText}</p>}
+
+      {tab === 'sale' && 'products' in d && 'customers' in d && 'sales' in d && (
+        <section className="section" aria-labelledby="sale-h">
+          <div className="section-head"><h2 id="sale-h">فاکتور فروش</h2><span className="muted">بهای تمام‌شده هر کالا: میانگین موزون خریدها</span></div>
+          <div className="card"><div className="card-body">
+            <SaleForm products={d.products} customers={d.customers} money={money} />
+          </div></div>
+          <h3>فروش‌های اخیر</h3>
+          <SalesTable sales={d.sales} />
+        </section>
+      )}
+
+      {tab === 'purchase' && 'products' in d && 'purchases' in d && (
+        <section className="section" aria-labelledby="pu-h">
+          <div className="section-head"><h2 id="pu-h">خرید از تأمین‌کننده</h2><span className="muted">کالا به انبار؛ بهای تمام‌شده به‌روز می‌شود</span></div>
+          <div className="card"><div className="card-body"><PurchaseForm products={d.products} suppliers={supplierOpts} money={money} /></div></div>
+          <SupplierForm back="purchase" />
+          <h3>خریدهای اخیر</h3>
+          <PurchasesTable purchases={d.purchases} />
+        </section>
+      )}
+
+      {tab === 'money' && 'customers' in d && 'balances' in d && (
+        <section className="section" aria-labelledby="money-h">
+          <div className="section-head"><h2 id="money-h">دریافت و پرداخت</h2></div>
+          <Balances balances={d.balances} />
+          <div className="acc-cards">
+            <form action={expenseAction} className="card card-body acc-form">
+              <h3>هزینه</h3>
+              <input type="hidden" name="key" value={`exp-${key}`} />
+              <Select name="account_id" label="نوع هزینه" options={expenseAccounts.map((a) => ({ id: a.id, label: a.name }))} />
+              <Amount name="amount" label="مبلغ" />
+              <fieldset className="acc-inline"><legend className="sr-only">پرداخت</legend>
+                <label><input type="radio" name="mode" value="paid" defaultChecked /> پرداخت از</label>
+                <Select name="paid_from" label="حساب" options={money.map((m) => ({ id: m.id, label: m.name }))} optional />
+                <label><input type="radio" name="mode" value="owed" /> بدهی به</label>
+                <Select name="supplier_id" label="تأمین‌کننده" options={supplierOpts} optional />
+              </fieldset>
+              <Note /><DateInput />
+              <button className="btn btn-primary" type="submit">ثبت هزینه</button>
+            </form>
+            <form action={moneyAction} className="card card-body acc-form">
+              <h3>دریافت از مشتری</h3>
+              <input type="hidden" name="kind" value="receipt" /><input type="hidden" name="key" value={`rec-${key}`} />
+              <Select name="customer_id" label="مشتری" options={d.customers.map((c) => ({ id: c.id, label: c.label }))} />
+              <Amount name="amount" label="مبلغ" />
+              <Select name="account_id" label="به حساب" options={money.map((m) => ({ id: m.id, label: m.name }))} />
+              <Note /><DateInput />
+              <button className="btn btn-primary" type="submit">ثبت دریافت</button>
+            </form>
+            <form action={moneyAction} className="card card-body acc-form">
+              <h3>پرداخت به تأمین‌کننده</h3>
+              <input type="hidden" name="kind" value="payment" /><input type="hidden" name="key" value={`pay-${key}`} />
+              <Select name="supplier_id" label="تأمین‌کننده" options={supplierOpts} />
+              <Amount name="amount" label="مبلغ" />
+              <Select name="account_id" label="از حساب" options={money.map((m) => ({ id: m.id, label: m.name }))} />
+              <Note /><DateInput />
+              <button className="btn btn-primary" type="submit">ثبت پرداخت</button>
+            </form>
+            <form action={moneyAction} className="card card-body acc-form">
+              <h3>انتقال بین حساب‌ها</h3>
+              <input type="hidden" name="kind" value="transfer" /><input type="hidden" name="key" value={`tr-${key}`} />
+              <Select name="account_id" label="از" options={money.map((m) => ({ id: m.id, label: m.name }))} />
+              <Select name="to_account_id" label="به" options={money.map((m) => ({ id: m.id, label: m.name }))} />
+              <Amount name="amount" label="مبلغ" /><Note /><DateInput />
+              <button className="btn btn-primary" type="submit">ثبت انتقال</button>
+            </form>
+            {owner && (
+              <form action={moneyAction} className="card card-body acc-form">
+                <h3>آورده یا برداشت مالک</h3>
+                <input type="hidden" name="key" value={`own-${key}`} />
+                <label className="acc-field"><span>نوع</span>
+                  <select name="kind" className="input"><option value="capital">آورده سرمایه</option><option value="owner_draw">برداشت مالک</option></select></label>
+                <Amount name="amount" label="مبلغ" />
+                <Select name="account_id" label="حساب" options={money.map((m) => ({ id: m.id, label: m.name }))} />
+                <Note /><DateInput />
+                <button className="btn btn-primary" type="submit">ثبت</button>
+              </form>
+            )}
+          </div>
+        </section>
+      )}
+
+      {tab === 'cheques' && 'cheques' in d && 'customers' in d && (
+        <section className="section" aria-labelledby="ch-h">
+          <div className="section-head"><h2 id="ch-h">چک‌ها</h2><span className="muted">چک‌های باز به ترتیب سررسید</span></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>نوع</th><th>شماره</th><th>طرف حساب</th><th className="num">مبلغ</th><th>سررسید</th><th>وضعیت</th><th /></tr></thead>
+            <tbody>
+              {d.cheques.length === 0 && <tr><td colSpan={7} className="empty">چکی ثبت نشده است.</td></tr>}
+              {d.cheques.map((c) => {
+                const days = Math.round((Date.parse(c.due_date) - Date.parse(today)) / 864e5);
+                return (
+                  <tr key={c.id}>
+                    <td>{c.direction === 'received' ? 'دریافتی' : 'صادره'}</td><td dir="ltr">{c.cheque_number}{c.bank_name ? ` · ${c.bank_name}` : ''}</td>
+                    <td>{c.party ?? '—'}</td><td className="num">{faInt(c.amount)}</td>
+                    <td>{faDate(c.due_date)}{c.status === 'open' && <span className={days <= 3 ? ' danger-text' : ' muted'}> ({days >= 0 ? `${faInt(days)} روز مانده` : `${faInt(-days)} روز گذشته`})</span>}</td>
+                    <td>{c.status === 'open' ? 'باز' : c.status === 'cleared' ? `وصول ${faDate(c.settled_on)}` : `برگشتی ${faDate(c.settled_on)}`}</td>
+                    <td>{c.status === 'open' && (
+                      <div className="inline-form">
+                        <form action={settleChequeAction} className="inline-form">
+                          <input type="hidden" name="id" value={c.id} /><input type="hidden" name="action" value="clear" />
+                          <select name="account_id" className="input" aria-label="حساب وصول">{money.filter((m) => m.kind !== 'cash' || c.direction === 'received').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+                          <button className="btn" type="submit">وصول شد</button>
+                        </form>
+                        <form action={settleChequeAction}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="action" value="bounce" />
+                          <button className="btn btn-danger" type="submit">برگشت خورد</button></form>
+                      </div>
+                    )}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table></div></div>
+          <div className="acc-cards">
+            <form action={chequeAction} className="card card-body acc-form">
+              <h3>چک دریافتی از مشتری</h3>
+              <input type="hidden" name="direction" value="received" /><input type="hidden" name="key" value={`chr-${key}`} />
+              <Select name="customer_id" label="مشتری" options={d.customers.map((c) => ({ id: c.id, label: c.label }))} />
+              <ChequeFields />
+              <button className="btn btn-primary" type="submit">ثبت چک دریافتی</button>
+            </form>
+            <form action={chequeAction} className="card card-body acc-form">
+              <h3>چک صادره به تأمین‌کننده</h3>
+              <input type="hidden" name="direction" value="issued" /><input type="hidden" name="key" value={`chi-${key}`} />
+              <Select name="supplier_id" label="تأمین‌کننده" options={supplierOpts} />
+              <ChequeFields />
+              <button className="btn btn-primary" type="submit">ثبت چک صادره</button>
+            </form>
+          </div>
+        </section>
+      )}
+
+      {tab === 'stock' && 'products' in d && 'balances' in d && (
+        <section className="section" aria-labelledby="st-h">
+          <div className="section-head"><h2 id="st-h">انبار و صندوق</h2></div>
+          <div className="acc-cards">
+            <form action={stockCountAction} className="card card-body acc-form">
+              <h3>شمارش انبار</h3>
+              <p className="muted">تعداد واقعی را بنویسید؛ اختلاف با بهای میانگین در «کسری و اضافی انبار» ثبت می‌شود.</p>
+              <input type="hidden" name="key" value={`cnt-${key}`} />
+              <Select name="product_id" label="کالا" options={d.products.map((p) => ({ id: p.id, label: `${p.name} (${p.sku}) · در سیستم ${faInt(p.on_hand)}` }))} />
+              <Amount name="counted" label="تعداد شمرده‌شده" /><Note />
+              <button className="btn btn-primary" type="submit">ثبت شمارش</button>
+            </form>
+            <form action={cashCloseAction} className="card card-body acc-form">
+              <h3>بستن صندوق</h3>
+              <p className="muted">پول نقد شمرده‌شده را بنویسید؛ کسری یا اضافه ثبت می‌شود.</p>
+              <Select name="account_id" label="صندوق" options={d.balances.filter((b) => b.kind === 'cash').map((b) => ({ id: b.account_id, label: `${b.name} · در دفتر ${tm(b.balance)}` }))} />
+              <Amount name="counted" label="مبلغ شمرده‌شده" />
+              <button className="btn btn-primary" type="submit">بستن صندوق امروز</button>
+            </form>
+          </div>
+        </section>
+      )}
+
+      {tab === 'docs' && 'recent' in d && 'sales' in d && 'purchases' in d && (
+        <section className="section" aria-labelledby="docs-h">
+          <div className="section-head"><h2 id="docs-h">اسناد</h2><span className="muted">{owner ? 'همه اسناد' : 'اسنادی که خودتان ثبت کرده‌اید'}</span></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th className="num">شماره</th><th>تاریخ</th><th>نوع</th><th>شرح</th><th className="num">مبلغ</th><th /></tr></thead>
+            <tbody>
+              {d.recent.length === 0 && <tr><td colSpan={6} className="empty">هنوز سندی ثبت نشده است.</td></tr>}
+              {d.recent.map((e) => (
+                <tr key={e.entry_id}>
+                  <td className="num">{faInt(e.entry_no)}</td><td>{faDate(e.entry_date)}</td><td>{KIND_FA[e.kind] ?? e.kind}</td>
+                  <td className="wrap">{e.description}{e.reversed && <span className="muted"> · برگشت خورده</span>}</td><td className="num">{faInt(e.amount)}</td>
+                  <td>
+                    {e.source_type === 'invoice' && e.kind === 'sale' && e.source_id && <Link href={`/accounting/invoices/${e.source_id}`}>چاپ</Link>}
+                    {owner && REVERSIBLE.has(e.kind) && !e.reversed && (
+                      <form action={reverseEntryAction} className="inline-form"><input type="hidden" name="id" value={e.entry_id} />
+                        <input name="reason" className="input" placeholder="دلیل برگشت" required minLength={3} aria-label="دلیل برگشت" />
+                        <button className="btn btn-danger" type="submit">برگشت سند</button></form>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div></div>
+          {owner && (
+            <>
+              <h3>مرجوعی یا ابطال فاکتور فروش</h3>
+              <SalesTable sales={d.sales} withVoid />
+              <h3>ابطال خرید</h3>
+              <PurchasesTable purchases={d.purchases} withVoid />
+            </>
+          )}
+        </section>
+      )}
+
+      {tab === 'reports' && owner && 'pl' in d && 'trial' in d && 'parties' in d && 'balances' in d && (
+        <section className="section" aria-labelledby="rep-h">
+          <div className="section-head"><h2 id="rep-h">گزارش‌ها</h2>
+            <form className="inline-form" method="get" action="/accounting">
+              <input type="hidden" name="tab" value="reports" />
+              <label>از <input name="from" className="input" dir="ltr" defaultValue={jalaliText(from)} size={10} /></label>
+              <label>تا <input name="to" className="input" dir="ltr" defaultValue={jalaliText(to)} size={10} /></label>
+              <button className="btn" type="submit">نمایش</button>
+            </form>
+          </div>
+          <div className="kpi-grid">
+            <div className="kpi"><div className="kpi-label">فروش و درآمد</div><div className="kpi-value">{faInt(d.pl.total_income)}</div></div>
+            <div className="kpi"><div className="kpi-label">بهای تمام‌شده کالای فروش‌رفته</div><div className="kpi-value">{faInt(d.pl.cost_of_sales)}</div></div>
+            <div className="kpi"><div className="kpi-label">سود ناخالص</div><div className="kpi-value">{faInt(d.pl.gross_profit)}</div></div>
+            <div className="kpi"><div className="kpi-label">هزینه‌ها</div><div className="kpi-value">{faInt(d.pl.total_expenses)}</div></div>
+            <div className="kpi"><div className="kpi-label">سود خالص</div><div className={`kpi-value${d.pl.net_profit < 0 ? ' danger-text' : ''}`}>{faInt(d.pl.net_profit)}</div>
+              <div className="kpi-note">{faDate(from)} تا {faDate(to)} · تومان</div></div>
+          </div>
+          {d.pl.expenses.length > 0 && (
+            <div className="card" style={{ marginBlockStart: 12 }}><div className="table-wrap"><table>
+              <thead><tr><th>هزینه</th><th className="num">مبلغ</th></tr></thead>
+              <tbody>{d.pl.expenses.map((x) => <tr key={x.code}><td>{x.name}</td><td className="num">{faInt(x.amount)}</td></tr>)}</tbody>
+            </table></div></div>
+          )}
+          <h3>موجودی حساب‌ها</h3>
+          <Balances balances={d.balances} />
+          <h3>طلب و بدهی</h3>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>طرف حساب</th><th>نوع</th><th className="num">مانده</th><th>آخرین سند</th><th /></tr></thead>
+            <tbody>
+              {d.parties.length === 0 && <tr><td colSpan={5} className="empty">طلب یا بدهی باز نیست.</td></tr>}
+              {d.parties.map((p) => (
+                <tr key={`${p.party}-${p.party_id}`}>
+                  <td>{p.name}{p.phone && <span className="muted" dir="ltr"> {p.phone}</span>}</td>
+                  <td>{p.party === 'customer' ? (p.balance > 0 ? 'طلب از مشتری' : 'بستانکار (به مشتری بدهکاریم)') : (p.balance > 0 ? 'بدهی به تأمین‌کننده' : 'طلب از تأمین‌کننده')}</td>
+                  <td className="num">{faInt(Math.abs(p.balance))}</td><td>{faDate(p.last_entry)}</td>
+                  <td><Link href={`/accounting?tab=reports&from=${jalaliText(from)}&to=${jalaliText(to)}&ledger=${p.party}:${p.party_id}`}>صورت‌حساب</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div></div>
+          {d.ledger && (
+            <>
+              <h3 id="ledger">صورت‌حساب</h3>
+              <div className="card"><div className="table-wrap"><table>
+                <thead><tr><th>تاریخ</th><th className="num">سند</th><th>شرح</th><th className="num">بدهکار</th><th className="num">بستانکار</th><th className="num">مانده</th></tr></thead>
+                <tbody>
+                  <tr><td colSpan={5} className="muted">مانده ابتدای دوره</td><td className="num">{faInt(d.ledger.rows[0]?.opening ?? 0)}</td></tr>
+                  {d.ledger.rows.map((r, i) => (
+                    <tr key={`${r.entry_id}-${i}`}><td>{faDate(r.entry_date)}</td><td className="num">{faInt(r.entry_no)}</td><td className="wrap">{r.description}</td>
+                      <td className="num">{r.debit ? faInt(r.debit) : ''}</td><td className="num">{r.credit ? faInt(r.credit) : ''}</td><td className="num">{faInt(r.balance)}</td></tr>
+                  ))}
+                </tbody>
+              </table></div></div>
+            </>
+          )}
+          <h3>تراز آزمایشی تا {faDate(to)}</h3>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>کد</th><th>حساب</th><th className="num">گردش بدهکار</th><th className="num">گردش بستانکار</th><th className="num">مانده</th></tr></thead>
+            <tbody>
+              {d.trial.filter((t) => t.debit || t.credit).map((t) => (
+                <tr key={t.account_id}><td dir="ltr">{t.code}</td><td>{t.name}</td><td className="num">{faInt(t.debit)}</td><td className="num">{faInt(t.credit)}</td>
+                  <td className="num">{faInt(t.balance)}</td></tr>
+              ))}
+              <tr><td /><td><b>جمع</b></td><td className="num"><b>{faInt(d.trial.reduce((s, t) => s + t.debit, 0))}</b></td>
+                <td className="num"><b>{faInt(d.trial.reduce((s, t) => s + t.credit, 0))}</b></td><td /></tr>
+            </tbody>
+          </table></div></div>
+          <h3>خروجی برای حسابدار</h3>
+          <div className="inline-form">
+            <a className="btn" href={`/api/accounting/export?kind=journal&from=${from}&to=${to}`}>دفتر روزنامه (CSV)</a>
+            <a className="btn" href={`/api/accounting/export?kind=trial&to=${to}`}>تراز آزمایشی (CSV)</a>
+            <a className="btn" href="/api/accounting/export?kind=parties">طلب و بدهی (CSV)</a>
+          </div>
+          <p className="muted">این گزارش‌ها برای مدیریت و تحویل به حسابدار است؛ اظهارنامه مالیاتی و سامانه مؤدیان در این نسخه نیستند.</p>
+        </section>
+      )}
+
+      {tab === 'setup' && owner && 'lock' in d && 'products' in d && 'customers' in d && (
+        <section className="section" aria-labelledby="setup-h">
+          <div className="section-head"><h2 id="setup-h">تنظیمات دفاتر</h2></div>
+          <div className="acc-cards">
+            <form action={accountAction} className="card card-body acc-form">
+              <h3>حساب جدید</h3>
+              <label className="acc-field"><span>نوع</span><select name="kind" className="input">
+                <option value="bank">حساب بانکی</option><option value="pos">کارت‌خوان</option><option value="cash">صندوق</option><option value="expense">نوع هزینه</option></select></label>
+              <label className="acc-field"><span>نام</span><input name="name" className="input" required minLength={2} maxLength={80} placeholder="بانک ملت - جاری" /></label>
+              <button className="btn btn-primary" type="submit">افزودن</button>
+            </form>
+            <form action={lockAction} className="card card-body acc-form">
+              <h3>قفل دفاتر</h3>
+              <p className="muted">پس از تحویل به حسابدار، هیچ سندی با تاریخ تا این روز ثبت یا برگشت نمی‌شود.{d.lock && ` قفل فعلی: ${faDate(d.lock)}`}</p>
+              <label className="acc-field"><span>قفل تا تاریخ</span><input name="until" className="input" dir="ltr" required placeholder="1405/06/31" /></label>
+              <button className="btn btn-primary" type="submit">ثبت قفل</button>
+            </form>
+            <SupplierForm back="setup" />
+          </div>
+          <h3>حساب‌ها</h3>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>کد</th><th>نام</th><th>نوع</th></tr></thead>
+            <tbody>{d.accounts.map((a) => <tr key={a.id}><td dir="ltr">{a.code}</td><td>{a.name}{!a.active && <span className="muted"> · غیرفعال</span>}</td>
+              <td>{({ asset: 'دارایی', liability: 'بدهی', equity: 'سرمایه', income: 'درآمد', expense: 'هزینه' } as Record<string, string>)[a.type]}</td></tr>)}</tbody>
+          </table></div></div>
+          <h3>مانده‌های افتتاحیه (انتقال از نرم‌افزار قبلی)</h3>
+          <div className="card"><div className="card-body">
+            <OpeningForm products={d.products} customers={d.customers} suppliers={supplierOpts} money={money} />
+          </div></div>
+        </section>
+      )}
+    </main>
+  );
+}
+
+function Select({ name, label, options, optional }: { name: string; label: string; options: { id: string; label: string }[]; optional?: boolean }) {
+  return (
+    <label className="acc-field"><span>{label}</span>
+      <select name={name} className="input" required={!optional} defaultValue="">
+        <option value="" disabled={!optional}>{optional ? '—' : 'انتخاب کنید'}</option>
+        {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+    </label>
+  );
+}
+function Amount({ name, label }: { name: string; label: string }) {
+  return <label className="acc-field"><span>{label}</span><input name={name} className="input" inputMode="numeric" dir="ltr" required placeholder="0" /></label>;
+}
+const Note = () => <label className="acc-field"><span>توضیح</span><input name="note" className="input" maxLength={200} /></label>;
+const DateInput = () => <label className="acc-field"><span>تاریخ (خالی = امروز)</span><input name="date" className="input" dir="ltr" placeholder="1405/07/29" /></label>;
+function ChequeFields() {
+  return (
+    <>
+      <label className="acc-field"><span>شماره چک</span><input name="cheque_number" className="input" dir="ltr" required maxLength={40} /></label>
+      <label className="acc-field"><span>بانک</span><input name="bank_name" className="input" maxLength={60} /></label>
+      <Amount name="amount" label="مبلغ" />
+      <label className="acc-field"><span>سررسید</span><input name="due_date" className="input" dir="ltr" required placeholder="1405/08/15" /></label>
+      <DateInput />
+    </>
+  );
+}
+function SupplierForm({ back }: { back: string }) {
+  return (
+    <form action={supplierAction} className="card card-body acc-form" style={{ marginBlockStart: 12 }}>
+      <h3>تأمین‌کننده جدید</h3>
+      <input type="hidden" name="back" value={back} />
+      <label className="acc-field"><span>نام</span><input name="name" className="input" required minLength={2} maxLength={80} /></label>
+      <label className="acc-field"><span>تلفن</span><input name="phone" className="input" dir="ltr" inputMode="tel" /></label>
+      <button className="btn" type="submit">افزودن تأمین‌کننده</button>
+    </form>
+  );
+}
+function Balances({ balances }: { balances: { account_id: string; name: string; balance: number }[] }) {
+  return (
+    <div className="kpi-grid">
+      {balances.map((b) => (
+        <div key={b.account_id} className="kpi"><div className="kpi-label">{b.name}</div>
+          <div className={`kpi-value${b.balance < 0 ? ' danger-text' : ''}`}>{faInt(b.balance)}</div><div className="kpi-note">تومان</div></div>
+      ))}
+    </div>
+  );
+}
+const STATUS_FA: Record<string, string> = { completed: 'تکمیل', returned: 'مرجوع', cancelled: 'باطل', posted: 'ثبت‌شده', void: 'باطل' };
+function SalesTable({ sales, withVoid }: { sales: { id: string; order_number: string; purchased_at: string; customer: string | null; total_amount: number; status: string }[]; withVoid?: boolean }) {
+  return (
+    <div className="card"><div className="table-wrap"><table>
+      <thead><tr><th>شماره</th><th>تاریخ</th><th>مشتری</th><th className="num">مبلغ</th><th>وضعیت</th><th /></tr></thead>
+      <tbody>
+        {sales.length === 0 && <tr><td colSpan={6} className="empty">فاکتوری ثبت نشده است.</td></tr>}
+        {sales.map((s) => (
+          <tr key={s.id}>
+            <td dir="ltr">{s.order_number}</td><td>{faDate(s.purchased_at)}</td><td>{s.customer ?? 'گذری'}</td><td className="num">{faInt(s.total_amount)}</td>
+            <td>{STATUS_FA[s.status] ?? s.status}</td>
+            <td><div className="inline-form"><Link href={`/accounting/invoices/${s.id}`}>چاپ</Link>
+              {withVoid && s.status === 'completed' && (
+                <form action={voidSaleAction} className="inline-form"><input type="hidden" name="id" value={s.id} />
+                  <select name="mode" className="input" aria-label="نوع"><option value="returned">مرجوعی</option><option value="cancelled">ابطال</option></select>
+                  <input name="reason" className="input" placeholder="دلیل" required minLength={3} aria-label="دلیل" />
+                  <button className="btn btn-danger" type="submit">ثبت</button></form>
+              )}</div></td>
+          </tr>
+        ))}
+      </tbody>
+    </table></div></div>
+  );
+}
+function PurchasesTable({ purchases, withVoid }: { purchases: { id: string; purchase_no: number; purchase_date: string; supplier: string; reference: string | null; total_amount: number; paid_amount: number; status: string }[]; withVoid?: boolean }) {
+  return (
+    <div className="card"><div className="table-wrap"><table>
+      <thead><tr><th className="num">شماره</th><th>تاریخ</th><th>تأمین‌کننده</th><th className="num">مبلغ</th><th className="num">پرداخت‌شده</th><th>وضعیت</th>{withVoid && <th />}</tr></thead>
+      <tbody>
+        {purchases.length === 0 && <tr><td colSpan={7} className="empty">خریدی ثبت نشده است.</td></tr>}
+        {purchases.map((p) => (
+          <tr key={p.id}>
+            <td className="num">{faInt(p.purchase_no)}</td><td>{faDate(p.purchase_date)}</td><td>{p.supplier}{p.reference && <span className="muted" dir="ltr"> {p.reference}</span>}</td>
+            <td className="num">{faInt(p.total_amount)}</td><td className="num">{faInt(p.paid_amount)}</td><td>{STATUS_FA[p.status] ?? p.status}</td>
+            {withVoid && <td>{p.status === 'posted' && (
+              <form action={voidPurchaseAction} className="inline-form"><input type="hidden" name="id" value={p.id} />
+                <input name="reason" className="input" placeholder="دلیل" required minLength={3} aria-label="دلیل" />
+                <button className="btn btn-danger" type="submit">ابطال</button></form>
+            )}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table></div></div>
+  );
+}

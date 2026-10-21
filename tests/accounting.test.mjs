@@ -15,8 +15,11 @@ const r = async (sql, params) => (await q1(sql, params)).r;
 const key = () => `t-${randomUUID()}`;
 const acc = async (kind) => (await q1('SELECT id FROM public.acc_accounts WHERE kind = $1 AND is_system ORDER BY code LIMIT 1', [kind])).id;
 const onHand = async (product) => (await q1('SELECT coalesce(sum(quantity), 0)::int AS n FROM public.inventory_events WHERE product_id = $1', [product])).n;
-/** the trial balance always balances: total debits = total credits */
+/** the trial balance always balances: total debits = total credits; and the commit-time checks really pass
+ *  (tests roll back, so deferred constraint triggers would never fire without this) */
 async function balanced() {
+  await db.query('SET CONSTRAINTS ALL IMMEDIATE');
+  await db.query('SET CONSTRAINTS ALL DEFERRED');
   const t = await q1('SELECT sum(debit)::float8 AS d, sum(credit)::float8 AS c FROM public.acc_trial_balance(current_date + 1)');
   assert.equal(t.d, t.c, 'trial balance');
 }

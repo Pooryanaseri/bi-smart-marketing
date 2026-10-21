@@ -230,3 +230,34 @@ table.ab th, table.ab td { white-space: normal; }
 .steps li.done { opacity: .7; }
 .mapping { margin: 6px 0 0; padding-inline-start: 18px; columns: 2 220px; }
 .danger-text { color: var(--danger); }
+
+/* accounting (0060-0061) */
+.acc-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 8px; }
+.acc-form { display: grid; gap: 10px; min-inline-size: 0; }
+.acc-form h3 { margin: 0; }
+.acc-field { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); min-inline-size: 0; }
+.acc-field .input { flex: none; inline-size: 100%; }
+.acc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.acc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-block-start: 12px; }
+.acc-rows { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px; display: grid; gap: 8px; min-inline-size: 0; }
+.acc-rows legend { font-size: 13px; color: var(--text-2); padding-inline: 4px; }
+.acc-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.acc-row .acc-product { flex: 3 1 220px; }
+.acc-row .acc-num { flex: 1 1 90px; min-inline-size: 0; }
+.acc-line { flex: 1 1 100%; }
+.acc-pay { display: flex; gap: 6px; align-items: end; }
+.acc-pay .acc-field { flex: 1; }
+.acc-total { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 12px; background: var(--surface-muted); border-radius: var(--radius-md); }
+.acc-inline { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.invoice-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-block-end: 12px; }
+.invoice-head h1 { margin: 0; font-size: 22px; }
+.invoice-sum { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; max-inline-size: 360px; margin-inline-start: auto; }
+.invoice-sum dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+@media print {
+  .no-print, .topbar { display: none !important; }
+  .invoice-print { padding: 0; max-inline-size: none; }
+  .invoice-print .card { box-shadow: none; border: 0; }
+}
+.invoice-items { inline-size: 100%; border-collapse: collapse; font-size: 13px; table-layout: auto; }
+.invoice-items th, .invoice-items td { padding: 6px 4px; border-block-end: 1px solid var(--border); }
+.invoice-items td:first-child { overflow-wrap: anywhere; }

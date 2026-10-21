@@ -5,8 +5,8 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
-import { addDays, getUpcoming, type UpcomingEvent } from '@/modules/calendar';
-import { addOccasionsAction } from '../actions';
+import { addDays, getUpcoming, isApproximate, type UpcomingEvent } from '@/modules/calendar';
+import { addOccasionsAction, shiftEventAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,7 +62,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <thead><tr><th>رویداد</th><th>تاریخ</th><th className="num">مانده</th><th>چه زمانی شروع کنیم؟</th></tr></thead>
             <tbody>{events.map((e) => (
               <tr key={e.id}><td>{e.title} <span className="muted">· {TYPE_FA[e.type] ?? e.type}</span></td>
-                <td>{faDate(e.event_date)}{e.end_date ? ` تا ${faDate(e.end_date)}` : ''}</td>
+                <td className="wrap">{faDate(e.event_date)}{e.end_date ? ` تا ${faDate(e.end_date)}` : ''}
+                  {isApproximate(e.title) && <>
+                    <div className="muted">قمری؛ ممکن است یک روز با تقویم رسمی فرق کند</div>
+                    {owner && <div className="inline-form">
+                      <form action={shiftEventAction}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="days" value="-1" />
+                        <button className="btn" type="submit" aria-label={`${e.title}: یک روز زودتر`}>یک روز زودتر</button></form>
+                      <form action={shiftEventAction}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="days" value="1" />
+                        <button className="btn" type="submit" aria-label={`${e.title}: یک روز دیرتر`}>یک روز دیرتر</button></form>
+                    </div>}
+                  </>}</td>
                 <td className="num">{e.days_left > 0 ? `${faInt(e.days_left)} روز` : 'جاری'}</td>
                 <td className="wrap"><Hint e={e} /></td></tr>
             ))}</tbody>
@@ -81,7 +90,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             </select>
             <button type="submit" className="btn">افزودن</button>
           </form>
-          <p className="muted">نوروز، چهارشنبه‌سوری، روز معلم، بازگشایی مدارس، بلک فرایدی، شب یلدا و سپندارمذگان. مناسبت‌های قمری (که هر سال جابه‌جا می‌شوند) را دستی اضافه کنید. تکراری اضافه نمی‌شود.</p>
+          <p className="muted">
+            خورشیدی: نوروز، چهارشنبه‌سوری، روز معلم، بازگشایی مدارس، بلک فرایدی، شب یلدا و سپندارمذگان.
+            قمری: روز مادر، روز پدر، مبعث، نیمه شعبان، ماه رمضان، عید فطر، عید قربان، عید غدیر، و تاسوعا و عاشورا (برای اینکه پیام تبلیغاتی در آن برنامه‌ریزی نشود).
+            تاریخ قمری محاسبه‌شده است و ممکن است یک روز با تقویم رسمی فرق کند؛ با دکمه‌های کنار هر رویداد اصلاحش کنید. تکراری اضافه نمی‌شود.
+          </p>
         </section>
       )}
     </main>

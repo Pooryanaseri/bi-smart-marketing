@@ -1,7 +1,7 @@
 // Jalali conversion and the occasions list (item 15). Pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isoToJalali, jalaliToIso, occasionsForYear } from '../src/lib/jalali.mjs';
+import { allOccasionsForYear, hijriOf, isoToJalali, jalaliToIso, lunarOccasionsForYear, occasionsForYear } from '../src/lib/jalali.mjs';
 
 test('known dates convert both ways (leap years included)', () => {
   assert.equal(jalaliToIso(1405, 1, 1), '2026-03-21');
@@ -27,4 +27,32 @@ test('occasions of 1405: fixed solar dates, Chaharshanbe Suri on the last Tuesda
   assert.ok(o.chaharshanbe_suri.event_date < o.nowruz.event_date);
   assert.equal(o.black_friday.event_date, '2026-11-27');
   assert.equal(o.school_reopening.event_date, '2026-09-23');
+});
+
+test('lunar occasions: on their Hijri (Umm al-Qura) date, marked approximate, moving ~11 days a year', () => {
+  const y = lunarOccasionsForYear(1403);
+  const by = (k) => y.filter((o) => o.key === k);
+  // official Iranian dates of 1403: Tasua 25 Tir, Eid al-Fitr 21-22 Farvardin, Mother's Day 2 Dey (computed may be a day early)
+  assert.equal(by('tasua_ashura')[0].event_date, jalaliToIso(1403, 4, 25));
+  const near = (iso, jm, jd) => Math.abs(Date.parse(iso) - Date.parse(jalaliToIso(1403, jm, jd))) <= 86400000;
+  assert.ok(near(by('eid_fitr')[0].event_date, 1, 21));
+  assert.ok(near(by('mother_day')[0].event_date, 10, 2));
+  for (const o of y) {
+    assert.equal(o.approximate, true);
+    assert.ok(o.event_date >= jalaliToIso(1403, 1, 1) && o.event_date < jalaliToIso(1404, 1, 1));
+  }
+  const months = { eid_fitr: [10, 1], eid_adha: [12, 10], mother_day: [6, 20], father_day: [7, 13], ramadan: [9, 1] };
+  for (const [k, [hm, hd]] of Object.entries(months)) for (const o of by(k)) assert.deepEqual(hijriOf(o.event_date), { hm, hd }, k);
+  // Ramadan ends the day before Eid al-Fitr or on it (29 or 30 days)
+  const ram = lunarOccasionsForYear(1404).find((o) => o.key === 'ramadan');
+  const fitr = lunarOccasionsForYear(1404).filter((o) => o.key === 'eid_fitr').map((o) => o.event_date);
+  assert.equal(fitr.length, 2, 'a lunar year is ~354 days: Eid al-Fitr falls twice in 1404');
+  assert.ok(ram.end_date <= fitr[1] && Date.parse(fitr[1]) - Date.parse(ram.end_date) <= 2 * 86400000);
+  const a = by('eid_adha')[0].event_date, b = lunarOccasionsForYear(1404).find((o) => o.key === 'eid_adha').event_date;
+  const shift = (Date.parse(a) + 365 * 86400000 - Date.parse(b)) / 86400000;
+  assert.ok(shift >= 10 && shift <= 12, `moves ${shift} days`);
+  // the combined list is sorted and contains both kinds
+  const all = allOccasionsForYear(1405).map((o) => o.event_date);
+  assert.deepEqual(all, [...all].sort());
+  assert.ok(allOccasionsForYear(1405).some((o) => o.key === 'nowruz') && allOccasionsForYear(1405).some((o) => o.key === 'father_day'));
 });

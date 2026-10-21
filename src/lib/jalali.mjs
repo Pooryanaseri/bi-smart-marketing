@@ -86,3 +86,46 @@ export function occasionsForYear(jy) {
     { key: 'sepandarmazgan', title: 'سپندارمذگان', type: 'holiday', event_date: jalaliToIso(jy, 11, 29), end_date: null },
   ].sort((a, b) => (a.event_date < b.event_date ? -1 : 1));
 }
+
+// Lunar (Hijri) occasions. Their Gregorian date moves ~11 days a year; it is computed with the Umm al-Qura
+// calendar of Intl. Iran's official date (moon sighting) can differ by a day, so these are marked approximate:
+// the owner checks them against the official calendar and can edit the date.
+const HIJRI = [
+  // month, day, key, title, type, extra days
+  [6, 20, 'mother_day', 'روز مادر (ولادت حضرت فاطمه)', 'holiday', 0],
+  [7, 13, 'father_day', 'روز پدر (ولادت امام علی)', 'holiday', 0],
+  [7, 27, 'mabath', 'عید مبعث', 'holiday', 0],
+  [8, 15, 'nime_shaban', 'نیمه شعبان', 'holiday', 0],
+  [9, 1, 'ramadan', 'ماه رمضان', 'seasonal', 28],
+  [10, 1, 'eid_fitr', 'عید فطر', 'holiday', 1],
+  [12, 10, 'eid_adha', 'عید قربان', 'holiday', 0],
+  [12, 18, 'eid_ghadir', 'عید غدیر', 'holiday', 0],
+  // mourning: on the calendar so promotions are not planned on it
+  [1, 9, 'tasua_ashura', 'تاسوعا و عاشورا (عزاداری؛ مناسب پیام تبلیغاتی نیست)', 'other', 1],
+];
+let hijriFmt;
+/** Umm al-Qura Hijri month and day of an ISO date. */
+export function hijriOf(iso) {
+  hijriFmt ??= new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', month: 'numeric', day: 'numeric' });
+  const parts = hijriFmt.formatToParts(new Date(`${iso}T00:00:00Z`));
+  return { hm: Number(parts.find((p) => p.type === 'month').value), hd: Number(parts.find((p) => p.type === 'day').value) };
+}
+
+/** Lunar occasions starting within Jalali year jy (a Hijri date can fall twice in one Jalali year). */
+export function lunarOccasionsForYear(jy) {
+  const first = jalaliToIso(jy, 1, 1);
+  const next = jalaliToIso(jy + 1, 1, 1);
+  const out = [];
+  for (let d = first; d < next; d = addDays(d, 1)) {
+    const { hm, hd } = hijriOf(d);
+    for (const [m, day, key, title, type, extra] of HIJRI) {
+      if (hm === m && hd === day) out.push({ key, title, type, event_date: d, end_date: extra ? addDays(d, extra) : null, approximate: true });
+    }
+  }
+  return out;
+}
+
+/** Fixed solar occasions and the approximate lunar ones of Jalali year jy, by date. */
+export function allOccasionsForYear(jy) {
+  return [...occasionsForYear(jy), ...lunarOccasionsForYear(jy)].sort((a, b) => (a.event_date < b.event_date ? -1 : a.event_date > b.event_date ? 1 : 0));
+}

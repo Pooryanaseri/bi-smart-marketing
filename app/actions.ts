@@ -15,7 +15,7 @@ import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 import { createShopIntegration, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
-import { addOccasions } from '@/modules/calendar';
+import { addOccasions, shiftEvent } from '@/modules/calendar';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -289,6 +289,19 @@ export async function addOccasionsAction(formData: FormData) {
   const added = await withTenant(claims, (db) => addOccasions(db, jy));
   revalidatePath('/calendar');
   redirect(`/calendar?added=${added}`);
+}
+
+/** Owner: move a calendar event one day earlier or later (lunar occasions are approximate). */
+export async function shiftEventAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه تقویم را تغییر می‌دهد.');
+  const id = String(formData.get('id') ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('رویداد نامعتبر است.');
+  const days = Number(formData.get('days'));
+  if (days !== 1 && days !== -1) throw new Error('جابه‌جایی فقط یک روز است.');
+  await withTenant(claims, (db) => shiftEvent(db, id, days));
+  revalidatePath('/calendar');
+  redirect('/calendar');
 }
 
 /** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */

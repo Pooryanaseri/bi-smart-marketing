@@ -36,6 +36,8 @@
     "job:train-uplift": "node --env-file-if-exists=.env.local scripts/jobs/train-uplift.mjs",
     "job:notify-owner": "node --env-file-if-exists=.env.local scripts/jobs/notify-owner.mjs",
     "job:health-check": "node --env-file-if-exists=.env.local scripts/jobs/health-check.mjs",
+    "job:shop-events": "node --env-file-if-exists=.env.local scripts/jobs/process-shop-events.mjs",
+    "sms:test": "node --env-file-if-exists=.env.local scripts/sms-test.mjs",
     "job:forecast-sales": "node --env-file-if-exists=.env.local scripts/jobs/forecast-sales.mjs",
     "job:self-correction": "node --env-file-if-exists=.env.local scripts/jobs/self-correction.mjs",
     "job:competitor-checks": "node --env-file-if-exists=.env.local scripts/jobs/competitor-checks.mjs",

@@ -3,8 +3,9 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
-import { getBudgetStatus, getMarketingSettings } from '@/modules/settings';
-import { budgetAction, deliverySettingsAction, ownerNotifyAction } from '../actions';
+import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
+import { getBudgetStatus, getMarketingSettings, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
+import { budgetAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,12 @@ export default async function SettingsPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b } = await withTenant(claims, async (db) => ({ s: await getMarketingSettings(db), b: await getBudgetStatus(db) }));
+  const { s, b, shops } = await withTenant(claims, async (db) => ({
+    s: await getMarketingSettings(db), b: await getBudgetStatus(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
+  }));
+  const master = process.env.SHOP_WEBHOOK_MASTER_KEY;
+  const webhooksOn = process.env.SHOP_WEBHOOKS_ENABLED === 'true' && !!master && master.length >= 32;
+  const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
 
   return (
     <main className="shell">
@@ -86,6 +92,60 @@ export default async function SettingsPage() {
               </form>
             </div></div>
           </section>
+
+          {owner && (
+          <section className="section" aria-labelledby="shop-h">
+            <div className="section-head"><h2 id="shop-h">اتصال فروشگاه اینترنتی</h2>
+              <span className="muted">{webhooksOn ? 'دریافت سفارش روی سرور فعال است' : 'دریافت سفارش روی سرور خاموش است'}</span></div>
+            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+              <p className="muted" style={{ margin: 0 }}>
+                سفارش‌های فروشگاه (ووکامرس یا هر سامانه‌ای که JSON امضاشده بفرستد) خودکار وارد می‌شوند؛ همان بررسی‌های ورود فایل روی آن‌ها انجام می‌شود.
+                مشتری جدید بدون رضایت پیامک ثبت می‌شود. کالایی که کد آن (SKU) اینجا تعریف نشده باشد، سفارشش رد و در «ورود داده» گزارش می‌شود.
+              </p>
+              {!webhooksOn && <p className="notice" style={{ margin: 0 }}>کلید اصلی و کلید روشن/خاموش سراسری روی سرور تنظیم نشده‌اند؛ تا آن زمان هیچ سفارشی پذیرفته نمی‌شود.</p>}
+              {shops.length === 0 ? <p className="muted" style={{ margin: 0 }}>هنوز اتصالی ساخته نشده است.</p> : (
+                <ul className="today-list">
+                  {shops.map((c) => (
+                    <li key={c.id} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+                      <div><b>{c.name}</b> · {c.kind === 'woocommerce' ? 'ووکامرس' : 'عمومی (JSON)'} · {c.enabled ? 'روشن' : 'خاموش'}</div>
+                      <div className="muted">
+                        دریافت‌شده: {faInt(c.events_received)} · واردشده: {faInt(c.processed)} · منتظر نهایی شدن سفارش: {faInt(c.skipped)}
+                        {' '}· در صف: {faInt(c.queued)} · خطا: {faInt(c.failed)} · ردیف‌های ردشده: {faInt(c.rejected_rows)}
+                        {c.last_event_at && <> · آخرین سفارش: {faDate(c.last_event_at)}</>}
+                      </div>
+                      {c.last_error && <div className="notice">آخرین خطا: {c.last_error}</div>}
+                      {webhooksOn && (
+                        <details>
+                          <summary>نشانی و کلید امضا</summary>
+                          <div style={{ display: 'grid', gap: 4, direction: 'ltr', textAlign: 'left', minWidth: 0 }}>
+                            <code style={{ wordBreak: 'break-all' }}>{base}/api/webhooks/shop/{c.id}</code>
+                            <code style={{ wordBreak: 'break-all' }}>{shopWebhookSecret(master, c.id, c.secret_version)}</code>
+                          </div>
+                          <p className="muted">{c.kind === 'woocommerce'
+                            ? 'در ووکامرس: تنظیمات ← پیشرفته ← وب‌هوک‌ها؛ موضوع «سفارش به‌روزرسانی شد»، نشانی و کلید بالا را وارد کنید.'
+                            : 'سرصفحه X-Signature برابر sha256= و HMAC-SHA256 بدنه با این کلید (hex)؛ X-Delivery-Id یکتا برای هر ارسال.'}</p>
+                        </details>
+                      )}
+                      <div className="inline-form">
+                        <form action={shopIntegrationAction}><input type="hidden" name="id" value={c.id} />
+                          <input type="hidden" name="op" value={c.enabled ? 'disable' : 'enable'} />
+                          <button className="btn" type="submit">{c.enabled ? 'خاموش کن' : 'روشن کن'}</button></form>
+                        <form action={shopIntegrationAction}><input type="hidden" name="id" value={c.id} />
+                          <input type="hidden" name="op" value="rotate" /><input type="hidden" name="enabled" value={String(c.enabled)} />
+                          <button className="btn" type="submit">کلید تازه (کلید قبلی فوراً باطل می‌شود)</button></form>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form action={createShopAction} className="inline-form">
+                <label>نوع <select name="kind" defaultValue="woocommerce"><option value="woocommerce">ووکامرس</option><option value="generic">عمومی (JSON)</option></select></label>
+                <label>نام <input name="name" required minLength={2} maxLength={60} placeholder="فروشگاه سایت" /></label>
+                <button className="btn" type="submit">ساخت اتصال (خاموش)</button>
+              </form>
+            </div></div>
+          </section>
+          )}
         </>
       )}
     </main>

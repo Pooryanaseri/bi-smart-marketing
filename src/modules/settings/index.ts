@@ -48,3 +48,32 @@ export async function setDeliverySettings(db: PoolClient, v: { sendTime: boolean
     [v.sendTime, v.fatigueMax, v.cooldownDays]);
   if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
 }
+
+/** Shop order webhooks (migration 0055). Event counts are visible to the owner only (RLS). */
+export interface ShopIntegration {
+  id: string; kind: 'woocommerce' | 'generic'; name: string; enabled: boolean; secret_version: number;
+  events_received: number; last_event_at: string | null; created_at: string;
+  queued: number; processed: number; skipped: number; failed: number; rejected_rows: number; last_error: string | null;
+}
+
+export async function listShopIntegrations(db: PoolClient): Promise<ShopIntegration[]> {
+  return (await db.query(`
+    SELECT i.id, i.kind, i.name, i.enabled, i.secret_version, i.events_received, i.last_event_at::text, i.created_at::text,
+           count(e.id) FILTER (WHERE e.status IN ('queued', 'processing'))::int AS queued,
+           count(e.id) FILTER (WHERE e.status = 'processed')::int AS processed,
+           count(e.id) FILTER (WHERE e.status = 'skipped')::int AS skipped,
+           count(e.id) FILTER (WHERE e.status = 'failed')::int AS failed,
+           coalesce(sum(coalesce((e.result #>> '{invoices,rejected}')::int, 0) + coalesce((e.result #>> '{customers,rejected}')::int, 0)), 0)::int AS rejected_rows,
+           (array_agg(e.error ORDER BY e.received_at DESC) FILTER (WHERE e.status = 'failed'))[1] AS last_error
+      FROM public.shop_integrations i
+      LEFT JOIN public.shop_events e ON e.seller_id = i.seller_id AND e.integration_id = i.id
+     GROUP BY i.id ORDER BY i.created_at`)).rows;
+}
+
+export async function createShopIntegration(db: PoolClient, kind: string, name: string): Promise<string> {
+  return (await db.query('SELECT public.create_shop_integration($1, $2) AS id', [kind, name])).rows[0].id;
+}
+
+export async function setShopIntegration(db: PoolClient, id: string, enabled: boolean, rotate: boolean) {
+  await db.query('SELECT public.set_shop_integration($1, $2, $3)', [id, enabled, rotate]);
+}

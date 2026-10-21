@@ -14,7 +14,7 @@ import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
-import { setDeliverySettings, setMonthlyBudget, setOwnerNotify } from '@/modules/settings';
+import { createShopIntegration, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions } from '@/modules/calendar';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
@@ -252,6 +252,32 @@ export async function ownerNotifyAction(formData: FormData) {
   await withTenant(claims, (db) => setOwnerNotify(db, enabled, raw || null));
   revalidatePath('/settings');
   redirect('/settings#notify-h');
+}
+
+/** Owner: connect an online shop (orders arrive by webhook; off until turned on). */
+export async function createShopAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اتصال فروشگاه اینترنتی را می‌سازد.');
+  const kind = String(formData.get('kind') ?? '');
+  if (kind !== 'woocommerce' && kind !== 'generic') throw new Error('نوع اتصال نامعتبر است.');
+  const name = String(formData.get('name') ?? '').trim();
+  if (name.length < 2 || name.length > 60) throw new Error('نام اتصال باید ۲ تا ۶۰ نویسه باشد.');
+  await withTenant(claims, (db) => createShopIntegration(db, kind, name));
+  revalidatePath('/settings');
+  redirect('/settings#shop-h');
+}
+
+/** Owner: turn a shop connection on/off, or rotate its signing key (the old key stops working at once). */
+export async function shopIntegrationAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اتصال فروشگاه اینترنتی را تغییر می‌دهد.');
+  const id = String(formData.get('id') ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('اتصال نامعتبر است.');
+  const op = String(formData.get('op') ?? '');
+  if (!['enable', 'disable', 'rotate'].includes(op)) throw new Error('عملیات نامعتبر است.');
+  await withTenant(claims, (db) => setShopIntegration(db, id, op !== 'disable' && (op === 'enable' || formData.get('enabled') === 'true'), op === 'rotate'));
+  revalidatePath('/settings');
+  redirect('/settings#shop-h');
 }
 
 /** Owner: add the Iranian occasions of a Jalali year to the calendar (only missing ones). */

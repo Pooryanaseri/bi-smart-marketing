@@ -90,7 +90,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // jobs list active sellers before they have a seller claim (id + name only, app_worker only)
     'job_active_sellers()',
     // internal benchmark: aggregates across sellers, stores no seller-level row, app_worker only (PDF §16)
-    'refresh_market_stats(date,integer)'];
+    'refresh_market_stats(date,integer)',
+    // shop order webhook (0055): no seller claim yet; only an ENABLED connection, returns kind/version
+    // (never a secret), and only queues the signed body for the seller's own worker
+    'shop_integration_for_webhook(uuid)', 'receive_shop_event(uuid,text,jsonb)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

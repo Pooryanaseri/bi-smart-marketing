@@ -148,6 +148,14 @@ tests/                 node:test روی پایگاه داده واقعی
 - مسیرهای عمومی فقط با نقش `app_public_actions` به دو تابع `opt_out_by_log` و `record_delivery_status` دسترسی دارند؛ `anon` و `authenticated` نه.
 - ارائه‌دهنده‌ها: `sandbox` (پیش‌فرض) و `kavenegar` (`SMS_PROVIDER=kavenegar` + `KAVENEGAR_API_KEY`).
 
+**پنل پیامک عمومی و اتصال فروشگاه** (`0055`):
+
+- `SMS_PROVIDER=http` هر پنل پیامکی را که API از نوع JSON دارد فقط با تنظیم env وصل می‌کند.
+- `npm run sms:test` یک پیام آزمایشی به شماره خودتان می‌فرستد.
+- سفارش‌های ووکامرس یا هر سامانه‌ای که JSON امضاشده بفرستد، از راه `POST /api/webhooks/shop/<id>` و کار `npm run job:shop-events` وارد می‌شوند و همان بررسی‌های ورود فایل روی آن‌ها انجام می‌شود.
+- این اتصال‌ها با سه کلید قطع کنترل می‌شوند و رضایت پیامک را از فروشگاه نمی‌گیرند.
+- جزئیات: [docs/integrations.md](docs/integrations.md).
+
 ### نقش‌های پایگاه داده
 | نقش | کاربرد |
 |---|---|

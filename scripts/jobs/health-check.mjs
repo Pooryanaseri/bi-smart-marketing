@@ -6,9 +6,13 @@
 //
 // OPS_ALERT_WEBHOOK_URL (optional, https only): a Slack-compatible incoming webhook; it receives {text} with
 // the seller name and the failing checks - counts and times only, never customer data.
+// Owner alerts (migration 0071): with OWNER_NOTIFICATIONS_ENABLED=true and APP_BASE_URL, a store whose status is red
+// gets one SMS to its owner per problem and day (claim_owner_alert decides; never in the store's quiet hours).
 import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
+import { providerFromEnv } from '../lib/sms-providers.mjs';
+import { CHECKS } from '../../src/modules/status/status.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c8';
 
@@ -21,6 +25,36 @@ export function alertText(results) {
     lines.push(`${r.health.status === 'critical' ? '🔴' : '🟠'} ${r.name}: ` + bad.map((c) => `${c.check}=${c.value ?? '—'} (${c.status})`).join(', '));
   }
   return lines.length ? `bi-smart-marketing health\n${lines.join('\n')}` : null;
+}
+
+/** The owner's SMS for new critical problems (pure, tested): plain words and a link to /status, no customer data. */
+export function ownerAlertText(checks, baseUrl) {
+  const words = checks.map((c) => CHECKS[c]?.alert ?? c);
+  return `هشدار سامانه: ${words.join('، ')}.\nچه باید کرد: ${String(baseUrl).replace(/\/$/, '')}/status`;
+}
+
+/** Claim, send and record one store's owner alert; { sent, checks } or null when there is nothing (new) to say. */
+export async function alertOwner(client, sellerId, now, { provider, baseUrl }) {
+  const inTx = async (fn) => {
+    await client.query('BEGIN');
+    try {
+      await client.query('SET LOCAL ROLE app_worker');
+      await client.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId })]);
+      const r = await fn();
+      await client.query('COMMIT');
+      return r;
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+  };
+  const claim = await inTx(async () => (await client.query('SELECT * FROM public.claim_owner_alert($1::timestamptz)', [now])).rows[0]);
+  if (!claim) return null;
+  const text = ownerAlertText(claim.checks, baseUrl);
+  const r = await provider.send({ to: claim.phone, text, idempotencyKey: `${sellerId}:${claim.idempotency_key}` });
+  await inTx(async () => {
+    for (const id of claim.notification_ids) {
+      await client.query('SELECT public.record_owner_notification($1, $2, $3, $4, $5, $6)', [id, text, r.ok, provider.name, r.providerMessageId ?? null, r.error ?? null]);
+    }
+  });
+  return { sent: r.ok, checks: claim.checks, error: r.error };
 }
 
 export async function postWebhook(url, text, fetchImpl = fetch) {
@@ -36,6 +70,9 @@ async function main() {
   const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
   await client.connect();
   const results = [];
+  const owners = process.env.OWNER_NOTIFICATIONS_ENABLED === 'true';
+  if (owners && !process.env.APP_BASE_URL) console.error('owner alerts: APP_BASE_URL is required (the link in the SMS); none sent');
+  const provider = owners && process.env.APP_BASE_URL ? providerFromEnv() : null;
   try {
     for (const s of await activeSellers(client)) {
       await client.query('BEGIN');
@@ -44,9 +81,14 @@ async function main() {
         await client.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: s.id })]);
         const health = (await client.query('SELECT public.ops_health($1::timestamptz) AS h', [now])).rows[0].h;
         await client.query('COMMIT');
-        results.push({ name: s.name, health });
+        results.push({ id: s.id, name: s.name, health });
         const bad = health.checks.filter((c) => c.status !== 'ok').map((c) => `${c.check} ${c.status}`);
         console.log(`${health.status === 'ok' ? '✓' : health.status === 'warn' ? '!' : '✗'} ${s.name}: ${health.status}${bad.length ? ` (${bad.join(', ')})` : ''}`);
+        if (provider && health.status === 'critical') {
+          const a = await alertOwner(client, s.id, now, { provider, baseUrl: process.env.APP_BASE_URL })
+            .catch((e) => ({ sent: false, checks: [], error: e.message }));
+          if (a) console.log(`  owner SMS ${a.sent ? 'sent' : `failed (${a.error})`}: ${a.checks.join(', ')}`);
+        }
       } catch (e) {
         await client.query('ROLLBACK').catch(() => {});
         results.push({ name: s.name, health: { status: 'critical', checks: [{ check: 'health_check_failed', value: e.message.slice(0, 120), status: 'critical' }] } });

@@ -17,7 +17,7 @@ test('the page knows every job of the timetable (same attempts) and every health
   assert.deepEqual(Object.keys(JOBS).sort(), TIMETABLE.map((j) => j.job).sort());
   for (const j of TIMETABLE) assert.equal(JOBS[j.job].attempts, j.attempts, j.job);
   const h = await asClaims(db, JOB, () => asRole(db, 'app_worker', () => q1('SELECT public.ops_health(now()) AS h')).then((r) => r.h));
-  for (const c of h.checks) assert.ok(CHECKS[c.check]?.fa && CHECKS[c.check]?.fix, `no words for ${c.check}`);
+  for (const c of h.checks) assert.ok(CHECKS[c.check]?.alert && CHECKS[c.check]?.fa && CHECKS[c.check]?.fix, `no words for ${c.check}`);
 });
 
 test('job states and the verdict in plain words', () => {

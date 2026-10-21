@@ -49,7 +49,7 @@ export default async function SettingsPage() {
             <div className="section-head"><h2 id="notify-h">اعلان تصمیم‌ها به مالک</h2><span className="muted">{s.owner_notify_enabled ? 'روشن' : 'خاموش'}</span></div>
             <div className="card"><div className="card-body">
               <form action={ownerNotifyAction} className="inline-form">
-                <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، پیامک بده</label>
+                <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، و همان موقع اگر مشکلی در سامانه پیش آمد، پیامک بده</label>
                 <label htmlFor="phone">شماره همراه مالک</label>
                 <input id="phone" name="phone" inputMode="tel" dir="ltr" defaultValue={owner ? s.owner_notify_phone ?? '' : ''} disabled={!owner} placeholder="09121234567" />
                 {owner && <button type="submit" className="btn">ذخیره</button>}

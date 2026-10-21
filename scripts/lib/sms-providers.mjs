@@ -83,7 +83,8 @@ export function httpProvider({ url, bodyTemplate, authHeader, authValue, idPath,
       const headers = { 'content-type': 'application/json', accept: 'application/json' };
       if (authHeader && authValue) headers[authHeader] = authValue;
       try {
-        const res = await fetchImpl(u.toString(), { method: 'POST', headers, body, signal: AbortSignal.timeout(15_000) });
+        // no redirects: the auth header must never reach another host or plain http
+        const res = await fetchImpl(u.toString(), { method: 'POST', headers, body, redirect: 'error', signal: AbortSignal.timeout(15_000) });
         const json = await res.json().catch(() => null);
         const id = json ? pick(json, idPath) : undefined;
         const okField = okPath ? pick(json, okPath) : undefined;

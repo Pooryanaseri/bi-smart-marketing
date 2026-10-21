@@ -10,6 +10,9 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+// WooCommerce *_gmt fields have no zone suffix
+const gmt = (v) => (str(v) ? `${str(v).replace(/Z$/i, '')}Z` : null);
+const orderKey = (v) => String(v ?? '').trim().toUpperCase().slice(0, 100);
 
 // WooCommerce order status -> import status; null = not final yet (wait for the next update)
 const WOO_STATUS = { completed: 'completed', cancelled: 'cancelled', failed: 'cancelled', refunded: 'returned' };
@@ -50,7 +53,7 @@ export function mapWooOrder(o) {
     order_number: `WC-${o.number ?? o.id}`,
     customer_code: code,
     status,
-    purchased_at: str(o.date_paid_gmt) ? `${o.date_paid_gmt}Z`.replace(/ZZ$/, 'Z') : str(o.date_created_gmt) ? `${o.date_created_gmt}Z`.replace(/ZZ$/, 'Z') : str(o.date_created),
+    purchased_at: gmt(o.date_paid_gmt) ?? gmt(o.date_created_gmt) ?? str(o.date_created),
     shipping_cost: num(o.shipping_total) ?? 0,
     tax_amount: num(o.total_tax) ?? 0,
     discount_amount: 0,
@@ -58,28 +61,44 @@ export function mapWooOrder(o) {
     currency: str(o.currency),
     items,
   };
-  return { customer, invoice };
+  // the shop's own modification time orders the deliveries: an older one never overwrites a newer one
+  const version = { order_key: orderKey(invoice.order_number), modified_at: gmt(o.date_modified_gmt) ?? gmt(o.date_created_gmt) };
+  return { customer, invoice, version };
+}
+
+const CONSENT = ['marketing_consent', 'consent_sms', 'consent_email'];
+const NO = new Set(['false', '0', 'no', 'n', 'خیر', 'نه']);
+/** A shop may pass on an opt-out (false), never a consent: anything but an explicit "no" is dropped. */
+function keepOptOutsOnly(row) {
+  const out = { ...row };
+  for (const k of CONSENT) {
+    if (!(k in out)) continue;
+    if (out[k] === false || NO.has(String(out[k]).trim().toLowerCase())) out[k] = false;
+    else delete out[k];
+  }
+  return out;
 }
 
 /**
- * Generic connector: { customers?: [...], invoices?: [...] } already in the
- * import row format (docs/integrations.md). Consent fields are dropped.
+ * Generic connector: { sent_at, customers?: [...], invoices?: [...] } already in the
+ * import row format (docs/integrations.md). Consent: only opt-outs are kept.
+ * Each invoice's version is its updated_at, else the body's sent_at.
  */
 export function mapGeneric(p) {
   if (!p || typeof p !== 'object') return { skip: 'not_an_object' };
-  const strip = ({ marketing_consent, consent_sms, consent_email, ...rest }) => rest;
-  const customers = Array.isArray(p.customers) ? p.customers.filter((c) => c && typeof c === 'object').map(strip) : [];
+  const customers = Array.isArray(p.customers) ? p.customers.filter((c) => c && typeof c === 'object').map(keepOptOutsOnly) : [];
   const invoices = Array.isArray(p.invoices) ? p.invoices.filter((r) => r && typeof r === 'object') : [];
   if (!customers.length && !invoices.length) return { skip: 'empty' };
-  return { customers, invoices };
+  const versions = invoices.map((r) => ({ order_key: orderKey(r.order_number), modified_at: str(r.updated_at) ?? str(p.sent_at) }));
+  return { customers, invoices, versions };
 }
 
-/** kind + payload -> { skip } | { customers: rows, invoices: rows } */
+/** kind + payload -> { skip } | { customers: rows, invoices: rows, versions: [{ order_key, modified_at }] } */
 export function mapShopEvent(kind, payload) {
   if (kind === 'woocommerce') {
     const m = mapWooOrder(payload);
     if (m.skip) return m;
-    return { customers: m.customer ? [m.customer] : [], invoices: [m.invoice] };
+    return { customers: m.customer ? [m.customer] : [], invoices: [m.invoice], versions: [m.version] };
   }
   if (kind === 'generic') return mapGeneric(payload);
   return { skip: `unknown_kind_${kind}` };

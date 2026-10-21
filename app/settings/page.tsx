@@ -100,7 +100,7 @@ export default async function SettingsPage() {
             <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
               <p className="muted" style={{ margin: 0 }}>
                 سفارش‌های فروشگاه (ووکامرس یا هر سامانه‌ای که JSON امضاشده بفرستد) خودکار وارد می‌شوند؛ همان بررسی‌های ورود فایل روی آن‌ها انجام می‌شود.
-                مشتری جدید بدون رضایت پیامک ثبت می‌شود. کالایی که کد آن (SKU) اینجا تعریف نشده باشد، سفارشش رد و در «ورود داده» گزارش می‌شود.
+                مشتری جدید بدون رضایت پیامک ثبت می‌شود (لغو اشتراک از فروشگاه اعمال می‌شود). سفارش قدیمی‌تر هرگز روی نسخه تازه‌تر نمی‌نشیند. کالایی که کد آن (SKU) اینجا تعریف نشده باشد، سفارشش رد و در «ورود داده» گزارش می‌شود.
               </p>
               {!webhooksOn && <p className="notice" style={{ margin: 0 }}>کلید اصلی و کلید روشن/خاموش سراسری روی سرور تنظیم نشده‌اند؛ تا آن زمان هیچ سفارشی پذیرفته نمی‌شود.</p>}
               {shops.length === 0 ? <p className="muted" style={{ margin: 0 }}>هنوز اتصالی ساخته نشده است.</p> : (
@@ -123,7 +123,7 @@ export default async function SettingsPage() {
                           </div>
                           <p className="muted">{c.kind === 'woocommerce'
                             ? 'در ووکامرس: تنظیمات ← پیشرفته ← وب‌هوک‌ها؛ موضوع «سفارش به‌روزرسانی شد»، نشانی و کلید بالا را وارد کنید.'
-                            : 'سرصفحه X-Signature برابر sha256= و HMAC-SHA256 بدنه با این کلید (hex)؛ X-Delivery-Id یکتا برای هر ارسال.'}</p>
+                            : 'سرصفحه X-Signature برابر sha256= و HMAC-SHA256 بدنه با این کلید (hex)؛ X-Delivery-Id یکتا برای هر ارسال؛ فیلد sent_at (زمان ارسال) در بدنه.'}</p>
                         </details>
                       )}
                       <div className="inline-form">
@@ -132,7 +132,7 @@ export default async function SettingsPage() {
                           <button className="btn" type="submit">{c.enabled ? 'خاموش کن' : 'روشن کن'}</button></form>
                         <form action={shopIntegrationAction}><input type="hidden" name="id" value={c.id} />
                           <input type="hidden" name="op" value="rotate" /><input type="hidden" name="enabled" value={String(c.enabled)} />
-                          <button className="btn" type="submit">کلید تازه (کلید قبلی فوراً باطل می‌شود)</button></form>
+                          <button className="btn" type="submit">کلید تازه (کلید قبلی تا ۳۰ ثانیه دیگر باطل می‌شود)</button></form>
                       </div>
                     </li>
                   ))}

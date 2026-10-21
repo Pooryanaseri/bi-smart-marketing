@@ -22,7 +22,7 @@ const H = (o) => ({ get: (k) => o[k.toLowerCase()] ?? null });
 const woo = (over = {}) => ({
   id: 9001, number: '9001', status: 'completed', customer_id: 0, currency: 'IRT',
   billing: { first_name: 'نمونه', last_name: 'آزمایشی', phone: '+98 912 000 1122', email: 'x@example.ir', city: 'تهران' },
-  date_created_gmt: '2026-10-01T09:00:00', date_paid_gmt: '2026-10-01T09:05:00',
+  date_created_gmt: '2026-10-01T09:00:00', date_paid_gmt: '2026-10-01T09:05:00', date_modified_gmt: '2026-10-01T09:06:00',
   shipping_total: '30000', total_tax: '0', total: '0', line_items: [], ...over,
 });
 
@@ -41,7 +41,13 @@ test('woo mapping: final statuses only, Iranian mobile, line discount, no consen
   assert.ok(!('marketing_consent' in m.customer) && !('consent_sms' in m.customer));
   assert.equal(mapWooOrder(woo()).customer.code, 'WC-P09120001122', 'guest: code from the mobile');
   assert.equal(mapWooOrder(woo({ billing: {} })).customer, null, 'guest without a mobile: invoice without customer');
-  assert.deepEqual(Object.keys(mapGeneric({ customers: [{ code: 'g1', consent_sms: true, marketing_consent: 'yes' }] }).customers[0]), ['code']);
+  assert.deepEqual(m.version, { order_key: 'WC-9001', modified_at: '2026-10-01T09:06:00Z' });
+  // a shop passes on opt-outs, never consent
+  assert.deepEqual(mapGeneric({ customers: [{ code: 'g1', consent_sms: true, marketing_consent: 'yes' }] }).customers[0], { code: 'g1' });
+  assert.deepEqual(mapGeneric({ customers: [{ code: 'g2', consent_sms: false, consent_email: 'خیر', marketing_consent: 'true' }] }).customers[0],
+    { code: 'g2', consent_sms: false, consent_email: false });
+  assert.deepEqual(mapGeneric({ sent_at: '2026-10-02T00:00:00Z', invoices: [{ order_number: ' s-1 ' }, { order_number: 'S-2', updated_at: '2026-10-01T00:00:00Z' }] }).versions,
+    [{ order_key: 'S-1', modified_at: '2026-10-02T00:00:00Z' }, { order_key: 'S-2', modified_at: '2026-10-01T00:00:00Z' }]);
   assert.deepEqual(mapShopEvent('generic', {}), { skip: 'empty' });
 });
 
@@ -73,7 +79,8 @@ test('shop events: owner-only setup, off by default, queue once per delivery, im
     const sku = (await q1('SELECT sku, sale_price::float8 AS price FROM public.products WHERE is_active ORDER BY sku LIMIT 1'));
     const id = (await q1('SELECT public.create_shop_integration($1, $2) AS id', ['woocommerce', 'سایت آزمایشی'])).id;
     const pub = (sql, p) => asRole(db, 'app_public_actions', () => db.query(sql, p), 'authenticated');
-    const order = woo({ line_items: [{ sku: sku.sku, quantity: 1, subtotal: String(sku.price), total: String(sku.price) }], total: String(sku.price + 30000) });
+    const items = [{ sku: sku.sku, quantity: 1, subtotal: String(sku.price), total: String(sku.price) }];
+    const order = woo({ line_items: items, total: String(sku.price + 30000) });
 
     assert.equal((await pub('SELECT * FROM public.shop_integration_for_webhook($1)', [id])).rowCount, 0, 'disabled: invisible to the webhook');
     assert.equal((await pub('SELECT public.receive_shop_event($1, $2, $3) AS s', [id, 'd1', order])).rows[0].s, 'disabled');
@@ -90,29 +97,64 @@ test('shop events: owner-only setup, off by default, queue once per delivery, im
     await expectSqlError(db, 'SELECT * FROM public.claim_shop_events(10)', [], '42501');   // users cannot claim
     await db.query('SET LOCAL ROLE authenticated');
 
-    const totals = await runSeller(savepointClient(db), A);
-    await db.query('SET LOCAL ROLE authenticated');
-    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
-    assert.deepEqual(totals, { processed: 2, skipped: 1, failed: 0, rejected_rows: 1 });
+    const run = async () => {
+      const t = await runSeller(savepointClient(db), A);
+      await db.query('SET LOCAL ROLE authenticated');
+      await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+      return t;
+    };
+    assert.deepEqual(await run(), { processed: 2, skipped: 1, failed: 0, rejected_rows: 1 });
 
     const ev = (await db.query('SELECT delivery_id, status, payload, result FROM public.shop_events ORDER BY delivery_id')).rows;
     assert.deepEqual(ev.map((e) => e.status), ['processed', 'skipped', 'processed']);
     assert.ok(ev.every((e) => e.payload.removed_after_processing), 'no names or phones kept');
     assert.equal(ev[1].result.reason, 'status_processing');
     assert.equal(ev[2].result.invoices.rejected, 1, 'unknown SKU: rejected and reported, not guessed');
-    const inv = await q1("SELECT i.status, i.total_amount::float8 AS total, c.code, c.consent_sms, c.marketing_consent FROM public.invoices i JOIN public.customers c ON c.id = i.customer_id WHERE i.order_number = 'WC-9001'");
-    assert.deepEqual([inv.status, inv.total, inv.code, inv.consent_sms, inv.marketing_consent], ['completed', sku.price + 30000, 'WC-P09120001122', false, false]);
+    const inv = async () => q1("SELECT i.status, i.total_amount::float8 AS total, c.code, c.consent_sms, c.marketing_consent FROM public.invoices i JOIN public.customers c ON c.id = i.customer_id WHERE i.order_number = 'WC-9001'");
+    const i1 = await inv();
+    assert.deepEqual([i1.status, i1.total, i1.code, i1.consent_sms, i1.marketing_consent], ['completed', sku.price + 30000, 'WC-P09120001122', false, false]);
     assert.equal((await q1("SELECT count(*)::int AS n FROM public.v_valid_invoices WHERE order_number = 'WC-9001'")).n, 1);
-    assert.equal((await runSeller(savepointClient(db), A)).processed, 0, 'nothing twice');
-    await db.query('SET LOCAL ROLE authenticated');
+    assert.equal((await run()).processed, 0, 'nothing twice');
+
+    // order versions: a refund (newer) is imported; a late or replayed older "completed" never rolls it back
+    const refund = woo({ status: 'refunded', line_items: items, total: String(sku.price + 30000), date_modified_gmt: '2026-10-02T08:00:00' });
+    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd4', refund]);
+    assert.equal((await run()).processed, 1);
+    assert.equal((await inv()).status, 'returned');
+    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd5-replay', order]);
+    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd6-same-time', { ...refund, status: 'completed' }]);
+    assert.deepEqual(await run(), { processed: 0, skipped: 2, failed: 0, rejected_rows: 0 });
+    assert.equal((await inv()).status, 'returned', 'still refunded');
+    assert.equal((await q1("SELECT result FROM public.shop_events WHERE delivery_id = 'd5-replay'")).result.reason, 'not_newer');
+    assert.equal((await q1("SELECT count(*)::int AS n FROM public.v_valid_invoices WHERE order_number = 'WC-9001' AND status = 'completed'")).n, 0);
+
+    // a failed event keeps its payload only while it can still be retried; a stuck claim is taken again after 30 minutes
+    await pub('SELECT public.receive_shop_event($1, $2, $3)', [id, 'd7', woo({ number: '9003', date_modified_gmt: '2026-10-03T00:00:00' })]);
+    await asRole(db, 'none', () => db.query("UPDATE public.shop_events SET status = 'processing', attempts = 1, claimed_at = now() - interval '31 minutes' WHERE delivery_id = 'd7'"));
+    const worker = { sub: '00000000-0000-0000-0000-00000000a0c8', role: 'authenticated', seller_id: A };
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(worker)]);
+    const claimed = (await asRole(db, 'app_worker', () => db.query('SELECT event_id, integration_id FROM public.claim_shop_events(10)'))).rows;
+    assert.equal(claimed.length, 1, 'stuck event claimed again');
+    assert.equal(claimed[0].integration_id, id);
+    const asOwner = (sql) => db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]).then(() => q1(sql))
+      .finally(() => db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(worker)]));
+    await asRole(db, 'app_worker', () => db.query("SELECT public.complete_shop_event($1, 'failed', NULL, 'database error 40001')", [claimed[0].event_id]));
+    assert.ok((await asOwner("SELECT payload FROM public.shop_events WHERE delivery_id = 'd7'")).payload.number, 'attempt 2 of 3: kept for the retry');
+    await asRole(db, 'app_worker', () => db.query('SELECT public.claim_shop_events(10)'));
+    await asRole(db, 'app_worker', () => db.query("SELECT public.complete_shop_event($1, 'failed', NULL, 'database error 40001')", [claimed[0].event_id]));
+    const last = await asOwner("SELECT attempts, payload, error FROM public.shop_events WHERE delivery_id = 'd7'");
+    assert.deepEqual([last.attempts, last.payload, last.error], [3, { removed_after_processing: true }, 'database error 40001']);
+    assert.equal((await asRole(db, 'app_worker', () => db.query('SELECT 1 FROM public.claim_shop_events(10)'))).rowCount, 0, 'no fourth attempt');
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
 
     const r = (await db.query('SELECT public.set_shop_integration($1, false, true) AS r', [id])).rows[0].r;
     assert.deepEqual([r.enabled, r.secret_version], [false, 2]);
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(tenant(A))]);
     assert.equal((await db.query('SELECT 1 FROM public.shop_events')).rowCount, 0, 'staff do not see raw events');
+    assert.equal((await db.query('SELECT 1 FROM public.shop_order_versions')).rowCount, 0, 'staff do not see order versions');
     await expectSqlError(db, 'SELECT public.create_shop_integration($1, $2)', ['generic', 'کارمند'], '42501');
     await expectSqlError(db, 'SELECT public.set_shop_integration($1, true)', [id], '42501');
+    await expectSqlError(db, "SELECT public.accept_shop_order_versions($1, '[]')", [id], '42501');
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(B))]);
     assert.equal((await db.query('SELECT 1 FROM public.shop_integrations')).rowCount, 0, 'other seller sees nothing');
     await expectSqlError(db, 'SELECT public.set_shop_integration($1, true)', [id], 'P0002');
@@ -127,6 +169,7 @@ test('http SMS provider: JSON-escaped template, id path, ok check, https only, n
   const p = httpProvider({ ...cfg, fetchImpl: fetchOk });
   const r = await p.send({ to: '09120001122', text: 'سلام "دوست"\nخط دوم', idempotencyKey: 'k1' });
   assert.deepEqual(r, { ok: true, providerMessageId: '77' });
+  assert.equal(calls[0].init.redirect, 'error', 'the auth header never follows a redirect');
   assert.deepEqual(JSON.parse(calls[0].init.body), { to: '09120001122', msg: 'سلام "دوست"\nخط دوم', ref: 'k1', line: '3000' });
   assert.equal(calls[0].init.headers.Authorization, 'Bearer SECRET-XYZ');
   const bad = httpProvider({ ...cfg, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ result: { status: 'err' } }) }) });

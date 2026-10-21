@@ -4,8 +4,10 @@
 //
 //   node scripts/jobs/process-shop-events.mjs
 //
-// Per event: customers first (no consent is set), then invoices; import keys are
-// shop:<event id>:c|i, so a rerun never imports an event twice. A rejected row
+// Per event: only orders newer than what was imported before are kept (the shop's
+// modification time; accept_shop_order_versions, migration 0056), so a late or
+// replayed delivery never rolls an order back. Then customers (only opt-outs, never
+// consent), then invoices; import keys are shop:<event id>:c|i. A rejected row
 // (e.g. a SKU the platform does not know) is reported in the import errors, not
 // retried; a database error marks the event failed and it is retried at most 3 times.
 import pg from 'pg';
@@ -36,20 +38,33 @@ export async function runSeller(client, sellerId, { limit = 50 } = {}) {
         totals.skipped++;
         continue;
       }
-      await inTx(async () => {
-        const result = {};
-        for (const [kind, rows, suffix] of [['customers', m.customers, 'c'], ['invoices', m.invoices, 'i']]) {
+      const outcome = await inTx(async () => {
+        const accepted = new Set((await client.query('SELECT public.accept_shop_order_versions($1, $2::jsonb) AS k',
+          [ev.integration_id, JSON.stringify(m.versions)])).rows[0].k);
+        const invoices = m.invoices.filter((_, i) => accepted.has(m.versions[i].order_key));
+        // a WooCommerce event is one order: its customer only comes with a newer version of it
+        const customers = ev.kind === 'woocommerce' && !invoices.length ? [] : m.customers;
+        if (!invoices.length && !customers.length) {
+          await client.query('SELECT public.complete_shop_event($1, $2, $3, NULL)', [ev.event_id, 'skipped', { reason: 'not_newer' }]);
+          return 'skipped';
+        }
+        const result = { stale_orders: m.invoices.length - invoices.length };
+        for (const [kind, rows, suffix] of [['customers', customers, 'c'], ['invoices', invoices, 'i']]) {
           if (!rows.length) continue;
           const r = (await client.query('SELECT public.import_batch($1, $2, $3::jsonb) AS r', [kind, `shop:${ev.event_id}:${suffix}`, JSON.stringify(rows)])).rows[0].r;
           result[kind] = { batch_id: r.batch_id, inserted: r.inserted, updated: r.updated, rejected: r.rejected, warnings: r.warnings };
           totals.rejected_rows += Number(r.rejected);
         }
         await client.query('SELECT public.complete_shop_event($1, $2, $3, NULL)', [ev.event_id, 'processed', result]);
+        return 'processed';
       });
+      if (outcome === 'skipped') { totals.skipped++; continue; }
       totals.processed++;
     } catch (e) {
       totals.failed++;
-      await inTx(() => client.query('SELECT public.complete_shop_event($1, $2, NULL, $3)', [ev.event_id, 'failed', e.message]));
+      // the owner sees a code, not the database message (it may quote row values); the job log has the detail
+      console.error(`  event ${ev.event_id}: ${e.message}`);
+      await inTx(() => client.query('SELECT public.complete_shop_event($1, $2, NULL, $3)', [ev.event_id, 'failed', e.code ? `database error ${e.code}` : 'worker error']));
     }
   }
   return totals;

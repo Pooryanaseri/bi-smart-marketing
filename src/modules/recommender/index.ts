@@ -29,8 +29,9 @@ export interface BasketRule {
 }
 
 export async function getBasketRules(db: PoolClient, asOf: string, { activeOnly = true } = {}): Promise<BasketRule[]> {
+  // active rules: the nightly stored copy while current (migration 0077), same rows as the live WHERE is_active
   const { rows } = await db.query(
-    `SELECT * FROM public.market_basket_rules($1::date) ${activeOnly ? 'WHERE is_active' : ''}`,
+    activeOnly ? 'SELECT * FROM public.market_basket_active_rules($1::date)' : 'SELECT * FROM public.market_basket_rules($1::date)',
     [asOf]
   );
   return rows.map((r) => ({

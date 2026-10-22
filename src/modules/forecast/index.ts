@@ -27,6 +27,11 @@ export async function getLatestForecast(db: PoolClient, asOf: string, scope?: Sc
 
 /** Weekly actuals of one scope / metric (for the chart). */
 export async function getWeekly(db: PoolClient, asOf: string, scope: Scope, metric: Metric, weeks = 26, scopeId: string | null = null) {
+  // the whole store: only that series (sales_weekly computes every category and product too; migration 0077)
+  if (scope === 'seller' && scopeId === null) {
+    return (await db.query('SELECT week_start::text, value::float8 AS value FROM public.sales_weekly_store($1::date, $2, $3)',
+      [asOf, weeks, metric])).rows as { week_start: string; value: number }[];
+  }
   return (await db.query(
     `SELECT week_start::text, value::float8 AS value FROM public.sales_weekly($1::date, $2)
       WHERE scope = $3 AND metric = $4 AND scope_id IS NOT DISTINCT FROM $5::uuid ORDER BY week_start`, [asOf, weeks, scope, metric, scopeId])).rows as { week_start: string; value: number }[];

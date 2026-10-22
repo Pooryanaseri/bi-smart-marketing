@@ -10,7 +10,7 @@ import {
   type InventoryRow, type InventorySignal,
 } from '@/modules/inventory';
 import {
-  ERASE_NOTICE, explainSegment, getCustomerRfm, SEGMENT_META, SEGMENT_ORDER, summarizeSegments, type Segment,
+  ERASE_NOTICE, explainSegment, getCustomerOverview, SEGMENT_META, SEGMENT_ORDER, type Segment,
 } from '@/modules/customer-intelligence';
 import { explainRule, getBasketRules } from '@/modules/recommender';
 import { getCampaigns, getMessagingEnabled, getSmsCost } from '@/modules/action-engine';
@@ -72,7 +72,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return {
       sellerName: seller.rows[0]?.name ?? '—',
       inventoryResult: await getInventoryIntelligence(db, asOf),
-      rfmResult: await getCustomerRfm(db, asOf),
+      rfmResult: await getCustomerOverview(db, asOf, activeSegment),
       basket: await getBasketRules(db, asOf),
       campaigns: await getCampaigns(db),
       messagingEnabled: await getMessagingEnabled(db),
@@ -92,19 +92,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // sees no seller row at all: say so instead of rendering an empty dashboard.
   if (data.sellerName === '—') return <AccessInactive />;
   const inventory = data.inventoryResult.rows;
-  const rfm = data.rfmResult.rows;
   const source = data.rfmResult.source;
   const stale = source.kind === 'snapshot' && source.asOf < asOf;
 
   const inv = summarizeInventory(inventory);
-  const segs = summarizeSegments(rfm);
+  const segs = data.rfmResult.segments;
   const maxSeg = Math.max(1, ...segs.map((s) => s.customers));
   const segCount = (s: Segment) => segs.find((x) => x.segment === s)?.customers ?? 0;
   const atRiskValue = segs.find((x) => x.segment === 'At Risk')?.monetary ?? 0;
   const inventoryRows = [...inventory].sort(
     (a, b) => SIGNAL_RANK[a.signal] - SIGNAL_RANK[b.signal] || a.sku.localeCompare(b.sku)
   );
-  const customers = (activeSegment ? rfm.filter((r) => r.segment === activeSegment) : rfm).slice(0, 25);
+  const customers = data.rfmResult.top;
 
   return (
     <main className="shell">
@@ -145,7 +144,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <section className="kpis" aria-label="شاخص‌های کلیدی">
         <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از آستانه و تقاضای غیرنزولی" />
         <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد، ${inv.deadStockValue === null ? 'ارزش نامشخص' : `به ارزش ${faTomanCompact(inv.deadStockValue)}`}`} />
-        <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(rfm.length)} مشتری خریدار`} />
+        <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(data.rfmResult.total)} مشتری خریدار`} />
         <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
 

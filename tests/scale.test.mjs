@@ -164,3 +164,49 @@ test('0076 basket snapshot: the same rows as live while current; a changed invoi
     assert.equal(await same(), 0);
   });
 });
+
+test('0077 market_basket_active_rules: the stored rules while current, the same rows and order as live; a stock change of a consequent falls back to live', async () => {
+  const { ownerOf } = await import('./helpers.mjs');
+  await asClaims(db, JOB, async () => {
+    // computed now, from the data as it is (a stored run from an earlier day of a long-lived database may predate later data)
+    await asRole(db, 'none', async () => {
+      await db.query("DELETE FROM public.product_affinity_rules WHERE seller_id = $1 AND as_of = '2026-10-01'", [A]);
+      await db.query("DELETE FROM public.job_runs WHERE seller_id = $1 AND idempotency_key = 'market_basket:2026-10-01'", [A]);
+    });
+    await asRole(db, 'app_worker', () => db.query("SELECT public.refresh_product_affinity_rules('2026-10-01')"));
+    // as if the nightly job ran an hour from now (a fresh database was just seeded: its invoices are minutes old)
+    await asRole(db, 'none', () => db.query("UPDATE public.job_runs SET started_at = now() + interval '1 hour' WHERE seller_id = $1 AND idempotency_key = 'market_basket:2026-10-01'", [A]));
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+    const diff = async () => Number((await q1(`SELECT count(*) AS d
+      FROM (SELECT row_number() OVER () AS rn, * FROM public.market_basket_active_rules('2026-10-01')) a
+      FULL JOIN (SELECT row_number() OVER () AS rn, * FROM public.market_basket_rules('2026-10-01') WHERE is_active) b ON a.rn = b.rn
+      WHERE a IS DISTINCT FROM b`)).d);
+    const stored = Number((await q1("SELECT count(*) AS n FROM public.product_affinity_rules WHERE as_of = '2026-10-01'")).n);
+    assert.ok(stored > 0, 'the seeded store has active rules');
+    assert.equal(await diff(), 0, 'stored = live, row for row');
+    // a rule's consequent sold out by a back-dated stock move (stock moves carry no change time): live again, still equal
+    const r = await q1("SELECT consequent_product_id AS p FROM public.product_affinity_rules WHERE as_of = '2026-10-01' AND (evidence ->> 'consequent_in_stock')::boolean LIMIT 1");
+    assert.ok(r, 'a rule whose consequent is in stock');
+    const onHand = Number((await q1("SELECT coalesce(sum(quantity), 0) AS q FROM public.inventory_events WHERE product_id = $1 AND occurred_at < app.day_start('2026-10-01')", [r.p])).q);
+    await asRole(db, 'none', () => db.query(`INSERT INTO public.inventory_events (seller_id, product_id, event_type, quantity, occurred_at)
+      VALUES ($1, $2, 'adjustment', $3, '2026-09-15T10:00:00Z')`, [A, r.p, -onHand]));
+    const live = await q1("SELECT consequent_in_stock FROM public.market_basket_rules('2026-10-01') WHERE is_active AND consequent_product_id = $1 LIMIT 1", [r.p]);
+    if (live) assert.equal(live.consequent_in_stock, false);
+    assert.equal(await diff(), 0, 'falls back to live');
+  });
+});
+
+test('0077 sales_weekly_store: the same weeks and values as the store series of sales_weekly', async () => {
+  const { ownerOf } = await import('./helpers.mjs');
+  await asClaims(db, ownerOf(A), async () => {
+    for (const metric of ['revenue', 'net_profit', 'units']) {
+      for (const weeks of [1, 26, 104]) {
+        const a = (await db.query("SELECT week_start::text AS w, value::text AS v FROM public.sales_weekly_store('2026-10-01', $1, $2)", [weeks, metric])).rows;
+        const b = (await db.query(`SELECT week_start::text AS w, value::text AS v FROM public.sales_weekly('2026-10-01', $1)
+          WHERE scope = 'seller' AND metric = $2 ORDER BY week_start`, [weeks, metric])).rows;
+        assert.ok(a.length > 0, `${metric} ${weeks}`);
+        assert.deepEqual(a, b, `${metric} ${weeks}`);
+      }
+    }
+  });
+});

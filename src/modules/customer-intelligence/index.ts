@@ -48,15 +48,53 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 // Latest nightly snapshot on or before asOf; names and consent are always read
 // live from customers (an opt-out must never hide behind a snapshot).
-const SNAPSHOT_SQL = `
+const SNAPSHOT_SELECT = `
   SELECT m.*, m.as_of::text AS as_of_text, cu.code AS customer_code,
          nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') AS full_name,
          (cu.marketing_consent AND NOT cu.archived_for_marketing) AS marketing_consent,
          (cu.erased_at IS NOT NULL) AS erased
   FROM public.customer_metrics_daily m
-  JOIN public.customers cu ON cu.seller_id = m.seller_id AND cu.id = m.customer_id
+  JOIN public.customers cu ON cu.seller_id = m.seller_id AND cu.id = m.customer_id`;
+const SNAPSHOT_SQL = `${SNAPSHOT_SELECT}
   WHERE m.as_of = (SELECT max(as_of) FROM public.customer_metrics_daily WHERE as_of <= $1::date)
   ORDER BY m.monetary DESC, cu.code`;
+
+export interface SegmentSummary { segment: Segment; customers: number; monetary: number; netProfit: number; contactable: number }
+
+/**
+ * The dashboard's view: per-segment totals, the number of customers and the top 25 by purchase value (one segment or
+ * all), from the latest snapshot on or before asOf; live only when no snapshot exists yet. Totals and the list are
+ * worked out in SQL: a large store's snapshot (50k customers with their evidence) took 1.7 s to send whole to the app.
+ */
+export async function getCustomerOverview(db: PoolClient, asOf: string, segment: Segment | null):
+  Promise<{ segments: SegmentSummary[]; total: number; top: RfmRow[]; source: AnalyticsSource }> {
+  const { rows: [snap] } = await db.query<{ as_of: string | null }>(
+    'SELECT max(as_of)::text AS as_of FROM public.customer_metrics_daily WHERE as_of <= $1::date', [asOf]);
+  if (!snap?.as_of) {
+    const live = await getCustomerRfm(db, asOf);
+    const segments = summarizeSegments(live.rows);
+    return { segments, total: live.rows.length, top: (segment ? live.rows.filter((r) => r.segment === segment) : live.rows).slice(0, 25), source: live.source };
+  }
+  const { rows: agg } = await db.query(`
+    SELECT m.segment, count(*)::int AS customers, sum(m.monetary) AS monetary, sum(m.net_profit) AS net_profit,
+           count(*) FILTER (WHERE cu.marketing_consent AND NOT cu.archived_for_marketing)::int AS contactable, max(m.computed_at) AS computed_at
+    FROM public.customer_metrics_daily m
+    JOIN public.customers cu ON cu.seller_id = m.seller_id AND cu.id = m.customer_id
+    WHERE m.as_of = $1::date GROUP BY m.segment`, [snap.as_of]);
+  const { rows: top } = await db.query(`${SNAPSHOT_SELECT}
+    WHERE m.as_of = $1::date AND ($2::text IS NULL OR m.segment = $2)
+    ORDER BY m.monetary DESC, cu.code LIMIT 25`, [snap.as_of, segment]);
+  const by = new Map(agg.map((r) => [r.segment, r]));
+  const segments = SEGMENT_ORDER.map((seg) => {
+    const r = by.get(seg);
+    return { segment: seg, customers: r?.customers ?? 0, monetary: Number(r?.monetary ?? 0), netProfit: Number(r?.net_profit ?? 0), contactable: r?.contactable ?? 0 };
+  });
+  const computedAt = agg.reduce<Date | null>((a, r) => (a && a > r.computed_at ? a : r.computed_at), null);
+  return {
+    segments, total: agg.reduce((a, r) => a + r.customers, 0), top: mapRfm(top),
+    source: computedAt ? { kind: 'snapshot', asOf: snap.as_of, computedAt: new Date(computedAt).toISOString() } : { kind: 'live' },
+  };
+}
 
 /** Snapshot first; live computation only when no snapshot exists yet. */
 export async function getCustomerRfm(db: PoolClient, asOf: string): Promise<{ rows: RfmRow[]; source: AnalyticsSource }> {

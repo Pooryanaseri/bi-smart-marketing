@@ -246,7 +246,7 @@ export async function costSettingsAction(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه‌ها را تعیین می‌کند.');
   // a wrong entry comes back as a fixed key (?cost_err=field), shown by the page as a fixed message
-  const num = (name: 'ship' | 'fee' | 'cod' | 'ret', max: number | null) => {
+  const num = (name: 'ship' | 'fee' | 'cod' | 'ret' | 'hold', max: number | null) => {
     const raw = String(formData.get(name) ?? '').trim()
       .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
       .replace(/[,،٬\s]/g, '').replace('٫', '.');
@@ -255,7 +255,8 @@ export async function costSettingsAction(formData: FormData) {
     if (!/^\d+(\.\d+)?$/.test(raw) || !Number.isFinite(v) || (max !== null && v > max)) redirect(`/settings?cost_err=${name}#cost-h`);
     return v;
   };
-  const v = { ship_cost_per_order: num('ship', null), payment_fee_pct: num('fee', 20), cod_fee_per_order: num('cod', null), return_cost_per_order: num('ret', null) };
+  const v = { ship_cost_per_order: num('ship', null), payment_fee_pct: num('fee', 20), cod_fee_per_order: num('cod', null), return_cost_per_order: num('ret', null),
+    holding_cost_pct_month: num('hold', 20) };
   await withTenant(claims, (db) => setCostSettings(db, v));
   revalidatePath('/settings');
   redirect('/settings#cost-h');

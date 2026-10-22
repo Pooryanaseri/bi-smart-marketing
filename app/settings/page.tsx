@@ -17,6 +17,7 @@ const COST_ERR: Record<string, string> = {
   fee: 'کارمزد درگاه باید درصدی از ۰ تا ۲۰ باشد؛ برای «وارد نشده» خالی بگذارید.',
   cod: 'کارمزد پرداخت در محل باید عدد نامنفی (تومان) باشد؛ برای «وارد نشده» خالی بگذارید.',
   ret: 'هزینه مرجوعی باید عدد نامنفی (تومان) باشد؛ برای «وارد نشده» خالی بگذارید.',
+  hold: 'هزینه نگهداری موجودی باید درصدی از ۰ تا ۲۰ در ماه باشد؛ برای «وارد نشده» خالی بگذارید.',
 };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ cost_err?: string }> }) {
@@ -82,7 +83,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
           <section className="section" aria-labelledby="cost-h">
             <div className="section-head"><h2 id="cost-h">هزینه خدمت‌رسانی به مشتری</h2>
-              <span className="muted">{faInt([cost.ship_cost_per_order, cost.payment_fee_pct, cost.cod_fee_per_order, cost.return_cost_per_order].filter((x) => x != null).length)} از ۴ هزینه وارد شده</span></div>
+              <span className="muted">{faInt([cost.ship_cost_per_order, cost.payment_fee_pct, cost.cod_fee_per_order, cost.return_cost_per_order, cost.holding_cost_pct_month].filter((x) => x != null).length)} از ۵ هزینه وارد شده</span></div>
             <div className="card"><div className="card-body">
               {costErr && <p className="notice danger-notice" role="alert">{costErr}</p>}
               <form action={costSettingsAction} style={{ display: 'grid', gap: 12, maxInlineSize: 520 }}>
@@ -91,6 +92,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   ['fee', 'کارمزد درگاه پرداخت (درصد از مبلغ پرداخت آنلاین)', cost.payment_fee_pct],
                   ['cod', 'کارمزد هر سفارش پرداخت در محل (تومان)', cost.cod_fee_per_order],
                   ['ret', 'هزینه هر سفارش مرجوعی: ارسال برگشت و رسیدگی (تومان)', cost.return_cost_per_order],
+                  ['hold', 'هزینه نگهداری موجودی در ماه: سرمایه خوابیده، انبار، کهنگی (درصد از بهای تمام‌شده)', cost.holding_cost_pct_month],
                 ] as const).map(([name, label, value]) => (
                   <label key={name} style={{ display: 'grid', gap: 4 }}>{label}
                     <input name={name} inputMode="decimal" defaultValue={value == null ? '' : String(value)} placeholder="وارد نشده" disabled={!owner} />
@@ -103,6 +105,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 هزینه‌ای که وارد نشده صفر حساب می‌شود و در جزئیات هر مشتری «وارد نشده» نوشته می‌شود. CLV با همین سود واقعی حساب می‌شود
                 و مشتری تکراری که با این هزینه‌ها زیان‌ده است در کمپین‌های تخفیف، هدیه یا اعتبار کیف پول شرکت داده نمی‌شود.
                 کارمزد درگاه فقط برای فاکتورهایی حساب می‌شود که روش پرداختشان «آنلاین» ثبت شده است.
+                هزینه نگهداری موجودی در برنامه تخفیف پله‌ای کالاهای راکد (<Link href="/pricing">قیمت و تخفیف</Link>) به کار می‌رود.
               </p>
             </div></div>
           </section>

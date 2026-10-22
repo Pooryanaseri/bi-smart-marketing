@@ -47,22 +47,26 @@ export async function getMarketingSettings(db: PoolClient): Promise<MarketingSet
  */
 export interface CostSettings {
   ship_cost_per_order: number | null; payment_fee_pct: number | null; cod_fee_per_order: number | null; return_cost_per_order: number | null;
+  /** monthly cost of holding stock, % of its cost (migration 0080) */
+  holding_cost_pct_month: number | null;
 }
 
 export async function getCostSettings(db: PoolClient): Promise<CostSettings> {
   const r = (await db.query(`SELECT ship_cost_per_order::float8 AS ship_cost_per_order, payment_fee_pct::float8 AS payment_fee_pct,
-      cod_fee_per_order::float8 AS cod_fee_per_order, return_cost_per_order::float8 AS return_cost_per_order
+      cod_fee_per_order::float8 AS cod_fee_per_order, return_cost_per_order::float8 AS return_cost_per_order,
+      holding_cost_pct_month::float8 AS holding_cost_pct_month
     FROM public.analytics_settings LIMIT 1`)).rows[0];
-  return r ?? { ship_cost_per_order: null, payment_fee_pct: null, cod_fee_per_order: null, return_cost_per_order: null };
+  return r ?? { ship_cost_per_order: null, payment_fee_pct: null, cod_fee_per_order: null, return_cost_per_order: null, holding_cost_pct_month: null };
 }
 
 /** The store may have no analytics_settings row yet: upsert (seller_id comes from the claims through the table's trigger). */
 export async function setCostSettings(db: PoolClient, v: CostSettings) {
-  await db.query(`INSERT INTO public.analytics_settings (ship_cost_per_order, payment_fee_pct, cod_fee_per_order, return_cost_per_order)
-    VALUES ($1, $2, $3, $4)
+  await db.query(`INSERT INTO public.analytics_settings (ship_cost_per_order, payment_fee_pct, cod_fee_per_order, return_cost_per_order, holding_cost_pct_month)
+    VALUES ($1, $2, $3, $4, $5)
     ON CONFLICT (seller_id) DO UPDATE SET ship_cost_per_order = EXCLUDED.ship_cost_per_order, payment_fee_pct = EXCLUDED.payment_fee_pct,
-      cod_fee_per_order = EXCLUDED.cod_fee_per_order, return_cost_per_order = EXCLUDED.return_cost_per_order`,
-    [v.ship_cost_per_order, v.payment_fee_pct, v.cod_fee_per_order, v.return_cost_per_order]);
+      cod_fee_per_order = EXCLUDED.cod_fee_per_order, return_cost_per_order = EXCLUDED.return_cost_per_order,
+      holding_cost_pct_month = EXCLUDED.holding_cost_pct_month`,
+    [v.ship_cost_per_order, v.payment_fee_pct, v.cod_fee_per_order, v.return_cost_per_order, v.holding_cost_pct_month]);
 }
 
 /** Send-time optimization and message fatigue (migrations 0046, 0047). Bounds are enforced by the table's CHECKs. */

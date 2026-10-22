@@ -157,7 +157,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <section className="section">
         <div className="section-head">
           <h2>هوش موجودی</h2>
-          <span className="muted">سرعت فروش در {faInt(inventoryRows[0]?.windowDays ?? 30)} روز اخیر · مرتب‌شده بر اساس فوریت</span>
+          <span className="muted">سرعت فروش در {faInt(inventoryRows[0]?.windowDays ?? 30)} روز اخیر · مرتب‌شده بر اساس فوریت · <Link href="/pricing">تخفیف پله‌ای کالاهای راکد</Link></span>
         </div>
         <div className="card">
           {inventoryRows.length === 0 ? (

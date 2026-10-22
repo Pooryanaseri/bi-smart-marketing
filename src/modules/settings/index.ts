@@ -41,6 +41,30 @@ export async function getMarketingSettings(db: PoolClient): Promise<MarketingSet
       owner_notify_enabled, owner_notify_phone FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
 }
 
+/**
+ * What it costs to serve an order (migration 0078): courier per shipped order, gateway fee % of the amount paid online,
+ * cash-on-delivery fee, cost per returned order. null = not entered (counts as 0 in the cost to serve). Bounds by CHECKs.
+ */
+export interface CostSettings {
+  ship_cost_per_order: number | null; payment_fee_pct: number | null; cod_fee_per_order: number | null; return_cost_per_order: number | null;
+}
+
+export async function getCostSettings(db: PoolClient): Promise<CostSettings> {
+  const r = (await db.query(`SELECT ship_cost_per_order::float8 AS ship_cost_per_order, payment_fee_pct::float8 AS payment_fee_pct,
+      cod_fee_per_order::float8 AS cod_fee_per_order, return_cost_per_order::float8 AS return_cost_per_order
+    FROM public.analytics_settings LIMIT 1`)).rows[0];
+  return r ?? { ship_cost_per_order: null, payment_fee_pct: null, cod_fee_per_order: null, return_cost_per_order: null };
+}
+
+/** The store may have no analytics_settings row yet: upsert (seller_id comes from the claims through the table's trigger). */
+export async function setCostSettings(db: PoolClient, v: CostSettings) {
+  await db.query(`INSERT INTO public.analytics_settings (ship_cost_per_order, payment_fee_pct, cod_fee_per_order, return_cost_per_order)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (seller_id) DO UPDATE SET ship_cost_per_order = EXCLUDED.ship_cost_per_order, payment_fee_pct = EXCLUDED.payment_fee_pct,
+      cod_fee_per_order = EXCLUDED.cod_fee_per_order, return_cost_per_order = EXCLUDED.return_cost_per_order`,
+    [v.ship_cost_per_order, v.payment_fee_pct, v.cod_fee_per_order, v.return_cost_per_order]);
+}
+
 /** Send-time optimization and message fatigue (migrations 0046, 0047). Bounds are enforced by the table's CHECKs. */
 export async function setDeliverySettings(db: PoolClient, v: { sendTime: boolean; fatigueMax: number; cooldownDays: number }) {
   const { rowCount } = await db.query(

@@ -14,7 +14,7 @@ import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
-import { createShopIntegration, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
+import { createShopIntegration, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
@@ -238,6 +238,26 @@ export async function budgetAction(formData: FormData) {
   await withTenant(claims, (db) => setMonthlyBudget(db, budget));
   revalidatePath('/settings');
   redirect('/settings#budget-h');
+}
+
+/** Owner: what it costs to serve an order (migration 0078). Empty = not entered. Persian digits and ٫ accepted. */
+export async function costSettingsAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه‌ها را تعیین می‌کند.');
+  // a wrong entry comes back as a fixed key (?cost_err=field), shown by the page as a fixed message
+  const num = (name: 'ship' | 'fee' | 'cod' | 'ret', max: number | null) => {
+    const raw = String(formData.get(name) ?? '').trim()
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[,،٬\s]/g, '').replace('٫', '.');
+    if (!raw) return null;
+    const v = Number(raw);
+    if (!/^\d+(\.\d+)?$/.test(raw) || !Number.isFinite(v) || (max !== null && v > max)) redirect(`/settings?cost_err=${name}#cost-h`);
+    return v;
+  };
+  const v = { ship_cost_per_order: num('ship', null), payment_fee_pct: num('fee', 20), cod_fee_per_order: num('cod', null), return_cost_per_order: num('ret', null) };
+  await withTenant(claims, (db) => setCostSettings(db, v));
+  revalidatePath('/settings');
+  redirect('/settings#cost-h');
 }
 
 /** Owner: a daily SMS when decisions wait (digits may be Persian; stored as +98... or 09...). */

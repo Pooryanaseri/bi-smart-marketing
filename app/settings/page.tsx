@@ -4,20 +4,28 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
-import { getBudgetStatus, getMarketingSettings, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { budgetAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { getBudgetStatus, getCostSettings, getMarketingSettings, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
+import { budgetAction, costSettingsAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 const time = (t: string) => t.slice(0, 5).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 
 /** Marketing settings: how and when messages go out. Every change is audited. */
-export default async function SettingsPage() {
+const COST_ERR: Record<string, string> = {
+  ship: 'هزینه ارسال باید عدد نامنفی (تومان) باشد؛ برای «وارد نشده» خالی بگذارید.',
+  fee: 'کارمزد درگاه باید درصدی از ۰ تا ۲۰ باشد؛ برای «وارد نشده» خالی بگذارید.',
+  cod: 'کارمزد پرداخت در محل باید عدد نامنفی (تومان) باشد؛ برای «وارد نشده» خالی بگذارید.',
+  ret: 'هزینه مرجوعی باید عدد نامنفی (تومان) باشد؛ برای «وارد نشده» خالی بگذارید.',
+};
+
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ cost_err?: string }> }) {
   const claims = await getSessionClaims();
+  const costErr = COST_ERR[(await searchParams).cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b, shops } = await withTenant(claims, async (db) => ({
-    s: await getMarketingSettings(db), b: await getBudgetStatus(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
+  const { s, b, shops, cost } = await withTenant(claims, async (db) => ({
+    s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
   }));
   const master = process.env.SHOP_WEBHOOK_MASTER_KEY;
   const webhooksOn = process.env.SHOP_WEBHOOKS_ENABLED === 'true' && !!master && master.length >= 32;
@@ -69,6 +77,33 @@ export default async function SettingsPage() {
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
               <p className="muted" style={{ marginBlockEnd: 0 }}>با سقف بودجه، پیشنهادهای تأییدشده به ترتیب «سود خالص افزایشی مورد انتظار به ازای هر تومان هزینه» اجرا می‌شوند تا بودجه تمام شود؛ بقیه تأییدشده می‌مانند و در اجرای بعدی یا ماه بعد بررسی می‌شوند. هزینه = پیام + شارژ کیف پول یا تخفیف.</p>
+            </div></div>
+          </section>
+
+          <section className="section" aria-labelledby="cost-h">
+            <div className="section-head"><h2 id="cost-h">هزینه خدمت‌رسانی به مشتری</h2>
+              <span className="muted">{faInt([cost.ship_cost_per_order, cost.payment_fee_pct, cost.cod_fee_per_order, cost.return_cost_per_order].filter((x) => x != null).length)} از ۴ هزینه وارد شده</span></div>
+            <div className="card"><div className="card-body">
+              {costErr && <p className="notice danger-notice" role="alert">{costErr}</p>}
+              <form action={costSettingsAction} style={{ display: 'grid', gap: 12, maxInlineSize: 520 }}>
+                {([
+                  ['ship', 'هزینه ارسال هر سفارش که به پیک یا پست می‌پردازید (تومان)', cost.ship_cost_per_order],
+                  ['fee', 'کارمزد درگاه پرداخت (درصد از مبلغ پرداخت آنلاین)', cost.payment_fee_pct],
+                  ['cod', 'کارمزد هر سفارش پرداخت در محل (تومان)', cost.cod_fee_per_order],
+                  ['ret', 'هزینه هر سفارش مرجوعی: ارسال برگشت و رسیدگی (تومان)', cost.return_cost_per_order],
+                ] as const).map(([name, label, value]) => (
+                  <label key={name} style={{ display: 'grid', gap: 4 }}>{label}
+                    <input name={name} inputMode="decimal" defaultValue={value == null ? '' : String(value)} placeholder="وارد نشده" disabled={!owner} />
+                  </label>
+                ))}
+                {owner && <div><button type="submit" className="btn">ذخیره</button></div>}
+              </form>
+              <p className="muted" style={{ marginBlockEnd: 0 }}>
+                سود واقعی هر مشتری = سود خالص فاکتورها + هزینه ارسال دریافتی − هزینه ارسال پرداختی − کارمزدها − هزینه مرجوعی‌ها − هزینه پیام‌ها.
+                هزینه‌ای که وارد نشده صفر حساب می‌شود و در جزئیات هر مشتری «وارد نشده» نوشته می‌شود. CLV با همین سود واقعی حساب می‌شود
+                و مشتری تکراری که با این هزینه‌ها زیان‌ده است در کمپین‌های تخفیف، هدیه یا اعتبار کیف پول شرکت داده نمی‌شود.
+                کارمزد درگاه فقط برای فاکتورهایی حساب می‌شود که روش پرداختشان «آنلاین» ثبت شده است.
+              </p>
             </div></div>
           </section>
 

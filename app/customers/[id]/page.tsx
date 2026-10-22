@@ -70,6 +70,17 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const { c, rfm, price, invoices, suggestions, wallet, loyalty, referral, recs, recEval } = data;
   const predictions = MODEL_KEYS.flatMap((k) => (data.predictions[k] ? [data.predictions[k]] : []));
   const seg = rfm?.segment as Segment | undefined;
+  const owner = claims.seller_role === 'owner';
+  // cost to serve (migration 0078): lifetime, with which costs the owner has entered
+  const c0 = rfm?.evidence?.values?.cost_to_serve;
+  const n = (x: unknown) => (x == null ? null : Number(x));
+  const cts = c0 ? {
+    lifetime_revenue: Number(c0.lifetime_revenue), lifetime_net_profit: Number(c0.lifetime_net_profit), contribution: Number(c0.contribution),
+    shipping_charged: n(c0.shipping_charged), shipping_paid: n(c0.shipping_paid), payment_fees: Number(c0.payment_fees),
+    orders_without_payment_method: Number(c0.orders_without_payment_method ?? 0), return_costs: Number(c0.return_costs),
+    messages: Number(c0.messages), marketing_cost: Number(c0.marketing_cost),
+    entered: c0.entered as { shipping: boolean; payment_fee: boolean; cod_fee: boolean; return_cost: boolean },
+  } : null;
   const canGrant = claims.seller_role === 'owner';
 
   return (
@@ -251,6 +262,24 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             {explainSegment({ segment: seg, rScore: rfm.r_score, fScore: rfm.f_score, mScore: rfm.m_score, recencyDays: rfm.recency_days, frequency: rfm.frequency }, faInt)}
             {' '}اقدام پیشنهادی: {SEGMENT_META[seg].action}
           </p>
+          {cts && (
+            <details className="evidence" style={{ marginBlockStart: 8 }}>
+              <summary>
+                سود واقعی پس از هزینه‌ها (کل دوره): <strong>{faTomanCompact(cts.contribution)}</strong>
+                {cts.contribution < 0 && rfm.lifetime_orders >= 2 ? ' · زیان‌ده: در کمپین‌های تخفیف، هدیه و اعتبار شرکت داده نمی‌شود' : ''}
+                {' '}· CLV: {faTomanCompact(rfm.clv)}
+              </summary>
+              <ul>
+                <li>سود خالص فاکتورها: {faTomanCompact(cts.lifetime_net_profit)} (از فروش {faTomanCompact(cts.lifetime_revenue)})</li>
+                <li>ارسال: {cts.shipping_paid == null ? 'هزینه ارسال وارد نشده' : `دریافتی ${faTomanCompact(cts.shipping_charged)} − پرداختی ${faTomanCompact(cts.shipping_paid)}`}</li>
+                <li>کارمزد پرداخت: {faTomanCompact(cts.payment_fees)}{!cts.entered.payment_fee && !cts.entered.cod_fee ? ' (کارمزدها وارد نشده)' : ''}
+                  {cts.orders_without_payment_method > 0 ? ` · ${faInt(cts.orders_without_payment_method)} فاکتور بدون روش پرداخت (بی‌کارمزد حساب شد)` : ''}</li>
+                <li>مرجوعی‌ها: {cts.entered.return_cost ? faTomanCompact(cts.return_costs) : 'هزینه مرجوعی وارد نشده'}</li>
+                <li>پیام‌های بازاریابی: {faInt(cts.messages)} پیام، {faTomanCompact(cts.marketing_cost)}</li>
+                <li>حاشیه سود: ناخالص {faPct(rfm.evidence?.values?.avg_margin)} · پس از هزینه‌ها {faPct(rfm.evidence?.values?.contribution_margin)}{owner ? <> · <Link href="/settings#cost-h">تنظیم هزینه‌ها</Link></> : null}</li>
+              </ul>
+            </details>
+          )}
         </section>
       ) : (
         <p className="notice">این مشتری هنوز خرید معتبری ندارد، پس سگمنت ندارد.</p>

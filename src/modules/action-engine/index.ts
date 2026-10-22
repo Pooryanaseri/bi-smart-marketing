@@ -36,7 +36,16 @@ export interface MeasurementEvidence {
   /** 95% interval of ΔNetProfit (migration 0040; absent in older measurements). */
   delta_net_profit_95?: [number, number] | null;
   min_group_size: number;
+  /** A/B of the wording (migration 0082), when the campaign has a second text */
+  variants?: {
+    a: VariantResult; b: VariantResult;
+    conversion_z_b_minus_a: number | null; mean_net_profit_b_minus_a: number | null;
+    mean_net_profit_b_minus_a_95: [number, number] | null;
+    winner: 'a' | 'b' | 'no_difference' | 'pending' | 'insufficient_sample';
+  };
 }
+
+export interface VariantResult { text: string; customers: number; converters: number; conversion_rate: number | null; mean_net_profit: number }
 
 export interface IncentiveEstimate {
   treated_customers: number;

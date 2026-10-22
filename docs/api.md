@@ -32,8 +32,8 @@
 | Suggestions | `GET /suggestions?status=` | عضو | |
 | | `POST /suggestions/{id}/approve` `{note?}` · `reject` `{note}` | مالک | GR-07 |
 | | `POST /suggestions/{id}/execute` | عضو | اجرا فقط از Job (`job:execute-suggestions`) و از دروازه‌های کمپین؛ تأییدشده = 202، وگرنه 409 |
-| Campaigns | `POST /campaigns` | عضو | ساخت پیش‌نویس (فیلدهای PDF §13) → 201 |
-| | `GET /campaigns/{id}` · `GET /campaigns/{id}/results` | عضو | نتیجه افزایشی نسبت به گروه کنترل |
+| Campaigns | `POST /campaigns` | عضو | ساخت پیش‌نویس (فیلدهای PDF §13) → 201؛ `message_b` اختیاری: متن دوم برای آزمون A/B (همان بررسی‌های متن اول؛ در پیامک هم‌اندازه با آن) |
+| | `GET /campaigns/{id}` · `GET /campaigns/{id}/results` | عضو | نتیجه افزایشی نسبت به گروه کنترل؛ با متن دوم، `variants`: مقایسه دو متن و برنده |
 | | `POST /campaigns/{id}/launch` | مالک | پیش‌نویس از دروازه‌ها می‌گذرد (رضایت، GR-05، GR-06، ریسک)؛ نیاز به تأیید = 202؛ ردشده = 422؛ تأییدشده ارسال می‌شود |
 | Wallet | `GET /wallet?customer_id=` · `GET /wallet/transactions?customer_id=` | عضو | |
 | | `POST /wallet/credit` `{customer_id, amount, reason, expires_at?}` | مالک | کلید Idempotency همان کلید دفتر کیف پول است |

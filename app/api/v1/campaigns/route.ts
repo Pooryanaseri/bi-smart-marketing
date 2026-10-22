@@ -18,14 +18,16 @@ export const POST = api(async ({ db, body }) => {
   };
   const { rows } = await db.query(
     `INSERT INTO public.campaigns (name, objective, audience, inclusion_rules, exclusion_rules, message, tone, channel,
-       incentive_type, incentive_discount_pct, expected_uplift_pct, budget, control_group_pct, attribution_window_days, success_kpi)
+       incentive_type, incentive_discount_pct, expected_uplift_pct, budget, control_group_pct, attribution_window_days, success_kpi, message_b)
      VALUES ($1, $2, jsonb_build_object('segments', $3::jsonb), $4, $5, $6, coalesce($7, 'friendly'), coalesce($8, 'sms'),
-       coalesce($9, 'none'), coalesce($10, 0), coalesce($11, 0), $12, coalesce($13, 10), coalesce($14, 7), coalesce($15, 'net_profit'))
+       coalesce($9, 'none'), coalesce($10, 0), coalesce($11, 0), $12, coalesce($13, 10), coalesce($14, 7), coalesce($15, 'net_profit'), $16)
      RETURNING id, status`,
     [str(body, 'name', { required: true, max: 200 }), objective, JSON.stringify(segments), obj('inclusion_rules'), obj('exclusion_rules'),
      str(body, 'message', { required: true, max: 1000 }), str(body, 'tone'), str(body, 'channel'),
      str(body, 'incentive_type'), num(body, 'incentive_discount_pct', { min: 0, max: 100 }), num(body, 'expected_uplift_pct', { min: 0, max: 100 }),
      num(body, 'budget', { min: 0 }), num(body, 'control_group_pct', { min: 5, max: 50, integer: true }), num(body, 'attribution_window_days', { min: 1, max: 90, integer: true }),
-     str(body, 'success_kpi')]);
+     str(body, 'success_kpi'),
+     // optional second text for an A/B test of the wording (migration 0082); checked like `message` at launch
+     str(body, 'message_b', { max: 1000 })]);
   return withStatus(201, { campaign: rows[0] });
 });

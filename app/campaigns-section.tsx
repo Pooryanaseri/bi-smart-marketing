@@ -251,6 +251,38 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
         {outcome === 'not_positive' && !(Number(m.delta_net_profit) > 0) ? ' این اقدام نباید کورکورانه تکرار شود؛ ابتدا علت را بررسی کنید.' : ''}
         {outcome === 'not_positive' && Number(m.delta_net_profit) > 0 ? ' «مثبت» فقط وقتی گفته می‌شود که هم سود خالص و هم افزایش نرخ خرید با اطمینان ۹۵٪ بالای صفر باشند.' : ''}
       </p>
+      {m.variants && <Variants v={m.variants} />}
+    </div>
+  );
+}
+
+const WINNER_FA = {
+  a: 'متن الف بهتر بود', b: 'متن ب بهتر بود', no_difference: 'تفاوت معناداری نیست', pending: 'پنجره سنجش هنوز تمام نشده', insufficient_sample: 'نمونه کافی نیست',
+} as const;
+
+/** A/B of the wording inside the treatment group (migration 0082). */
+function Variants({ v }: { v: NonNullable<MeasurementEvidence['variants']> }) {
+  const ci = v.mean_net_profit_b_minus_a_95;
+  return (
+    <div style={{ marginBlockStart: 12 }}>
+      <div className="measure-head"><strong>آزمون متن پیام</strong>
+        <span className={`badge ${v.winner === 'a' || v.winner === 'b' ? 'success' : 'neutral'}`}>{WINNER_FA[v.winner]}</span></div>
+      <div className="table-wrap"><table className="ab">
+        <thead><tr><th>متن</th><th className="num">مشتری</th><th className="num">خرید کرده‌اند</th><th className="num">میانگین سود هر مشتری</th></tr></thead>
+        <tbody>{(['a', 'b'] as const).map((k) => (
+          <tr key={k}>
+            <td className="wrap"><strong>{k === 'a' ? 'الف' : 'ب'}:</strong> {v[k].text}</td>
+            <td className="num">{faInt(v[k].customers)}</td>
+            <td className="num">{faInt(v[k].converters)} ({faPct(v[k].conversion_rate)})</td>
+            <td className="num">{faTomanCompact(v[k].mean_net_profit)}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <p className="muted" style={{ marginBlockEnd: 0 }}>
+        ب منهای الف: نرخ خرید z = {faDec(v.conversion_z_b_minus_a)}، میانگین سود {faTomanCompact(v.mean_net_profit_b_minus_a)}
+        {ci ? ` (بازه ۹۵٪: ${faTomanCompact(ci[0])} تا ${faTomanCompact(ci[1])})` : ''}.
+        برنده فقط وقتی اعلام می‌شود که هم نرخ خرید و هم سود با اطمینان ۹۵٪ به نفع آن باشند. هر دو متن هزینه پیامک یکسانی دارند.
+      </p>
     </div>
   );
 }

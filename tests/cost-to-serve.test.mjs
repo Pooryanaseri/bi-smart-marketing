@@ -115,3 +115,33 @@ test('a change of message costs makes the customer snapshot stale', async () => 
     assert.equal(await current(), false);
   });
 });
+
+test('0081: a repeat customer who loses money after the cost to serve gets no wallet credit or discount from the suggestions', async () => {
+  const { asRole, clearSuggestions, ignorePriceSensitivity, unprovenMessageUplift } = await import('./helpers.mjs');
+  await asClaims(db, JOB, async () => {
+    const all = () => asRole(db, 'none', async () => (await db.query(
+      "SELECT * FROM public.smart_suggestions WHERE seller_id = $1 AND status <> 'executed'", [A])).rows, 'app_worker');
+    await asRole(db, 'none', () => clearSuggestions(db), 'app_worker');
+    await asRole(db, 'none', () => ignorePriceSensitivity(db, A), 'app_worker');
+    await asRole(db, 'none', () => unprovenMessageUplift(db, A), 'app_worker');
+    await db.query('SELECT public.generate_suggestions($1::date)', [AS_OF]);
+    const wb = (await all()).find((s) => s.suggestion_type === 'winback');
+    assert.ok(wb, 'the seed has a winback customer');
+    await asRole(db, 'none', async () => {
+      await clearSuggestions(db);
+      for (let i = 0; i < 2; i++) {
+        await db.query(`INSERT INTO public.smart_suggestions (seller_id, customer_id, engine, suggestion_type, title, description, reason_code,
+          reason_metadata_json, confidence_score, risk_level, recommended_channel, recommended_tone, recommended_incentive, status,
+          idempotency_key, expires_at, executed_at, result_type)
+          VALUES ($1, $2, 'customer', 'winback', 't', 'd', 'segment_at_risk', '{}', 0.5, 'low', 'sms', 'empathetic', 'none', 'executed',
+                  $3, now(), now() - interval '20 days', 'no_purchase')`, [A, wb.customer_id, `old:${i}`]);
+      }
+      await db.query(`INSERT INTO public.analytics_settings (seller_id, ship_cost_per_order) VALUES ($1, 100000000)
+        ON CONFLICT (seller_id) DO UPDATE SET ship_cost_per_order = 100000000`, [A]);
+    }, 'app_worker');
+    await db.query('SELECT public.generate_suggestions($1::date)', [AS_OF]);
+    const s = (await all()).find((x) => x.customer_id === wb.customer_id);
+    assert.deepEqual([s.suggestion_type, s.reason_code, s.recommended_incentive], ['no_action', 'unprofitable_customer', 'none']);
+    assert.equal(s.reason_metadata_json.next_best_action.unprofitable_customer, true);
+  }, 'app_worker');
+});

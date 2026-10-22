@@ -107,15 +107,17 @@ test('escalation ladder: failures move to wallet credit (needs approval), then d
     await generate();
     const wb = (await all()).find((s) => s.suggestion_type === 'winback');
     const cust = wb.customer_id;
-    const fail = async (n) => {
+    // past failures as the ladder made them: messages first, then the wallet credit, then the discount (0081: an action that
+    // failed for the customer is not offered again); `as` overrides the incentives recorded
+    const fail = async (n, as = ['none', 'none', 'wallet_credit', 'discount']) => {
       await clear();
       await asRole(db, 'none', async () => {
         for (let i = 0; i < n; i++) {
           await db.query(`INSERT INTO public.smart_suggestions (seller_id, customer_id, engine, suggestion_type, title, description, reason_code,
             reason_metadata_json, confidence_score, risk_level, recommended_channel, recommended_tone, recommended_incentive, status,
             idempotency_key, expires_at, executed_at, result_type)
-            VALUES ($1, $2, 'customer', 'winback', 't', 'd', 'segment_at_risk', '{}', 0.5, 'low', 'sms', 'empathetic', 'none', 'executed',
-                    $3, now(), now() - interval '20 days', 'no_purchase')`, [A, cust, `old:${i}`]);
+            VALUES ($1, $2, 'customer', 'winback', 't', 'd', 'segment_at_risk', '{}', 0.5, 'low', 'sms', 'empathetic', $4, 'executed',
+                    $3, now(), now() - interval '20 days', 'no_purchase')`, [A, cust, `old:${i}`, as[i]]);
         }
       }, 'app_worker');
       await generate();
@@ -154,6 +156,19 @@ test('escalation ladder: failures move to wallet credit (needs approval), then d
       assert.equal(Number(dm.discount_pct), 2);
       const expected = p1 * aov * (m - 0.02) - p0 * aov * m - Number(md.message_cost);
       assert.ok(Math.abs(Number(s.expected_net_profit) - expected) <= 1 + aov * 0.001, `${s.expected_net_profit} vs ${expected}`);
+    }
+    // 0081 next best action: three failed messages, no credit tried yet: at step 3 both a credit and a discount are open and
+    // the one with the larger expected Δ net profit wins (a 10k credit beats a 2% discount when AOV is above 500k)
+    {
+      const nba = await fail(3, ['none', 'none', 'none']);
+      const md = nba.reason_metadata_json, c = md.next_best_action.candidates;
+      const wal = c.find((x) => x.action === 'wallet_credit'), dis = c.find((x) => x.action === 'discount');
+      assert.deepEqual([wal.allowed, dis.allowed, c.find((x) => x.action === 'none').allowed], [true, true, false]);
+      const best = Number(wal.expected_net_profit) >= Number(dis.expected_net_profit) ? 'wallet_credit' : 'discount';
+      assert.equal(md.next_best_action.chosen, best);
+      assert.equal(nba.recommended_incentive, best);
+      assert.equal(Number(nba.expected_net_profit), Number((best === 'wallet_credit' ? wal : dis).expected_net_profit));
+      assert.ok(best === 'wallet_credit' ? md.wallet?.credit_amount : md.discount?.discount_pct, 'the chosen action carries what execution needs');
     }
     // a 30% discount gives away more than it brings in: explicit no action (GR-06)
     await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET targeted_discount_pct = 30 WHERE seller_id = $1', [A]), 'app_worker');

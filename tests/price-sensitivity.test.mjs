@@ -101,8 +101,8 @@ test('ladder: low sensitivity never gets credit or discount, medium never a disc
           await db.query(`INSERT INTO public.smart_suggestions (seller_id, customer_id, engine, suggestion_type, title, description, reason_code,
             reason_metadata_json, confidence_score, risk_level, recommended_channel, recommended_tone, recommended_incentive, status,
             idempotency_key, expires_at, executed_at, result_type)
-            VALUES ($1, $2, 'customer', 'winback', 't', 'd', 'segment_at_risk', '{}', 0.5, 'low', 'sms', 'empathetic', 'none', 'executed',
-                    $3, now(), now() - interval '20 days', 'no_purchase')`, [A, customer, `old:${customer}:${i}`]);
+            VALUES ($1, $2, 'customer', 'winback', 't', 'd', 'segment_at_risk', '{}', 0.5, 'low', 'sms', 'empathetic', $4, 'executed',
+                    $3, now(), now() - interval '20 days', 'no_purchase')`, [A, customer, `old:${customer}:${i}`, i === 2 ? 'wallet_credit' : 'none']);
         }
       });
       await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(JOB(A))]);

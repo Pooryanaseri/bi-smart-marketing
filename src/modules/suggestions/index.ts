@@ -95,4 +95,5 @@ export const REASON_CODE_FA: Record<string, string> = {
   restock_rule: 'نیاز به سفارش دوباره کالا', escalation_exhausted: 'پله‌های پیگیری تمام شده؛ دیگر پیگیری نمی‌شود',
   price_sensitivity_low: 'این مشتری به قیمت حساس نیست؛ پول خرج نمی‌شود', price_sensitivity_medium: 'حساسیت قیمتی متوسط؛ تخفیف داده نمی‌شود',
   expected_net_profit_not_positive: 'سود خالص افزایشی مورد انتظار مثبت نیست', category_unresponsive_to_discount: 'دسته اصلی این مشتری با تخفیف بیشتر فروش نمی‌رود',
+  unprofitable_customer: 'این مشتری با هزینه‌های خدمت‌رسانی زیان‌ده است؛ مشوق پولی نمی‌گیرد',
 };

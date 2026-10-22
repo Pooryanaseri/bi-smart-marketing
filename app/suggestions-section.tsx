@@ -86,6 +86,9 @@ function Row({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
 
 function Evidence({ s }: { s: Suggestion }) {
   const r = s.reason as Record<string, unknown> & { uplift?: Record<string, unknown>; ladder?: { step: number; previous_failures: number }; rule?: Record<string, unknown> };
+  // next best action (0081) and the dead-stock markdown plan (0080)
+  const nba = r.next_best_action as { candidates: { action: string; allowed: boolean; expected_net_profit: number | null }[] } | null | undefined;
+  const plan = r.markdown_plan as { stages: { depth_pct: number; days: number }[]; expected_delta_net_profit: number } | null | undefined;
   return (
     <details className="evidence">
       <summary>شواهد</summary>
@@ -101,6 +104,15 @@ function Evidence({ s }: { s: Suggestion }) {
         {'aov' in r && r.aov !== null && <li>میانگین سبد {faTomanCompact(r.aov as number)} · حاشیه {faPct(r.margin as number)} · هزینه پیام {faTomanCompact(r.message_cost as number)}</li>}
         {r.ladder && <li>پله {faInt(r.ladder.step + 1)} از نردبان پیگیری ({LADDER[r.ladder.step]})؛ {faInt(r.ladder.previous_failures)} اقدام ناموفق قبلی</li>}
         {'days_no_sale' in r && <li>{faInt(r.days_no_sale as number)} روز بدون فروش · موجودی {faInt(r.on_hand as number)} · ارزش {faTomanCompact(r.stock_value as number)}</li>}
+        {nba && (
+          <li>بهترین اقدام از میان گزینه‌ها (بیشترین سود افزایشی):{' '}
+            {nba.candidates.map((c) => `${INCENTIVE_LABEL[c.action] ?? c.action}: ${c.allowed ? (c.expected_net_profit == null ? '—' : faTomanCompact(c.expected_net_profit)) : 'مجاز نیست'}`).join(' · ')}
+          </li>
+        )}
+        {plan && (
+          <li>تخفیف پله‌ای: {plan.stages.length === 0 ? 'هیچ پله سودآوری نیست' : plan.stages.map((st) => `${faInt(st.depth_pct)}٪ برای ${faInt(st.days)} روز`).join('، سپس ')}
+            {plan.stages.length > 0 && ` · سود اضافه مورد انتظار ${faTomanCompact(plan.expected_delta_net_profit)}`}</li>
+        )}
         {typeof r.formula === 'string' && <li dir="ltr" style={{ textAlign: 'end' }}>{String(r.formula)}</li>}
         <li>اطمینان: {faPct(s.confidence)} · دلیل: {REASON_CODE_FA[s.reasonCode] ?? s.reasonCode}</li>
       </ul>

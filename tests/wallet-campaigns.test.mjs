@@ -27,13 +27,18 @@ const asWorker = async (fn) => {
 };
 const settings = (sql) => asRole(db, 'none', () => db.query(`UPDATE public.messaging_settings SET ${sql} WHERE seller_id = $1`, [A]));
 
-const walletCampaign = async (credit, extra = {}) => (await q1(
-  `INSERT INTO public.campaigns (name, objective, audience, message, channel, control_group_pct, attribution_window_days,
+/**
+ * The control/treatment split hashes the campaign id, so a random id could leave a small audience's control group
+ * empty and the test flaky; a fixed id per call (in file order) keeps the split the same on every run.
+ */
+let campaignNo = 0;
+const walletCampaign = async (credit, extra = {}) => (await asRole(db, 'none', () => q1(
+  `INSERT INTO public.campaigns (id, seller_id, name, objective, audience, message, channel, control_group_pct, attribution_window_days,
      incentive_type, incentive_wallet_amount, incentive_valid_days, expected_uplift_pct, budget)
-   VALUES ('کیف پول آزمون', 'winback', '{"segments":["At Risk","Churned"]}', $1, 'sms', 20, 7, 'wallet_credit', $2, 14, $3, $4)
+   VALUES ($5, $6, 'کیف پول آزمون', 'winback', '{"segments":["At Risk","Churned"]}', $1, 'sms', 20, 7, 'wallet_credit', $2, 14, $3, $4)
    RETURNING id`, [
     `سلام، نگارین اعتبار ${credit} تومانی در کیف پول شما شارژ کرد که ۱۴ روز برای خرید بعدی قابل استفاده است.`,
-    credit, extra.uplift ?? 5, extra.budget ?? null])).id;
+    credit, extra.uplift ?? 5, extra.budget ?? null, seedUuid(`test:wallet-campaigns:campaign:${++campaignNo}`), A]))).id;
 /**
  * A spend two days after the dispatch (inside the credit's validity and the attribution window). Dated on purpose:
  * with the real clock the 14-day credit of 2026-10-01 is expired after 2026-10-15 and the test broke by date.
@@ -99,7 +104,7 @@ test('dispatch credits only queued treatment customers, once; control never gets
       assert.equal(Number(c.amount), 10_000);
       assert.equal(new Date(c.expires_at).toISOString(), new Date(Date.parse(NOW) + 14 * 86_400_000).toISOString());
     }
-    assert.ok([...groups.values()].includes('control'));
+    assert.ok([...groups.values()].includes('control'), 'the fixed campaign id puts customers in both groups');
 
     // one treated customer spends 8,000 of it; the measurement charges that to the campaign
     const spender = credits[0].customer_id;

@@ -60,6 +60,7 @@ const ALIASES = {
   invoice_discount: ['invoice_discount', 'تخفیف فاکتور'],
   total_amount: ['total_amount', 'جمع کل'],
   payment_method: ['payment_method', 'روش پرداخت', 'نوع پرداخت'],
+  return_reason: ['return_reason', 'دلیل مرجوعی', 'علت مرجوعی'],
   quantity: ['quantity', 'تعداد'],
   unit_price: ['unit_price', 'قیمت واحد'],
   item_discount: ['item_discount', 'تخفیف ردیف'],

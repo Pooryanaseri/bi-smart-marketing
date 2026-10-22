@@ -258,6 +258,12 @@ test('rollbacks that would destroy the audit trail or send state are refused (F2
     const steps = applied.filter((v) => v > version).length;
     if (steps > 0) assert.equal(run('down', `--steps=${steps}`).status, 0);
   };
+  // 0085: the seed records return reasons; rolling back would delete them
+  downTo('20261005000085');
+  const reasons = run('down', '--steps=1');
+  assert.notEqual(reasons.status, 0);
+  assert.match(reasons.stderr, /refusing to roll back 0085/);
+  assert.equal(run('down', '--steps=1', '--allow-data-loss').status, 0);
   // 0022: a customer with SMS on and email off; rolling back would lose that
   await db.query(`UPDATE public.customers SET consent_email = false
                    WHERE id = (SELECT id FROM public.customers WHERE consent_sms AND consent_email LIMIT 1)`);

@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
-import { creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, returnReasonAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
 import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
 import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
@@ -13,6 +13,7 @@ import { FEATURE_FA, getPredictions, MODEL_FA, MODEL_KEYS, raises } from '@/modu
 import { randomUUID } from 'node:crypto';
 import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
 import { CHANNEL_FA, CHANNELS, type Channel } from '@/modules/acquisition';
+import { REASON_FA, REASONS } from '@/modules/returns';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,13 +58,15 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     const price = (await db.query('SELECT score, band, components, recommended_incentives, evidence FROM public.price_sensitivity_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
     const invoices = (await db.query(
       `SELECT i.id, i.order_number, i.status, i.purchased_at, i.total_amount, i.net_profit - i.wallet_amount AS net_profit, i.wallet_amount, i.discount_amount,
+              rr.reason AS return_reason, rr.note AS return_note,
               coalesce(json_agg(json_build_object('sku', p.sku, 'name', p.name, 'quantity', it.quantity, 'unit_price', it.unit_price)
                        ORDER BY p.sku) FILTER (WHERE it.id IS NOT NULL), '[]') AS items
          FROM public.invoices i
          LEFT JOIN public.invoice_items it ON it.seller_id = i.seller_id AND it.invoice_id = i.id
          LEFT JOIN public.products p ON p.seller_id = it.seller_id AND p.id = it.product_id
+         LEFT JOIN public.return_reasons rr ON rr.seller_id = i.seller_id AND rr.invoice_id = i.id
         WHERE i.customer_id = $1
-        GROUP BY i.id ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
+        GROUP BY i.id, rr.reason, rr.note ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
     const recs = (await db.query('SELECT * FROM public.personal_recommendations($1, $2::date, 5)', [id, asOf])).rows;
     const recEval = (await db.query('SELECT metrics, validated FROM public.recommendation_evaluations ORDER BY as_of DESC LIMIT 1')).rows[0] ?? null;
     return { c, rfm, price, invoices, recs, recEval, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
@@ -393,7 +396,21 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   <tr key={i.id}>
                     <td>{faDateTime(i.purchased_at)}</td>
                     <td><bdi dir="ltr">{i.order_number}</bdi></td>
-                    <td><span className={`badge ${st.tone}`}>{st.label}</span>{!st.counted && <div className="muted" style={{ fontSize: 12 }}>در تحلیل خرید حساب نمی‌شود</div>}</td>
+                    <td>
+                      <span className={`badge ${st.tone}`}>{st.label}</span>{!st.counted && <div className="muted" style={{ fontSize: 12 }}>در تحلیل خرید حساب نمی‌شود</div>}
+                      {i.status === 'returned' && (
+                        <form action={returnReasonAction} className="inline-form" style={{ marginBlockStart: 6 }}>
+                          <input type="hidden" name="customerId" value={c.id} />
+                          <input type="hidden" name="invoiceId" value={i.id} />
+                          <select name="reason" defaultValue={i.return_reason ?? ''} aria-label={`دلیل مرجوعی فاکتور ${i.order_number}`}>
+                            <option value="">دلیل ثبت نشده</option>
+                            {REASONS.map((r) => <option key={r} value={r}>{REASON_FA[r]}</option>)}
+                          </select>
+                          <input name="note" defaultValue={i.return_note ?? ''} maxLength={200} placeholder="توضیح" aria-label="توضیح مرجوعی" style={{ flex: '1 1 8em' }} />
+                          <button type="submit" className="btn">ثبت دلیل</button>
+                        </form>
+                      )}
+                    </td>
                     <td className="num">{faTomanCompact(i.total_amount)}</td>
                     <td className="num">{faTomanCompact(i.net_profit)}{Number(i.wallet_amount) > 0 && <div className="muted" style={{ fontSize: 12 }}>پس از {faTomanCompact(i.wallet_amount)} کیف پول</div>}</td>
                     <td className="wrap">{(i.items as { name: string; quantity: number }[]).map((it) => `${it.name} × ${faInt(it.quantity)}`).join('، ')}</td>

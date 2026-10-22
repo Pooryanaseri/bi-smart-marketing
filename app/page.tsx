@@ -124,6 +124,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="topbar-actions">
           <Link href="/today" className="btn btn-primary">امروز چه کنم؟</Link>
           <Link href="/kpi" className="btn">شاخص‌ها (KPI)</Link>
+          <Link href="/returns" className="btn">مرجوعی‌ها</Link>
           <Link href="/forecast" className="btn">پیش‌بینی فروش</Link>
           <Link href="/basket" className="btn">سبد و باندل</Link>
           <Link href="/uplift" className="btn">اثر کمپین‌ها</Link>

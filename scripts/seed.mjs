@@ -198,7 +198,7 @@ function pickProduct(products, daysAgo, rng) {
 export function buildDataset() {
   const ds = {
     sellers: [], product_categories: [], products: [], customers: [],
-    invoices: [], invoice_items: [], inventory_events: [],
+    invoices: [], invoice_items: [], inventory_events: [], return_reasons: [],
     events_calendar: [], messaging_settings: [], campaigns: [], seller_members: [],
     expectations: { customers: {}, products: {}, campaigns: {} },
   };
@@ -295,6 +295,13 @@ export function buildDataset() {
         subtotal, discount_amount: discount, shipping_cost: shipping, tax_amount: tax,
         total_amount: subtotal - discount + shipping + tax, net_profit: netProfit, purchased_at: purchasedAt,
       });
+      // why it came back (0085): a stream of its own, so the invoices above never shift; about 1 in 4 left unrecorded
+      if (status === 'returned') {
+        const u = rngFor(`return-reason:${invoiceId}`)();
+        const reason = u < 0.25 ? null : u < 0.5 ? 'size_fit' : u < 0.65 ? 'not_as_described' : u < 0.77 ? 'quality'
+          : u < 0.86 ? 'defective' : u < 0.94 ? 'changed_mind' : 'other';
+        if (reason) ds.return_reasons.push({ seller_id: sellerId, invoice_id: invoiceId, reason });
+      }
     }
 
     for (const [archetype, count] of Object.entries(s.customers)) {
@@ -417,11 +424,12 @@ export function buildDataset() {
 // ---------------------------------------------------------------------------
 const TABLE_ORDER = [
   'sellers', 'seller_members', 'product_categories', 'products', 'customers', 'invoices', 'invoice_items', 'inventory_events',
-  'events_calendar', 'messaging_settings', 'campaigns',
+  'return_reasons', 'events_calendar', 'messaging_settings', 'campaigns',
 ];
 // Insert-once tables: a re-seed must not rewind campaign workflow state or settings.
-const INSERT_ONCE = new Set(['events_calendar', 'messaging_settings', 'campaigns']);
-const KEY_COLUMN = { messaging_settings: 'seller_id' };
+// Return reasons are the store's record once stored (a member may correct them).
+const INSERT_ONCE = new Set(['events_calendar', 'messaging_settings', 'campaigns', 'return_reasons']);
+const KEY_COLUMN = { messaging_settings: 'seller_id', return_reasons: 'seller_id, invoice_id' };
 // Consent is owned by the customer once stored: a re-seed must never re-grant it
 // (the database refuses consent re-grants without evidence anyway).
 const KEEP_ON_UPDATE = { customers: ['marketing_consent', 'consent_sms', 'consent_email', 'archived_for_marketing'] };

@@ -18,6 +18,7 @@ import { createShopIntegration, setCostSettings, setDeliverySettings, setMonthly
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
+import { isReason, setReturnReason } from '@/modules/returns';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -465,4 +466,18 @@ export async function replenishDaysAction(formData: FormData) {
   if (!found) back('product');
   revalidatePath('/replenishment');
   redirect('/replenishment?ok=days#cyc-h');
+}
+
+/** Any member: why a returned order came back ('' clears it); the store and the status are checked in SQL. */
+export async function returnReasonAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const customerId = String(formData.get('customerId') ?? '');
+  const invoiceId = String(formData.get('invoiceId') ?? '');
+  const raw = String(formData.get('reason') ?? '');
+  const reason = isReason(raw) ? raw : null;
+  const note = String(formData.get('note') ?? '').trim().slice(0, 200) || null;
+  await withTenant(claims, (db) => setReturnReason(db, invoiceId, reason, note));
+  revalidatePath(`/customers/${customerId}`);
+  redirect(`/customers/${customerId}#hist-h`);
 }

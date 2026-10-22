@@ -36,6 +36,11 @@ const ALIASES = {
   marketing_consent: ['marketing_consent', 'رضایت', 'رضایت بازاریابی'],
   consent_sms: ['consent_sms', 'consent_for_sms', 'رضایت پیامک'],
   consent_email: ['consent_email', 'consent_for_email', 'رضایت ایمیل'],
+  // first touch (migration 0079): a channel name, or utm source / medium / campaign
+  acquisition_channel: ['acquisition_channel', 'کانال جذب', 'منبع آشنایی'],
+  acquisition_source: ['acquisition_source', 'utm_source', 'منبع جذب'],
+  acquisition_medium: ['acquisition_medium', 'utm_medium'],
+  acquisition_campaign: ['acquisition_campaign', 'utm_campaign', 'کمپین جذب'],
   sku: ['sku', 'کد کالا'],
   name: ['name', 'product_name', 'نام کالا'],
   category: ['category', 'دسته', 'دسته‌بندی'],

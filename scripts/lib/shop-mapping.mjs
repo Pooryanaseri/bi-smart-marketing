@@ -24,6 +24,21 @@ const wooPayment = (v) => {
   return m && !WOO_OFFLINE.has(m) ? 'online' : null;
 };
 
+// WooCommerce order attribution (8.5+): order meta _wc_order_attribution_* -> first-touch fields of the customer row
+const hostOf = (v) => {
+  try { return str(v) ? new URL(str(v)).hostname.replace(/^www\./, '') : null; } catch { return null; }
+};
+function wooAttribution(o) {
+  const meta = Object.fromEntries((Array.isArray(o.meta_data) ? o.meta_data : [])
+    .filter((m) => m && typeof m.key === 'string' && m.key.startsWith('_wc_order_attribution_')).map((m) => [m.key.slice(22), m.value]));
+  const out = {
+    acquisition_source: str(meta.utm_source) ?? hostOf(meta.referrer),
+    acquisition_medium: str(meta.utm_medium) ?? str(meta.source_type),
+    acquisition_campaign: str(meta.utm_campaign),
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== null));
+}
+
 /** Iranian mobile -> 09xxxxxxxxx, else null. */
 export function normalizeMobile(v) {
   const d = String(v ?? '').replace(/[۰-۹٠-٩]/g, (c) => DIGITS[c]).replace(/\D/g, '');
@@ -44,6 +59,7 @@ export function mapWooOrder(o) {
   const code = Number(o.customer_id) > 0 ? `WC-${Number(o.customer_id)}` : phone ? `WC-P${phone}` : null;
   const customer = code ? {
     code, first_name: str(b.first_name), last_name: str(b.last_name), phone, email: str(b.email), city: str(b.city), region: str(b.state),
+    ...wooAttribution(o),
   } : null;
   const items = (Array.isArray(o.line_items) ? o.line_items : []).map((li) => {
     const qty = num(li.quantity);

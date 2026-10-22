@@ -16,6 +16,7 @@ import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackPro
 import { analyticsAsOf } from '@/lib/as-of';
 import { createShopIntegration, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
+import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -403,4 +404,42 @@ export async function competitorConnectorConfigAction(formData: FormData) {
   await withTenant(claims, (db) => setConnectorConfig(db, source, adapter as 'fixture' | 'http_json', config, refresh));
   revalidatePath('/competitors');
   redirect('/competitors#conn-h');
+}
+
+/** Owner: what a channel cost in a Jalali month (migration 0079). Errors come back as fixed keys (?err=). */
+export async function acquisitionSpendAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه جذب را ثبت می‌کند.');
+  const back: (err: string) => never = (err) => redirect(`/acquisition?err=${err}#spend-h`);
+  const channel = String(formData.get('channel') ?? '');
+  if (!isChannel(channel)) back('channel');
+  const [jy, jm] = String(formData.get('month') ?? '').split('-').map(Number);
+  if (!Number.isInteger(jy) || !Number.isInteger(jm) || jm < 1 || jm > 12 || jy < 1390 || jy > 1500) back('month');
+  const amount = parseAmount(String(formData.get('amount') ?? ''));
+  if (!Number.isInteger(amount) || amount < 0) back('amount');
+  const note = String(formData.get('note') ?? '').trim().slice(0, 200) || null;
+  const { start, end } = jalaliMonthRange(jy, jm);
+  await withTenant(claims, (db) => saveSpend(db, { channel, start, end, amount, note }));
+  revalidatePath('/acquisition');
+  redirect('/acquisition?ok=spend#spend-h');
+}
+
+export async function deleteAcquisitionSpendAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه جذب را حذف می‌کند.');
+  await withTenant(claims, (db) => deleteSpend(db, String(formData.get('id') ?? '')));
+  revalidatePath('/acquisition');
+  redirect('/acquisition#spend-h');
+}
+
+/** Owner: correct a customer's first-touch channel ('' = unknown). */
+export async function customerChannelAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه منبع جذب را اصلاح می‌کند.');
+  const customerId = String(formData.get('customerId') ?? '');
+  const raw = String(formData.get('channel') ?? '');
+  const channel = raw === '' ? null : isChannel(raw) ? raw : null;
+  await withTenant(claims, (db) => setCustomerChannel(db, customerId, channel));
+  revalidatePath(`/customers/${customerId}`);
+  redirect(`/customers/${customerId}`);
 }

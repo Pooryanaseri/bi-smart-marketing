@@ -77,6 +77,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
               </Link>
             ))}
           </nav>
+          <Link href="/acquisition" className="btn">جذب مشتری</Link>
           <Link href="/" className="btn">داشبورد</Link>
         </div>
       </header>

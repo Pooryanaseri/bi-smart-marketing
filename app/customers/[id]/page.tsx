@@ -5,13 +5,14 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
-import { creditWalletAction, decideReferralAction, inviteReferralAction, redeemPointsAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
 import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
 import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
 import { FEATURE_FA, getPredictions, MODEL_FA, MODEL_KEYS, raises } from '@/modules/ml';
 import { randomUUID } from 'node:crypto';
 import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
+import { CHANNEL_FA, CHANNELS, type Channel } from '@/modules/acquisition';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     const c = (await db.query(
       `SELECT id, code, nullif(btrim(concat_ws(' ', first_name, last_name)), '') AS name, city, region,
               consent_sms, consent_email, archived_for_marketing AS archived,
-              erased_at IS NOT NULL AS erased, created_at
+              erased_at IS NOT NULL AS erased, created_at, acquisition_channel, acquisition_source, acquisition_campaign,
+              referred_by_customer_id IS NOT NULL AS referred
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
@@ -204,6 +206,24 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </div></div>
         </section>
       )}
+
+      <section className="section" aria-labelledby="acq-h">
+        <div className="section-head"><h2 id="acq-h">منبع جذب</h2>
+          <span className="muted">{c.acquisition_channel ? CHANNEL_FA[c.acquisition_channel as Channel] : c.referred ? `${CHANNEL_FA.referral} (از برنامه معرفی)` : CHANNEL_FA.unknown}
+            {c.acquisition_source ? ` · منبع: ${c.acquisition_source}` : ''}{c.acquisition_campaign ? ` · کمپین: ${c.acquisition_campaign}` : ''}</span></div>
+        {owner && !c.erased && (
+          <form action={customerChannelAction} className="inline-form">
+            <input type="hidden" name="customerId" value={id} />
+            <label htmlFor="acq-channel">اصلاح کانال</label>
+            <select id="acq-channel" name="channel" defaultValue={c.acquisition_channel ?? ''}>
+              <option value="">نامعلوم</option>
+              {CHANNELS.map((ch) => <option key={ch} value={ch}>{CHANNEL_FA[ch]}</option>)}
+            </select>
+            <button type="submit" className="btn">ذخیره</button>
+            <Link href="/acquisition" className="muted">هزینه جذب کانال‌ها</Link>
+          </form>
+        )}
+      </section>
 
       <section className="section" aria-labelledby="wallet-h">
         <div className="section-head"><h2 id="wallet-h">کیف پول</h2><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></div>

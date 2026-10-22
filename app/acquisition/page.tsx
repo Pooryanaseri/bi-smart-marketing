@@ -1,0 +1,138 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { CHANNEL_FA, CHANNELS, getAcquisitionReport, listSpend, recentJalaliMonths } from '@/modules/acquisition';
+import { acquisitionSpendAction, deleteAcquisitionSpendAction } from '../actions';
+
+export const dynamic = 'force-dynamic';
+
+const MONTH_FA = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+const DAYS = [30, 90, 180, 365];
+// fixed messages by key: the page never shows text taken from the URL
+const ERR: Record<string, string> = {
+  channel: 'کانال جذب را از فهرست انتخاب کنید.',
+  month: 'ماه را از فهرست انتخاب کنید.',
+  amount: 'مبلغ باید عدد صحیح نامنفی (تومان) باشد.',
+};
+
+/** LTV/CAC in plain words (a common rule of thumb, not a law). */
+function verdict(ltvCac: number | null): { text: string; tone: string } {
+  if (ltvCac === null) return { text: '—', tone: '' };
+  if (ltvCac >= 3) return { text: 'سودآور', tone: 'success' };
+  if (ltvCac >= 1) return { text: 'مرزی', tone: 'warning' };
+  return { text: 'زیان‌ده', tone: 'danger' };
+}
+
+/** Where customers come from, what winning them costs (CAC) and what they are worth (migration 0079). */
+export default async function AcquisitionPage({ searchParams }: { searchParams: Promise<{ days?: string; err?: string; ok?: string }> }) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const owner = claims.seller_role === 'owner';
+  const sp = await searchParams;
+  const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
+  const asOf = analyticsAsOf();
+  const { rows, spend } = await withTenant(claims, async (db) => ({
+    rows: await getAcquisitionReport(db, asOf, days), spend: await listSpend(db),
+  }));
+  const total = rows.reduce((a, r) => ({ news: a.news + r.new_customers, spend: a.spend + r.spend }), { news: 0, spend: 0 });
+  const unknown = rows.find((r) => r.channel === 'unknown')?.new_customers ?? 0;
+  const months = recentJalaliMonths(asOf, 12);
+  const err = ERR[sp.err ?? ''] ?? null;
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>جذب مشتری و هزینه جذب</h1>
+          <div className="muted">مشتریانی که اولین خرید معتبرشان در {faInt(days)} روز تا {faDate(asOf)} بوده</div>
+        </div>
+        <div className="topbar-actions">
+          <nav className="seg-control" aria-label="بازه">
+            {DAYS.map((d) => (
+              <Link key={d} href={`/acquisition?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
+            ))}
+          </nav>
+          <Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link>
+        </div>
+      </header>
+
+
+      <section className="section" aria-labelledby="ch-h">
+        <div className="section-head"><h2 id="ch-h">هر کانال چقدر می‌ارزد؟</h2>
+          <span className="muted">{faInt(total.news)} مشتری جدید · هزینه {faTomanCompact(total.spend)}{total.news > 0 && total.spend > 0 ? ` · CAC کل ${faTomanCompact(total.spend / total.news)}` : ''}</span></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th>کانال</th><th className="num">مشتری جدید</th><th className="num">هزینه</th><th className="num">هزینه جذب هر مشتری (CAC)</th>
+            <th className="num">ارزش عمر (CLV)</th><th className="num">CLV ÷ CAC</th><th className="num">برگشت هزینه تا امروز</th><th>نتیجه</th></tr></thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={8} className="muted">در این بازه مشتری جدید یا هزینه جذبی ثبت نشده است.</td></tr>}
+            {rows.map((r) => {
+              const v = verdict(r.ltv_cac);
+              return (
+                <tr key={r.channel}>
+                  <td>{CHANNEL_FA[r.channel]}</td>
+                  <td className="num">{faInt(r.new_customers)}</td>
+                  <td className="num">{faTomanCompact(r.spend)}{r.referral_rewards > 0 && <div className="muted" style={{ fontSize: 12 }}>پاداش معرفی {faTomanCompact(r.referral_rewards)}</div>}</td>
+                  <td className="num">{r.cac === null ? '—' : faTomanCompact(r.cac)}</td>
+                  <td className="num">{r.avg_clv === null ? '—' : faTomanCompact(r.avg_clv)}</td>
+                  <td className="num">{r.ltv_cac === null ? '—' : faDec(r.ltv_cac)}</td>
+                  <td className="num">{r.payback === null ? '—' : faPct(r.payback)}</td>
+                  <td>{v.tone ? <span className={`badge ${v.tone}`}>{v.text}</span> : v.text}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></div></div>
+        <p className="muted">
+          CAC = هزینه جذب ÷ مشتریان جدید. هزینه = مبلغ‌هایی که پایین ثبت می‌کنید (به نسبت روزهای مشترک با بازه) + پاداش‌های برنامه معرفی.
+          CLV ارزش عمر مشتری با سود واقعی پس از هزینه‌های خدمت‌رسانی است (<Link href="/settings#cost-h">تنظیم هزینه‌ها</Link>).
+          قاعده سرانگشتی: CLV ÷ CAC از ۳ به بالا سودآور، ۱ تا ۳ مرزی، زیر ۱ زیان‌ده. «برگشت هزینه» سهمی از CAC است که سود واقعی این مشتریان تا امروز جبران کرده.
+          {unknown > 0 && ` منبع ${faInt(unknown)} مشتری جدید نامعلوم است: ستون «کانال جذب» یا utm_source را در فایل ورود مشتری بگذارید، یا در صفحه هر مشتری اصلاح کنید؛ سفارش‌های ووکامرس منبع را خودشان می‌آورند.`}
+        </p>
+      </section>
+
+      <section className="section" aria-labelledby="spend-h">
+        <div className="section-head"><h2 id="spend-h">هزینه جذب هر ماه</h2></div>
+        <div className="card"><div className="card-body">
+          {err && <p className="notice danger-notice" role="alert">{err}</p>}
+          {sp.ok === 'spend' && <p className="notice" role="status">ثبت شد.</p>}
+          {owner ? (
+            <form action={acquisitionSpendAction} className="inline-form">
+              <label>کانال
+                <select name="channel" required defaultValue="instagram">
+                  {CHANNELS.filter((c) => c !== 'referral').map((c) => <option key={c} value={c}>{CHANNEL_FA[c]}</option>)}
+                </select>
+              </label>
+              <label>ماه
+                <select name="month" required>
+                  {months.map((m) => <option key={`${m.jy}-${m.jm}`} value={`${m.jy}-${m.jm}`}>{MONTH_FA[m.jm - 1]} {faInt(m.jy).replace(/٬/g, '')}</option>)}
+                </select>
+              </label>
+              <label>مبلغ (تومان)<input name="amount" inputMode="numeric" required /></label>
+              <label>یادداشت<input name="note" maxLength={200} placeholder="مثلاً تبلیغ پیج‌ها" /></label>
+              <button type="submit" className="btn">ثبت</button>
+            </form>
+          ) : <p className="muted">فقط مالک فروشگاه هزینه جذب را ثبت می‌کند.</p>}
+          <p className="muted">پاداش‌های معرفی خودکار حساب می‌شوند. ثبت دوباره همان کانال و ماه مبلغ قبلی را جایگزین می‌کند. هر تغییر در ثبت ممیزی است.</p>
+          <div className="table-wrap"><table>
+            <thead><tr><th>کانال</th><th>دوره</th><th className="num">مبلغ</th><th>یادداشت</th>{owner && <th />}</tr></thead>
+            <tbody>
+              {spend.length === 0 && <tr><td colSpan={owner ? 5 : 4} className="muted">هنوز هزینه‌ای ثبت نشده است.</td></tr>}
+              {spend.map((s) => (
+                <tr key={s.id}>
+                  <td>{CHANNEL_FA[s.channel]}</td>
+                  <td>{faDate(s.period_start)} تا {faDate(s.period_end)}</td>
+                  <td className="num">{faTomanCompact(s.amount)}</td>
+                  <td className="wrap">{s.note ?? ''}</td>
+                  {owner && <td><form action={deleteAcquisitionSpendAction}><input type="hidden" name="id" value={s.id} /><button type="submit" className="btn">حذف</button></form></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        </div></div>
+      </section>
+    </main>
+  );
+}

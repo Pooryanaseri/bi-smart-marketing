@@ -61,7 +61,7 @@ const SNAPSHOT_SQL = `
 /** Snapshot first; live computation only when no snapshot exists yet. */
 export async function getCustomerRfm(db: PoolClient, asOf: string): Promise<{ rows: RfmRow[]; source: AnalyticsSource }> {
   let { rows } = await db.query(SNAPSHOT_SQL, [asOf]);
-  if (rows.length === 0) rows = (await db.query('SELECT * FROM public.customer_rfm($1::date)', [asOf])).rows;
+  if (rows.length === 0) rows = (await db.query('SELECT * FROM public.customer_rfm_fast($1::date)', [asOf])).rows;
   return { rows: mapRfm(rows), source: sourceFrom(rows) };
 }
 

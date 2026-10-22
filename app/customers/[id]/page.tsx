@@ -51,8 +51,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               erased_at IS NOT NULL AS erased, created_at
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
-    const rfm = (await db.query('SELECT * FROM public.customer_rfm($1::date) WHERE customer_id = $2', [asOf, id])).rows[0] ?? null;
-    const price = (await db.query('SELECT score, band, components, recommended_incentives, evidence FROM public.price_sensitivity($1::date) WHERE customer_id = $2', [asOf, id])).rows[0] ?? null;
+    const rfm = (await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
+    const price = (await db.query('SELECT score, band, components, recommended_incentives, evidence FROM public.price_sensitivity_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
     const invoices = (await db.query(
       `SELECT i.id, i.order_number, i.status, i.purchased_at, i.total_amount, i.net_profit - i.wallet_amount AS net_profit, i.wallet_amount, i.discount_amount,
               coalesce(json_agg(json_build_object('sku', p.sku, 'name', p.name, 'quantity', it.quantity, 'unit_price', it.unit_price)

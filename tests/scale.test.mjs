@@ -74,3 +74,38 @@ test('0073 seller memo: the same claims under another database role get their ow
     assert.equal((await q1('SELECT app.current_seller_id() AS s')).s, null, 'back to authenticated: no seller again');
   });
 });
+
+test('0074 customer_rfm_fast: a current snapshot is exactly the live result; any invoice or setting change since falls back to live', async () => {
+  const { ownerOf } = await import('./helpers.mjs');
+  await asClaims(db, JOB, async () => {
+    await asRole(db, 'app_worker', () => db.query("SELECT public.refresh_analytics_snapshots('2026-10-01', true)"));
+    // as if computed by the nightly run an hour from now (a fresh database was just seeded: its invoices are minutes old)
+    await asRole(db, 'none', () => db.query("UPDATE public.customer_metrics_daily SET computed_at = now() + interval '1 hour' WHERE seller_id = $1 AND as_of = '2026-10-01'", [A]));
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+    const current = async () => (await q1("SELECT app.rfm_snapshot_current($1, '2026-10-01') AS c", [A])).c;
+    const same = async () => (await q1(`SELECT (SELECT count(*) FROM (SELECT * FROM public.customer_rfm('2026-10-01') EXCEPT ALL SELECT * FROM public.customer_rfm_fast('2026-10-01')) a)
+      + (SELECT count(*) FROM (SELECT * FROM public.customer_rfm_fast('2026-10-01') EXCEPT ALL SELECT * FROM public.customer_rfm('2026-10-01')) b) AS d`)).d;
+    assert.equal(await current(), true, 'just computed');
+    assert.equal(Number(await same()), 0, 'snapshot rows = live rows');
+    const one = await q1(`SELECT c.id FROM public.customers c JOIN public.invoices i ON i.customer_id = c.id GROUP BY c.id ORDER BY count(*) DESC LIMIT 1`);
+    assert.deepEqual(await q1("SELECT * FROM public.customer_rfm_one('2026-10-01', $1)", [one.id]),
+      await q1("SELECT * FROM public.customer_rfm('2026-10-01') WHERE customer_id = $1", [one.id]));
+    assert.equal(await q1("SELECT * FROM public.customer_rfm_one('2026-10-01', $1)", ['00000000-0000-4000-8000-000000000000']), undefined, 'no purchases: no row');
+    // a new order of today (created after the snapshot, dated as of today or later) does not matter for "as of 2026-10-01"
+    await asRole(db, 'none', async () => {
+      await db.query('SET LOCAL session_replication_role = replica');   // set the times directly (no touch trigger)
+      await db.query(`INSERT INTO public.invoices (seller_id, order_number, status, subtotal, total_amount, net_profit, purchased_at, created_at, updated_at)
+        VALUES ($1, 'RFM-NEW', 'completed', 1000, 1000, 100, '2026-10-02 10:00+03:30', now() + interval '2 hours', now() + interval '2 hours')`, [A]);
+      await db.query('SET LOCAL session_replication_role = origin');
+    });
+    assert.equal(await current(), true, 'a new order dated after as_of');
+    // a changed older invoice (a late return, a corrected date) makes it not current: live results again
+    await asRole(db, 'none', async () => {
+      await db.query('SET LOCAL session_replication_role = replica');
+      await db.query("UPDATE public.invoices SET updated_at = now() + interval '2 hours' WHERE id = (SELECT id FROM public.invoices WHERE seller_id = $1 AND purchased_at < '2026-09-01' LIMIT 1)", [A]);
+      await db.query('SET LOCAL session_replication_role = origin');
+    });
+    assert.equal(await current(), false, 'an older invoice changed');
+    assert.equal(Number(await same()), 0);
+  });
+});

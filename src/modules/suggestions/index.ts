@@ -57,7 +57,7 @@ export async function decideSuggestion(db: PoolClient, id: string, approve: bool
 export const TYPE_LABEL: Record<string, string> = {
   winback: 'بازگشت', reactivation: 'فعال‌سازی دوباره', vip_care: 'خدمت ویژه VIP', welcome: 'خوشامد', cross_sell: 'فروش مکمل',
   dead_stock_clearance: 'کالای راکد', restock_alert: 'تأمین موجودی', no_action: 'بدون اقدام',
-  loyalty_upgrade: 'ارتقای باشگاه', referral_invite: 'دعوت به معرفی', second_purchase: 'یادآوری خرید دوم', replenishment: 'خرید دوباره', abandoned_cart: 'سبد نیمه‌کاره',
+  loyalty_upgrade: 'ارتقای باشگاه', referral_invite: 'دعوت به معرفی', second_purchase: 'یادآوری خرید دوم', replenishment: 'خرید دوباره', abandoned_cart: 'سبد نیمه‌کاره', back_in_stock: 'موجود شد', inquiry_followup: 'پیگیری استعلام',
 };
 export const RISK_META: Record<Suggestion['risk'], { label: string; tone: string }> = {
   low: { label: 'ریسک کم', tone: 'success' }, medium: { label: 'ریسک متوسط', tone: 'warning' }, high: { label: 'ریسک بالا', tone: 'danger' },
@@ -116,4 +116,6 @@ export const REASON_CODE_FA: Record<string, string> = {
   journey_second_purchase: 'خریدار اول، از فاصله معمول خرید دوم گذشته و هنوز خرید دوم نکرده',
   replenishment_cycle: 'یک دوره خرید دوباره از آخرین خرید این کالا گذشته',
   abandoned_checkout: 'سفارشی شروع شد و پرداخت نشد؛ همه اقلام موجود است',
+  inquiry_back_in_stock: 'سراغ کالایی را گرفت که ناموجود بود و اکنون موجود است',
+  inquiry_open: 'درباره کالایی پرسید و هنوز تصمیم نگرفته است',
 };

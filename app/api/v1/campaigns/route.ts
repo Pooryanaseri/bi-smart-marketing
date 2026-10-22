@@ -1,6 +1,6 @@
 import { api, ApiError, num, str, withStatus } from '@/lib/api';
 
-const OBJECTIVES = new Set(['winback', 'retention', 'cross_sell', 'clearance', 'onboarding', 'replenishment', 'cart_recovery']);
+const OBJECTIVES = new Set(['winback', 'retention', 'cross_sell', 'clearance', 'onboarding', 'replenishment', 'cart_recovery', 'inquiry_conversion']);
 
 /**
  * POST /api/v1/campaigns — create a draft campaign (PDF §13 fields). It is sent only

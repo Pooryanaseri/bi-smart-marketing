@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { faDateTime, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 import { INCENTIVE_LABEL, LADDER, REASON_CODE_FA, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Journey, type Suggestion } from '@/modules/suggestions';
+import { CHANNEL_FA as INQ_CHANNEL_FA } from '@/modules/inquiries';
 import { decideSuggestionAction } from './actions';
 
 /** Decision & Action Engine (PDF §14): every open suggestion with its evidence (GR-09). */
@@ -111,6 +112,7 @@ function Evidence({ s }: { s: Suggestion }) {
   // first -> second purchase journey and VIP cadence (0083)
   const repl = r.replenishment as { days_since: number; quantity: number; cycle: { days: number; source: string; median_days: number | null; cv: number | null; intervals: number } } | null | undefined;
   const cart = r.checkout as { items: number; total_amount: number; margin: number | null; started_at: string; payment_failed: boolean } | null | undefined;
+  const inq = r.inquiry as { channel: string; outcome: string; on_hand_now: number; in_stock_then: boolean | null } | null | undefined;
   const journey = r.journey as { step?: number; days_since_first_purchase?: number; typical_gap?: { days: number }; cadence_days?: number } | null | undefined;
   return (
     <details className="evidence">
@@ -133,6 +135,9 @@ function Evidence({ s }: { s: Suggestion }) {
         {cart && (
           <li>سفارش {faInt(cart.items)} قلمی به ارزش {faTomanCompact(cart.total_amount)} در {faDateTime(cart.started_at)} شروع شد
             {cart.payment_failed ? ' و پرداختش ناموفق بود' : ' و پرداخت نشد'}؛ سود این سبد {faTomanCompact(cart.margin ?? 0)}</li>
+        )}
+        {inq && (
+          <li>استعلام {(INQ_CHANNEL_FA as Record<string, string>)[inq.channel] ?? inq.channel}؛ {inq.in_stock_then === false ? 'آن زمان ناموجود بود' : 'آن زمان موجود بود'} · موجودی اکنون {faInt(inq.on_hand_now)}</li>
         )}
         {journey?.step === 0 && <li>سفر خرید دوم، مرحله ۱ از ۲: خوشامد (فقط یک بار)</li>}
         {journey?.step === 1 && journey.typical_gap && (

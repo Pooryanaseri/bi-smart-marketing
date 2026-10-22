@@ -19,6 +19,7 @@ import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
 import { isReason, setReturnReason } from '@/modules/returns';
+import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, updateInquiry } from '@/modules/inquiries';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -480,4 +481,65 @@ export async function returnReasonAction(formData: FormData) {
   await withTenant(claims, (db) => setReturnReason(db, invoiceId, reason, note));
   revalidatePath(`/customers/${customerId}`);
   redirect(`/customers/${customerId}#hist-h`);
+}
+
+/** Any member: the quick inquiry form (asked about a product, may not have bought). Checked again in SQL. */
+export async function inquiryAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const back: (err: string) => never = (err) => redirect(`/inquiries?err=${err}#new-h`);
+  const f = (k: string) => String(formData.get(k) ?? '').trim();
+  const channel = f('channel');
+  if (!isIn(INQUIRY_CHANNELS, channel)) back('channel');
+  const outcome = f('outcome') || 'thinking';
+  if (!isIn(INQUIRY_OUTCOMES, outcome)) back('outcome');
+  const asked = isIn(INQUIRY_ASKED, f('asked')) ? f('asked') : 'availability';
+  const productField = f('product').slice(0, 120);
+  if (!productField) back('product');
+  const quoted = f('quoted_price');
+  if (quoted && !(Number.isFinite(parseAmount(quoted)) && parseAmount(quoted) >= 0)) back('price');
+  let result: Awaited<ReturnType<typeof recordInquiry>> | null = null;
+  let err: string | null = null;
+  try {
+    result = await withTenant(claims, async (db) => {
+      // "SKU — name" from the suggestions is a product of the store; anything else is kept as free text
+      const sku = productField.includes(' — ') ? productField.split(' — ')[0] : productField;
+      const productId = await productIdBySku(db, sku);
+      return recordInquiry(db, {
+        channel, product_id: productId, product_text: productId ? null : productField, asked, quoted_price: quoted || null, outcome,
+        note: f('note').slice(0, 200) || null, phone: f('phone') || null, name: f('name').slice(0, 80) || null,
+        handle: f('handle') || null, sms_permission: formData.get('sms_permission') === 'on',
+      });
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code !== '22023') throw e;
+    const m = String((e as Error).message);
+    err = m.includes('mobile') ? 'phone' : m.includes('Instagram') ? 'handle' : m.includes('name') ? 'name' : 'input';
+  }
+  if (err) back(err);
+  revalidatePath('/inquiries');
+  redirect(`/inquiries?ok=${result!.consent === 'pending' ? 'pending' : 'saved'}#new-h`);
+}
+
+/** Owner: confirm or decline the SMS permission a member recorded with an inquiry. */
+export async function inquiryConsentAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه رضایت پیامک را ثبت می‌کند.');
+  // only an explicit choice counts: a missing or unknown value changes nothing (it never declines by default)
+  const decision = String(formData.get('decision') ?? '');
+  if (decision !== 'confirm' && decision !== 'decline') throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => confirmInquiryConsent(db, String(formData.get('id') ?? ''), decision === 'confirm'));
+  revalidatePath('/inquiries');
+  redirect('/inquiries#consent-h');
+}
+
+/** Any member: a new outcome, or the manual follow-up (a DM reply, a call) is done. */
+export async function inquiryUpdateAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) throw new Error('ابتدا وارد شوید.');
+  const outcome = String(formData.get('outcome') ?? '');
+  await withTenant(claims, (db) => updateInquiry(db, String(formData.get('id') ?? ''), isIn(INQUIRY_OUTCOMES, outcome) ? outcome : null,
+    formData.get('followed_up') === '1'));
+  revalidatePath('/inquiries');
+  redirect(`/inquiries#${String(formData.get('anchor') ?? 'list-h').replace(/[^a-z-]/g, '')}`);
 }

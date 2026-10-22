@@ -1,0 +1,235 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
+import {
+  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getReport, needsManualFollowUp, OUTCOME_FA, OUTCOMES, productChoices, recentInquiries,
+  STATUS_FA, type InquiryRow,
+} from '@/modules/inquiries';
+import { inquiryAction, inquiryConsentAction, inquiryUpdateAction } from '../actions';
+
+export const dynamic = 'force-dynamic';
+
+const DAYS = [30, 90, 180];
+// fixed messages by key: the page never shows text taken from the URL
+const ERR: Record<string, string> = {
+  channel: 'کانال استعلام را انتخاب کنید.', outcome: 'نتیجه را از فهرست انتخاب کنید.', product: 'بنویسید درباره کدام کالا پرسید.',
+  price: 'قیمت اعلام‌شده باید عدد باشد.', phone: 'شماره همراه درست نیست (مثلاً ۰۹۱۲۳۴۵۶۷۸۹).',
+  handle: 'نام کاربری اینستاگرام فقط حروف انگلیسی، عدد، نقطه و زیرخط است.', name: 'نام حداکثر ۸۰ نویسه است.', input: 'ورودی درست نیست.',
+};
+const OK: Record<string, string> = {
+  saved: 'ثبت شد.',
+  pending: 'ثبت شد. اجازه پیامک پس از تأیید مالک فعال می‌شود.',
+};
+
+function Who({ r }: { r: InquiryRow }) {
+  return (
+    <>
+      {r.customer_id ? <Link href={`/customers/${r.customer_id}`}>{r.customer_name ?? r.phone ?? 'مشتری'}</Link> : '—'}
+      {r.contact_handle && <div className="muted" style={{ fontSize: 12 }}><bdi dir="ltr">@{r.contact_handle}</bdi></div>}
+    </>
+  );
+}
+
+/** People who asked about a product and did not buy: record, follow up, measure (migration 0087). */
+export default async function InquiriesPage({ searchParams }: { searchParams: Promise<{ days?: string; err?: string; ok?: string }> }) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const owner = claims.seller_role === 'owner';
+  const sp = await searchParams;
+  const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
+  const asOf = analyticsAsOf();
+  const { choices, rows, report } = await withTenant(claims, async (db) => ({
+    choices: await productChoices(db), rows: await recentInquiries(db), report: await getReport(db, asOf, days),
+  }));
+  const pending = rows.filter((r) => r.consent_request === 'pending');
+  const manual = rows.filter((r) => needsManualFollowUp(r));
+  const err = ERR[sp.err ?? ''] ?? null;
+  const ok = OK[sp.ok ?? ''] ?? null;
+  const lost = report.products.filter((p) => p.out_of_stock > 0).sort((a, b) => b.out_of_stock - a.out_of_stock);
+  const pricey = report.products.filter((p) => p.too_expensive > 0).sort((a, b) => b.too_expensive - a.too_expensive);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>استعلام‌ها</h1>
+          <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
+        </div>
+        <div className="topbar-actions"><Link href="/today" className="btn">امروز</Link><Link href="/" className="btn">داشبورد</Link></div>
+      </header>
+
+      <section className="section" aria-labelledby="new-h">
+        <div className="section-head"><h2 id="new-h">ثبت استعلام</h2></div>
+        <div className="card"><div className="card-body">
+          {err && <p className="notice danger-notice" role="alert">{err}</p>}
+          {ok && <p className="notice" role="status">{ok}</p>}
+          <form action={inquiryAction} className="stack-form">
+            <fieldset className="inline-form" style={{ border: 0, padding: 0 }}>
+              <legend className="muted">کانال</legend>
+              {CHANNELS.map((c) => (
+                <label key={c}><input type="radio" name="channel" value={c} defaultChecked={c === 'in_store'} /> {CHANNEL_FA[c]}</label>
+              ))}
+            </fieldset>
+            <label>کالا
+              <input name="product" list="inq-products" required maxLength={120} placeholder="کد یا نام کالا" autoComplete="off" />
+              <datalist id="inq-products">{choices.map((c) => <option key={c} value={c} />)}</datalist>
+            </label>
+            <div className="inline-form">
+              <label>درباره
+                <select name="asked" defaultValue="availability">{ASKED.map((a) => <option key={a} value={a}>{ASKED_FA[a]}</option>)}</select>
+              </label>
+              <label>نتیجه
+                <select name="outcome" defaultValue="thinking">{OUTCOMES.map((o) => <option key={o} value={o}>{OUTCOME_FA[o]}</option>)}</select>
+              </label>
+              <label>قیمت اعلام‌شده (تومان)<input name="quoted_price" inputMode="numeric" /></label>
+            </div>
+            <div className="inline-form">
+              <label>شماره همراه<input name="phone" inputMode="tel" autoComplete="off" placeholder="اختیاری" /></label>
+              <label>نام<input name="name" maxLength={80} autoComplete="off" placeholder="اختیاری" /></label>
+              <label>اینستاگرام<input name="handle" dir="ltr" maxLength={31} autoComplete="off" placeholder="@username" /></label>
+            </div>
+            <label>یادداشت<input name="note" maxLength={200} placeholder="مثلاً سایز ۳۸ می‌خواست" /></label>
+            <label><input type="checkbox" name="sms_permission" /> خودش گفت برای خبر موجودی یا پیگیری پیامک بفرستیم</label>
+            <button type="submit" className="btn btn-primary">ثبت</button>
+          </form>
+          <p className="muted">
+            با شماره همراه، فرد به مشتری فروشگاه وصل یا به‌عنوان مشتری بالقوه ثبت می‌شود. پرسیدن قیمت رضایت پیامک نیست: فقط اگر خودش اجازه داد
+            علامت بزنید؛ {owner ? 'چون مالک هستید، رضایت همین حالا با این استعلام به‌عنوان مدرک ثبت می‌شود.' : 'رضایت پس از تأیید مالک فعال می‌شود.'}
+          </p>
+        </div></div>
+      </section>
+
+      {owner && pending.length > 0 && (
+        <section className="section" aria-labelledby="consent-h">
+          <div className="section-head"><h2 id="consent-h">اجازه پیامک در انتظار تأیید</h2><span className="muted">{faInt(pending.length)} مورد</span></div>
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th /></tr></thead>
+            <tbody>{pending.map((r) => (
+              <tr key={r.id}>
+                <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td><td className="wrap">{r.product}</td><td>{CHANNEL_FA[r.channel]}</td>
+                <td>
+                  {/* one form per decision: the choice travels in a field of its own, never in the clicked button */}
+                  <div className="inline-form" style={{ flexWrap: 'nowrap' }}>
+                    <form action={inquiryConsentAction}>
+                      <input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="confirm" />
+                      <button type="submit" className="btn btn-primary">تأیید</button>
+                    </form>
+                    <form action={inquiryConsentAction}>
+                      <input type="hidden" name="id" value={r.id} /><input type="hidden" name="decision" value="decline" />
+                      <button type="submit" className="btn">رد</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        </section>
+      )}
+
+      <section className="section" aria-labelledby="manual-h">
+        <div className="section-head"><h2 id="manual-h">پیگیری دستی</h2>
+          <span className="muted">بدون شماره یا بدون رضایت پیامک؛ ۱۴ روز اخیر</span></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>نتیجه</th><th /></tr></thead>
+          <tbody>
+            {manual.length === 0 && <tr><td colSpan={6} className="muted">موردی برای پیگیری دستی نیست.</td></tr>}
+            {manual.map((r) => (
+              <tr key={r.id}>
+                <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td>
+                <td className="wrap">{r.product}{r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}</td>
+                <td>{CHANNEL_FA[r.channel]}</td><td>{OUTCOME_FA[r.outcome]}</td>
+                <td>
+                  <form action={inquiryUpdateAction}>
+                    <input type="hidden" name="id" value={r.id} /><input type="hidden" name="followed_up" value="1" />
+                    <input type="hidden" name="anchor" value="manual-h" />
+                    <button type="submit" className="btn">پیگیری شد</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div></div>
+        <p className="muted">پیام خودکار فقط برای کسی می‌رود که شماره و رضایت پیامک دارد: «موجود شد» وقتی کالای ناموجود واقعاً موجود شود، و یک پیام تشکر و راهنما ۲ تا ۷ روز بعد اگر هنوز فکر می‌کند. برای «گران بود» پیام و تخفیف خودکار نمی‌رود.</p>
+      </section>
+
+      <section className="section" aria-labelledby="rep-h">
+        <div className="section-head"><h2 id="rep-h">تبدیل به مشتری</h2>
+          <nav className="seg-control" aria-label="بازه">
+            {DAYS.map((d) => (
+              <Link key={d} href={`/inquiries?days=${d}#rep-h`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
+            ))}
+          </nav>
+        </div>
+        <div className="card"><div className="card-body">
+          <p style={{ marginBlock: 0 }}>
+            {faInt(report.inquiries)} استعلام تا {faDate(asOf)}؛ {faInt(report.converted)} نفر ظرف ۱۴ روز خرید کردند
+            ({report.inquiries ? faPct(report.converted / report.inquiries) : '—'})؛ {faInt(report.with_contact)} استعلام شماره همراه داشت.
+          </p>
+          {report.by.length > 0 && (
+            <div className="table-wrap" style={{ marginBlockStart: 12 }}><table>
+              <thead><tr><th>گروه</th><th className="num">استعلام</th><th className="num">خرید</th><th className="num">نرخ (بازه ۹۵٪)</th></tr></thead>
+              <tbody>{report.by.map((b) => (
+                <tr key={`${b.dimension}:${b.key}`}>
+                  <td>{b.dimension === 'channel' ? CHANNEL_FA[b.key as keyof typeof CHANNEL_FA] : `نتیجه: ${OUTCOME_FA[b.key as keyof typeof OUTCOME_FA]}`}</td>
+                  <td className="num">{faInt(b.inquiries)}</td><td className="num">{faInt(b.converted)}</td>
+                  <td className="num">{faPct(b.rate)}<div className="muted" style={{ fontSize: 12 }}>{faPct(b.lo)} تا {faPct(b.hi)}</div></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="lost-h">
+        <div className="section-head"><h2 id="lost-h">تقاضای ازدست‌رفته و اعتراض به قیمت</h2></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th>کالا</th><th className="num">استعلام</th><th className="num">ناموجود بود</th><th className="num">گران بود</th>
+            <th className="num">قیمت اعلام‌شده (میانگین)</th><th className="num">قیمت فعلی</th></tr></thead>
+          <tbody>
+            {lost.length + pricey.length === 0 && <tr><td colSpan={6} className="muted">موردی نیست.</td></tr>}
+            {[...new Map([...lost, ...pricey].map((p) => [p.product_id ?? p.product, p])).values()].map((p) => (
+              <tr key={p.product_id ?? p.product}>
+                <td className="wrap">{p.product}</td><td className="num">{faInt(p.asked)}</td>
+                <td className="num">{faInt(p.out_of_stock)}</td><td className="num">{faInt(p.too_expensive)}</td>
+                <td className="num">{p.avg_quoted === null ? '—' : faTomanCompact(p.avg_quoted)}</td>
+                <td className="num">{p.price_now === null ? '—' : faTomanCompact(p.price_now)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div></div>
+        <p className="muted">«ناموجود بود» تقاضایی است که به‌خاطر نبود موجودی از دست رفت؛ برای سفارش دوباره مفید است. «گران بود» شاهدی برای بازبینی قیمت است، نه دلیل تخفیف خودکار.</p>
+      </section>
+
+      <section className="section" aria-labelledby="list-h">
+        <div className="section-head"><h2 id="list-h">استعلام‌های اخیر</h2></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>وضعیت</th><th>نتیجه</th></tr></thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={6} className="muted">هنوز استعلامی ثبت نشده است.</td></tr>}
+            {rows.slice(0, 50).map((r) => (
+              <tr key={r.id}>
+                <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td>
+                <td className="wrap">{r.product}<div className="muted" style={{ fontSize: 12 }}>{ASKED_FA[r.asked as keyof typeof ASKED_FA]}{r.quoted_price !== null && ` · ${faTomanCompact(r.quoted_price)}`}</div></td>
+                <td>{CHANNEL_FA[r.channel]}</td><td>{STATUS_FA[r.status]}</td>
+                <td>
+                  <form action={inquiryUpdateAction} className="inline-form" style={{ flexWrap: 'nowrap' }}>
+                    <input type="hidden" name="id" value={r.id} /><input type="hidden" name="anchor" value="list-h" />
+                    <select name="outcome" defaultValue={r.outcome} aria-label="نتیجه">{OUTCOMES.map((o) => <option key={o} value={o}>{OUTCOME_FA[o]}</option>)}</select>
+                    <button type="submit" className="btn">ثبت</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div></div>
+        <p className="muted">
+          استعلام تا ۳۰ روز باز می‌ماند؛ اگر فرد ظرف ۱۴ روز خرید کند «خریدار شد» حساب می‌شود و از آن به بعد مسیرهای خوشامد، خرید دوم و باشگاه
+          وفاداری برایش اجرا می‌شود. نام کاربری و یادداشت ۹۰ روز پس از بسته شدن استعلام پاک می‌شود.
+        </p>
+      </section>
+    </main>
+  );
+}

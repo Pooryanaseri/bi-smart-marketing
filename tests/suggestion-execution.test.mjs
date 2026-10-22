@@ -26,6 +26,11 @@ async function prepare() {
     await db.query('UPDATE public.messaging_settings SET messaging_enabled = true WHERE seller_id = $1', [A]);
   });
   await asRole(db, 'none', () => unprovenMessageUplift(db, A), 'app_worker');
+  // messages queued before the test (CI's job steps run the suggestions on the anchor day first) would exclude their
+  // treated customers as recently messaged; how many depends on that run's random control draw, and a draw that left
+  // fewer than two winback customers failed the outcome test (~5% of CI runs). Start from no recent messages.
+  await asRole(db, 'none', () => db.query("DELETE FROM public.campaign_logs WHERE seller_id = $1 AND queued_at > $2::timestamptz - interval '60 days'",
+    [A, DISPATCH_AT]));
   await call('SELECT public.generate_suggestions($1::date) AS r', [SEED_ANCHOR]);
 }
 // only the campaigns made from this test's suggestions (the nightly job may have made others earlier)

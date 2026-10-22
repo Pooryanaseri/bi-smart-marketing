@@ -109,3 +109,58 @@ test('0074 customer_rfm_fast: a current snapshot is exactly the live result; any
     assert.equal(Number(await same()), 0);
   });
 });
+
+test('0076 basket snapshot: the same rows as live while current; a changed invoice line, setting or (for categories) product falls back to live', async () => {
+  const { ownerOf } = await import('./helpers.mjs');
+  await asClaims(db, JOB, async () => {
+    await asRole(db, 'app_worker', () => db.query("SELECT public.refresh_analytics_snapshots('2026-10-01', true)"));
+    // as if computed by the nightly run an hour from now (a fresh database was just seeded: its invoices are minutes old)
+    await asRole(db, 'none', () => db.query("UPDATE public.basket_snapshots SET computed_at = now() + interval '1 hour' WHERE seller_id = $1 AND as_of = '2026-10-01'", [A]));
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+    const snap = await q1("SELECT computed_at, jsonb_array_length(product_stats) AS p, jsonb_array_length(category_stats) AS c FROM public.basket_snapshots WHERE as_of = '2026-10-01'");
+    const current = async (products) => (await q1("SELECT app.sales_snapshot_current($1, '2026-10-01', $2, $3) AS c", [A, snap.computed_at, products])).c;
+    const diff = async (a, b) => Number((await q1(`SELECT (SELECT count(*) FROM (SELECT * FROM ${a} EXCEPT ALL SELECT * FROM ${b}) x)
+      + (SELECT count(*) FROM (SELECT * FROM ${b} EXCEPT ALL SELECT * FROM ${a}) y) AS d`)).d);
+    const same = async () => (await diff("app.basket_stats('2026-10-01', 'product')", "app.basket_stats_fast('2026-10-01', 'product')"))
+      + (await diff("app.basket_stats('2026-10-01', 'category')", "app.basket_stats_fast('2026-10-01', 'category')"))
+      + (await diff("app.basket_unit_profit_live('2026-10-01')", "app.basket_unit_profit('2026-10-01')"));
+    assert.equal(await current(true), true, 'just computed');
+    assert.ok(snap.p > 0 && snap.c > 0, 'the seeded store has product and category pairs');
+    assert.equal(await same(), 0, 'snapshot rows = live rows');
+    assert.equal(Number((await q1("SELECT count(*) AS n FROM app.basket_stats_fast('2026-10-01', 'product')")).n), snap.p);
+
+    // a product changed (its category): the category level falls back to live, the product level stays current
+    await asRole(db, 'none', async () => {
+      await db.query('SET LOCAL session_replication_role = replica');   // set the times directly (no touch trigger)
+      await db.query("UPDATE public.products SET updated_at = now() + interval '2 hours' WHERE id = (SELECT id FROM public.products WHERE seller_id = $1 LIMIT 1)", [A]);
+      await db.query('SET LOCAL session_replication_role = origin');
+    });
+    assert.deepEqual([await current(true), await current(false)], [false, true]);
+    assert.equal(await same(), 0);
+
+    // a line added to, changed on or removed from an older invoice changes that invoice (updated_at): before 0076 it did not
+    // updated_at as text: a JS Date would drop the microseconds
+    const inv = await q1(`SELECT i.id, i.updated_at::text AS updated_at FROM public.invoices i WHERE i.seller_id = $1 AND i.posted_entry_id IS NULL
+      AND i.purchased_at < '2026-09-01' AND i.updated_at < now() AND EXISTS (SELECT 1 FROM public.invoice_items it WHERE it.invoice_id = i.id)
+      ORDER BY i.purchased_at LIMIT 1`, [A]);
+    assert.ok(inv, 'an older unposted invoice with lines');
+    const touched = async () => (await q1('SELECT updated_at > $2::timestamptz AS t FROM public.invoices WHERE id = $1', [inv.id, inv.updated_at])).t;
+    const item = await q1('SELECT id, quantity FROM public.invoice_items WHERE invoice_id = $1 LIMIT 1', [inv.id]);
+    await db.query('SAVEPOINT s');
+    await db.query('UPDATE public.invoice_items SET quantity = quantity + 1 WHERE id = $1', [item.id]);
+    assert.equal(await touched(), true, 'a changed line');
+    await db.query('ROLLBACK TO SAVEPOINT s');
+    assert.equal(await touched(), false);
+    await db.query('DELETE FROM public.invoice_items WHERE id = $1', [item.id]);
+    assert.equal(await touched(), true, 'a removed line');
+    await db.query('ROLLBACK TO SAVEPOINT s');
+    // which in the freshness check means: not current any more (the time set directly, as by a later transaction)
+    await asRole(db, 'none', async () => {
+      await db.query('SET LOCAL session_replication_role = replica');
+      await db.query("UPDATE public.invoices SET updated_at = now() + interval '2 hours' WHERE id = $1", [inv.id]);
+      await db.query('SET LOCAL session_replication_role = origin');
+    });
+    assert.equal(await current(false), false, 'an older invoice changed');
+    assert.equal(await same(), 0);
+  });
+});

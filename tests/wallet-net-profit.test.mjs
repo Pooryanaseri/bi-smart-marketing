@@ -82,11 +82,14 @@ test('nobody writes invoices.wallet_amount directly, not even by setting the syn
 test('campaign measurement charges spent credit once: inside the window\'s invoices or separately, never both', async () => {
   await asClaims(db, ownerOf(A), async () => {
     await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET messaging_enabled = true WHERE seller_id = $1', [A]));
-    const id = (await q1(`INSERT INTO public.campaigns (name, objective, audience, message, channel, control_group_pct, attribution_window_days,
+    // a fixed id: the stable treatment/control split hashes it, and with ~29 customers at 20% a random id leaves the control
+    // group empty about once in 700 runs (delta_net_profit is then null and the comparison below meaningless)
+    // (clients cannot choose a campaign id: inserted by the test's admin connection)
+    const id = (await asRole(db, 'none', () => q1(`INSERT INTO public.campaigns (id, seller_id, name, objective, audience, message, channel, control_group_pct, attribution_window_days,
         incentive_type, incentive_wallet_amount, incentive_valid_days, expected_uplift_pct)
-      VALUES ('کیف پول و سود', 'winback', '{"segments":["At Risk","Churned"]}',
+      VALUES ($1, $2, 'کیف پول و سود', 'winback', '{"segments":["At Risk","Churned"]}',
               'سلام، نگارین اعتبار ۱۰٬۰۰۰ تومانی در کیف پول شما شارژ کرد که ۱۴ روز برای خرید بعدی قابل استفاده است.',
-              'sms', 20, 7, 'wallet_credit', 10000, 14, 5) RETURNING id`)).id;
+              'sms', 20, 7, 'wallet_credit', 10000, 14, 5) RETURNING id`, [seedUuid('test:wallet-net-profit:campaign'), A]))).id;
     assert.equal((await asWorker(() => r("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id]))).accepted, true);
     await db.query("SELECT public.decide_campaign($1, true, 'بررسی شد')", [id]);
     await asWorker(() => r('SELECT app.dispatch_campaign_at($1, $2::timestamptz) AS r', [id, NOW]));
@@ -98,6 +101,7 @@ test('campaign measurement charges spent credit once: inside the window\'s invoi
     const m0 = await measure();
     await debitAt(spender, 8_000, inv);                  // spent on the window's invoice
     const m1 = await measure();
+    assert.ok(m1.control.customers > 0 && m1.treatment.customers > 0, 'both groups have customers');
     assert.equal(Number(m1.wallet_cost), 0, 'already inside the invoice\'s net profit');
     assert.equal(Number(m1.wallet_spent_total), 8_000);
     assert.equal(Number(m1.treatment.net_profit), Number(m0.treatment.net_profit) - 8_000);

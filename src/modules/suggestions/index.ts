@@ -57,7 +57,7 @@ export async function decideSuggestion(db: PoolClient, id: string, approve: bool
 export const TYPE_LABEL: Record<string, string> = {
   winback: 'بازگشت', reactivation: 'فعال‌سازی دوباره', vip_care: 'خدمت ویژه VIP', welcome: 'خوشامد', cross_sell: 'فروش مکمل',
   dead_stock_clearance: 'کالای راکد', restock_alert: 'تأمین موجودی', no_action: 'بدون اقدام',
-  loyalty_upgrade: 'ارتقای باشگاه', referral_invite: 'دعوت به معرفی', second_purchase: 'یادآوری خرید دوم',
+  loyalty_upgrade: 'ارتقای باشگاه', referral_invite: 'دعوت به معرفی', second_purchase: 'یادآوری خرید دوم', replenishment: 'خرید دوباره',
 };
 export const RISK_META: Record<Suggestion['risk'], { label: string; tone: string }> = {
   low: { label: 'ریسک کم', tone: 'success' }, medium: { label: 'ریسک متوسط', tone: 'warning' }, high: { label: 'ریسک بالا', tone: 'danger' },
@@ -114,4 +114,5 @@ export const REASON_CODE_FA: Record<string, string> = {
   expected_net_profit_not_positive: 'سود خالص افزایشی مورد انتظار مثبت نیست', category_unresponsive_to_discount: 'دسته اصلی این مشتری با تخفیف بیشتر فروش نمی‌رود',
   unprofitable_customer: 'این مشتری با هزینه‌های خدمت‌رسانی زیان‌ده است؛ مشوق پولی نمی‌گیرد',
   journey_second_purchase: 'خریدار اول، از فاصله معمول خرید دوم گذشته و هنوز خرید دوم نکرده',
+  replenishment_cycle: 'یک دوره خرید دوباره از آخرین خرید این کالا گذشته',
 };

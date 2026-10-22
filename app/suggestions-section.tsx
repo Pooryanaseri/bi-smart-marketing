@@ -109,6 +109,7 @@ function Evidence({ s }: { s: Suggestion }) {
   const nba = r.next_best_action as { candidates: { action: string; allowed: boolean; expected_net_profit: number | null }[] } | null | undefined;
   const plan = r.markdown_plan as { stages: { depth_pct: number; days: number }[]; expected_delta_net_profit: number } | null | undefined;
   // first -> second purchase journey and VIP cadence (0083)
+  const repl = r.replenishment as { days_since: number; quantity: number; cycle: { days: number; source: string; median_days: number | null; cv: number | null; intervals: number } } | null | undefined;
   const journey = r.journey as { step?: number; days_since_first_purchase?: number; typical_gap?: { days: number }; cadence_days?: number } | null | undefined;
   return (
     <details className="evidence">
@@ -123,6 +124,11 @@ function Evidence({ s }: { s: Suggestion }) {
         )}
         {r.rule && <li>قاعده سبد خرید: اطمینان {faPct(Number(r.rule.confidence))}، بالابری {faDec(r.rule.lift as number)}، نمونه {faInt(r.rule.sample_size as number)}</li>}
         {'aov' in r && r.aov !== null && <li>میانگین سبد {faTomanCompact(r.aov as number)} · حاشیه {faPct(r.margin as number)} · هزینه پیام {faTomanCompact(r.message_cost as number)}</li>}
+        {repl && (
+          <li>آخرین خرید این کالا {faInt(repl.days_since)} روز پیش؛ دوره خرید دوباره {faInt(repl.cycle.days)} روز
+            {repl.cycle.source === 'owner' ? ' (تعیین‌شده توسط مالک)' : ` (میانه ${faInt(repl.cycle.intervals)} خرید دوباره، پراکندگی ${faDec(repl.cycle.cv ?? 0)})`}
+            · سود هر واحد {faTomanCompact(r.unit_profit as number)} · موجودی {faInt(r.on_hand as number)}</li>
+        )}
         {journey?.step === 0 && <li>سفر خرید دوم، مرحله ۱ از ۲: خوشامد (فقط یک بار)</li>}
         {journey?.step === 1 && journey.typical_gap && (
           <li>سفر خرید دوم، مرحله ۲ از ۲: {faInt(journey.days_since_first_purchase ?? 0)} روز از اولین خرید گذشته؛ فاصله معمول خرید دوم {faInt(journey.typical_gap.days)} روز. پس از این پیام، یادآوری دیگری نمی‌رود.</li>

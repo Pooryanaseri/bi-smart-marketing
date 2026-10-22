@@ -195,7 +195,7 @@ export const STATUS_META: Record<CampaignStatus, { label: string; tone: string }
 
 export const OBJECTIVE_LABEL: Record<string, string> = {
   winback: 'بازگرداندن مشتری', cross_sell: 'فروش مکمل', clearance: 'تخلیه موجودی',
-  retention: 'نگهداشت', onboarding: 'خوشامد',
+  retention: 'نگهداشت', onboarding: 'خوشامد', replenishment: 'یادآوری خرید دوباره',
 };
 
 export const CHANNEL_LABEL: Record<string, string> = { sms: 'پیامک', email: 'ایمیل', push: 'اعلان' };

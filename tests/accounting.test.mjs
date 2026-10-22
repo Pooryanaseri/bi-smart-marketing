@@ -521,7 +521,8 @@ test('0069: a recurring expense is booked by the worker on its day, once per mon
     assert.equal(e2.d, '2026-10-11', 'inside the locked period: the day after the lock');
     // a failure is kept on the rule (its expense account was turned off), never raised
     await db.query('SELECT public.acc_set_account_active($1, false)', [util]);
-    assert.equal(await post2('1405-08', '2026-10-23'), 'not_yet', 'not due yet');
+    // a date after today by the real clock (a fixed "tomorrow" broke the test once that day came)
+    assert.equal(await post2('1405-08', new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10)), 'not_yet', 'not due yet');
     await asRole(db, 'none', () => db.query("UPDATE public.acc_recurring SET last_period = NULL WHERE id = $1", [rule2]));
     await db.query("SELECT public.acc_set_recurring_active($1, true)", [rule2]);
     const rule3 = (await q1('SELECT public.acc_create_recurring($1::jsonb) AS id', [JSON.stringify({ title: 'شارژ ساختمان', account_id: rent,

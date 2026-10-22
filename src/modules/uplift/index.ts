@@ -10,7 +10,7 @@ export const VERDICT_FA: Record<string, string> = {
   profitable: 'سودآور (معنادار)', unprofitable: 'زیان‌ده (معنادار)', uncertain: 'نامعلوم', insufficient: 'نمونه کم',
 };
 export const STRATUM_FA: Record<string, string> = {
-  all: 'همه کمپین‌ها', winback: 'بازگشت', cross_sell: 'فروش مکمل', clearance: 'تخلیه موجودی', retention: 'نگهداشت', onboarding: 'خوشامد',
+  all: 'همه کمپین‌ها', winback: 'بازگشت', cross_sell: 'فروش مکمل', clearance: 'تخلیه موجودی', retention: 'نگهداشت', onboarding: 'خوشامد', replenishment: 'خرید دوباره',
   none: 'بدون مشوق', discount: 'تخفیف', wallet_credit: 'شارژ کیف پول', gift: 'هدیه', with_incentive: 'با مشوق',
   VIP: 'ویژه (VIP)', Opportunity: 'فرصت رشد', 'At Risk': 'در معرض ریزش', Churned: 'ریزش‌کرده', New: 'تازه‌وارد',
   sms: 'پیامک', email: 'ایمیل', push: 'اعلان', high: 'ریسک بالا', medium: 'ریسک متوسط', low: 'ریسک پایین', unknown: 'بدون پیش‌بینی',

@@ -17,6 +17,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { createShopIntegration, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
+import { setReplenishDays } from '@/modules/replenishment';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -443,4 +444,25 @@ export async function customerChannelAction(formData: FormData) {
   await withTenant(claims, (db) => setCustomerChannel(db, customerId, channel));
   revalidatePath(`/customers/${customerId}`);
   redirect(`/customers/${customerId}`);
+}
+
+/** Owner: a product's replenishment cycle in days ('' = learn from sales, 0 = never remind); checked again in SQL. */
+export async function replenishDaysAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه دوره خرید دوباره را تعیین می‌کند.');
+  const back: (err: string) => never = (err) => redirect(`/replenishment?err=${err}#cyc-h`);
+  const productId = String(formData.get('productId') ?? '');
+  const raw = String(formData.get('days') ?? '').trim();
+  const days = raw === '' ? null : parseAmount(raw);
+  if (days !== null && (!Number.isInteger(days) || days < 0 || days > 365)) back('days');
+  let found = true;
+  try {
+    await withTenant(claims, (db) => setReplenishDays(db, productId, days));
+  } catch (e) {
+    if ((e as { code?: string }).code !== 'P0002' && (e as { code?: string }).code !== '22P02') throw e;
+    found = false;                                       // unknown or malformed product id
+  }
+  if (!found) back('product');
+  revalidatePath('/replenishment');
+  redirect('/replenishment?ok=days#cyc-h');
 }

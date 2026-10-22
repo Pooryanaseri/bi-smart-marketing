@@ -10,6 +10,8 @@
 // consent), then invoices; import keys are shop:<event id>:c|i. A rejected row
 // (e.g. a SKU the platform does not know) is reported in the import errors, not
 // retried; a database error marks the event failed and it is retried at most 3 times.
+// Unpaid orders (WooCommerce pending / failed, generic `checkouts`) are recorded as abandoned checkouts (0086), only
+// for customers the store already knows.
 import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
@@ -44,11 +46,21 @@ export async function runSeller(client, sellerId, { limit = 50 } = {}) {
         const invoices = m.invoices.filter((_, i) => accepted.has(m.versions[i].order_key));
         // a WooCommerce event is one order: its customer only comes with a newer version of it
         const customers = ev.kind === 'woocommerce' && !invoices.length ? [] : m.customers;
+        // unpaid checkouts (0086): recorded only for customers the store already knows; an unknown buyer is not stored
+        const checkouts = {};
+        for (const c of m.checkouts ?? []) {
+          const r = (await client.query('SELECT public.record_checkout($1, $2::jsonb) AS r', [ev.kind, JSON.stringify(c)])).rows[0].r;
+          checkouts[r] = (checkouts[r] ?? 0) + 1;
+        }
+        if (!invoices.length && !customers.length && Object.keys(checkouts).length) {
+          await client.query('SELECT public.complete_shop_event($1, $2, $3, NULL)', [ev.event_id, 'processed', { checkouts }]);
+          return 'processed';
+        }
         if (!invoices.length && !customers.length) {
           await client.query('SELECT public.complete_shop_event($1, $2, $3, NULL)', [ev.event_id, 'skipped', { reason: 'not_newer' }]);
           return 'skipped';
         }
-        const result = { stale_orders: m.invoices.length - invoices.length };
+        const result = { stale_orders: m.invoices.length - invoices.length, ...(Object.keys(checkouts).length ? { checkouts } : {}) };
         for (const [kind, rows, suffix] of [['customers', customers, 'c'], ['invoices', invoices, 'i']]) {
           if (!rows.length) continue;
           const r = (await client.query('SELECT public.import_batch($1, $2, $3::jsonb) AS r', [kind, `shop:${ev.event_id}:${suffix}`, JSON.stringify(rows)])).rows[0].r;

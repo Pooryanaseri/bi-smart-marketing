@@ -33,7 +33,17 @@ test('woo mapping: final statuses only, Iranian mobile, line discount, no consen
   for (const [s, want] of [['completed', 'completed'], ['cancelled', 'cancelled'], ['failed', 'cancelled'], ['refunded', 'returned']]) {
     assert.equal(mapWooOrder(woo({ status: s })).invoice.status, want);
   }
-  for (const s of ['pending', 'processing', 'on-hold']) assert.deepEqual(mapWooOrder(woo({ status: s })), { skip: `status_${s}` });
+  for (const s of ['processing', 'on-hold']) assert.deepEqual(mapWooOrder(woo({ status: s })), { skip: `status_${s}` });
+  // 0086: unpaid (pending) is a checkout only; failed is a cancelled invoice and a checkout whose payment failed
+  const items = [{ sku: 'A1', quantity: 2, subtotal: '200000', total: '200000' }];
+  assert.deepEqual(mapWooOrder(woo({ status: 'pending', total: '200000', line_items: items })), { checkout: {
+    checkout_id: 'WC-9001', customer_code: 'WC-P09120001122', phone: '09120001122', started_at: '2026-10-01T09:00:00Z',
+    total_amount: 200000, payment_failed: false, items: [{ sku: 'A1', quantity: 2, unit_price: 100000 }] } });
+  const failed = mapWooOrder(woo({ status: 'failed', line_items: items }));
+  assert.deepEqual([failed.invoice.status, failed.checkout.payment_failed], ['cancelled', true]);
+  assert.equal(mapWooOrder(woo()).checkout, null, 'a completed order is no checkout');
+  assert.deepEqual(mapShopEvent('woocommerce', woo({ status: 'pending', line_items: items })).customers, [], 'an unpaid order brings no customer');
+  assert.equal(mapGeneric({ checkouts: [{ checkout_id: 'c1' }, null] }).checkouts.length, 1);
   const m = mapWooOrder(woo({ customer_id: 42, line_items: [{ sku: 'A1', quantity: 2, subtotal: '200000', total: '180000' }] }));
   assert.equal(m.customer.code, 'WC-42');
   assert.equal(m.invoice.purchased_at, '2026-10-01T09:05:00Z', 'paid time in UTC');
@@ -131,6 +141,17 @@ test('shop events: owner-only setup, off by default, queue once per delivery, im
     assert.equal((await inv()).status, 'returned', 'still refunded');
     assert.equal((await q1("SELECT result FROM public.shop_events WHERE delivery_id = 'd5-replay'")).result.reason, 'not_newer');
     assert.equal((await q1("SELECT count(*)::int AS n FROM public.v_valid_invoices WHERE order_number = 'WC-9001' AND status = 'completed'")).n, 0);
+
+    // 0086: an unpaid (pending) order of a known customer is an abandoned checkout; an unknown buyer is not stored
+    await pub('SELECT public.receive_shop_event($1, $2, $3, 1)', [id, 'd-cart-1', woo({ number: '9101', status: 'pending', line_items: items, total: String(sku.price) })]);
+    await pub('SELECT public.receive_shop_event($1, $2, $3, 1)', [id, 'd-cart-2', woo({ number: '9102', status: 'pending', line_items: items,
+      billing: { phone: '09359990000' } })]);
+    assert.deepEqual(await run(), { processed: 2, skipped: 0, failed: 0, rejected_rows: 0 });
+    const carts = (await db.query("SELECT delivery_id, result FROM public.shop_events WHERE delivery_id LIKE 'd-cart-%' ORDER BY delivery_id")).rows;
+    assert.deepEqual(carts.map((e) => e.result.checkouts), [{ recorded: 1 }, { no_customer: 1 }]);
+    const ac = (await db.query('SELECT checkout_key, c.code FROM public.abandoned_checkouts a JOIN public.customers c ON c.id = a.customer_id')).rows;
+    assert.deepEqual(ac, [{ checkout_key: 'WC-9101', code: 'WC-P09120001122' }]);
+    assert.equal((await q1("SELECT count(*)::int AS n FROM public.customers WHERE phone = '09359990000'")).n, 0, 'no customer created from a checkout');
 
     // a failed event keeps its payload only while it can still be retried; a stuck claim is taken again after 30 minutes
     await pub('SELECT public.receive_shop_event($1, $2, $3, 1)', [id, 'd7', woo({ number: '9003', date_modified_gmt: '2026-10-03T00:00:00' })]);

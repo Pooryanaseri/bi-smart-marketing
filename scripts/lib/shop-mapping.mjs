@@ -16,6 +16,8 @@ const orderKey = (v) => String(v ?? '').trim().toUpperCase().slice(0, 100);
 
 // WooCommerce order status -> import status; null = not final yet (wait for the next update)
 const WOO_STATUS = { completed: 'completed', cancelled: 'cancelled', failed: 'cancelled', refunded: 'returned' };
+// an order the customer started and did not pay: an abandoned checkout (migration 0086)
+const WOO_UNPAID = new Set(['pending', 'failed']);
 // WooCommerce payment_method -> 'cod' (the courier collects) | 'online' (a gateway) | null (unknown: bank transfer, cheque, none)
 const WOO_OFFLINE = new Set(['bacs', 'cheque']);
 const wooPayment = (v) => {
@@ -52,8 +54,9 @@ export function normalizeMobile(v) {
  */
 export function mapWooOrder(o) {
   if (!o || typeof o !== 'object' || o.id === undefined) return { skip: 'not_an_order' };
-  const status = WOO_STATUS[String(o.status ?? '').toLowerCase()];
-  if (!status) return { skip: `status_${String(o.status ?? 'unknown').toLowerCase()}` };
+  const raw = String(o.status ?? '').toLowerCase();
+  const status = WOO_STATUS[raw];
+  if (!status && !WOO_UNPAID.has(raw)) return { skip: `status_${raw || 'unknown'}` };
   const b = o.billing ?? {};
   const phone = normalizeMobile(b.phone);
   const code = Number(o.customer_id) > 0 ? `WC-${Number(o.customer_id)}` : phone ? `WC-P${phone}` : null;
@@ -85,9 +88,16 @@ export function mapWooOrder(o) {
     payment_method: wooPayment(o.payment_method),
     items,
   };
+  // unpaid: only the customer link, the items and the amount; matched to a customer the store knows, never a new one
+  const checkout = WOO_UNPAID.has(raw) ? {
+    checkout_id: invoice.order_number, customer_code: code, phone, started_at: gmt(o.date_created_gmt) ?? str(o.date_created),
+    total_amount: invoice.total_amount, payment_failed: raw === 'failed',
+    items: items.map(({ sku, quantity, unit_price }) => ({ sku, quantity, unit_price })),
+  } : null;
+  if (!status) return { checkout };                       // pending: no invoice yet, wait for the next update
   // the shop's own modification time orders the deliveries: an older one never overwrites a newer one
   const version = { order_key: orderKey(invoice.order_number), modified_at: gmt(o.date_modified_gmt) ?? gmt(o.date_created_gmt) };
-  return { customer, invoice, version };
+  return { customer, invoice, version, checkout };
 }
 
 const CONSENT = ['marketing_consent', 'consent_sms', 'consent_email'];
@@ -112,17 +122,19 @@ export function mapGeneric(p) {
   if (!p || typeof p !== 'object') return { skip: 'not_an_object' };
   const customers = Array.isArray(p.customers) ? p.customers.filter((c) => c && typeof c === 'object').map(keepOptOutsOnly) : [];
   const invoices = Array.isArray(p.invoices) ? p.invoices.filter((r) => r && typeof r === 'object') : [];
-  if (!customers.length && !invoices.length) return { skip: 'empty' };
+  const checkouts = Array.isArray(p.checkouts) ? p.checkouts.filter((r) => r && typeof r === 'object').slice(0, 500) : [];
+  if (!customers.length && !invoices.length && !checkouts.length) return { skip: 'empty' };
   const versions = invoices.map((r) => ({ order_key: orderKey(r.order_number), modified_at: str(r.updated_at) ?? str(p.sent_at) }));
-  return { customers, invoices, versions };
+  return { customers, invoices, versions, checkouts };
 }
 
-/** kind + payload -> { skip } | { customers: rows, invoices: rows, versions: [{ order_key, modified_at }] } */
+/** kind + payload -> { skip } | { customers: rows, invoices: rows, versions: [{ order_key, modified_at }], checkouts: rows } */
 export function mapShopEvent(kind, payload) {
   if (kind === 'woocommerce') {
     const m = mapWooOrder(payload);
     if (m.skip) return m;
-    return { customers: m.customer ? [m.customer] : [], invoices: [m.invoice], versions: [m.version] };
+    return { customers: m.customer && m.invoice ? [m.customer] : [], invoices: m.invoice ? [m.invoice] : [],
+      versions: m.version ? [m.version] : [], checkouts: m.checkout ? [m.checkout] : [] };
   }
   if (kind === 'generic') return mapGeneric(payload);
   return { skip: `unknown_kind_${kind}` };

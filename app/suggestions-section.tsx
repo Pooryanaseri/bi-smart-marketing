@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDateTime, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 import { INCENTIVE_LABEL, LADDER, REASON_CODE_FA, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Journey, type Suggestion } from '@/modules/suggestions';
 import { decideSuggestionAction } from './actions';
@@ -110,6 +110,7 @@ function Evidence({ s }: { s: Suggestion }) {
   const plan = r.markdown_plan as { stages: { depth_pct: number; days: number }[]; expected_delta_net_profit: number } | null | undefined;
   // first -> second purchase journey and VIP cadence (0083)
   const repl = r.replenishment as { days_since: number; quantity: number; cycle: { days: number; source: string; median_days: number | null; cv: number | null; intervals: number } } | null | undefined;
+  const cart = r.checkout as { items: number; total_amount: number; margin: number | null; started_at: string; payment_failed: boolean } | null | undefined;
   const journey = r.journey as { step?: number; days_since_first_purchase?: number; typical_gap?: { days: number }; cadence_days?: number } | null | undefined;
   return (
     <details className="evidence">
@@ -128,6 +129,10 @@ function Evidence({ s }: { s: Suggestion }) {
           <li>آخرین خرید این کالا {faInt(repl.days_since)} روز پیش؛ دوره خرید دوباره {faInt(repl.cycle.days)} روز
             {repl.cycle.source === 'owner' ? ' (تعیین‌شده توسط مالک)' : ` (میانه ${faInt(repl.cycle.intervals)} خرید دوباره، پراکندگی ${faDec(repl.cycle.cv ?? 0)})`}
             · سود هر واحد {faTomanCompact(r.unit_profit as number)} · موجودی {faInt(r.on_hand as number)}</li>
+        )}
+        {cart && (
+          <li>سفارش {faInt(cart.items)} قلمی به ارزش {faTomanCompact(cart.total_amount)} در {faDateTime(cart.started_at)} شروع شد
+            {cart.payment_failed ? ' و پرداختش ناموفق بود' : ' و پرداخت نشد'}؛ سود این سبد {faTomanCompact(cart.margin ?? 0)}</li>
         )}
         {journey?.step === 0 && <li>سفر خرید دوم، مرحله ۱ از ۲: خوشامد (فقط یک بار)</li>}
         {journey?.step === 1 && journey.typical_gap && (

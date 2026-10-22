@@ -45,7 +45,16 @@ test('each segment maps to the prompt\'s action and tone; every row carries its 
       (await db.query('SELECT customer_id, segment, marketing_consent FROM public.customer_rfm($1::date) WHERE seller_id = $2', [SEED_ANCHOR, A])).rows,
     'app_worker')).map((r) => [r.customer_id, r]));
     const expect = { 'At Risk': ['winback', 'empathetic'], Churned: ['reactivation', 'empathetic'], VIP: ['vip_care', 'exclusive'], New: ['welcome', 'welcoming'], Opportunity: ['cross_sell', 'encouraging'] };
-    for (const s of rows.filter((x) => x.customer_id && x.suggestion_type !== 'no_action')) {
+    // 0083: the second-purchase reminder follows the journey, not the segment (a first-time buyer in any segment but Churned / VIP)
+    for (const s of rows.filter((x) => x.suggestion_type === 'second_purchase')) {
+      const c = segOf.get(s.customer_id);
+      assert.ok(!['Churned', 'VIP'].includes(c.segment), c.segment);
+      assert.equal(s.recommended_tone, 'welcoming');
+      const j = s.reason_metadata_json.journey;
+      assert.deepEqual([j.step, j.lifetime_orders], [1, 1]);
+      assert.ok(j.days_since_first_purchase >= j.typical_gap.days && j.days_since_first_purchase < 3 * j.typical_gap.days);
+    }
+    for (const s of rows.filter((x) => x.customer_id && !['no_action', 'second_purchase'].includes(x.suggestion_type))) {
       const c = segOf.get(s.customer_id);
       assert.equal(c.marketing_consent, true, 'only contactable customers get messages');
       assert.deepEqual([s.suggestion_type, s.recommended_tone], expect[c.segment], `${c.segment}`);
@@ -55,7 +64,7 @@ test('each segment maps to the prompt\'s action and tone; every row carries its 
     // VIP: service, never a discount (GR-06)
     assert.ok(rows.filter((s) => s.suggestion_type === 'vip_care').every((s) => s.recommended_incentive === 'none'));
     // Others get nothing
-    assert.ok(!rows.some((s) => s.customer_id && segOf.get(s.customer_id)?.segment === 'Others'));
+    assert.ok(!rows.some((s) => s.customer_id && s.suggestion_type !== 'second_purchase' && segOf.get(s.customer_id)?.segment === 'Others'));
   }, 'app_worker');
 });
 

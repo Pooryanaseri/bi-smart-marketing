@@ -20,7 +20,7 @@ import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
 import { getDataQuality, type DataQuality } from '@/modules/ingestion';
 import { getBenchmark, getSalesSummary } from '@/modules/profitability';
 import { SalesSection } from './sales-section';
-import { getOpenSuggestions, getOutcomeSummary, getSuggestionSummary } from '@/modules/suggestions';
+import { getJourney, getOpenSuggestions, getOutcomeSummary, getSuggestionSummary } from '@/modules/suggestions';
 import { SuggestionsSection } from './suggestions-section';
 
 export const dynamic = 'force-dynamic';
@@ -85,6 +85,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       suggestions: await getOpenSuggestions(db),
       suggestionSummary: await getSuggestionSummary(db),
       suggestionOutcomes: await getOutcomeSummary(db),
+      journey: await getJourney(db, asOf),
     };
   });
 
@@ -150,7 +151,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <SalesSection s={data.sales} bench={data.benchmark} />
 
-      <SuggestionsSection items={data.suggestions} summary={data.suggestionSummary} outcomes={data.suggestionOutcomes} canDecide={claims.seller_role === 'owner'} />
+      <SuggestionsSection items={data.suggestions} summary={data.suggestionSummary} outcomes={data.suggestionOutcomes} journey={data.journey} canDecide={claims.seller_role === 'owner'} />
 
       <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} smsCost={data.smsCost} canDecide={claims.seller_role === 'owner'} notice={notice} />
 

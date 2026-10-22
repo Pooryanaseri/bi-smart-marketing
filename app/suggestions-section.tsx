@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import { faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
-import { INCENTIVE_LABEL, LADDER, REASON_CODE_FA, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Suggestion } from '@/modules/suggestions';
+import { INCENTIVE_LABEL, LADDER, REASON_CODE_FA, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Journey, type Suggestion } from '@/modules/suggestions';
 import { decideSuggestionAction } from './actions';
 
 /** Decision & Action Engine (PDF §14): every open suggestion with its evidence (GR-09). */
-export function SuggestionsSection({ items, summary, outcomes, canDecide }: {
+export function SuggestionsSection({ items, summary, outcomes, journey, canDecide }: {
   items: Suggestion[]; summary: { type: string; status: string; n: number }[];
   outcomes: { treated: number; treatedBuyers: number; control: number; controlBuyers: number; treatedNetProfit: number };
+  journey: Journey;
   canDecide: boolean;
 }) {
   const noAction = summary.filter((s) => s.type === 'no_action').reduce((a, s) => a + s.n, 0);
@@ -27,6 +28,7 @@ export function SuggestionsSection({ items, summary, outcomes, canDecide }: {
           ({faPct(outcomes.control ? outcomes.controlBuyers / outcomes.control : null)}). فقط تفاوت این دو اثر پیام است، نه کل خریدها.
         </p>
       )}
+      <JourneyNote j={journey} />
       {items.length === 0 ? (
         <div className="card"><div className="empty">پیشنهاد بازی نیست. محاسبه شبانه پیشنهادها را از سگمنت‌ها، موجودی و قواعد سبد خرید می‌سازد.</div></div>
       ) : (
@@ -49,6 +51,23 @@ export function SuggestionsSection({ items, summary, outcomes, canDecide }: {
 }
 
 const VISIBLE = 10;
+
+/** First -> second purchase journey (0083): when the reminder goes and what it did against its control group. */
+function JourneyNote({ j }: { j: Journey }) {
+  const g = j.gap;
+  const sp = j.steps.second_purchase;
+  return (
+    <p className="muted" style={{ marginBlockEnd: 12 }}>
+      سفر خرید دوم: خوشامد یک بار؛ یادآوری خرید دوم {faInt(g.days)} روز پس از اولین خرید
+      {g.source === 'median'
+        ? ` (میانه فاصله خرید اول تا دوم در ${faInt(g.second_purchases)} مشتری این فروشگاه)`
+        : ' (پیش‌فرض؛ هنوز کمتر از ۲۰ خرید دوم ثبت شده)'}
+      {g.repeat_rate_180d !== null && `؛ ${faPct(g.repeat_rate_180d)} از ${faInt(g.repeat_cohort)} خریدار اول ظرف ۱۸۰ روز دوباره خریده‌اند`}.
+      {sp && sp.treatment.measured > 0 && sp.control.measured > 0 &&
+        ` در ۱۸۰ روز اخیر: خرید ${faPct(sp.treatment.rate)} در گروه پیام‌گرفته (${faInt(sp.treatment.measured)} نفر) در برابر ${faPct(sp.control.rate)} در گروه کنترل (${faInt(sp.control.measured)} نفر)؛ نمونه کوچک اثر قطعی نیست.`}
+    </p>
+  );
+}
 
 function Row({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
   return (
@@ -89,6 +108,8 @@ function Evidence({ s }: { s: Suggestion }) {
   // next best action (0081) and the dead-stock markdown plan (0080)
   const nba = r.next_best_action as { candidates: { action: string; allowed: boolean; expected_net_profit: number | null }[] } | null | undefined;
   const plan = r.markdown_plan as { stages: { depth_pct: number; days: number }[]; expected_delta_net_profit: number } | null | undefined;
+  // first -> second purchase journey and VIP cadence (0083)
+  const journey = r.journey as { step?: number; days_since_first_purchase?: number; typical_gap?: { days: number }; cadence_days?: number } | null | undefined;
   return (
     <details className="evidence">
       <summary>شواهد</summary>
@@ -102,6 +123,11 @@ function Evidence({ s }: { s: Suggestion }) {
         )}
         {r.rule && <li>قاعده سبد خرید: اطمینان {faPct(Number(r.rule.confidence))}، بالابری {faDec(r.rule.lift as number)}، نمونه {faInt(r.rule.sample_size as number)}</li>}
         {'aov' in r && r.aov !== null && <li>میانگین سبد {faTomanCompact(r.aov as number)} · حاشیه {faPct(r.margin as number)} · هزینه پیام {faTomanCompact(r.message_cost as number)}</li>}
+        {journey?.step === 0 && <li>سفر خرید دوم، مرحله ۱ از ۲: خوشامد (فقط یک بار)</li>}
+        {journey?.step === 1 && journey.typical_gap && (
+          <li>سفر خرید دوم، مرحله ۲ از ۲: {faInt(journey.days_since_first_purchase ?? 0)} روز از اولین خرید گذشته؛ فاصله معمول خرید دوم {faInt(journey.typical_gap.days)} روز. پس از این پیام، یادآوری دیگری نمی‌رود.</li>
+        )}
+        {journey?.cadence_days && <li>پیام خدمت ویژه حداکثر هر {faInt(journey.cadence_days)} روز یک بار</li>}
         {r.ladder && <li>پله {faInt(r.ladder.step + 1)} از نردبان پیگیری ({LADDER[r.ladder.step]})؛ {faInt(r.ladder.previous_failures)} اقدام ناموفق قبلی</li>}
         {'days_no_sale' in r && <li>{faInt(r.days_no_sale as number)} روز بدون فروش · موجودی {faInt(r.on_hand as number)} · ارزش {faTomanCompact(r.stock_value as number)}</li>}
         {nba && (

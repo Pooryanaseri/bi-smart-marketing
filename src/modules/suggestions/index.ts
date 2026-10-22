@@ -57,6 +57,7 @@ export async function decideSuggestion(db: PoolClient, id: string, approve: bool
 export const TYPE_LABEL: Record<string, string> = {
   winback: 'بازگشت', reactivation: 'فعال‌سازی دوباره', vip_care: 'خدمت ویژه VIP', welcome: 'خوشامد', cross_sell: 'فروش مکمل',
   dead_stock_clearance: 'کالای راکد', restock_alert: 'تأمین موجودی', no_action: 'بدون اقدام',
+  loyalty_upgrade: 'ارتقای باشگاه', referral_invite: 'دعوت به معرفی', second_purchase: 'یادآوری خرید دوم',
 };
 export const RISK_META: Record<Suggestion['risk'], { label: string; tone: string }> = {
   low: { label: 'ریسک کم', tone: 'success' }, medium: { label: 'ریسک متوسط', tone: 'warning' }, high: { label: 'ریسک بالا', tone: 'danger' },
@@ -72,6 +73,22 @@ export const STATUS_LABEL: Record<SuggestionStatus, string> = {
   draft: 'پیش‌نویس', pending_approval: 'منتظر تأیید مالک', approved: 'تأییدشده', rejected: 'ردشده', scheduled: 'زمان‌بندی‌شده',
   executed: 'اجراشده', expired: 'منقضی', cancelled: 'بدون اقدام',
 };
+
+export interface JourneyStep {
+  sent: number; held_out: number;
+  treatment: { measured: number; bought: number; rate: number | null }; control: { measured: number; bought: number; rate: number | null };
+  uplift_pp: number | null;
+}
+export interface Journey {
+  gap: { days: number; source: 'median' | 'default'; second_purchases: number; median_days: number | null; repeat_rate_180d: number | null; repeat_cohort: number };
+  steps: Partial<Record<'welcome' | 'second_purchase', JourneyStep>>;
+}
+
+/** The first -> second purchase journey (migration 0083): the store's typical gap and what each step did. */
+export async function getJourney(db: PoolClient, asOf: string): Promise<Journey> {
+  const { rows } = await db.query('SELECT public.second_purchase_journey($1::date) AS j', [asOf]);
+  return rows[0].j;
+}
 
 /** 7-day outcomes of executed suggestions in the last 30 days (PDF §15), treatment vs held-out control. */
 export async function getOutcomeSummary(db: PoolClient) {
@@ -96,4 +113,5 @@ export const REASON_CODE_FA: Record<string, string> = {
   price_sensitivity_low: 'این مشتری به قیمت حساس نیست؛ پول خرج نمی‌شود', price_sensitivity_medium: 'حساسیت قیمتی متوسط؛ تخفیف داده نمی‌شود',
   expected_net_profit_not_positive: 'سود خالص افزایشی مورد انتظار مثبت نیست', category_unresponsive_to_discount: 'دسته اصلی این مشتری با تخفیف بیشتر فروش نمی‌رود',
   unprofitable_customer: 'این مشتری با هزینه‌های خدمت‌رسانی زیان‌ده است؛ مشوق پولی نمی‌گیرد',
+  journey_second_purchase: 'خریدار اول، از فاصله معمول خرید دوم گذشته و هنوز خرید دوم نکرده',
 };

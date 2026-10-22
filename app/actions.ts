@@ -19,7 +19,7 @@ import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
 import { isReason, setReturnReason } from '@/modules/returns';
-import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, updateInquiry } from '@/modules/inquiries';
+import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -542,4 +542,21 @@ export async function inquiryUpdateAction(formData: FormData) {
     formData.get('followed_up') === '1'));
   revalidatePath('/inquiries');
   redirect(`/inquiries#${String(formData.get('anchor') ?? 'list-h').replace(/[^a-z-]/g, '')}`);
+}
+
+/** Owner: the discount offer to inquiries still not bought after N days; GR-06 and GR-07 still decide each one. */
+export async function inquiryOfferAction(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پیشنهاد تخفیف را تنظیم می‌کند.');
+  const back: (err: string) => never = (err) => redirect(`/inquiries?err=${err}#offer-h`);
+  const enabled = formData.get('enabled') === 'on';
+  const afterDays = parseAmount(String(formData.get('after_days') ?? ''));
+  if (!Number.isInteger(afterDays) || afterDays < 1 || afterDays > 60) back('offer_days');
+  const rawPct = String(formData.get('discount_pct') ?? '').trim();
+  const discountPct = rawPct === '' ? null : parseAmount(rawPct);
+  if (discountPct !== null && !(discountPct >= 1 && discountPct <= 50)) back('offer_pct');
+  if (enabled && discountPct === null) back('offer_pct');
+  await withTenant(claims, (db) => setOfferSettings(db, { enabled, afterDays, discountPct }));
+  revalidatePath('/inquiries');
+  redirect('/inquiries?ok=offer#offer-h');
 }

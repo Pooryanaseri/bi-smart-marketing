@@ -112,7 +112,8 @@ function Evidence({ s }: { s: Suggestion }) {
   // first -> second purchase journey and VIP cadence (0083)
   const repl = r.replenishment as { days_since: number; quantity: number; cycle: { days: number; source: string; median_days: number | null; cv: number | null; intervals: number } } | null | undefined;
   const cart = r.checkout as { items: number; total_amount: number; margin: number | null; started_at: string; payment_failed: boolean } | null | undefined;
-  const inq = r.inquiry as { channel: string; outcome: string; on_hand_now: number; in_stock_then: boolean | null } | null | undefined;
+  const inq = r.inquiry as { channel: string; outcome: string; on_hand_now: number; in_stock_then?: boolean | null; offer_after_days?: number } | null | undefined;
+  const disc = r.discount as { discount_pct: number; set_by?: string; organic_purchase_probability: number; purchase_probability_with_discount: number } | null | undefined;
   const journey = r.journey as { step?: number; days_since_first_purchase?: number; typical_gap?: { days: number }; cadence_days?: number } | null | undefined;
   return (
     <details className="evidence">
@@ -137,7 +138,12 @@ function Evidence({ s }: { s: Suggestion }) {
             {cart.payment_failed ? ' و پرداختش ناموفق بود' : ' و پرداخت نشد'}؛ سود این سبد {faTomanCompact(cart.margin ?? 0)}</li>
         )}
         {inq && (
-          <li>استعلام {(INQ_CHANNEL_FA as Record<string, string>)[inq.channel] ?? inq.channel}؛ {inq.in_stock_then === false ? 'آن زمان ناموجود بود' : 'آن زمان موجود بود'} · موجودی اکنون {faInt(inq.on_hand_now)}</li>
+          <li>استعلام {(INQ_CHANNEL_FA as Record<string, string>)[inq.channel] ?? inq.channel}
+            {inq.in_stock_then === false ? '؛ آن زمان ناموجود بود' : inq.in_stock_then === true ? '؛ آن زمان موجود بود' : ''}
+            {inq.offer_after_days ? `؛ پیشنهاد ${faInt(inq.offer_after_days)} روز پس از استعلام` : ''} · موجودی اکنون {faInt(inq.on_hand_now)}</li>
+        )}
+        {disc?.set_by === 'owner' && (
+          <li>تخفیف {faInt(disc.discount_pct)}٪ (تعیین مالک): احتمال خرید بدون تخفیف {faPct(disc.organic_purchase_probability)}، با تخفیف {faPct(disc.purchase_probability_with_discount)}؛ همه خریداران تخفیف می‌گیرند</li>
         )}
         {journey?.step === 0 && <li>سفر خرید دوم، مرحله ۱ از ۲: خوشامد (فقط یک بار)</li>}
         {journey?.step === 1 && journey.typical_gap && (

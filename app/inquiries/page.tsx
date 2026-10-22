@@ -5,10 +5,10 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
 import {
-  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getReport, needsManualFollowUp, OUTCOME_FA, OUTCOMES, productChoices, recentInquiries,
+  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, needsManualFollowUp, OUTCOME_FA, OUTCOMES, productChoices, recentInquiries,
   STATUS_FA, type InquiryRow,
 } from '@/modules/inquiries';
-import { inquiryAction, inquiryConsentAction, inquiryUpdateAction } from '../actions';
+import { inquiryAction, inquiryConsentAction, inquiryOfferAction, inquiryUpdateAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,10 +18,12 @@ const ERR: Record<string, string> = {
   channel: 'کانال استعلام را انتخاب کنید.', outcome: 'نتیجه را از فهرست انتخاب کنید.', product: 'بنویسید درباره کدام کالا پرسید.',
   price: 'قیمت اعلام‌شده باید عدد باشد.', phone: 'شماره همراه درست نیست (مثلاً ۰۹۱۲۳۴۵۶۷۸۹).',
   handle: 'نام کاربری اینستاگرام فقط حروف انگلیسی، عدد، نقطه و زیرخط است.', name: 'نام حداکثر ۸۰ نویسه است.', input: 'ورودی درست نیست.',
+  offer_days: 'فاصله باید بین ۱ تا ۶۰ روز باشد.', offer_pct: 'درصد تخفیف باید بین ۱ تا ۵۰ باشد (برای روشن کردن پیشنهاد لازم است).',
 };
 const OK: Record<string, string> = {
   saved: 'ثبت شد.',
   pending: 'ثبت شد. اجازه پیامک پس از تأیید مالک فعال می‌شود.',
+  offer: 'تنظیم پیشنهاد تخفیف ثبت شد.',
 };
 
 function Who({ r }: { r: InquiryRow }) {
@@ -41,8 +43,8 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const asOf = analyticsAsOf();
-  const { choices, rows, report } = await withTenant(claims, async (db) => ({
-    choices: await productChoices(db), rows: await recentInquiries(db), report: await getReport(db, asOf, days),
+  const { choices, rows, report, offer } = await withTenant(claims, async (db) => ({
+    choices: await productChoices(db), rows: await recentInquiries(db), report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
   }));
   const pending = rows.filter((r) => r.consent_request === 'pending');
   const manual = rows.filter((r) => needsManualFollowUp(r));
@@ -153,6 +155,29 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           </tbody>
         </table></div></div>
         <p className="muted">پیام خودکار فقط برای کسی می‌رود که شماره و رضایت پیامک دارد: «موجود شد» وقتی کالای ناموجود واقعاً موجود شود، و یک پیام تشکر و راهنما ۲ تا ۷ روز بعد اگر هنوز فکر می‌کند. برای «گران بود» پیام و تخفیف خودکار نمی‌رود.</p>
+      </section>
+
+      <section className="section" aria-labelledby="offer-h">
+        <div className="section-head"><h2 id="offer-h">پیشنهاد تخفیف به استعلام‌های بی‌نتیجه</h2>
+          <span className="muted">{offer?.enabled && offer.discountPct !== null ? `روشن: ${faInt(offer.discountPct)}٪، ${faInt(offer.afterDays)} روز پس از استعلام` : 'خاموش'}</span></div>
+        <div className="card"><div className="card-body">
+          {owner && offer ? (
+            <form action={inquiryOfferAction} className="stack-form">
+              <label><input type="checkbox" name="enabled" defaultChecked={offer.enabled} /> روشن باشد</label>
+              <div className="inline-form">
+                <label>چند روز پس از استعلام<input name="after_days" inputMode="numeric" defaultValue={faInt(offer.afterDays)} required /></label>
+                <label>درصد تخفیف<input name="discount_pct" inputMode="numeric" defaultValue={offer.discountPct === null ? '' : faInt(offer.discountPct)} /></label>
+              </div>
+              <button type="submit" className="btn">ثبت</button>
+            </form>
+          ) : <p className="muted" style={{ marginBlock: 0 }}>فقط مالک فروشگاه پیشنهاد تخفیف را تنظیم می‌کند.</p>}
+          <p className="muted">
+            به کسی که درباره کالایی موجود پرسید و تا این تعداد روز نخرید، یک بار پیامک تخفیف پیشنهاد می‌شود (فقط با رضایت پیامک). درصد را شما
+            تعیین می‌کنید{offer ? ` و از سقف تخفیف فروشگاه (${faInt(offer.maxDiscountPct)}٪) بیشتر نمی‌شود` : ''}. هر پیشنهاد فقط وقتی ساخته
+            می‌شود که سود خالص افزایشی داشته باشد: بخشی از این افراد بدون تخفیف هم می‌خریدند و آن‌ها هم تخفیف می‌گیرند. اگر سود نداشته باشد،
+            «بدون اقدام» با عدد و دلیلش در پیشنهادها می‌آید. هر پیشنهاد و کمپینش پیش از ارسال منتظر تأیید شماست. پیام تخفیف مهلت واقعی ۷ روز دارد.
+          </p>
+        </div></div>
       </section>
 
       <section className="section" aria-labelledby="rep-h">

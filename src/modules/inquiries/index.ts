@@ -84,3 +84,20 @@ export interface Report {
 export async function getReport(db: PoolClient, asOf: string, days: number): Promise<Report> {
   return (await db.query('SELECT public.inquiry_report($1::date, $2) AS r', [asOf, days])).rows[0].r;
 }
+
+/** The owner's discount offer to inquiries still not bought after N days (migration 0088). */
+export interface OfferSettings { enabled: boolean; afterDays: number; discountPct: number | null; maxDiscountPct: number }
+
+export async function getOfferSettings(db: PoolClient): Promise<OfferSettings | null> {
+  const { rows } = await db.query(`SELECT inquiry_offer_enabled AS enabled, inquiry_offer_after_days AS "afterDays",
+      inquiry_offer_discount_pct::float8 AS "discountPct", max_discount_pct::float8 AS "maxDiscountPct" FROM public.messaging_settings`);
+  return rows[0] ?? null;
+}
+
+/** Owner only (RLS); the bounds are the table's CHECKs. */
+export async function setOfferSettings(db: PoolClient, v: { enabled: boolean; afterDays: number; discountPct: number | null }) {
+  const { rowCount } = await db.query(
+    'UPDATE public.messaging_settings SET inquiry_offer_enabled = $1, inquiry_offer_after_days = $2, inquiry_offer_discount_pct = $3',
+    [v.enabled, v.afterDays, v.discountPct]);
+  if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
+}

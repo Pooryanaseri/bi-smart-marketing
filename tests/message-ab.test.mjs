@@ -24,8 +24,9 @@ const campaign = async (b, a = MSG_A) => (await q1(`INSERT INTO public.campaigns
 const submit = (id) => asWorker(async () => (await q1("SELECT app.submit_campaign_at($1, '2026-10-01') AS r", [id])).r);
 
 test('the split: stable, about half and half, independent of the treatment / control draw', async () => {
-  const camp = randomUUID();
-  const ids = Array.from({ length: 2000 }, () => randomUUID());
+  // fixed ids: random ones made this statistical check fail about once in 200 runs (a 2.8-sigma threshold)
+  const camp = seedUuid('test:message-ab:split-campaign');
+  const ids = Array.from({ length: 2000 }, (_, i) => seedUuid(`test:message-ab:split-customer:${i}`));
   const rows = (await db.query(`SELECT app.campaign_variant($1, c) AS v, app.campaign_bucket($1, c) < 20 AS ctl
     FROM unnest($2::uuid[]) c`, [camp, ids])).rows;
   const share = (xs) => xs.filter((r) => r.v === 'b').length / xs.length;

@@ -30,3 +30,17 @@ export async function getMarkdownPlans(db: PoolClient, asOf: string): Promise<Ma
 }
 
 export const SOURCE_FA = { product: 'رفتار خود کالا', category: 'رفتار دسته‌بندی', none: 'داده کافی نیست' } as const;
+
+/** Free-shipping threshold candidates (migration 0089): what each costs and the share of near orders that must top up. */
+export interface FreeShippingRow {
+  threshold: number; orders: number; orders_above: number; fees_lost: number; orders_near: number; avg_gap: number | null;
+  gain_if_all: number; breakeven_share: number | null; delta_at_25: number; delta_at_50: number; margin: number;
+  orders_paying_fee: number; verdict: 'plausible' | 'needs_many_to_top_up' | 'never_pays' | 'already_free';
+}
+
+export async function getFreeShipping(db: PoolClient, asOf: string, days = 180): Promise<FreeShippingRow[]> {
+  return (await db.query(`SELECT threshold::float8 AS threshold, orders, orders_above, fees_lost::float8 AS fees_lost, orders_near,
+      avg_gap::float8 AS avg_gap, gain_if_all::float8 AS gain_if_all, breakeven_share::float8 AS breakeven_share,
+      delta_at_25::float8 AS delta_at_25, delta_at_50::float8 AS delta_at_50, margin::float8 AS margin, orders_paying_fee, verdict
+    FROM public.free_shipping_analysis($1::date, $2)`, [asOf, days])).rows;
+}

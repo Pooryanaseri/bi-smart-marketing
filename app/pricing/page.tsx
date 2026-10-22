@@ -3,8 +3,8 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
-import { getDiscountResponse, getMarkdownPlans, SOURCE_FA } from '@/modules/pricing';
+import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
+import { getDiscountResponse, getFreeShipping, getMarkdownPlans, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,13 +18,21 @@ const PLAN = {
   no_profitable_markdown: { text: 'تخفیف سودآور نیست', tone: 'neutral' },
   unknown_response: { text: 'واکنش به تخفیف نامعلوم', tone: 'neutral' },
 } as const;
+const SHIP: Record<FreeShippingRow['verdict'], { text: string; tone: string }> = {
+  plausible: { text: 'شدنی', tone: 'success' },
+  needs_many_to_top_up: { text: 'نیاز به همراهی زیاد', tone: 'warning' },
+  never_pays: { text: 'سود نمی‌دهد', tone: 'neutral' },
+  already_free: { text: 'ارسال الان رایگان است', tone: 'neutral' },
+};
 
 /** How deep a discount pays per product, and a staged markdown for dead stock (migration 0080, GR-06). */
 export default async function PricingPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const { resp, plans } = await withTenant(claims, async (db) => ({ resp: await getDiscountResponse(db, asOf), plans: await getMarkdownPlans(db, asOf) }));
+  const { resp, plans, ship } = await withTenant(claims, async (db) => ({
+    resp: await getDiscountResponse(db, asOf), plans: await getMarkdownPlans(db, asOf), ship: await getFreeShipping(db, asOf),
+  }));
   const pays = resp.filter((r) => r.verdict === 'discount_pays').length;
   const hold = plans[0]?.evidence.holding_cost_pct_month ?? null;
 
@@ -101,6 +109,37 @@ export default async function PricingPage() {
           هر پله دو هفته است و فقط وقتی برنامه‌ریزی می‌شود که سود خالص را نسبت به نگه داشتن قیمت بالا ببرد: حاشیه فروش‌های آن پله، به‌اضافه هزینه نگهداری که برای این کالاها تا پایان دوره ۱۲ هفته‌ای پرداخت نمی‌شود.
           اگر پله‌ای فروش کافی نیاورد، پله بعدی عمیق‌تر است. این فقط پیشنهاد است: هر تخفیف همچنان با تأیید شما در کمپین یا پیشنهادهای هوشمند اجرا می‌شود.
           {hold == null && ' هزینه نگهداری موجودی را در تنظیمات وارد کنید تا در محاسبه بیاید.'}
+        </p>
+      </section>
+
+      <section className="section" aria-labelledby="ship-h">
+        <div className="section-head"><h2 id="ship-h">آستانه ارسال رایگان</h2>
+          <span className="muted">{ship[0] ? `${faInt(ship[0].orders)} سفارش ۱۸۰ روز اخیر · ${faInt(ship[0].orders_paying_fee)} سفارش هزینه ارسال پرداخته · حاشیه ${faPct(ship[0].margin)}` : ''}</span></div>
+        <div className="card"><div className="table-wrap"><table>
+          <thead><tr><th className="num">رایگان از</th><th className="num">بالای آن</th><th className="num">ارسال ازدست‌رفته در ماه</th>
+            <th className="num">نزدیک</th><th className="num">حداقل همراهی</th><th className="num">اگر نیمی همراهی کنند</th><th>نتیجه</th></tr></thead>
+          <tbody>
+            {ship.length === 0 && <tr><td colSpan={7} className="muted">هنوز سفارشی در این بازه نیست.</td></tr>}
+            {ship.map((r) => (
+              <tr key={r.threshold}>
+                <td className="num">{faToman(r.threshold)}</td>
+                <td className="num">{faInt(r.orders_above)}</td>
+                <td className="num">{faTomanCompact(r.fees_lost)}</td>
+                <td className="num">{faInt(r.orders_near)}{r.avg_gap !== null && <div className="muted" style={{ fontSize: 12 }}>به‌طور میانگین {faTomanCompact(r.avg_gap)} کمتر</div>}</td>
+                <td className="num">{r.breakeven_share === null || r.breakeven_share > 1 ? 'حتی همه کافی نیست' : `دست‌کم ${faPct(r.breakeven_share)}`}</td>
+                <td className="num">{faTomanCompact(r.delta_at_50)}</td>
+                <td><span className={`badge ${SHIP[r.verdict].tone}`}>{SHIP[r.verdict].text}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div></div>
+        <p className="muted">
+          ارسال رایگان از یک مبلغ دو اثر دارد: سفارش‌هایی که همین الان بالای آن مبلغ‌اند دیگر هزینه ارسال نمی‌دهند (هزینه پیک را فروشگاه در هر حال
+          می‌پردازد)، و بخشی از سفارش‌های نزدیک (تا ۲۰٪ پایین‌تر) کالای بیشتری برمی‌دارند تا به آستانه برسند و حاشیه سود همان اضافه سود تازه است.
+          چند نفر سبدشان را بالا می‌برند را پیش از آزمودن نمی‌شود دانست، پس عددی فرض نشده: «حداقل همراهی» سهمی از سفارش‌های نزدیک است که از آن
+          به بعد سود می‌دهد؛ «اگر نیمی همراهی کنند» نتیجه ماهانه در آن حالت است.
+          «شدنی» یعنی کافی است یک‌چهارم یا کمتر بالا ببرند. سفارش‌های تازه‌ای که ارسال رایگان می‌آورد حساب نشده است (سمت محتاطانه). اگر آستانه‌ای
+          را امتحان کردید، چند هفته بعد همین جدول و میانگین سبد را با قبل مقایسه کنید.
         </p>
       </section>
     </main>

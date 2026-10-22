@@ -19,7 +19,23 @@ function pool(): Pool {
     const prod = process.env.NODE_ENV === 'production';
     const connectionString = process.env.RUNTIME_DATABASE_URL || (prod ? undefined : process.env.DATABASE_URL);
     if (!connectionString) throw new Error(prod ? 'RUNTIME_DATABASE_URL is not set' : 'RUNTIME_DATABASE_URL / DATABASE_URL is not set');
-    const p = new Pool({ connectionString, max: 5 });
+    // Limits (review of 2026-10-22): a runaway query or a transaction left open must not hold one of the few connections
+    // for ever, and a request must not wait for ever for a free one. The slowest page statement on a 300k-invoice store
+    // takes a few seconds; a file import raises its own limit (importBatch).
+    const ms = (name: string, dflt: number) => {
+      const v = Number(process.env[name]);
+      return Number.isFinite(v) && v > 0 ? v : dflt;
+    };
+    const p = new Pool({
+      connectionString,
+      max: ms('DB_POOL_MAX', 5),
+      connectionTimeoutMillis: ms('DB_CONNECT_TIMEOUT_MS', 10_000),
+      idleTimeoutMillis: 30_000,
+      statement_timeout: ms('DB_STATEMENT_TIMEOUT_MS', 60_000),
+      idle_in_transaction_session_timeout: ms('DB_IDLE_IN_TX_TIMEOUT_MS', 60_000),
+    });
+    // a connection dropped while idle in the pool (database restart, idle timeout) is logged and replaced, never a crash
+    p.on('error', (e) => console.error(`database pool: idle connection lost: ${e.message}`));
     globalThis.__biPool = p;
   }
   return globalThis.__biPool;

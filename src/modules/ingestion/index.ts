@@ -17,6 +17,9 @@ export interface DataQuality {
 }
 
 export async function importBatch(db: PoolClient, kind: ImportKind, key: string, rows: unknown[]): Promise<ImportSummary> {
+  // A full file (5,000 rows) and its ledger posting at commit take 12 + 31 s on a 300k-invoice store (measured): this transaction
+  // gets 5 minutes per statement instead of the pool's default limit (src/lib/db.ts).
+  await db.query("SET LOCAL statement_timeout = '300s'");
   const { rows: r } = await db.query('SELECT public.import_batch($1, $2, $3::jsonb) AS r', [kind, key, JSON.stringify(rows)]);
   return r[0].r;
 }

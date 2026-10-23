@@ -47,6 +47,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // pages only: not static files, not the public opt-out link, not provider webhooks
-  matcher: ['/((?!_next/|api/webhooks/|u/|favicon.ico).*)'],
+  // pages only: not static files or fonts, not the public opt-out link, not provider webhooks
+  matcher: ['/((?!_next/|api/webhooks/|u/|fonts/|favicon.ico).*)'],
 };

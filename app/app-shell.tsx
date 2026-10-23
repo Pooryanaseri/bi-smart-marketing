@@ -44,7 +44,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 }
 
 interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean }
-// `advanced`: rarely needed here (no web shop yet, technical model details); folded away, still one click off
+// `advanced`: pages this kind of store rarely needs (the layout's `folded`, from the business profile, 0093);
+// folded away, still one click off
 const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'نمای کلی', items: [
     { href: '/', label: 'داشبورد', icon: 'home' },
@@ -67,6 +68,9 @@ const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
     { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
   ] },
+  { title: 'سایت', items: [
+    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
+  ] },
   { title: 'مدیریت', items: [
     { href: '/accounting', label: 'حسابداری', icon: 'book' },
     { href: '/import', label: 'ورود داده', icon: 'upload' },
@@ -74,17 +78,26 @@ const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
     { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
   ] },
   { title: 'پیشرفته', advanced: true, items: [
-    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
     { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },
   ] },
 ];
 
+/** The menu for this store: folded pages move from their group into «پیشرفته»; a group left empty is not shown. */
+function navFor(folded: string[]) {
+  const fold = new Set(folded);
+  const moved = NAV.flatMap((g) => (g.advanced ? [] : g.items.filter((i) => fold.has(i.href))));
+  return NAV.map((g) => (g.advanced
+    ? { ...g, items: [...moved, ...g.items.filter((i) => !moved.includes(i))] }
+    : { ...g, items: g.items.filter((i) => !fold.has(i.href)) }))
+    .filter((g) => g.items.length > 0);
+}
+
 const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
 
-function Nav({ path, isOwner }: { path: string; isOwner: boolean }) {
+function Nav({ path, isOwner, folded }: { path: string; isOwner: boolean; folded: string[] }) {
   return (
     <nav aria-label="منوی اصلی" className="nav">
-      {NAV.map((g) => {
+      {navFor(folded).map((g) => {
         const links = g.items.filter((i) => !i.ownerOnly || isOwner).map((i) => {
           const active = isActive(path, i.href);
           return (
@@ -118,7 +131,9 @@ function Brand({ storeName }: { storeName: string }) {
   );
 }
 
-export function AppShell({ storeName, isOwner, notice, children }: { storeName: string; isOwner: boolean; notice?: ReactNode; children: ReactNode }) {
+export function AppShell({ storeName, isOwner, folded, askProfile, notice, children }: {
+  storeName: string; isOwner: boolean; folded: string[]; askProfile: boolean; notice?: ReactNode; children: ReactNode;
+}) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
@@ -134,7 +149,7 @@ export function AppShell({ storeName, isOwner, notice, children }: { storeName: 
     <div className="app">
       <aside className="sidebar">
         <Brand storeName={storeName} />
-        <Nav path={path} isOwner={isOwner} />
+        <Nav path={path} isOwner={isOwner} folded={folded} />
       </aside>
       <header className="appbar">
         <Brand storeName={storeName} />
@@ -149,9 +164,18 @@ export function AppShell({ storeName, isOwner, notice, children }: { storeName: 
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
         </div>
-        <Nav path={path} isOwner={isOwner} />
+        <Nav path={path} isOwner={isOwner} folded={folded} />
       </div>
-      <div className="app-main">{notice}{children}</div>
+      <div className="app-main">
+        {notice}
+        {askProfile && path === '/' && (
+          <p className="notice profile-ask">
+            نوع کسب‌وکارتان را مشخص کنید تا آستانه‌ها، منو و لحن پیام‌ها متناسب با فروشگاه شما شود (دو دقیقه).{' '}
+            <Link href="/settings#profile-h">مشخص کردن نوع کسب‌وکار</Link>
+          </p>
+        )}
+        {children}
+      </div>
     </div>
   );
 }

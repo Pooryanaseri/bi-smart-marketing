@@ -15,7 +15,8 @@ import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
-import { createShopIntegration, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
+import { parseProfileForm } from '@/lib/business-profile.mjs';
+import { applyBusinessProfile, createShopIntegration, decideCalibration, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
@@ -216,6 +217,37 @@ async function decideCorrectionAction_(formData: FormData) {
   revalidatePath('/uplift');
   backToToday(formData);
   redirect('/uplift#corr-h');
+}
+
+const PROFILE_ERR: Record<string, string> = {
+  industry: 'نوع کسب‌وکار را انتخاب کنید.', cycle: 'فاصله خرید دوباره مشتری نامعتبر است.', channels: 'کانال فروش نامعتبر است.',
+  customerType: 'نوع مشتری نامعتبر است.', avgTicket: 'میانگین مبلغ هر خرید باید عدد مثبت (تومان) باشد؛ اگر نمی‌دانید خالی بگذارید.',
+};
+
+/** Owner: what kind of store this is (migration 0093); «apply» also writes the industry's starting thresholds. */
+async function businessProfileAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نوع کسب‌وکار را تعیین می‌کند.');
+  const r = parseProfileForm((k) => (formData.get(k) == null ? null : String(formData.get(k))), (k) => formData.getAll(k).map(String));
+  if (r.error !== undefined) throw new Error(PROFILE_ERR[r.error]);
+  await withTenant(claims, (db) => applyBusinessProfile(db, r.profile, formData.get('apply') === 'preset'));
+  revalidatePath('/', 'layout');
+  redirect('/settings#profile-h');
+}
+
+/** Owner: a threshold change measured from the store's own sales (migration 0094); a rejection needs a reason. */
+async function decideCalibrationAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره تغییر آستانه‌ها تصمیم می‌گیرد.');
+  const id = String(formData.get('calibrationId') ?? '');
+  const approve = String(formData.get('decision') ?? '') === 'approve';
+  const note = String(formData.get('note') ?? '').trim().slice(0, 500) || null;
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  if (!approve && !note) throw new Error('رد پیشنهاد دلیل لازم دارد.');
+  await withTenant(claims, (db) => decideCalibration(db, id, approve, note));
+  revalidatePath('/settings');
+  backToToday(formData);
+  redirect('/settings#calib-h');
 }
 
 /** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
@@ -580,6 +612,8 @@ export async function decideCorrectionAction(formData: FormData) { return guarde
 export async function deliverySettingsAction(formData: FormData) { return guarded(() => deliverySettingsAction_(formData)); }
 export async function budgetAction(formData: FormData) { return guarded(() => budgetAction_(formData)); }
 export async function costSettingsAction(formData: FormData) { return guarded(() => costSettingsAction_(formData)); }
+export async function businessProfileAction(formData: FormData) { return guarded(() => businessProfileAction_(formData)); }
+export async function decideCalibrationAction(formData: FormData) { return guarded(() => decideCalibrationAction_(formData)); }
 export async function ownerNotifyAction(formData: FormData) { return guarded(() => ownerNotifyAction_(formData)); }
 export async function createShopAction(formData: FormData) { return guarded(() => createShopAction_(formData)); }
 export async function shopIntegrationAction(formData: FormData) { return guarded(() => shopIntegrationAction_(formData)); }

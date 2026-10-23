@@ -5,20 +5,20 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faInt, faTomanCompact } from '@/lib/format';
 import { getInbox, type InboxItem } from '@/modules/today';
-import { decideBundleAction, decideCampaignAction, decideCorrectionAction, decideReferralAction, decideSuggestionAction } from '../actions';
+import { decideBundleAction, decideCalibrationAction, decideCampaignAction, decideCorrectionAction, decideReferralAction, decideSuggestionAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 const KIND_FA: Record<InboxItem['kind'], string> = {
-  campaign: 'کمپین', suggestion: 'پیشنهاد', bundle: 'باندل', correction: 'اصلاح خودکار', referral: 'معرفی', alert: 'هشدار',
+  campaign: 'کمپین', suggestion: 'پیشنهاد', bundle: 'باندل', correction: 'اصلاح خودکار', calibration: 'تنظیم آستانه', referral: 'معرفی', alert: 'هشدار',
 };
 
 /** One decision form per kind; every form returns here (back=/today). A rejection needs a reason. */
 function Decide({ item }: { item: InboxItem }) {
   const action = { campaign: decideCampaignAction, suggestion: decideSuggestionAction, bundle: decideBundleAction,
-    correction: decideCorrectionAction, referral: decideReferralAction, alert: null }[item.kind];
+    correction: decideCorrectionAction, calibration: decideCalibrationAction, referral: decideReferralAction, alert: null }[item.kind];
   if (!action) return null;
-  const idField = { campaign: 'campaignId', suggestion: 'suggestionId', bundle: 'bundleId', correction: 'correctionId', referral: 'referralId', alert: '' }[item.kind];
+  const idField = { campaign: 'campaignId', suggestion: 'suggestionId', bundle: 'bundleId', correction: 'correctionId', calibration: 'calibrationId', referral: 'referralId', alert: '' }[item.kind];
   return (
     <form action={action} className="inline-form today-actions">
       <input type="hidden" name={idField} value={item.id} />

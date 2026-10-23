@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { readFlash } from '@/lib/flash';
+import { foldedPages } from '@/lib/business-profile.mjs';
 import { AppShell } from './app-shell';
 import { FlashNotice } from './flash-notice';
 import './globals.css';
@@ -15,12 +16,17 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ storeName: string; isOwner: boolean } | null> {
+async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; hasProfile: boolean } | null> {
   const claims = await getSessionClaims();
   if (!claims) return null;
   try {
-    const name = await withTenant(claims, async (db) => (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name);
-    return name ? { storeName: name, isOwner: claims.seller_role === 'owner' } : null;
+    // the menu follows the kind of store (0093): pages it rarely needs fold into «پیشرفته»
+    const r = await withTenant(claims, async (db) => (await db.query(`SELECT s.name, to_jsonb(p) AS profile
+      FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0]);
+    return r?.name ? {
+      storeName: r.name, isOwner: claims.seller_role === 'owner',
+      folded: foldedPages(r.profile).map((f) => f.href), hasProfile: r.profile != null,
+    } : null;
   } catch {
     return null;                                             // the page itself reports a database problem
   }
@@ -37,7 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         {f
-          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} askProfile={f.isOwner && !f.hasProfile} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

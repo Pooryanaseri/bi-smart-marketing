@@ -1,12 +1,13 @@
 import type { PoolClient } from 'pg';
 import { faDec, faInt } from '@/lib/format';
 import { TRIGGER_LABEL } from '@/modules/action-engine';
+import { calibrationText, listCalibrations } from '@/modules/settings';
 
 /**
  * "Today": every decision waiting for the owner and every alert, in one list (GR-07 approvals in one place).
  * Decisions first, by expected incremental net profit; then alerts. Each item carries its evidence (GR-09).
  */
-export type InboxKind = 'campaign' | 'suggestion' | 'bundle' | 'correction' | 'referral' | 'alert';
+export type InboxKind = 'campaign' | 'suggestion' | 'bundle' | 'correction' | 'calibration' | 'referral' | 'alert';
 export interface InboxItem {
   kind: InboxKind;
   id: string;
@@ -55,6 +56,11 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
     items.push({ kind: 'correction', id: k.id, link: '/uplift#corr-h', decidable: true, expectedProfit: null,
       title: k.kind === 'uplift_cap' ? 'اصلاح خودکار: پایین آوردن سقف اثر فرضی' : 'اصلاح خودکار: توقف یک هدف برای یک سگمنت',
       detail: k.kind === 'uplift_cap' ? `از ${faDec(k.current_value)} به ${faDec(k.proposed_value)} واحد درصد` : `${k.stratum?.objective ?? ''} × ${k.stratum?.segment ?? ''}` });
+  }
+  for (const p of (await listCalibrations(db)).filter((x) => x.status === 'pending')) {
+    const t = calibrationText(p);
+    items.push({ kind: 'calibration', id: p.id, link: '/settings#calib-h', decidable: true, expectedProfit: null,
+      title: `تنظیم از روی داده: ${t.title}`, detail: `${t.change} · ${t.evidence}` });
   }
   const refs = (await db.query(`SELECT r.id, r.referee_id, r.fraud_score, r.fraud_reasons FROM public.referral_logs r WHERE r.status = 'review' ORDER BY r.created_at`)).rows;
   for (const r of refs) {

@@ -4,8 +4,9 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
-import { getBudgetStatus, getCostSettings, getMarketingSettings, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { budgetAction, costSettingsAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
+import { calibrationText, getActualAov, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
+import { budgetAction, businessProfileAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,9 +26,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const costErr = COST_ERR[(await searchParams).cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b, shops, cost } = await withTenant(claims, async (db) => ({
-    s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
-  }));
+  const { s, b, shops, cost, profile, aov, compare, calib } = await withTenant(claims, async (db) => {
+    const profile = await getBusinessProfile(db);
+    return {
+      s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
+      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db),
+    };
+  });
+  const pending = compare.filter((c) => c.current !== c.preset);
   const master = process.env.SHOP_WEBHOOK_MASTER_KEY;
   const webhooksOn = process.env.SHOP_WEBHOOKS_ENABLED === 'true' && !!master && master.length >= 32;
   const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
@@ -36,11 +42,125 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>تنظیمات بازاریابی</h1>
-          <div className="muted">زمان ارسال، استراحت مشتری و گروه کنترل · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
+          <h1>تنظیمات</h1>
+          <div className="muted">نوع کسب‌وکار، زمان ارسال، استراحت مشتری و هزینه‌ها · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
         </div>
         <div className="topbar-actions"><Link href="/uplift" className="btn">اثر کمپین‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
+
+      <section className="section" aria-labelledby="profile-h">
+        <div className="section-head"><h2 id="profile-h">نوع کسب‌وکار</h2>
+          <span className="muted">{profile ? INDUSTRIES[profile.industry_key] : 'هنوز مشخص نشده'}</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <p className="muted" style={{ margin: 0 }}>
+            با این چند پاسخ، آستانه‌های تحلیل (مثلاً بعد از چند روز بی‌خریدی مشتری «ریزش‌کرده» است یا کالا «راکد»)، منو و لحن پیام‌ها
+            متناسب با فروشگاه شما می‌شود. این مقادیر شروع کار است؛ وقتی داده کافی جمع شد، سامانه از روی فروش خود شما مقدار دقیق‌تر پیشنهاد می‌دهد
+            (<a href="#calib-h">پیشنهادهای تنظیم خودکار</a>) و تصمیم با شماست.
+          </p>
+          <form action={businessProfileAction} style={{ display: 'grid', gap: 12, maxInlineSize: 560 }}>
+            <label style={{ display: 'grid', gap: 4 }}>چه می‌فروشید؟
+              <select name="industry" defaultValue={profile?.industry_key ?? ''} required disabled={!owner}>
+                <option value="" disabled>انتخاب کنید</option>
+                {Object.entries(INDUSTRIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <fieldset style={{ display: 'grid', gap: 4, border: 0, padding: 0, margin: 0 }}>
+              <legend>کجا می‌فروشید؟ (هر چند مورد)</legend>
+              <div className="inline-form">
+                {Object.entries(CHANNELS).map(([k, v]) => (
+                  <label key={k}><input type="checkbox" name="channels" value={k} defaultChecked={profile?.sales_channels.includes(k) ?? false} disabled={!owner} /> {v}</label>
+                ))}
+              </div>
+            </fieldset>
+            <label style={{ display: 'grid', gap: 4 }}>یک مشتری معمولاً هر چند وقت دوباره می‌خرد؟
+              <select name="cycle" defaultValue={profile?.purchase_cycle ?? ''} disabled={!owner}>
+                <option value="">نمی‌دانم (معمول این صنف)</option>
+                {Object.entries(CYCLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <label style={{ display: 'grid', gap: 4 }}>میانگین مبلغ هر خرید به نظر شما (تومان؛ اختیاری)
+              <input name="avgTicket" inputMode="numeric" defaultValue={profile?.avg_ticket == null ? '' : String(profile.avg_ticket)} placeholder="نمی‌دانم" disabled={!owner} />
+              {aov.aov != null && <span className="muted">میانگین واقعی {faInt(aov.orders)} فاکتور معتبر ۹۰ روز اخیر: {faTomanCompact(aov.aov)}</span>}
+            </label>
+            <label style={{ display: 'grid', gap: 4 }}>مشتریانتان چه کسانی هستند؟
+              <select name="customerType" defaultValue={profile?.customer_type ?? 'consumer'} disabled={!owner}>
+                {Object.entries(CUSTOMER_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <div className="inline-form">
+              <label><input type="checkbox" name="hasInventory" defaultChecked={profile?.has_inventory ?? true} disabled={!owner} /> کالا در انبار نگه می‌دارم</label>
+              <label><input type="checkbox" name="seasonal" defaultChecked={profile?.seasonal ?? false} disabled={!owner} /> فروشم فصلی است (مثلاً شب عید چند برابر)</label>
+            </div>
+            {owner ? (
+              <div className="inline-form">
+                <button type="submit" name="apply" value="profile" className="btn">فقط ذخیره پاسخ‌ها</button>
+                <button type="submit" name="apply" value="preset" className="btn btn-primary">ذخیره و اعمال مقادیر پیشنهادی این صنف</button>
+              </div>
+            ) : <p className="muted" style={{ margin: 0 }}>فقط مالک فروشگاه می‌تواند این پاسخ‌ها را تغییر دهد.</p>}
+          </form>
+          {profile && (
+            <>
+              <div className="table-wrap">
+                <table>
+                  <caption className="muted">آستانه‌های فعلی و مقدار پیشنهادی برای «{INDUSTRIES[profile.industry_key]}، خرید دوباره {CYCLES[profile.purchase_cycle]}»
+                    {profile.purchase_cycle === DEFAULT_CYCLE[profile.industry_key] ? ' (معمول این صنف)' : ''}</caption>
+                  <thead><tr><th scope="col">تنظیم</th><th scope="col">الان</th><th scope="col">پیشنهاد این صنف</th></tr></thead>
+                  <tbody>
+                    {compare.map((c) => (
+                      <tr key={c.param}><td>{SETTING_LABELS[c.param]}</td><td>{faInt(c.current)}</td>
+                        <td>{c.current === c.preset ? 'همان' : <b>{faInt(c.preset)}</b>}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>
+                {pending.length ? `${faInt(pending.length)} تنظیم با مقدار پیشنهادی این صنف فرق دارد؛ با «ذخیره و اعمال» یکجا عوض می‌شوند.` : 'همه تنظیم‌ها با مقدار پیشنهادی این صنف یکی است.'}
+                {profile.preset_applied_at && <> آخرین اعمال: {faDate(profile.preset_applied_at.slice(0, 10))}.</>}
+                {' '}مقادیر پیشنهادی برآورد مهندسی برای این نوع فروشگاه است، نه اندازه‌گیری؛ هر تغییر در سابقه ممیزی ثبت می‌شود.
+              </p>
+              {foldedPages(profile).length > 0 && (
+                <p className="muted" style={{ margin: 0 }}>در منو زیر «پیشرفته» رفته‌اند (حذف نشده‌اند): {foldedPages(profile).map((f) => `${f.label} (${f.why})`).join('، ')}.</p>
+              )}
+            </>
+          )}
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="calib-h">
+        <div className="section-head"><h2 id="calib-h">پیشنهادهای تنظیم خودکار</h2>
+          <span className="muted">{calib.some((c) => c.status === 'pending') ? `${faInt(calib.filter((c) => c.status === 'pending').length)} پیشنهاد منتظر تصمیم` : 'پیشنهادی منتظر نیست'}</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <p className="muted" style={{ margin: 0 }}>
+            هر شب سامانه از فروش خود شما می‌سنجد مشتریانتان واقعاً هر چند وقت برمی‌گردند و کالاهایتان چقدر بین دو فروش می‌مانند.
+            اگر نتیجه دست‌کم ۲۰٪ با تنظیم فعلی فرق کند و داده کافی باشد (دست‌کم ۱۰۰ نمونه)، اینجا پیشنهاد می‌شود. تا تأیید نکنید چیزی عوض نمی‌شود؛
+            پیشنهادی که رد کنید تا ۹۰ روز دوباره مطرح نمی‌شود.
+          </p>
+          {calib.length === 0 ? <p className="muted" style={{ margin: 0 }}>هنوز پیشنهادی ساخته نشده است (داده کافی نیست یا تنظیم فعلی با داده شما می‌خواند).</p> : (
+            <ul className="today-list">
+              {calib.map((c) => {
+                const t = calibrationText(c);
+                return (
+                  <li key={c.id} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+                    <div><b>{t.title}</b> · <span className={`badge ${c.status === 'pending' ? 'info' : c.status === 'approved' ? 'success' : 'warning'}`}>
+                      {c.status === 'pending' ? 'منتظر تصمیم' : c.status === 'approved' ? 'تأیید و اعمال شد' : 'رد شد'}</span></div>
+                    <div>{t.change}</div>
+                    <div className="muted">{t.evidence} (سنجش {faDate(c.as_of)})</div>
+                    {c.decision_note && <div className="muted">دلیل: {c.decision_note}</div>}
+                    {c.status === 'pending' && owner && (
+                      <form action={decideCalibrationAction} className="inline-form">
+                        <input type="hidden" name="calibrationId" value={c.id} />
+                        <input name="note" placeholder="دلیل (برای رد لازم)" aria-label={`دلیل تصمیم: ${t.title}`} maxLength={500} />
+                        <button type="submit" name="decision" value="approve" className="btn btn-primary">تأیید و اعمال</button>
+                        <button type="submit" name="decision" value="reject" className="btn">رد</button>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div></div>
+      </section>
 
       {!s ? <p className="notice">تنظیمات پیام‌رسانی برای این فروشگاه ساخته نشده است.</p> : (
         <>

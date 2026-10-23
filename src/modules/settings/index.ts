@@ -1,4 +1,6 @@
 import type { PoolClient } from 'pg';
+import { SETTING_DEFAULTS } from '@/lib/business-profile.mjs';
+import { faDec, faInt } from '@/lib/format';
 
 /** Marketing settings the owner can change (messaging_settings; RLS lets only the owner update). */
 export interface MarketingSettings {
@@ -105,4 +107,81 @@ export async function createShopIntegration(db: PoolClient, kind: string, name: 
 /** enabled null = keep the current state (key rotation). */
 export async function setShopIntegration(db: PoolClient, id: string, enabled: boolean | null, rotate: boolean) {
   await db.query('SELECT public.set_shop_integration($1, $2, $3)', [id, enabled, rotate]);
+}
+
+/** What kind of store this is (migration 0093): the owner's answers; null until they are given. */
+export interface StoreProfile {
+  industry_key: string; sales_channels: string[]; purchase_cycle: string; avg_ticket: number | null;
+  has_inventory: boolean; customer_type: string; seasonal: boolean; preset_applied_at: string | null;
+}
+
+export async function getBusinessProfile(db: PoolClient): Promise<StoreProfile | null> {
+  return (await db.query(`SELECT industry_key, sales_channels, purchase_cycle, avg_ticket::float8 AS avg_ticket, has_inventory,
+      customer_type, seasonal, preset_applied_at::text FROM public.business_profiles LIMIT 1`)).rows[0] ?? null;
+}
+
+/** The average valid invoice of the last 90 days, next to the owner's estimate. */
+export async function getActualAov(db: PoolClient): Promise<{ aov: number | null; orders: number }> {
+  const r = (await db.query(`SELECT avg(total_amount)::float8 AS aov, count(*)::int AS orders FROM public.v_valid_invoices
+    WHERE purchased_at >= now() - interval '90 days'`)).rows[0];
+  return { aov: r?.aov ?? null, orders: r?.orders ?? 0 };
+}
+
+export interface ProfileChange { param: string; from: number | null; to: number | null }
+
+/** Owner only (the function checks). With applyPreset the industry's starting thresholds are written; returns what changed. */
+export async function applyBusinessProfile(db: PoolClient, profile: object, applyPreset: boolean): Promise<ProfileChange[]> {
+  return (await db.query('SELECT public.apply_business_profile($1::jsonb, $2) AS r', [JSON.stringify(profile), applyPreset])).rows[0].r.changes;
+}
+
+/** The store's current thresholds next to its industry's starting values: what «apply» would change. */
+export async function getPresetComparison(db: PoolClient, p: StoreProfile): Promise<{ param: string; current: number; preset: number }[]> {
+  const preset: Record<string, number> = (await db.query('SELECT app.industry_preset($1, $2) AS p', [p.industry_key, p.purchase_cycle])).rows[0].p;
+  const row = (await db.query(`SELECT ${Object.keys(SETTING_DEFAULTS).join(', ')} FROM public.analytics_settings LIMIT 1`)).rows[0] ?? {};
+  const stock = ['dead_stock_days', 'velocity_window_days', 'restock_cover_days'];
+  return Object.keys(SETTING_DEFAULTS).filter((k) => k in preset && (p.has_inventory || !stock.includes(k)))
+    .map((k) => ({ param: k, current: Number(row[k] ?? SETTING_DEFAULTS[k]), preset: Number(preset[k]) }));
+}
+
+/** A threshold change measured from the store's own sales (migration 0094), waiting for the owner. */
+export interface CalibrationProposal {
+  id: string; kind: 'recency' | 'dead_stock'; as_of: string; status: string;
+  current_values: Record<string, number>; proposed_values: Record<string, number>;
+  evidence: { gaps: number; customers?: number; products?: number; p50: number; p80?: number; p95: number; share_beyond_current: number | null; window_days: number };
+  decided_at: string | null; decision_note: string | null;
+}
+
+export async function listCalibrations(db: PoolClient): Promise<CalibrationProposal[]> {
+  return (await db.query(`SELECT id, kind, as_of::text, status, current_values, proposed_values, evidence, decided_at::text, decision_note
+    FROM public.calibration_proposals WHERE status <> 'superseded' ORDER BY (status = 'pending') DESC, created_at DESC LIMIT 6`)).rows;
+}
+
+export async function decideCalibration(db: PoolClient, id: string, approve: boolean, note: string | null) {
+  await db.query('SELECT public.decide_calibration($1, $2, $3)', [id, approve, note]);
+}
+
+const day = (n: number) => `${faInt(n)} روز`;
+
+/** The proposal in plain words: what changes, and the numbers it rests on (GR-09). */
+export function calibrationText(p: CalibrationProposal): { title: string; change: string; evidence: string } {
+  const e = p.evidence, c = p.current_values, v = p.proposed_values;
+  const beyond = e.share_beyond_current == null ? null : faDec(Number(e.share_beyond_current) * 100);
+  if (p.kind === 'recency') {
+    return {
+      title: 'آستانه‌های فعال / در خطر / ریزش‌کرده از روی خرید مشتریان شما',
+      change: `از ${day(c.r_recent_days)} / ${day(c.r_at_risk_days)} / ${day(c.r_churned_days)} به ${day(v.r_recent_days)} / ${day(v.r_at_risk_days)} / ${day(v.r_churned_days)}`,
+      evidence: `${faInt(e.gaps)} بار خرید دوباره از ${faInt(e.customers ?? 0)} مشتری در ${faInt(e.window_days)} روز گذشته (فقط فاکتورهای معتبر):`
+        + ` نیمی از مشتریان تا ${day(e.p50)} بعد دوباره خریده‌اند، ۸۰٪ تا ${day(e.p80 ?? 0)} و ۹۵٪ تا ${day(e.p95)}.`
+        + (beyond == null ? '' : ` با آستانه فعلی ریزش، ${beyond}٪ از بازگشت‌ها بعد از «ریزش‌کرده» شدن مشتری اتفاق افتاده است.`)
+        + ' مشتری‌ای که هنوز برنگشته در این شمارش نیست، پس عدد واقعی کمی بیشتر است.',
+    };
+  }
+  return {
+    title: 'کالای راکد از روی فاصله فروش کالاهای شما',
+    change: `از ${day(c.dead_stock_days)} بدون فروش به ${day(v.dead_stock_days)}`,
+    evidence: `${faInt(e.gaps)} فاصله بین دو روز فروش، از ${faInt(e.products ?? 0)} کالا در ${faInt(e.window_days)} روز گذشته (فقط فاکتورهای معتبر):`
+      + ` میانه ${day(e.p50)} و ۹۵٪ کمتر از ${day(e.p95)}؛ کالایی که بیش از این نفروخته، به احتمال زیاد واقعاً راکد است.`
+      + (beyond == null ? '' : ` با آستانه فعلی، ${beyond}٪ فاصله‌ها از آن بیشتر بوده است.`)
+      + ' این عدد از کالاهای پرفروش‌تر بیشتر اثر می‌گیرد؛ برای کالای کم‌فروش آن را با تجربه خودتان بسنجید.',
+  };
 }

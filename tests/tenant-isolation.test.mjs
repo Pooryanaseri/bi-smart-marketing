@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
-import { asClaims, client, expectSqlError, TENANT_TABLES, tenant } from './helpers.mjs';
+import { asClaims, client, expectSqlError, ownerOf, TENANT_TABLES, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -17,7 +17,8 @@ after(() => db.end());
 test('every tenant table: A sees exactly its own rows and none of B', async () => {
   for (const t of TENANT_TABLES) {
     const own = await db.query(`SELECT count(*)::int AS n FROM public.${t} WHERE seller_id = $1`, [A]);
-    const seen = await asClaims(db, tenant(A), () =>
+    // as the owner: some tables (the ledger) are owner-only, so a staff session would see fewer rows by design
+    const seen = await asClaims(db, ownerOf(A), () =>
       db.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE seller_id <> $1)::int AS foreign_rows FROM public.${t}`, [A])
     );
     assert.equal(seen.rows[0].n, own.rows[0].n, `${t}: visible rows`);

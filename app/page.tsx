@@ -109,37 +109,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <main className="shell">
       <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden>ه</div>
-          <div>
-            <h1>{data.sellerName}</h1>
-            <div className="muted">هوش تجاری · تحلیل تا {faDate(asOf)} · فقط فاکتورهای معتبر</div>
-            <div className={stale ? 'badge warning' : 'muted'} style={{ marginBlockStart: 4 }}>
-              {source.kind === 'snapshot'
-                ? `${stale ? 'هشدار: ' : ''}داده‌های تحلیلی از عکس شبانه ${faDate(source.asOf)}، محاسبه‌شده در ${faDateTime(source.computedAt)}`
-                : 'محاسبه زنده (هنوز عکس شبانه‌ای ساخته نشده است)'}
-            </div>
+        <div>
+          <h1>داشبورد {data.sellerName}</h1>
+          <div className="muted">تحلیل تا {faDate(asOf)} · فقط فاکتورهای معتبر</div>
+          <div className={stale ? 'badge warning' : 'muted'} style={{ marginBlockStart: 4 }}>
+            {source.kind === 'snapshot'
+              ? `${stale ? 'هشدار: ' : ''}داده‌های تحلیلی از عکس شبانه ${faDate(source.asOf)}، محاسبه‌شده در ${faDateTime(source.computedAt)}`
+              : 'محاسبه زنده (هنوز عکس شبانه‌ای ساخته نشده است)'}
           </div>
         </div>
+        {/* every page is in the side menu; the two daily actions stay at hand */}
         <div className="topbar-actions">
           <Link href="/today" className="btn btn-primary">امروز چه کنم؟</Link>
           <Link href="/inquiries" className="btn">ثبت استعلام</Link>
-          <Link href="/kpi" className="btn">شاخص‌ها (KPI)</Link>
-          <Link href="/returns" className="btn">مرجوعی‌ها</Link>
-          <Link href="/carts" className="btn">سبدهای نیمه‌کاره</Link>
-          <Link href="/forecast" className="btn">پیش‌بینی فروش</Link>
-          <Link href="/basket" className="btn">سبد و باندل</Link>
-          <Link href="/uplift" className="btn">اثر کمپین‌ها</Link>
-          <Link href="/competitors" className="btn">قیمت رقبا</Link>
-          <Link href="/models" className="btn">مدل‌ها</Link>
-          <Link href="/accounting" className="btn">حسابداری</Link>
-          <Link href="/calendar" className="btn">تقویم</Link>
-          <Link href="/settings" className="btn">تنظیمات</Link>
-          <Link href="/import" className="btn">ورود داده</Link>
-          {claims.seller_role === 'owner' && <Link href="/status" className="btn">وضعیت سامانه</Link>}
-          <form action="/api/logout" method="post">
-            <button className="btn" type="submit">خروج</button>
-          </form>
         </div>
       </header>
 

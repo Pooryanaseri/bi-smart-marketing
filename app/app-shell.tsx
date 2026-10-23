@@ -1,0 +1,149 @@
+'use client';
+// The signed-in frame of every page: a side navigation on wide screens, a top bar with a slide-in menu on phones.
+// Public pages (an opt-out link /u/..., sign-in) render bare.
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState, type ReactNode } from 'react';
+
+type IconName = 'home' | 'today' | 'kpi' | 'inquiry' | 'cart' | 'return' | 'users' | 'trend' | 'uplift' | 'basket' | 'repeat'
+  | 'calendar' | 'tag' | 'scale' | 'model' | 'book' | 'upload' | 'settings' | 'status' | 'logout' | 'menu' | 'close';
+
+// 24x24 stroke icons (decorative: every link also carries its text)
+const PATHS: Record<IconName, string> = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  today: 'M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  kpi: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  inquiry: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01',
+  cart: 'M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+  return: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  uplift: 'M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
+  basket: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+  repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
+  calendar: 'M4 5h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM16 3v4M8 3v4M3 10h18',
+  tag: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
+  scale: 'M12 3v18M5 7h14M5 7l-3 7a4 4 0 0 0 6 0zM19 7l-3 7a4 4 0 0 0 6 0zM8 21h8',
+  model: 'M9 3h6M12 3v4M5 9h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM9 14h.01M15 14h.01',
+  book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5',
+  upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7.3 19.6l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.3 14H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7.3l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.3V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.7 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  status: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  close: 'M18 6 6 18M6 6l12 12',
+};
+
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false" className={`icon icon-${name}`}>
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean }
+const NAV: { title: string; items: NavItem[] }[] = [
+  { title: 'نمای کلی', items: [
+    { href: '/', label: 'داشبورد', icon: 'home' },
+    { href: '/today', label: 'امروز چه کنم؟', icon: 'today' },
+    { href: '/kpi', label: 'شاخص‌ها', icon: 'kpi' },
+  ] },
+  { title: 'مشتری و فروش', items: [
+    { href: '/inquiries', label: 'استعلام‌ها', icon: 'inquiry' },
+    { href: '/carts', label: 'سبدهای نیمه‌کاره', icon: 'cart' },
+    { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
+    { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
+    { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
+  ] },
+  { title: 'بازاریابی', items: [
+    { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
+    { href: '/basket', label: 'سبد و باندل', icon: 'basket' },
+    { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
+    { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
+  ] },
+  { title: 'کالا و قیمت', items: [
+    { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
+    { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
+    { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },
+  ] },
+  { title: 'مدیریت', items: [
+    { href: '/accounting', label: 'حسابداری', icon: 'book' },
+    { href: '/import', label: 'ورود داده', icon: 'upload' },
+    { href: '/settings', label: 'تنظیمات', icon: 'settings' },
+    { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
+  ] },
+];
+
+const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
+
+function Nav({ path, isOwner }: { path: string; isOwner: boolean }) {
+  return (
+    <nav aria-label="منوی اصلی" className="nav">
+      {NAV.map((g) => (
+        <div key={g.title} className="nav-group">
+          <div className="nav-title">{g.title}</div>
+          {g.items.filter((i) => !i.ownerOnly || isOwner).map((i) => {
+            const active = isActive(path, i.href);
+            return (
+              <Link key={i.href} href={i.href} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+                <Icon name={i.icon} /><span>{i.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+      <form action="/api/logout" method="post" className="nav-logout">
+        <button type="submit" className="nav-link"><Icon name="logout" /><span>خروج</span></button>
+      </form>
+    </nav>
+  );
+}
+
+function Brand({ storeName }: { storeName: string }) {
+  return (
+    <Link href="/" className="app-brand">
+      <span className="brand-mark" aria-hidden>ه</span>
+      <span className="app-brand-text"><strong>{storeName}</strong><small>هوش تجاری فروشگاه</small></span>
+    </Link>
+  );
+}
+
+export function AppShell({ storeName, isOwner, children }: { storeName: string; isOwner: boolean; children: ReactNode }) {
+  const path = usePathname() ?? '/';
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  if (path.startsWith('/u/') || path.startsWith('/login')) return <>{children}</>;
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <Brand storeName={storeName} />
+        <Nav path={path} isOwner={isOwner} />
+      </aside>
+      <header className="appbar">
+        <Brand storeName={storeName} />
+        <Link href="/today" className="btn btn-primary appbar-today"><Icon name="today" size={18} /><span>امروز</span></Link>
+        <button type="button" className="appbar-menu" aria-expanded={open} aria-controls="drawer" onClick={() => setOpen(true)}>
+          <Icon name="menu" /><span className="sr-only">منو</span>
+        </button>
+      </header>
+      {open && <div className="drawer-backdrop" onClick={() => setOpen(false)} aria-hidden />}
+      <div id="drawer" className={`drawer${open ? ' open' : ''}`} role="dialog" aria-modal="true" aria-label="منو" hidden={!open}>
+        <div className="drawer-head">
+          <Brand storeName={storeName} />
+          <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
+        </div>
+        <Nav path={path} isOwner={isOwner} />
+      </div>
+      <div className="app-main">{children}</div>
+    </div>
+  );
+}

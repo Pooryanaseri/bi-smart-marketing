@@ -88,8 +88,12 @@ export default async function CompetitorsPage() {
         </div></div>
       </section>
 
-      <section className="section" aria-labelledby="conn-h">
-        <div className="section-head"><h2 id="conn-h">اتصال‌های خودکار</h2>
+      {/* automatic checks need a competitor with an official JSON API, which shops selling on Instagram rarely have:
+          folded away unless a connection is on (the kill switch then stays in sight) */}
+      <details className="advanced" open={d.connectors.some((c) => c.enabled) || undefined}>
+        <summary><h2 id="conn-h">پیشرفته: اتصال خودکار به API رقبا</h2></summary>
+        <div className="section-head">
+          <span className="muted">فقط اگر رقیبی API رسمی دارد؛ ثبت دستی قیمت در بالا برای بیشتر فروشگاه‌ها کافی است.</span>
           <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (کلید قطع اضطراری)</button></form></div>
         <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت. وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا) و از اپراتور پلتفرم بخواهید آن را به فروشگاه شما و میزبان API متصل کند، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید. Ghost Shopper پیاده نشده است.</p>
         {d.connectors.length > 0 && (
@@ -125,7 +129,7 @@ export default async function CompetitorsPage() {
             </form>
           </div></div>
         )}
-      </section>
+      </details>
     </main>
   );
 }

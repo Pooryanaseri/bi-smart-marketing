@@ -35,7 +35,7 @@ const INCENTIVE_FA: Record<string, string> = {
 
 function consentSummary(c: { consent_sms: boolean; consent_email: boolean; archived: boolean }): string {
   if (c.archived) return 'خارج از بازاریابی';
-  const on = (['sms', 'email'] as ConsentChannel[]).filter((ch) => (ch === 'sms' ? c.consent_sms : c.consent_email));
+  const on = (['sms', 'email'] as ConsentChannel[]).filter((ch) => (ch === 'sms' ? c.consent_sms : c.consent_email));  // an old email consent still shows
   return on.length ? `رضایت پیام: ${on.map((ch) => CHANNEL_LABEL[ch]).join(' و ')}` : 'بدون رضایت پیام';
 }
 
@@ -103,7 +103,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <div className="section-head"><h2 id="consent-h">رضایت دریافت پیام</h2></div>
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>کانال</th><th>وضعیت</th><th>اقدام</th></tr></thead>
-            <tbody>{(['sms', 'email'] as ConsentChannel[]).map((ch) => {
+            {/* messages go by SMS only (no email sender exists); an email consent given earlier is listed only so it can be withdrawn */}
+            <tbody>{(['sms', 'email'] as ConsentChannel[]).filter((ch) => ch === 'sms' || c.consent_email).map((ch) => {
               const on = ch === 'sms' ? c.consent_sms : c.consent_email;
               return (
                 <tr key={ch}>

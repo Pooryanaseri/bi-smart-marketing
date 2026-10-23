@@ -489,3 +489,13 @@ details.evidence[open] summary::before { transform: rotate(-90deg); }
 .status-card { max-inline-size: 560px; margin: 48px auto; }
 .status-card h1 { margin-block: 0 8px; font-size: 22px; }
 .actions-row { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px 8px; }
+
+/* folded-away parts: the menu's «پیشرفته» group and «پیشرفته» sections inside pages */
+.nav-advanced > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; border-radius: var(--radius-sm); }
+.nav-advanced > summary::-webkit-details-marker { display: none; }
+.nav-advanced > summary::after { content: '‹'; font-size: 14px; transition: transform .15s; }
+.nav-advanced[open] > summary::after { transform: rotate(-90deg); }
+details.advanced { margin-block-start: 36px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); padding: 4px 16px; background: var(--surface-muted); }
+details.advanced > summary { cursor: pointer; padding: 10px 0; font-weight: 600; color: var(--text-2); }
+details.advanced[open] > summary { margin-block-end: 8px; }
+details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }

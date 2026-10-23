@@ -44,7 +44,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 }
 
 interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean }
-const NAV: { title: string; items: NavItem[] }[] = [
+// `advanced`: rarely needed here (no web shop yet, technical model details); folded away, still one click off
+const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'نمای کلی', items: [
     { href: '/', label: 'داشبورد', icon: 'home' },
     { href: '/today', label: 'امروز چه کنم؟', icon: 'today' },
@@ -52,7 +53,6 @@ const NAV: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'مشتری و فروش', items: [
     { href: '/inquiries', label: 'استعلام‌ها', icon: 'inquiry' },
-    { href: '/carts', label: 'سبدهای نیمه‌کاره', icon: 'cart' },
     { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
     { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
     { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
@@ -66,13 +66,16 @@ const NAV: { title: string; items: NavItem[] }[] = [
   { title: 'کالا و قیمت', items: [
     { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
-    { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },
   ] },
   { title: 'مدیریت', items: [
     { href: '/accounting', label: 'حسابداری', icon: 'book' },
     { href: '/import', label: 'ورود داده', icon: 'upload' },
     { href: '/settings', label: 'تنظیمات', icon: 'settings' },
     { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
+  ] },
+  { title: 'پیشرفته', advanced: true, items: [
+    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
+    { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },
   ] },
 ];
 
@@ -81,19 +84,24 @@ const isActive = (path: string, href: string) => (href === '/' ? path === '/' : 
 function Nav({ path, isOwner }: { path: string; isOwner: boolean }) {
   return (
     <nav aria-label="منوی اصلی" className="nav">
-      {NAV.map((g) => (
-        <div key={g.title} className="nav-group">
-          <div className="nav-title">{g.title}</div>
-          {g.items.filter((i) => !i.ownerOnly || isOwner).map((i) => {
-            const active = isActive(path, i.href);
-            return (
-              <Link key={i.href} href={i.href} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
-                <Icon name={i.icon} /><span>{i.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      ))}
+      {NAV.map((g) => {
+        const links = g.items.filter((i) => !i.ownerOnly || isOwner).map((i) => {
+          const active = isActive(path, i.href);
+          return (
+            <Link key={i.href} href={i.href} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+              <Icon name={i.icon} /><span>{i.label}</span>
+            </Link>
+          );
+        });
+        return g.advanced ? (
+          <details key={g.title} className="nav-group nav-advanced" open={g.items.some((i) => isActive(path, i.href)) || undefined}>
+            <summary className="nav-title">{g.title}</summary>
+            {links}
+          </details>
+        ) : (
+          <div key={g.title} className="nav-group"><div className="nav-title">{g.title}</div>{links}</div>
+        );
+      })}
       <form action="/api/logout" method="post" className="nav-logout">
         <button type="submit" className="nav-link"><Icon name="logout" /><span>خروج</span></button>
       </form>

@@ -66,8 +66,8 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
               ))}</tbody>
             </table></div>
           )}
-          <h3 style={{ fontSize: 15 }}>مقایسه با هم‌صنف‌ها</h3>
-          <BenchmarkCard b={bench} />
+          {/* only once there is a group of 5+ active stores of the same trade: an empty promise otherwise */}
+          {bench.available && <><h3 style={{ fontSize: 15 }}>مقایسه با هم‌صنف‌ها</h3><BenchmarkCard b={bench} /></>}
         </div></div>
       </div>
       <details className="evidence" style={{ marginBlockStart: 8 }}>
@@ -84,16 +84,7 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
   );
 }
 
-function BenchmarkCard({ b }: { b: Benchmark }) {
-  if (!b.available) {
-    return (
-      <p className="muted">
-        {b.reason === 'industry_not_set'
-          ? 'صنف فروشگاه ثبت نشده است؛ بدون آن مقایسه ممکن نیست.'
-          : `برای حفظ حریم خصوصی، آمار هم‌صنف‌ها فقط وقتی نمایش داده می‌شود که دست‌کم ${faInt(b.min_sellers ?? 5)} فروشگاه فعال در گروه باشند. هنوز چنین گروهی برای شما وجود ندارد.`}
-      </p>
-    );
-  }
+function BenchmarkCard({ b }: { b: Extract<Benchmark, { available: true }> }) {
   return (
     <table>
       <thead><tr><th>گروه</th><th className="num">فروش روزانه</th><th className="num">میانگین سبد</th></tr></thead>

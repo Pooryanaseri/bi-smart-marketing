@@ -60,8 +60,11 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         )}
       </section>
 
-      <section className="section" aria-labelledby="hold-h">
-        <div className="section-head"><h2 id="hold-h">اثر کل بازاریابی (گروه کنترل سراسری)</h2><Help term="holdout" />
+      {/* a store with a few hundred customers rarely gets a clear answer from it, and it withholds every message from
+          a share of customers: folded away while off */}
+      <details className="advanced" open={d.hold.status !== 'off' || undefined}>
+        <summary><h2 id="hold-h">پیشرفته: اثر کل بازاریابی (گروه کنترل سراسری)</h2></summary>
+        <div className="section-head"><Help term="holdout" />
           <span className="muted">{d.hold.status === 'off' ? 'خاموش' : `${faDec(d.hold.holdout_pct)}٪ مشتریان هیچ پیام بازاریابی نمی‌گیرند`}</span></div>
         {d.hold.status === 'off' && <p className="notice">گروه کنترل هر کمپین کوچک است و نتیجه‌ها اغلب قطعی نمی‌شوند. با کنار گذاشتن سهمی ثابت و تصادفی از مشتریان (پیشنهاد: ۵٪) از همه کمپین‌ها، اثر واقعی کل بازاریابی روی خرید و سود خالص سنجیده می‌شود.</p>}
         {d.hold.status === 'too_early' && <p className="notice">از شروع گروه کنترل سراسری {faDec(d.hold.days_observed ?? 0)} روز گذشته است؛ نتیجه پس از دست‌کم {faInt(d.hold.min_days ?? 7)} روز نمایش داده می‌شود.</p>}
@@ -87,7 +90,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             <span className="muted">هر تغییر دوره سنجش را از نو شروع می‌کند.</span>
           </form>
         )}
-      </section>
+      </details>
 
       <section className="section" aria-labelledby="by-h">
         <div className="section-head"><h2 id="by-h">برای چه کسی کار کرد؟</h2>

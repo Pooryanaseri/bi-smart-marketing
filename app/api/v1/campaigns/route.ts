@@ -2,6 +2,12 @@ import { api, ApiError, num, str, withStatus } from '@/lib/api';
 
 const OBJECTIVES = new Set(['winback', 'retention', 'cross_sell', 'clearance', 'onboarding', 'replenishment', 'cart_recovery', 'inquiry_conversion']);
 
+// Messages go by SMS only: no email sender exists, so an email campaign would fail at send time.
+const smsOnly = (channel: string | null) => {
+  if (channel !== null && channel !== 'sms') throw new ApiError(422, 'invalid_request', 'فقط کانال پیامک (sms) پشتیبانی می‌شود.');
+  return channel;
+};
+
 /**
  * POST /api/v1/campaigns — create a draft campaign (PDF §13 fields). It is sent only
  * after POST /campaigns/{id}/launch, which runs the gates (consent, GR-06, risk, GR-07).
@@ -23,7 +29,7 @@ export const POST = api(async ({ db, body }) => {
        coalesce($9, 'none'), coalesce($10, 0), coalesce($11, 0), $12, coalesce($13, 10), coalesce($14, 7), coalesce($15, 'net_profit'), $16)
      RETURNING id, status`,
     [str(body, 'name', { required: true, max: 200 }), objective, JSON.stringify(segments), obj('inclusion_rules'), obj('exclusion_rules'),
-     str(body, 'message', { required: true, max: 1000 }), str(body, 'tone'), str(body, 'channel'),
+     str(body, 'message', { required: true, max: 1000 }), str(body, 'tone'), smsOnly(str(body, 'channel')),
      str(body, 'incentive_type'), num(body, 'incentive_discount_pct', { min: 0, max: 100 }), num(body, 'expected_uplift_pct', { min: 0, max: 100 }),
      num(body, 'budget', { min: 0 }), num(body, 'control_group_pct', { min: 5, max: 50, integer: true }), num(body, 'attribution_window_days', { min: 1, max: 90, integer: true }),
      str(body, 'success_kpi'),

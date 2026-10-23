@@ -35,7 +35,12 @@ export function verifyOptOutToken(token, secret) {
   return given.length === expected.length && timingSafeEqual(given, expected) ? logId : null;
 }
 
-/** Message body + mandatory opt-out line (CLAUDE.md §9). */
-export function renderMessage(text, { baseUrl, logId, secret }) {
-  return `${text}\nلغو دریافت پیام: ${baseUrl.replace(/\/$/, '')}/u/${createOptOutToken(logId, secret)}`;
+/**
+ * Message body + the store's link when it set one (a short per-message code, 0095) + the mandatory opt-out line
+ * (CLAUDE.md §9).
+ */
+export function renderMessage(text, { baseUrl, logId, secret, linkCode = null }) {
+  const base = baseUrl.replace(/\/$/, '');
+  const link = linkCode ? `\n${base}/r/${linkCode}` : '';
+  return `${text}${link}\nلغو دریافت پیام: ${base}/u/${createOptOutToken(logId, secret)}`;
 }

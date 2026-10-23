@@ -16,6 +16,8 @@ export interface MarketingSettings {
   monthly_marketing_budget: number | null;
   owner_notify_enabled: boolean;
   owner_notify_phone: string | null;
+  /** where a message's short link lands (0095); null = no link */
+  click_url: string | null;
 }
 
 /** Daily SMS digest to the owner (migration 0051). The phone is the owner's own number. */
@@ -40,7 +42,7 @@ export async function getMarketingSettings(db: PoolClient): Promise<MarketingSet
   return (await db.query(`SELECT messaging_enabled, daily_message_cap, quiet_hours_start::text, quiet_hours_end::text,
       send_time_optimization, fatigue_max_unanswered, fatigue_cooldown_days, global_holdout_pct::float8 AS global_holdout_pct,
       global_holdout_since::text, monthly_marketing_budget::float8 AS monthly_marketing_budget,
-      owner_notify_enabled, owner_notify_phone FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
+      owner_notify_enabled, owner_notify_phone, click_url FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
 }
 
 /**
@@ -184,4 +186,17 @@ export function calibrationText(p: CalibrationProposal): { title: string; change
       + (beyond == null ? '' : ` با آستانه فعلی، ${beyond}٪ فاصله‌ها از آن بیشتر بوده است.`)
       + ' این عدد از کالاهای پرفروش‌تر بیشتر اثر می‌گیرد؛ برای کالای کم‌فروش آن را با تجربه خودتان بسنجید.',
   };
+}
+
+/** Owner: where a message's short link lands (0095); null removes the link from messages. https only (CHECK). */
+export async function setClickUrl(db: PoolClient, url: string | null) {
+  const { rowCount } = await db.query('UPDATE public.messaging_settings SET click_url = $1', [url]);
+  if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
+}
+
+/** Messages sent in the last 30 days and how many were clicked (a click counts once per message). */
+export async function getClickStats(db: PoolClient): Promise<{ sent: number; clicked: number }> {
+  return (await db.query(`SELECT count(*) FILTER (WHERE sent_at >= now() - interval '30 days')::int AS sent,
+      count(*) FILTER (WHERE sent_at >= now() - interval '30 days' AND clicked_at IS NOT NULL)::int AS clicked
+    FROM public.campaign_logs`)).rows[0];
 }

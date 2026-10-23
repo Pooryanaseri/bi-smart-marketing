@@ -133,3 +133,19 @@ export const KPI_DEF_FA: Record<string, string> = {
   fraud_rate: 'معرفی‌هایی با امتیاز تقلب در حد بازبینی یا بیشتر', net_profit_per_referred_customer: 'سود خالص مشتریان معرفی‌شده ÷ خریداران معرفی‌شده',
   referral_roi: 'سود خالص مشتریان معرفی‌شده ÷ هزینه پاداش (افزایشی نیست)',
 };
+
+/** Share of valid invoices with a known customer (migration 0096): what the store's marketing can reach. */
+export interface IdentifiedRate {
+  as_of: string;
+  recent: { invoices: number; identified: number; rate: number | null; unidentified_sales: number };
+  by_period: { period_end: string; invoices: number; identified: number; rate: number | null }[];
+  by_recorder: { kind: 'owner' | 'staff' | 'automatic' | 'unknown' | 'former_member'; user_id: string | null; invoices: number; identified: number; rate: number | null }[];
+}
+
+export async function getIdentifiedRate(db: PoolClient, asOf: string): Promise<IdentifiedRate> {
+  return (await db.query('SELECT public.identified_customer_rate($1::date) AS r', [asOf])).rows[0].r;
+}
+
+export const RECORDER_FA: Record<IdentifiedRate['by_recorder'][number]['kind'], string> = {
+  owner: 'مالک', staff: 'کارمند', automatic: 'خودکار (سایت یا ورود فایل)', unknown: 'پیش از ثبت ثبت‌کننده', former_member: 'کاربر سابق',
+};

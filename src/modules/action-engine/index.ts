@@ -108,7 +108,7 @@ export interface Campaign {
   } | null;
   startsAt: string | null;
   approvedAt: string | null;
-  logs: { queued: number; sent: number; delivered: number; failed: number; suppressed: number };
+  logs: { queued: number; sent: number; delivered: number; failed: number; suppressed: number; clicked: number };
   outcome: Outcome | null;
   measurement: MeasurementEvidence | null;
 }
@@ -116,7 +116,7 @@ export interface Campaign {
 export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
   const { rows } = await db.query(`
     SELECT c.*, o.outcome, o.evidence AS outcome_evidence,
-           f.queued, f.sent, f.delivered, f.failed, f.suppressed
+           f.queued, f.sent, f.delivered, f.failed, f.suppressed, f.clicked
     FROM public.campaigns c
     LEFT JOIN public.action_outcome_logs o ON o.action_type = 'campaign' AND o.action_id = c.id
     CROSS JOIN LATERAL (
@@ -124,7 +124,8 @@ export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
              count(*) FILTER (WHERE l.status = 'sent')::int AS sent,
              count(*) FILTER (WHERE l.status IN ('delivered', 'opened', 'clicked', 'converted'))::int AS delivered,
              count(*) FILTER (WHERE l.status = 'failed')::int AS failed,
-             count(*) FILTER (WHERE l.status = 'suppressed')::int AS suppressed
+             count(*) FILTER (WHERE l.status = 'suppressed')::int AS suppressed,
+             count(*) FILTER (WHERE l.clicked_at IS NOT NULL)::int AS clicked
       FROM public.campaign_logs l WHERE l.campaign_id = c.id
     ) f
     ORDER BY CASE c.status WHEN 'pending_approval' THEN 0 WHEN 'running' THEN 1 WHEN 'measured' THEN 2 ELSE 3 END, c.created_at`);
@@ -147,7 +148,7 @@ export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
     risk: r.risk,
     startsAt: r.starts_at ? new Date(r.starts_at).toISOString() : null,
     approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
-    logs: { queued: r.queued, sent: r.sent, delivered: r.delivered, failed: r.failed, suppressed: r.suppressed },
+    logs: { queued: r.queued, sent: r.sent, delivered: r.delivered, failed: r.failed, suppressed: r.suppressed, clicked: r.clicked },
     outcome: r.outcome,
     measurement: r.outcome_evidence,
   }));
@@ -157,6 +158,12 @@ export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
 export async function getSmsCost(db: PoolClient): Promise<number> {
   const { rows } = await db.query('SELECT cost_per_message_sms::float8 AS c FROM public.messaging_settings LIMIT 1');
   return rows[0]?.c ?? 100;
+}
+
+/** Whether messages carry the store's short link (0095): the preview counts its characters. */
+export async function getHasClickLink(db: PoolClient): Promise<boolean> {
+  const { rows } = await db.query('SELECT click_url IS NOT NULL AS l FROM public.messaging_settings LIMIT 1');
+  return rows[0]?.l ?? false;
 }
 
 export async function getMessagingEnabled(db: PoolClient): Promise<boolean> {

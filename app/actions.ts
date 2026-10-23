@@ -16,7 +16,7 @@ import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 import { parseProfileForm } from '@/lib/business-profile.mjs';
-import { applyBusinessProfile, createShopIntegration, decideCalibration, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
+import { applyBusinessProfile, createShopIntegration, decideCalibration, setClickUrl, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
@@ -248,6 +248,23 @@ async function decideCalibrationAction_(formData: FormData) {
   revalidatePath('/settings');
   backToToday(formData);
   redirect('/settings#calib-h');
+}
+
+/** Owner: where a message's short link lands (0095); empty = messages carry no link. */
+async function clickUrlAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پیوند پیام‌ها را تعیین می‌کند.');
+  const raw = String(formData.get('clickUrl') ?? '').trim();
+  let url: string | null = null;
+  if (raw) {
+    let u: URL;
+    try { u = new URL(raw); } catch { throw new Error('نشانی پیوند معتبر نیست؛ کامل وارد کنید، مثلاً https://instagram.com/shop'); }
+    if (u.protocol !== 'https:' || raw.length > 300 || /\s/.test(raw)) throw new Error('نشانی پیوند باید با https:// شروع شود و حداکثر ۳۰۰ نویسه باشد.');
+    url = u.toString();
+  }
+  await withTenant(claims, (db) => setClickUrl(db, url));
+  revalidatePath('/settings');
+  redirect('/settings#link-h');
 }
 
 /** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
@@ -614,6 +631,7 @@ export async function budgetAction(formData: FormData) { return guarded(() => bu
 export async function costSettingsAction(formData: FormData) { return guarded(() => costSettingsAction_(formData)); }
 export async function businessProfileAction(formData: FormData) { return guarded(() => businessProfileAction_(formData)); }
 export async function decideCalibrationAction(formData: FormData) { return guarded(() => decideCalibrationAction_(formData)); }
+export async function clickUrlAction(formData: FormData) { return guarded(() => clickUrlAction_(formData)); }
 export async function ownerNotifyAction(formData: FormData) { return guarded(() => ownerNotifyAction_(formData)); }
 export async function createShopAction(formData: FormData) { return guarded(() => createShopAction_(formData)); }
 export async function shopIntegrationAction(formData: FormData) { return guarded(() => shopIntegrationAction_(formData)); }

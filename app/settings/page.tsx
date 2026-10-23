@@ -5,8 +5,8 @@ import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
-import { calibrationText, getActualAov, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { budgetAction, businessProfileAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { calibrationText, getActualAov, getClickStats, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
+import { budgetAction, businessProfileAction, clickUrlAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,11 +26,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const costErr = COST_ERR[(await searchParams).cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b, shops, cost, profile, aov, compare, calib } = await withTenant(claims, async (db) => {
+  const { s, b, shops, cost, profile, aov, compare, calib, clicks } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
       s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
-      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db),
+      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db),
     };
   });
   const pending = compare.filter((c) => c.current !== c.preset);
@@ -226,6 +226,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 و مشتری تکراری که با این هزینه‌ها زیان‌ده است در کمپین‌های تخفیف، هدیه یا اعتبار کیف پول شرکت داده نمی‌شود.
                 کارمزد درگاه فقط برای فاکتورهایی حساب می‌شود که روش پرداختشان «آنلاین» ثبت شده است.
                 هزینه نگهداری موجودی در برنامه تخفیف پله‌ای کالاهای راکد (<Link href="/pricing">قیمت و تخفیف</Link>) به کار می‌رود.
+              </p>
+            </div></div>
+          </section>
+
+
+          <section className="section" aria-labelledby="link-h">
+            <div className="section-head"><h2 id="link-h">پیوند پیام‌ها و کلیک</h2>
+              <span className="muted">{s.click_url ? `${faInt(clicks.clicked)} کلیک از ${faInt(clicks.sent)} پیام ۳۰ روز اخیر` : 'پیام‌ها پیوند ندارند'}</span></div>
+            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+              <form action={clickUrlAction} className="inline-form">
+                <label htmlFor="clickUrl">مشتری با زدن پیوند پیام به کجا برود؟ (خالی = بدون پیوند)</label>
+                <input id="clickUrl" name="clickUrl" dir="ltr" inputMode="url" defaultValue={s.click_url ?? ''} disabled={!owner}
+                  placeholder="https://instagram.com/yourshop" style={{ minInlineSize: 280 }} />
+                {owner && <button type="submit" className="btn">ذخیره</button>}
+              </form>
+              <p className="muted" style={{ margin: 0 }}>
+                سایت، صفحه اینستاگرام یا پیوند واتس‌اپ (مثلاً https://wa.me/989121234567). هر پیام یک پیوند کوتاه جداگانه می‌گیرد؛ با زدن آن
+                کلیک همان پیام ثبت می‌شود و مشتری به همین نشانی می‌رود. چیزی از مشتری به آن نشانی فرستاده نمی‌شود. پیش‌نمایش‌گرهای پیام‌رسان‌ها و
+                ربات‌ها کلیک حساب نمی‌شوند. کلیک زودتر از خرید نشان می‌دهد پیام دیده و جذاب بوده است و در «شاخص‌ها» (نرخ کلیک) و نتیجه کمپین‌ها می‌آید.
+                پیوند حدود {faInt(30)} نویسه به پیامک اضافه می‌کند؛ پیش‌نمایش هر کمپین شمار بخش‌ها و هزینه را با آن نشان می‌دهد.
               </p>
             </div></div>
           </section>

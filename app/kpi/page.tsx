@@ -4,7 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
-import { getKpiSummary, KPI_DEF_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
+import { getIdentifiedRate, getKpiSummary, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,7 +57,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const { days: d } = await searchParams;
   const days = PERIODS.includes(Number(d)) ? Number(d) : 30;
   const asOf = analyticsAsOf();
-  const k = await withTenant(claims, (db) => getKpiSummary(db, asOf, days));
+  const { k, idr } = await withTenant(claims, async (db) => ({ k: await getKpiSummary(db, asOf, days), idr: await getIdentifiedRate(db, asOf) }));
   const hero = k.profit.net_profit;
 
   return (
@@ -88,6 +88,41 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="kpi-note">
           حاشیه ناخالص {show(k.profit.gross_margin)} · سود به‌ازای مشتری {show(k.profit.profit_per_customer)} · درآمد {show(k.sales.revenue)}
         </div>
+      </section>
+
+      <section className="section" aria-labelledby="k-ident">
+        <div className="section-head"><h2 id="k-ident">مشتری شناخته‌شده در فاکتورها</h2>
+          <span className="muted">۹۰ روز اخیر · فقط فاکتورهای معتبر</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          {idr.recent.invoices === 0 ? <p className="muted" style={{ margin: 0 }}>در ۹۰ روز اخیر فاکتوری نیست.</p> : (
+            <>
+              <p style={{ margin: 0 }}>
+                <b>{faPct(idr.recent.rate ?? 0)}</b> فاکتورها ({faInt(idr.recent.identified)} از {faInt(idr.recent.invoices)}) مشتری مشخص دارند.
+                {idr.recent.invoices > idr.recent.identified && <> فروش {faTomanCompact(idr.recent.unidentified_sales)} بی‌نام بوده است: این خریداران در تحلیل مشتری، کمپین، باشگاه و یادآوری خرید دوباره نیستند.</>}
+              </p>
+              <div className="table-wrap"><table>
+                <caption className="muted">به تفکیک دوره‌های ۳۰ روزه</caption>
+                <thead><tr><th scope="col">۳۰ روز تا</th><th scope="col">فاکتور</th><th scope="col">با مشتری</th><th scope="col">درصد</th></tr></thead>
+                <tbody>{idr.by_period.map((m) => (
+                  <tr key={m.period_end}><td>{faDate(m.period_end)}</td><td>{faInt(m.invoices)}</td><td>{faInt(m.identified)}</td><td>{m.rate == null ? '—' : faPct(m.rate)}</td></tr>
+                ))}</tbody>
+              </table></div>
+              <div className="table-wrap"><table>
+                <caption className="muted">به تفکیک ثبت‌کننده (۹۰ روز)</caption>
+                <thead><tr><th scope="col">ثبت‌کننده</th><th scope="col">فاکتور</th><th scope="col">با مشتری</th><th scope="col">درصد</th></tr></thead>
+                <tbody>{idr.by_recorder.map((r, i) => (
+                  <tr key={`${r.kind}-${r.user_id ?? i}`}>
+                    <td>{RECORDER_FA[r.kind]}{r.user_id && (r.kind === 'staff' || r.kind === 'former_member') ? <> <bdi dir="ltr" className="muted">…{r.user_id.slice(-4)}</bdi></> : null}</td>
+                    <td>{faInt(r.invoices)}</td><td>{faInt(r.identified)}</td><td>{r.rate == null ? '—' : faPct(r.rate)}</td></tr>
+                ))}</tbody>
+              </table></div>
+              <p className="muted" style={{ margin: 0 }}>
+                برای بالا بردن این عدد: هنگام فروش شماره همراه را بپرسید (با رضایت صریح برای پیامک)، و باشگاه مشتریان را دلیل گرفتن شماره کنید.
+                ثبت‌کننده از این نسخه به بعد ثبت می‌شود؛ فاکتورهای قبلی «پیش از ثبت ثبت‌کننده» هستند.
+              </p>
+            </>
+          )}
+        </div></div>
       </section>
 
       {SECTIONS.map((sec) => (

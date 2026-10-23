@@ -16,7 +16,11 @@ export function smsParts(text) {
   return { encoding: 'UCS-2', chars, parts: chars <= 70 ? 1 : Math.ceil(chars / 67), perPart: chars <= 70 ? 70 : 67 };
 }
 
-/** The text a customer receives: the message plus the personal opt-out link (the same length for every customer). */
-export function sentText(message, baseUrl = process.env.APP_BASE_URL || 'https://example.ir') {
-  return renderMessage(message, { baseUrl, logId: '00000000-0000-4000-8000-000000000000', secret: 'preview-only-not-a-secret-000000' });
+/**
+ * The text a customer receives: the message, the store's short link when it set one (0095), and the personal opt-out
+ * link (the same length for every customer).
+ */
+export function sentText(message, baseUrl = process.env.APP_BASE_URL || 'https://example.ir', withLink = false) {
+  return renderMessage(message, { baseUrl, logId: '00000000-0000-4000-8000-000000000000', secret: 'preview-only-not-a-secret-000000',
+    linkCode: withLink ? 'xxxxxxxxxx' : null });
 }

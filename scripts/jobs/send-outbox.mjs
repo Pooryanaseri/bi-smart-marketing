@@ -48,11 +48,19 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
     const counts = { claimed: 0, sent: 0, retry: 0, failed: 0, skipped: 0, errors: 0 };
     let batch;
     try {
-      // profit gates price an SMS by its parts; the real opt-out link length is known only here (0058)
-      await asTenant(client, sellerId, () => client.query('SELECT public.note_sms_footer($1)', [sentText('', baseUrl).length]));
+      // profit gates price an SMS by its parts; the real opt-out link length is known only here (0058), and the
+      // store's short link adds its own (0095)
+      const withLink = await asTenant(client, sellerId, async () =>
+        (await client.query('SELECT public.store_click_url() IS NOT NULL AS l')).rows[0].l);
+      await asTenant(client, sellerId, () => client.query('SELECT public.note_sms_footer($1)', [sentText('', baseUrl, withLink).length]));
       batch = await asTenant(client, sellerId, async () =>
         (await client.query('SELECT * FROM public.claim_outbox_batch($1, $2::timestamptz)', [limit, now])).rows
       );
+      // each message's own short link code, when the store set a destination (0095)
+      const codes = batch.length ? await asTenant(client, sellerId, async () => (await client.query(
+        'SELECT log_id, link_code, click_url FROM public.message_link_codes($1::uuid[])', [batch.map((m) => m.log_id)])).rows) : [];
+      const codeOf = new Map(codes.filter((c) => c.click_url).map((c) => [c.log_id, c.link_code]));
+      for (const m of batch) m.link_code = codeOf.get(m.log_id) ?? null;
     } catch (e) {
       counts.errors++;
       console.error(`✗ ${sellerId}: claim failed (${e.message}); other sellers continue`);
@@ -68,7 +76,7 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
         if (m.channel !== 'sms' || !m.phone) {
           result = { ok: false, error: `unsupported channel or missing address (${m.channel})` };
         } else {
-          const text = renderMessage(m.message, { baseUrl, logId: m.log_id, secret });
+          const text = renderMessage(m.message, { baseUrl, logId: m.log_id, secret, linkCode: m.link_code });
           result = await provider.send({ to: m.phone, text, idempotencyKey: m.idempotency_key });
         }
         const state = await asTenant(client, sellerId, async () =>

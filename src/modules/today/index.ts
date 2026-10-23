@@ -85,6 +85,11 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   const budget = (await db.query('SELECT public.marketing_budget_status(now()) AS r')).rows[0]?.r;
   if (budget?.budget != null && Number(budget.remaining) <= 0) items.push({ kind: 'alert', id: 'budget', title: 'بودجه ماهانه بازاریابی تمام شده است',
     link: '/settings#budget-h', decidable: false, expectedProfit: null, detail: 'پیشنهادهای تأییدشده تا ماه بعد یا افزایش بودجه منتظر می‌مانند.' });
+  // most sales without a customer: the store's marketing reaches few of its buyers (0096)
+  const idr = (await db.query('SELECT public.identified_customer_rate($1::date) AS r', [asOf])).rows[0].r?.recent;
+  if (idr && idr.invoices >= 30 && Number(idr.rate) < 0.6) items.push({ kind: 'alert', id: 'identified', link: '/kpi#k-ident', decidable: false, expectedProfit: null,
+    title: `فقط ${faInt(Math.round(Number(idr.rate) * 100))}٪ فاکتورها مشتری مشخص دارند`,
+    detail: `${faInt(idr.invoices - idr.identified)} فاکتور ۹۰ روز اخیر بی‌نام است و این خریداران در هیچ کمپین یا یادآوری نیستند؛ هنگام فروش شماره همراه را بپرسید.` });
 
   const rank = (i: InboxItem) => (i.kind === 'alert' ? 1 : 0);
   return items.sort((a, b) => rank(a) - rank(b) || (b.expectedProfit ?? -Infinity) - (a.expectedProfit ?? -Infinity));

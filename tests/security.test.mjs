@@ -93,7 +93,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'refresh_market_stats(date,integer)',
     // shop order webhook (0055): no seller claim yet; only an ENABLED connection, returns kind/version
     // (never a secret), and only queues the signed body for the seller's own worker
-    'shop_integration_for_webhook(uuid)', 'receive_shop_event(uuid,text,jsonb,integer)'];
+    'shop_integration_for_webhook(uuid)', 'receive_shop_event(uuid,text,jsonb,integer)',
+    // a message's short link (0095): no seller claim; the code finds one sent message, sets its click once, returns
+    // only the store's public destination URL
+    'record_click(text,timestamp with time zone,boolean)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

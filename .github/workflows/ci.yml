@@ -157,6 +157,9 @@ jobs:
       - name: Accounting autopilot (recurring expenses, retry of imported sales; nothing due on a fresh seed)
         run: npm run job:accounting-autopilot -- --today=2026-10-01
 
+      - name: Audit chain checkpoint (the tests then run with one in place)
+        run: npm run job:audit-checkpoint | tee /tmp/audit.log && grep -q "audit chain intact" /tmp/audit.log && ! grep -q "broken" /tmp/audit.log
+
       - name: Tests
         run: npm test
 

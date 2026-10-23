@@ -24,11 +24,12 @@ test('slots: minute buckets, the Tehran day, a catch-up window, the week', () =>
   assert.equal(slotFor({ weekly: { dow: 5, at: '03:00' } }, at), 'W2026-10-16', 'last Friday');
   assert.equal(slotFor({ weekly: { dow: 5, at: '03:00' } }, new Date('2026-10-23T00:00:00Z')), 'W2026-10-23', 'Friday 03:30 Tehran');
   assert.equal(slotFor({ weekly: { dow: 5, at: '03:00' } }, new Date('2026-10-22T23:00:00Z')), 'W2026-10-16', 'Friday 02:30: not yet');
-  // every job is unique, has steps (or is built in), and the nightly chain ends with suggestions then the books
+  // every job is unique, has steps (or is built in), and the nightly chain ends with suggestions, the books, then the
+  // audit chain's checkpoint (0091: it covers what the night wrote)
   assert.equal(new Set(TIMETABLE.map((j) => j.job)).size, TIMETABLE.length);
   for (const j of TIMETABLE) assert.ok(j.builtin || j.steps?.length, j.job);
   const nightly = TIMETABLE.find((j) => j.job === 'nightly').steps;
-  assert.deepEqual(nightly.slice(-3), ['generate-suggestions', 'execute-suggestions', 'accounting-autopilot']);
+  assert.deepEqual(nightly.slice(-4), ['generate-suggestions', 'execute-suggestions', 'accounting-autopilot', 'audit-checkpoint']);
   assert.ok(nightly.indexOf('refresh-analytics') < nightly.indexOf('generate-suggestions'));
 });
 

@@ -174,3 +174,37 @@ test('the upgrade notice runs as a retention campaign with an honest text', asyn
     assert.deepEqual((await q1('SELECT app.message_claims($1) AS r', [camp.message])).r, []);
   });
 });
+
+// 0090: the accrual works on whole sets (a first run after an import went through years of invoices row by row)
+test('set-based accrual: several invoices of one buyer keep a running balance; a reversal leaves the tier count', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const c = await newCustomer();
+    const first = await invoice(c, 60, 1_000_000);      // 100
+    await invoice(c, 50, 2_000_000);                     // 200
+    await invoice(c, 40, 3_000_000);                     // 300
+    const r = await accrue();
+    assert.ok(r.earned >= 3);
+    const rows = (await db.query(`SELECT points, balance_after FROM public.loyalty_transactions t
+      JOIN public.loyalty_accounts a ON a.id = t.loyalty_account_id WHERE a.customer_id = $1 ORDER BY t.seq`, [c])).rows;
+    assert.deepEqual(rows.map((x) => [x.points, x.balance_after]), [[100, 100], [200, 300], [300, 600]]);
+    await db.query("UPDATE public.invoices SET status = 'returned' WHERE id = $1", [first]);
+    await accrue();
+    assert.equal((await account(c)).points_balance, 500);
+    assert.equal((await db.query('SELECT * FROM public.loyalty_audit()')).rows.length, 0);
+    // the reversed-invoice set the accrual checks against: exactly the ledger's reversals, this one included
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(JOB(A))]);
+    await db.query('SET LOCAL ROLE app_definer');
+    const set = (await q1('SELECT app.loyalty_reversed_invoices($1) AS s', [A])).s;
+    const keys = (await db.query("SELECT substr(idempotency_key, 17) AS id FROM public.loyalty_transactions WHERE idempotency_key LIKE 'reverse:invoice:%'")).rows;
+    await db.query('SET LOCAL ROLE authenticated');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+    assert.ok(set[first], 'the returned invoice is in the set');
+    assert.deepEqual(Object.keys(set).sort(), keys.map((k) => k.id).sort());
+  });
+  for (const role of ['authenticated', 'anon', 'app_worker']) {
+    assert.equal((await q1("SELECT has_function_privilege($1, 'app.loyalty_reversed_invoices(uuid)', 'EXECUTE') AS x", [role])).x, false, role);
+  }
+  // planned generically: with the store's id, the foreign-key check of each ledger row chose an index on the seller only
+  assert.deepEqual((await q1("SELECT proconfig FROM pg_proc WHERE oid = 'public.accrue_loyalty(date)'::regprocedure")).proconfig.sort(),
+    ['plan_cache_mode=force_generic_plan', 'search_path=""']);
+});

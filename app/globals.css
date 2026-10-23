@@ -349,7 +349,11 @@ table.ab th, table.ab td { white-space: normal; }
 .invoice-sum { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; max-inline-size: 360px; margin-inline-start: auto; }
 .invoice-sum dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 @media print {
-  .no-print, .topbar { display: none !important; }
+  /* the app frame (navigation, phone bar, menu) never prints; the page prints on plain white */
+  .no-print, .topbar, .sidebar, .appbar, .drawer, .drawer-backdrop { display: none !important; }
+  .app { display: block; }
+  html, body { background: #fff !important; background-image: none !important; color: #000; }
+  :root { --surface: #fff; --surface-muted: #fff; --surface-2: #fff; --bg: #fff; --text: #000; --text-2: #444; --border: #ccc; --border-strong: #999; color-scheme: light; }
   .invoice-print { padding: 0; max-inline-size: none; }
   .invoice-print .card { box-shadow: none; border: 0; }
 }
@@ -475,3 +479,13 @@ details.evidence[open] summary::before { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* the notice a failed form leaves (app/flash-notice.tsx): above the page, with a close button */
+.flash { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; position: sticky; inset-block-start: 12px; z-index: 20;
+  max-inline-size: 1184px; margin: 16px auto 0; margin-inline: max(16px, calc((100% - 1184px) / 2)); box-shadow: var(--shadow-md); animation: fade-in .2s; }
+.flash-close { flex: none; border: 0; background: none; color: inherit; font: inherit; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; border-radius: var(--radius-sm); }
+@media (max-width: 1023px) { .flash { inset-block-start: 70px; } }
+/* error and not-found pages (app/error.tsx, app/not-found.tsx) */
+.status-card { max-inline-size: 560px; margin: 48px auto; }
+.status-card h1 { margin-block: 0 8px; font-size: 22px; }
+.actions-row { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px 8px; }

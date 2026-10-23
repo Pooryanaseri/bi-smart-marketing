@@ -60,5 +60,6 @@ export function parseAmount(raw: string): number {
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/[,٬،\s]/g, '');
-  return /^\d+$/.test(ascii) ? Number(ascii) : Number.NaN;
+  // amounts are numeric(14): more than 14 digits would overflow in the database, so it is not a readable amount
+  return /^\d+$/.test(ascii) && ascii.replace(/^0+(?=\d)/, '').length <= 14 ? Number(ascii) : Number.NaN;
 }

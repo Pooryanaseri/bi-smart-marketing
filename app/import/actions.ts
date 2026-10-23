@@ -2,6 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { redirect } from 'next/navigation';
+import { flashMessage, guarded } from '@/lib/flash';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { importBatch, previewImport, type ImportIssue, type ImportSummary } from '@/modules/ingestion';
@@ -11,7 +12,7 @@ const KINDS: ImportKind[] = ['customers', 'products', 'invoices'];
 const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Owner uploads a CSV. The same file twice is the same batch (GR-04): idempotency key = hash of kind + bytes. */
-export async function importCsvAction(formData: FormData) {
+async function importCsvAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند داده وارد کند.');
   const kind = String(formData.get('kind') ?? '') as ImportKind;
@@ -56,6 +57,15 @@ export async function previewCsvAction(_prev: PreviewState | null, formData: For
     return { error: 'فایل CSV خوانا نیست (مثلاً یک گیومه باز مانده) یا بیش از ۵۰۰۰ ردیف دارد.' };
   }
   if (rows.length === 0) return { error: 'فایل ردیف داده‌ای ندارد.' };
-  const { summary, issues } = await withTenant(claims, (db) => previewImport(db, kind, rows));
+  let preview: Awaited<ReturnType<typeof previewImport>>;
+  try {
+    preview = await withTenant(claims, (db) => previewImport(db, kind, rows));
+  } catch (e) {
+    return { error: flashMessage(e) };                       // the wizard shows it in place
+  }
+  const { summary, issues } = preview;
   return { kind, fileName: file.name, csvText, mapping: columnMapping(kind, csvText), sample: rows.slice(0, 5), summary, issues };
 }
+
+// ---- what the forms call: a failure becomes a notice on the same page, never the error screen (src/lib/flash.ts)
+export async function importCsvAction(formData: FormData) { return guarded(() => importCsvAction_(formData)); }

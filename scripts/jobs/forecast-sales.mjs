@@ -36,7 +36,9 @@ export function buildForecast(history, asOf) {
     const k = `${r.scope}|${r.scope_id ?? ''}|${r.metric}`;
     if (!series.has(k)) series.set(k, { scope: r.scope, scope_id: r.scope_id, metric: r.metric, weeks: [], values: [] });
     const s = series.get(k);
-    s.weeks.push(typeof r.week_start === 'string' ? r.week_start : r.week_start.toISOString().slice(0, 10));
+    // a SQL date read as a Date sits at LOCAL midnight: its calendar fields, not toISOString (a day early east of UTC)
+    const w = r.week_start;
+    s.weeks.push(typeof w === 'string' ? w : `${w.getFullYear()}-${String(w.getMonth() + 1).padStart(2, '0')}-${String(w.getDate()).padStart(2, '0')}`);
     s.values.push(Number(r.value));
   }
   const forecasts = [], backtests = [];

@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
+import { readFlash } from '@/lib/flash';
 import { AppShell } from './app-shell';
+import { FlashNotice } from './flash-notice';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -25,7 +27,7 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean } | null> 
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const f = await frame();
+  const [f, flash] = await Promise.all([frame(), readFlash()]);
   return (
     <html lang="fa" dir="rtl">
       <head>
@@ -33,7 +35,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="preload" href="/fonts/vazirmatn-arabic-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="" />
         <link rel="preload" href="/fonts/estedad-arabic-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="" />
       </head>
-      <body>{f ? <AppShell storeName={f.storeName} isOwner={f.isOwner}>{children}</AppShell> : children}</body>
+      <body>
+        {f
+          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          : <><FlashNotice flash={flash} />{children}</>}
+      </body>
     </html>
   );
 }

@@ -2,6 +2,7 @@
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { guarded } from '@/lib/flash';
 import { cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
 
@@ -16,7 +17,7 @@ function config() {
 }
 
 /** Step 1: email -> one-time code. The same answer for known and unknown emails. */
-export async function requestCodeAction(formData: FormData) {
+async function requestCodeAction_(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) redirect('/login?error=email');
   const r = await sendCode(config(), email);
@@ -27,7 +28,7 @@ export async function requestCodeAction(formData: FormData) {
 }
 
 /** Step 2: code -> session. Only users with an active seller membership get in. */
-export async function verifyCodeAction(formData: FormData) {
+async function verifyCodeAction_(formData: FormData) {
   const jar = await cookies();
   const email = jar.get(LOGIN_EMAIL_COOKIE)?.value;
   if (!email) redirect('/login?error=expired');
@@ -51,7 +52,12 @@ export async function verifyCodeAction(formData: FormData) {
   redirect('/');
 }
 
-export async function restartLoginAction() {
+async function restartLoginAction_() {
   (await cookies()).delete(LOGIN_EMAIL_COOKIE);
   redirect('/login');
 }
+
+// ---- what the forms call: a failure becomes a notice on the same page, never the error screen (src/lib/flash.ts)
+export async function requestCodeAction(formData: FormData) { return guarded(() => requestCodeAction_(formData)); }
+export async function verifyCodeAction(formData: FormData) { return guarded(() => verifyCodeAction_(formData)); }
+export async function restartLoginAction() { return guarded(() => restartLoginAction_()); }

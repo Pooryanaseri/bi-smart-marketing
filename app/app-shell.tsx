@@ -110,7 +110,7 @@ function Brand({ storeName }: { storeName: string }) {
   );
 }
 
-export function AppShell({ storeName, isOwner, children }: { storeName: string; isOwner: boolean; children: ReactNode }) {
+export function AppShell({ storeName, isOwner, notice, children }: { storeName: string; isOwner: boolean; notice?: ReactNode; children: ReactNode }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
@@ -120,7 +120,7 @@ export function AppShell({ storeName, isOwner, children }: { storeName: string; 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  if (path.startsWith('/u/') || path.startsWith('/login')) return <>{children}</>;
+  if (path.startsWith('/u/') || path.startsWith('/login')) return <>{notice}{children}</>;
 
   return (
     <div className="app">
@@ -143,7 +143,7 @@ export function AppShell({ storeName, isOwner, children }: { storeName: string; 
         </div>
         <Nav path={path} isOwner={isOwner} />
       </div>
-      <div className="app-main">{children}</div>
+      <div className="app-main">{notice}{children}</div>
     </div>
   );
 }

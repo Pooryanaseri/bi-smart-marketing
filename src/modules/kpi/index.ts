@@ -149,3 +149,13 @@ export async function getIdentifiedRate(db: PoolClient, asOf: string): Promise<I
 export const RECORDER_FA: Record<IdentifiedRate['by_recorder'][number]['kind'], string> = {
   owner: 'مالک', staff: 'کارمند', automatic: 'خودکار (سایت یا ورود فایل)', unknown: 'پیش از ثبت ثبت‌کننده', former_member: 'کاربر سابق',
 };
+
+/** Sales by 30-day period in toman and in today's toman, by the store's own price index (migration 0097). */
+export interface RealSalesRow { period: number; period_end: string; revenue: number; real_revenue: number; matched: number; price_change: number | null; to_today: number }
+
+export async function getRealSales(db: PoolClient, asOf: string): Promise<RealSalesRow[]> {
+  return (await db.query(`SELECT period, period_end::text, revenue::float8 AS revenue, real_revenue::float8 AS real_revenue, matched,
+      price_change::float8 AS price_change, to_today::float8 AS to_today FROM public.real_sales_by_period($1::date, 14)`, [asOf])).rows;
+}
+
+export { realGrowth } from './real-growth.mjs';

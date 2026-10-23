@@ -44,3 +44,25 @@ export async function getFreeShipping(db: PoolClient, asOf: string, days = 180):
       delta_at_25::float8 AS delta_at_25, delta_at_50::float8 AS delta_at_50, margin::float8 AS margin, orders_paying_fee, verdict
     FROM public.free_shipping_analysis($1::date, $2)`, [asOf, days])).rows;
 }
+
+/** Products whose purchase cost today is above the books' average cost (migration 0098). */
+export interface LaggingPrice {
+  product_id: string; sku: string; product_name: string; sale_price: number; cost_price: number; replacement_cost: number;
+  replacement_cost_at: string | null; margin_now: number | null; margin_at_replacement: number | null; price_to_keep_margin: number | null; below_cost: boolean;
+}
+
+export async function getLaggingPrices(db: PoolClient): Promise<LaggingPrice[]> {
+  return (await db.query(`SELECT product_id, sku, product_name, sale_price::float8 AS sale_price, cost_price::float8 AS cost_price,
+      replacement_cost::float8 AS replacement_cost, replacement_cost_at::text, margin_now::float8 AS margin_now,
+      margin_at_replacement::float8 AS margin_at_replacement, price_to_keep_margin::float8 AS price_to_keep_margin, below_cost
+    FROM public.lagging_prices()`)).rows;
+}
+
+/** Owner: what one unit costs to buy today; null clears it (the function checks the role). */
+export async function setReplacementCost(db: PoolClient, productId: string, cost: number | null) {
+  await db.query('SELECT public.set_replacement_cost($1, $2)', [productId, cost]);
+}
+
+export async function productIdBySku(db: PoolClient, sku: string): Promise<string | null> {
+  return (await db.query('SELECT id FROM public.products WHERE sku = $1', [sku])).rows[0]?.id ?? null;
+}

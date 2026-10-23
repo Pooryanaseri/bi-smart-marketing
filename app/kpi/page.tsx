@@ -4,7 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
-import { getIdentifiedRate, getKpiSummary, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
+import { getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,7 +57,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const { days: d } = await searchParams;
   const days = PERIODS.includes(Number(d)) ? Number(d) : 30;
   const asOf = analyticsAsOf();
-  const { k, idr } = await withTenant(claims, async (db) => ({ k: await getKpiSummary(db, asOf, days), idr: await getIdentifiedRate(db, asOf) }));
+  const { k, idr, real } = await withTenant(claims, async (db) => ({
+    k: await getKpiSummary(db, asOf, days), idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf),
+  }));
+  const growth = realGrowth(real);
   const hero = k.profit.net_profit;
 
   return (
@@ -88,6 +91,34 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="kpi-note">
           حاشیه ناخالص {show(k.profit.gross_margin)} · سود به‌ازای مشتری {show(k.profit.profit_per_customer)} · درآمد {show(k.sales.revenue)}
         </div>
+      </section>
+
+      <section className="section" aria-labelledby="k-real">
+        <div className="section-head"><h2 id="k-real">رشد واقعی فروش (بدون اثر تورم)</h2>
+          <span className="muted">شاخص قیمت از کالاهای خود فروشگاه</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          {!growth ? <p className="muted" style={{ margin: 0 }}>برای مقایسه با پارسال هنوز یک سال فروش ثبت نشده است.</p> : (
+            <p style={{ margin: 0 }}>
+              فروش ۹۰ روز اخیر {faTomanCompact(growth.now)} است و همین ۹۰ روز پارسال {faTomanCompact(growth.then)}:
+              {' '}رشد اسمی <b>{faPct(growth.nominal)}</b>.
+              {growth.priceRise != null && <> قیمت کالاهای خودتان در این یک سال {faPct(growth.priceRise)} بالا رفته است؛ </>}
+              با قیمت‌های امروز، فروش پارسال {faTomanCompact(growth.thenReal)} می‌شد، پس رشد واقعی <b>{faPct(growth.real)}</b> است.
+            </p>
+          )}
+          <div className="table-wrap"><table>
+            <caption className="muted">فروش هر ۳۰ روز، اسمی و به قیمت امروز</caption>
+            <thead><tr><th scope="col">۳۰ روز تا</th><th scope="col">فروش</th><th scope="col">به قیمت امروز</th><th scope="col">تغییر قیمت تا دوره بعد</th><th scope="col">کالای مقایسه‌شده</th></tr></thead>
+            <tbody>{real.map((r) => (
+              <tr key={r.period}><td>{faDate(r.period_end)}</td><td>{faTomanCompact(r.revenue)}</td><td>{faTomanCompact(r.real_revenue)}</td>
+                <td>{r.price_change == null ? '—' : faPct(r.price_change)}</td><td>{faInt(r.matched)}</td></tr>
+            ))}</tbody>
+          </table></div>
+          <p className="muted" style={{ margin: 0 }}>
+            تغییر قیمت هر دوره میانه تغییر قیمت فهرست (پیش از تخفیف) کالاهایی است که هم در آن دوره و هم در دوره بعد فروخته شده‌اند؛
+            اگر کمتر از ۳ کالا مشترک باشد، تغییری فرض نمی‌شود («—»). فقط فاکتورهای معتبر. برای اینکه تحلیل مشتری (RFM و ارزش عمر) هم به قیمت امروز حساب شود،
+            در <Link href="/settings#infl-h">تنظیمات</Link> «حذف اثر تورم» را روشن کنید.
+          </p>
+        </div></div>
       </section>
 
       <section className="section" aria-labelledby="k-ident">

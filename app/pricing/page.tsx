@@ -4,7 +4,8 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
-import { getDiscountResponse, getFreeShipping, getMarkdownPlans, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
+import { replacementCostAction } from '../actions';
+import { getDiscountResponse, getFreeShipping, getLaggingPrices, getMarkdownPlans, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,9 +31,11 @@ export default async function PricingPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const { resp, plans, ship } = await withTenant(claims, async (db) => ({
+  const { resp, plans, ship, lag } = await withTenant(claims, async (db) => ({
     resp: await getDiscountResponse(db, asOf), plans: await getMarkdownPlans(db, asOf), ship: await getFreeShipping(db, asOf),
+    lag: await getLaggingPrices(db),
   }));
+  const owner = claims.seller_role === 'owner';
   const pays = resp.filter((r) => r.verdict === 'discount_pays').length;
   const hold = plans[0]?.evidence.holding_cost_pct_month ?? null;
 
@@ -45,6 +48,40 @@ export default async function PricingPage() {
         </div>
         <div className="topbar-actions"><Link href="/basket" className="btn">سبد خرید</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
+
+      <section className="section" aria-labelledby="lag-h">
+        <div className="section-head"><h2 id="lag-h">قیمت خرید امروز و قیمت‌های عقب‌مانده</h2>
+          <span className="muted">{lag.length ? `${faInt(lag.length)} کالا گران‌تر از میانگین بهای انبار خریده می‌شود${lag.some((l) => l.below_cost) ? ` · ${faInt(lag.filter((l) => l.below_cost).length)} کالا زیر قیمت خرید امروز` : ''}` : 'موردی نیست'}</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <p className="muted" style={{ margin: 0 }}>
+            با تورم، پر کردن دوباره قفسه گران‌تر از بهای میانگین انبار است. همه محاسبه‌های سود تخفیف و پیشنهادها حالا با بیشترِ این دو انجام می‌شود
+            تا تخفیفی که با بهای قدیمی سودده به نظر می‌آید ولی با خرید بعدی زیان می‌دهد پیشنهاد نشود. قیمت خرید امروز از هر خرید ثبت‌شده در حسابداری
+            خودکار برداشته می‌شود؛ اگر خریدها را اینجا ثبت نمی‌کنید یا تأمین‌کننده قیمت تازه داده، خودتان وارد کنید. قیمت فروش هرگز خودکار عوض نمی‌شود.
+          </p>
+          {owner && (
+            <form action={replacementCostAction} className="inline-form">
+              <label>کد کالا (SKU) <input name="sku" dir="ltr" required maxLength={64} style={{ inlineSize: 140 }} /></label>
+              <label>قیمت خرید امروز هر عدد (تومان؛ خالی = پاک کردن) <input name="cost" inputMode="numeric" style={{ inlineSize: 140 }} /></label>
+              <button type="submit" className="btn">ثبت</button>
+            </form>
+          )}
+          {lag.length > 0 && (
+            <div className="table-wrap"><table>
+              <thead><tr><th scope="col">کالا</th><th scope="col">قیمت فروش</th><th scope="col">بهای میانگین</th><th scope="col">قیمت خرید امروز</th>
+                <th scope="col">حاشیه با بهای میانگین</th><th scope="col">حاشیه با قیمت امروز</th><th scope="col">قیمت برای همان حاشیه</th></tr></thead>
+              <tbody>{lag.map((l) => (
+                <tr key={l.product_id}>
+                  <td>{l.product_name} <bdi dir="ltr" className="muted">{l.sku}</bdi>{l.below_cost && <> <span className="badge danger">زیر قیمت خرید</span></>}</td>
+                  <td>{faToman(l.sale_price)}</td><td>{faToman(l.cost_price)}</td>
+                  <td>{faToman(l.replacement_cost)}{l.replacement_cost_at && <div className="muted">{faDate(l.replacement_cost_at)}</div>}</td>
+                  <td>{l.margin_now == null ? '—' : faPct(l.margin_now)}</td><td>{l.margin_at_replacement == null ? '—' : faPct(l.margin_at_replacement)}</td>
+                  <td>{l.price_to_keep_margin == null ? '—' : faToman(l.price_to_keep_margin)}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </div></div>
+      </section>
 
       <section className="section" aria-labelledby="depth-h">
         <div className="section-head"><h2 id="depth-h">چقدر تخفیف سود می‌دهد؟</h2>

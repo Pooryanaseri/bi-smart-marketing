@@ -5,8 +5,8 @@ import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
-import { calibrationText, getActualAov, getClickStats, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { budgetAction, businessProfileAction, clickUrlAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { calibrationText, getActualAov, getClickStats, getInflationAdjust, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
+import { budgetAction, businessProfileAction, clickUrlAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,11 +26,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const costErr = COST_ERR[(await searchParams).cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b, shops, cost, profile, aov, compare, calib, clicks } = await withTenant(claims, async (db) => {
+  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
       s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
-      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db),
+      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db), infl: await getInflationAdjust(db),
     };
   });
   const pending = compare.filter((c) => c.current !== c.preset);
@@ -123,6 +123,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               )}
             </>
           )}
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="infl-h">
+        <div className="section-head"><h2 id="infl-h">حذف اثر تورم در تحلیل مشتری</h2><span className="muted">{infl ? 'روشن' : 'خاموش'}</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <form action={inflationAdjustAction} className="inline-form">
+            <label><input type="checkbox" name="on" defaultChecked={infl} disabled={!owner} /> خریدهای گذشته مشتری به قیمت امروز حساب شود</label>
+            {owner && <button type="submit" className="btn">ذخیره</button>}
+          </form>
+          <p className="muted" style={{ margin: 0 }}>
+            با تورم، خرید پارسال مشتری با همان سبد امروز کمتر به نظر می‌آید و امتیاز مبلغ (M) و ارزش عمر (CLV) به نفع مشتریان تازه کج می‌شود.
+            وقتی روشن است، مبلغ و سود هر فاکتور با شاخص قیمت خود فروشگاه به تومان امروز برده می‌شود (شاخص و رشد واقعی در
+            {' '}<Link href="/kpi#k-real">شاخص‌ها</Link>). بلافاصله در صفحه‌ها و از شب بعد در پیشنهادها اعمال می‌شود؛ خود فاکتورها و سود ثبت‌شده تغییر نمی‌کنند. هر تغییر در سابقه ممیزی ثبت می‌شود.
+          </p>
         </div></div>
       </section>
 

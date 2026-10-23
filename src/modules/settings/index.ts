@@ -200,3 +200,13 @@ export async function getClickStats(db: PoolClient): Promise<{ sent: number; cli
       count(*) FILTER (WHERE sent_at >= now() - interval '30 days' AND clicked_at IS NOT NULL)::int AS clicked
     FROM public.campaign_logs`)).rows[0];
 }
+
+/** RFM amounts in today's toman by the store's own price index (0097); owner only in the UI. */
+export async function getInflationAdjust(db: PoolClient): Promise<boolean> {
+  return (await db.query('SELECT inflation_adjust FROM public.analytics_settings LIMIT 1')).rows[0]?.inflation_adjust ?? false;
+}
+
+export async function setInflationAdjust(db: PoolClient, on: boolean) {
+  await db.query(`INSERT INTO public.analytics_settings (inflation_adjust) VALUES ($1)
+    ON CONFLICT (seller_id) DO UPDATE SET inflation_adjust = EXCLUDED.inflation_adjust`, [on]);
+}

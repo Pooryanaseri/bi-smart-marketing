@@ -85,6 +85,11 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   const budget = (await db.query('SELECT public.marketing_budget_status(now()) AS r')).rows[0]?.r;
   if (budget?.budget != null && Number(budget.remaining) <= 0) items.push({ kind: 'alert', id: 'budget', title: 'بودجه ماهانه بازاریابی تمام شده است',
     link: '/settings#budget-h', decidable: false, expectedProfit: null, detail: 'پیشنهادهای تأییدشده تا ماه بعد یا افزایش بودجه منتظر می‌مانند.' });
+  // selling below what the next purchase costs (0098)
+  const below = (await db.query('SELECT count(*) FILTER (WHERE below_cost)::int AS n FROM public.lagging_prices()')).rows[0].n;
+  if (below) items.push({ kind: 'alert', id: 'below-cost', link: '/pricing#lag-h', decidable: false, expectedProfit: null,
+    title: `${faInt(below)} کالا ارزان‌تر از قیمت خرید امروزش فروخته می‌شود`,
+    detail: 'قیمت خرید تازه از قیمت فروش بالاتر است؛ قیمت فروش را بازبینی کنید (هیچ قیمتی خودکار عوض نمی‌شود).' });
   // most sales without a customer: the store's marketing reaches few of its buyers (0096)
   const idr = (await db.query('SELECT public.identified_customer_rate($1::date) AS r', [asOf])).rows[0].r?.recent;
   if (idr && idr.invoices >= 30 && Number(idr.rate) < 0.6) items.push({ kind: 'alert', id: 'identified', link: '/kpi#k-ident', decidable: false, expectedProfit: null,

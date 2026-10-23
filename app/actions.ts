@@ -15,8 +15,9 @@ import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
 import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
+import { productIdBySku as pricingProductBySku, setReplacementCost } from '@/modules/pricing';
 import { parseProfileForm } from '@/lib/business-profile.mjs';
-import { applyBusinessProfile, createShopIntegration, decideCalibration, setClickUrl, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
+import { applyBusinessProfile, createShopIntegration, decideCalibration, setClickUrl, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
@@ -265,6 +266,33 @@ async function clickUrlAction_(formData: FormData) {
   await withTenant(claims, (db) => setClickUrl(db, url));
   revalidatePath('/settings');
   redirect('/settings#link-h');
+}
+
+/** Owner: count customers' past spend in today's toman (migration 0097). */
+async function inflationAdjustAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
+  await withTenant(claims, (db) => setInflationAdjust(db, formData.get('on') === 'on'));
+  revalidatePath('/settings');
+  redirect('/settings#infl-h');
+}
+
+/** Owner: what one unit of a product costs to buy today (migration 0098); empty clears it. */
+async function replacementCostAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه قیمت خرید امروز را ثبت می‌کند.');
+  const sku = String(formData.get('sku') ?? '').trim();
+  const raw = String(formData.get('cost') ?? '').trim();
+  const cost = raw ? parseAmount(raw) : null;
+  if (!sku) throw new Error('کد کالا (SKU) را وارد کنید.');
+  if (cost !== null && !(Number.isFinite(cost) && cost >= 0)) throw new Error('قیمت خرید باید عدد نامنفی (تومان) باشد؛ برای پاک کردن خالی بگذارید.');
+  await withTenant(claims, async (db) => {
+    const id = await pricingProductBySku(db, sku);
+    if (!id) throw new Error(`کالایی با کد «${sku}» پیدا نشد.`);
+    await setReplacementCost(db, id, cost);
+  });
+  revalidatePath('/pricing');
+  redirect('/pricing#lag-h');
 }
 
 /** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
@@ -632,6 +660,8 @@ export async function costSettingsAction(formData: FormData) { return guarded(()
 export async function businessProfileAction(formData: FormData) { return guarded(() => businessProfileAction_(formData)); }
 export async function decideCalibrationAction(formData: FormData) { return guarded(() => decideCalibrationAction_(formData)); }
 export async function clickUrlAction(formData: FormData) { return guarded(() => clickUrlAction_(formData)); }
+export async function inflationAdjustAction(formData: FormData) { return guarded(() => inflationAdjustAction_(formData)); }
+export async function replacementCostAction(formData: FormData) { return guarded(() => replacementCostAction_(formData)); }
 export async function ownerNotifyAction(formData: FormData) { return guarded(() => ownerNotifyAction_(formData)); }
 export async function createShopAction(formData: FormData) { return guarded(() => createShopAction_(formData)); }
 export async function shopIntegrationAction(formData: FormData) { return guarded(() => shopIntegrationAction_(formData)); }

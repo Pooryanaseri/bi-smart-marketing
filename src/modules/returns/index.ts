@@ -33,7 +33,7 @@ export interface RateRow {
 
 export async function getReturnRates(db: PoolClient, asOf: string, days: number): Promise<RateRow[]> {
   const { rows } = await db.query(`SELECT dimension, key, label, orders, returned, rate::float8 AS rate, lo::float8 AS lo, hi::float8 AS hi,
-      verdict, return_cost::float8 AS return_cost, reasons FROM public.return_rates($1::date, $2)`, [asOf, days]);
+      verdict, return_cost::float8 AS return_cost, reasons FROM public.return_rates_fast($1::date, $2)`, [asOf, days]);
   return rows;
 }
 

@@ -13,7 +13,7 @@ export async function getDiscountResponse(db: PoolClient, asOf: string): Promise
   return (await db.query(`SELECT product_id, sku, product_name, weeks, discounted_weeks, avg_discount_pct::float8 AS avg_discount_pct,
       slope::float8 AS slope, slope_lo::float8 AS slope_lo, source, base_weekly_units::float8 AS base_weekly_units, price::float8 AS price,
       cost::float8 AS cost, recommended_depth_pct::float8 AS recommended_depth_pct, delta_np_per_week::float8 AS delta_np_per_week, verdict, evidence
-    FROM public.product_discount_response($1::date)`, [asOf])).rows;
+    FROM public.product_discount_response_fast($1::date)`, [asOf])).rows;
 }
 
 export interface MarkdownStage { stage: number; depth_pct: number; days: number; expected_units: number; delta_net_profit: number }

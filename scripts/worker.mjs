@@ -26,7 +26,7 @@ const JOBS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'jobs')
 // suggestions last). A failing step stops the chain; the retry runs it again (every step is idempotent).
 const NIGHTLY = ['expire-wallet', 'purge-idempotency', 'refresh-analytics', 'refresh-affinity', 'refresh-benchmark',
   'record-suggestion-outcomes', 'self-correction', 'accrue-loyalty', 'process-referrals', 'score-models', 'forecast-sales',
-  'generate-suggestions', 'execute-suggestions', 'accounting-autopilot', 'audit-checkpoint'];
+  'refresh-reports', 'generate-suggestions', 'execute-suggestions', 'accounting-autopilot', 'audit-checkpoint'];
 
 /**
  * The timetable. every: minutes between runs; daily: 'HH:MM'; weekly: { dow (0 = Sunday … 5 = Friday), at }.

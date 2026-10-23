@@ -21,7 +21,7 @@ export const VERDICT_FA: Record<CycleVerdict, { text: string; tone: string }> = 
 export async function getCycles(db: PoolClient, asOf: string): Promise<CycleRow[]> {
   const { rows } = await db.query(`SELECT product_id, product_name, sku, is_active, replenish_days, buyers, repeat_buyers, intervals,
       median_days::float8 AS median_days, cv::float8 AS cv, verdict, cycle_days, source, due_customers
-    FROM public.replenishment_report($1::date)`, [asOf]);
+    FROM public.replenishment_report_fast($1::date)`, [asOf]);
   return rows;
 }
 

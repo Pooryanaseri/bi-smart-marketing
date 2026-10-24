@@ -35,21 +35,15 @@ import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
+import { extractPagePrice, toToman } from '../../src/lib/page-price.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0be';
 const TIMEOUT_MS = 10_000;
 
 export const crawlerEnabled = (env = process.env) => env.COMPETITOR_CRAWLER_ENABLED === 'true';
 
-const PERSIAN = '۰۱۲۳۴۵۶۷۸۹', ARABIC = '٠١٢٣٤٥٦٧٨٩';
-/** A price from a JSON value: a number, or a string with Persian / Arabic digits and separators. */
-export function parsePrice(v) {
-  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null;
-  if (typeof v !== 'string') return null;
-  const ascii = v.replace(/[۰-۹]/g, (d) => PERSIAN.indexOf(d)).replace(/[٠-٩]/g, (d) => ARABIC.indexOf(d)).replace(/[,٬،\s]/g, '');
-  const n = /^\d+(\.\d+)?$/.test(ascii) ? Number(ascii) : NaN;
-  return n > 0 ? n : null;
-}
+import { parsePrice } from '../../src/lib/price-parse.mjs';
+export { parsePrice };
 
 /** data.offers[0].price -> the value, or undefined. */
 export function getPath(obj, path) {
@@ -180,6 +174,35 @@ async function readCapped(res, maxBytes) {
   return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
 }
 
+/** GET a public HTML page: https on the connector's host only, no redirects, a timeout and a size cap (0104). */
+export async function fetchPage(url, config, { fetchImpl = safeFetch } = {}) {
+  const u = new URL(url);
+  const host = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || u.username || u.password) throw new Error('the product link must be https without credentials');
+  if (net.isIP(host.replace(/^\[|\]$/g, ''))) throw new Error('destination address not allowed');
+  if (host !== config.host && host !== `www.${config.host}`) throw new Error(`the link is not on ${config.host}`);
+  const timeoutMs = config.timeout_ms ?? 10000;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    let res;
+    try {
+      res = await fetchImpl(u, { method: 'GET', headers: { accept: 'text/html', 'user-agent': 'bi-smart-marketing/price-check (owner-named competitor page)' },
+        redirect: 'error', signal: ctl.signal });
+    } catch (e) {
+      if (e.name === 'BlockedAddress') throw new Error('destination address not allowed');
+      throw new Error(e.name === 'AbortError' ? `timeout after ${timeoutMs} ms` : 'request failed');
+    }
+    if (res.status === 429) throw new Error('HTTP 429: rate limited by the site');
+    if (res.status >= 300 && res.status < 400) throw new Error(`HTTP ${res.status}: the page moved; update the link`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!/html/i.test(res.headers.get('content-type') ?? '')) throw new Error('not an HTML page');
+    return await readCapped(res, (config.max_response_kb ?? 1536) * 1024);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** GET with a timeout, no redirects, JSON only, a size cap. Errors never contain the secret. */
 export async function fetchJson(req, { timeoutMs = 8000, maxKb = 256, fetchImpl = safeFetch } = {}) {
   const ctl = new AbortController();
@@ -210,6 +233,16 @@ export const ADAPTERS = {
     const hit = data[check.source_url] ?? data[check.competitor_product_identifier];
     if (!hit || !(Number(hit.price) > 0)) throw new Error('not found in fixture');
     return { price: Number(hit.price), availability: ['in_stock', 'out_of_stock'].includes(hit.availability) ? hit.availability : 'unknown' };
+  },
+  /** A competitor's public product page on the site the owner named (0104): the price from its structured data only. */
+  async web_page(check, env = process.env, { fetchImpl = safeFetch, cache = new Map() } = {}) {
+    const config = check.config ?? {};
+    if (!check.source_url) throw new Error('the tracked offer has no product link');
+    const key = `page:${check.source_url}`;
+    if (!cache.has(key)) cache.set(key, fetchPage(check.source_url, config, { fetchImpl }));
+    const hit = extractPagePrice(await cache.get(key));
+    if (!hit) throw new Error('no price in the page\'s structured data (schema.org Product/Offer or product:price meta)');
+    return { price: toToman(hit.price, hit.currency, config.currency ?? 'auto'), availability: hit.availability };
   },
   /** An official JSON API, configured per connector (no code per source). */
   async http_json(check, env = process.env, { fetchImpl = safeFetch, cache = new Map(), sellerId = check.seller_id } = {}) {

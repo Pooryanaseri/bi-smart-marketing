@@ -25,6 +25,8 @@ export interface MarketingSettings {
   bale_preferred: boolean;
   /** a greeting on the customer's birthday (0102) */
   birthday_enabled: boolean;
+  /** the owner's birthday discount, % (0103); null = greeting only */
+  birthday_discount_pct: number | null;
 }
 
 /** Daily SMS digest to the owner (migration 0051). The phone is the owner's own number. */
@@ -49,7 +51,7 @@ export async function getMarketingSettings(db: PoolClient): Promise<MarketingSet
   return (await db.query(`SELECT messaging_enabled, daily_message_cap, quiet_hours_start::text, quiet_hours_end::text,
       send_time_optimization, fatigue_max_unanswered, fatigue_cooldown_days, global_holdout_pct::float8 AS global_holdout_pct,
       global_holdout_since::text, monthly_marketing_budget::float8 AS monthly_marketing_budget,
-      owner_notify_enabled, owner_notify_phone, click_url, feedback_enabled, feedback_after_days, bale_preferred, birthday_enabled FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
+      owner_notify_enabled, owner_notify_phone, click_url, feedback_enabled, feedback_after_days, bale_preferred, birthday_enabled, birthday_discount_pct::float8 AS birthday_discount_pct FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
 }
 
 /**
@@ -248,8 +250,8 @@ export async function getBaleLinked(db: PoolClient): Promise<{ linked: number; s
 }
 
 /** Owner: the birthday greeting on or off (0102). */
-export async function setBirthdayEnabled(db: PoolClient, on: boolean) {
-  const { rowCount } = await db.query('UPDATE public.messaging_settings SET birthday_enabled = $1', [on]);
+export async function setBirthdayEnabled(db: PoolClient, on: boolean, discountPct: number | null = null) {
+  const { rowCount } = await db.query('UPDATE public.messaging_settings SET birthday_enabled = $1, birthday_discount_pct = $2', [on, discountPct]);
   if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
 }
 

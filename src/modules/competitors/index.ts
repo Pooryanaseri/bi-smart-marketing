@@ -40,3 +40,16 @@ export const setTrackingStatus = async (db: PoolClient, id: string, status: 'act
   (await db.query('SELECT public.set_competitor_tracking_status($1, $2) AS r', [id, status])).rows[0].r;
 export const setConnectorConfig = async (db: PoolClient, source: string, adapter: 'fixture' | 'http_json', config: Record<string, unknown>, refreshHours: number) =>
   (await db.query('SELECT public.set_competitor_connector_config($1, $2, $3::jsonb, $4) AS r', [source, adapter, JSON.stringify(config), refreshHours])).rows[0].r;
+
+/** Owner: a competitor site whose product pages are read automatically (migration 0104). */
+export const addCompetitorSite = async (db: PoolClient, name: string, address: string, attestation: string) =>
+  (await db.query('SELECT public.add_competitor_site($1, $2, $3) AS r', [name, address, attestation])).rows[0].r as { source: string; host: string };
+
+/** The named site a product link belongs to, if any: its offers are then checked automatically. */
+export function siteForUrl(connectors: { source: string; adapter: string; enabled: boolean; config: { host?: string } }[], url: string | null): string | null {
+  if (!url) return null;
+  let host: string;
+  try { const u = new URL(url); if (u.protocol !== 'https:') return null; host = u.hostname.toLowerCase(); } catch { return null; }
+  const c = connectors.find((x) => x.adapter === 'web_page' && x.enabled && x.config?.host && (host === x.config.host || host === `www.${x.config.host}`));
+  return c?.source ?? null;
+}

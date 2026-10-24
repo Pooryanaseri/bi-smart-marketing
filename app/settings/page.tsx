@@ -329,12 +329,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <span className="muted">{s.birthday_enabled ? 'روشن' : 'خاموش'} · تاریخ تولد {faInt(bday.with_birthday)} از {faInt(bday.consented)} مشتری با رضایت پیامک ثبت شده</span></div>
             <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
               <form action={birthdayAction} className="inline-form">
-                <label><input type="checkbox" name="on" defaultChecked={s.birthday_enabled} disabled={!owner} /> روز تولد مشتری یک پیام تبریک بفرست</label>
+                <label><input type="checkbox" name="on" defaultChecked={s.birthday_enabled} disabled={!owner} /> روز تولد مشتری یک پیامک تبریک بفرست</label>
+                <label htmlFor="bdayDiscount">تخفیف تولد (درصد؛ خالی = فقط تبریک)</label>
+                <input id="bdayDiscount" name="discount" inputMode="decimal" defaultValue={s.birthday_discount_pct == null ? '' : String(s.birthday_discount_pct)} disabled={!owner} style={{ inlineSize: 70 }} />
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
               <p className="muted" style={{ margin: 0 }}>
-                فقط تبریک، بدون هدیه یا تخفیف (تخفیف فقط وقتی سود خالص افزایشی ثابت شده باشد). سالی یک بار، فقط به مشتری با رضایت پیامک که دست‌کم یک خرید دارد
-                و در دوره استراحت پیام نیست. همه تبریک‌های یک روز یک کمپین با گروه کنترل ۲۰٪ می‌شوند تا اثرشان سنجیده شود، نه فرض.
+                همیشه با پیامک (حتی برای مشتری وصل به بله). اگر تخفیف بگذارید، پیام تخفیف و مهلت واقعی ۷ روزه‌اش را می‌گوید؛ ولی مثل هر کمپین تخفیفی
+                فقط وقتی فرستاده می‌شود که سود خالص افزایشی مورد انتظارش مثبت باشد، و تخفیف بزرگ منتظر تأیید شما می‌ماند. اگر سودده نباشد، همان روز
+                دلیلش در پیشنهادها ثبت می‌شود. سالی یک بار، فقط به مشتری با رضایت پیامک که دست‌کم یک خرید دارد و در دوره استراحت پیام نیست.
+                همه تبریک‌های یک روز یک کمپین با گروه کنترل ۲۰٪ می‌شوند تا اثرشان سنجیده شود، نه فرض.
               </p>
             </div></div>
           </section>

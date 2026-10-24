@@ -21,7 +21,7 @@ test('the fixture adapter reads a local file only', async () => {
   assert.deepEqual(await ADAPTERS.fixture({ competitor_product_identifier: 'SKU-9' }, env), { price: 5, availability: 'unknown' });
   await assert.rejects(ADAPTERS.fixture({ source_url: 'https://example.test/none' }, env), /not found/);
   await assert.rejects(ADAPTERS.fixture({ source_url: 'x' }, {}), /COMPETITOR_FIXTURE_FILE/);
-  assert.deepEqual(Object.keys(ADAPTERS), ['fixture', 'http_json'], 'one generic API adapter, configured per source; no scraper');
+  assert.deepEqual(Object.keys(ADAPTERS), ['fixture', 'web_page', 'http_json'], 'a generic API adapter, and public pages read only from their structured data (0104)');
 });
 
 test('each claimed check is reported once: success with the price, an unknown source as a failure (no throw)', async () => {

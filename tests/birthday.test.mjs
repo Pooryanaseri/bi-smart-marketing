@@ -73,3 +73,33 @@ test('only the worker queues greetings', async () => {
     await expectSqlError(db, 'SELECT public.queue_birthday_suggestions($1::date)', ['2026-10-14'], '42501');
   });
 });
+
+test('the owner\'s discount: carried on the greeting, decided by the profit gate, never by Bale', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const [born] = await setup();
+    await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET birthday_discount_pct = 10, bale_preferred = true WHERE seller_id = $1', [A]));
+    await queue('2026-10-14');
+    const s = await q1("SELECT recommended_incentive, reason_metadata_json -> 'discount' AS d FROM public.smart_suggestions WHERE suggestion_type = 'birthday'");
+    assert.equal(s.recommended_incentive, 'discount');
+    assert.equal(Number(s.d.discount_pct), 10);
+    await claims(JOB);
+    await asRole(db, 'app_worker', () => db.query("SELECT public.execute_suggestions('2026-10-14'::date, '2026-10-14T07:00:00Z'::timestamptz)"));
+    await claims(ownerOf(A));
+    const r = await q1(`SELECT s.status, s.decision_note, c.incentive_type, c.message, c.id AS campaign FROM public.smart_suggestions s
+      LEFT JOIN public.campaigns c ON c.id = s.campaign_id WHERE s.suggestion_type = 'birthday'`);
+    assert.equal(r.incentive_type, 'discount');
+    assert.match(r.message, /تولدتان مبارک.*۱۰ درصد تخفیف.*۷ روز اعتبار/);
+    if (r.status === 'cancelled') assert.match(r.decision_note, /campaign rejected/, 'the profit gate said no, with its reason');
+    // a linked Bale chat does not take a birthday message
+    await asRole(db, 'none', async () => {
+      await db.query("UPDATE public.customers SET bale_chat_id = '4242', consent_bale = true WHERE id = $1", [born]);
+      await db.query(`INSERT INTO public.campaign_logs (seller_id, campaign_id, customer_id, status, queued_at, idempotency_key)
+        VALUES ($1, $2, $3, 'queued', now(), 'bday-bale')`, [A, r.campaign, born]);
+    });
+    const log = await asRole(db, 'none', () => q1("SELECT id FROM public.campaign_logs WHERE idempotency_key = 'bday-bale'"));
+    await claims(JOB);
+    const t = await asRole(db, 'app_worker', async () => (await db.query('SELECT * FROM public.message_bale_targets($1::uuid[])', [[log.id]])).rows);
+    await claims(ownerOf(A));
+    assert.equal(t.length, 0, 'birthday by SMS only');
+  });
+});

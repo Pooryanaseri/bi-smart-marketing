@@ -345,7 +345,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       {predictions.length > 0 && (
         <section className="section" aria-labelledby="ch-h">
           <div className="section-head"><h2 id="ch-h">پیش‌بینی‌ها</h2>
-            <span className="muted">محاسبه {faDate(predictions[0].as_of)} · <Link href="/models">جزئیات مدل‌ها</Link></span></div>
+            <span className="muted">محاسبه {faDate(predictions[0].as_of)} · {predictions.every((p) => p.source === 'rule_fallback') ? 'مدل‌ها تا داده کافی غیرفعال‌اند؛ این‌ها از قاعده‌اند' : 'از مدل فعال یا قاعده'} · <Link href="/models">جزئیات مدل‌ها</Link></span></div>
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>پیش‌بینی</th><th className="num">مقدار</th><th>منبع</th><th>مهم‌ترین عوامل</th></tr></thead>
             <tbody>{predictions.map((p) => (

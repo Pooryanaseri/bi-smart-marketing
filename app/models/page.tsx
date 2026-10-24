@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDateTime, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { modelReadiness, READINESS_FA } from '@/modules/ml/readiness.mjs';
 import { decisionFa, FEATURE_FA, getUpliftModel, listModels, listRuns, MODEL_FA, MODEL_KEYS, MODEL_STATUS_FA, type Metric, type ModelRow } from '@/modules/ml';
 
 export const dynamic = 'force-dynamic';
@@ -61,6 +62,18 @@ function ModelCard({ m }: { m: ModelRow }) {
   );
 }
 
+/** In use, or not yet: with the data it still needs (the training job refuses to train below these minimums). */
+function Readiness({ r }: { r: ReturnType<typeof modelReadiness> }) {
+  return (
+    <div style={{ display: 'grid', gap: 4, minInlineSize: 180 }}>
+      <span className={`badge ${r.state === 'active' ? 'success' : 'neutral'}`}>{READINESS_FA[r.state]}</span>
+      {r.progress.map((p) => (
+        <span key={p.label} className="muted">{p.label}: {faInt(Math.min(p.have, p.need))} از {faInt(p.need)}{p.have >= p.need ? ' ✓' : ''}</span>
+      ))}
+    </div>
+  );
+}
+
 /** Model registry (PDF §21): champion / challengers per model, validation vs the rule, calibration, drift and latency. */
 export default async function ModelsPage() {
   const claims = await getSessionClaims();
@@ -76,19 +89,25 @@ export default async function ModelsPage() {
         </div>
         <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
+      <p className="notice">
+        هر مدل تا وقتی داده کافی جمع نشده و از قاعده ساده بهتر نشده «غیرفعال» است و در هیچ تصمیمی به کار نمی‌رود؛ تا آن زمان قاعده‌های قابل‌توضیح
+        (RFM و فاصله خرید) کار می‌کنند. آموزش هر هفته خودکار دوباره امتحان می‌شود و کنار هر مدل نوشته شده چقدر داده کم است.
+      </p>
 
       <section className="section" aria-labelledby="st-h">
         <div className="section-head"><h2 id="st-h">وضعیت فعلی</h2><span><Help term="auc" /> <Help term="psi" /></span></div>
         <div className="card"><div className="table-wrap"><table>
-          <thead><tr><th>مدل</th><th>منبع پیش‌بینی</th><th className="num">آخرین امتیازدهی</th><th className="num">رانش (PSI)</th><th>ارزیابی زنده</th></tr></thead>
+          <thead><tr><th>مدل</th><th>وضعیت</th><th>منبع پیش‌بینی</th><th className="num">آخرین امتیازدهی</th><th className="num">رانش (PSI)</th><th>ارزیابی زنده</th></tr></thead>
           <tbody>{MODEL_KEYS.map((k) => {
             const champion = models.find((m) => m.model_key === k && m.status === 'champion');
+            const ready = modelReadiness(models.filter((m) => m.model_key === k), MODEL_FA[k].kind);
             // a same-day re-run stores nothing new (idempotent): show the run that scored
             const score = runs.find((r) => r.model_key === k && r.run_type === 'score' && r.rows > 0) ?? runs.find((r) => r.model_key === k && r.run_type === 'score');
             const ev = runs.find((r) => r.model_key === k && r.run_type === 'evaluate');
             return (
               <tr key={k}>
                 <td>{MODEL_FA[k].title}</td>
+                <td><Readiness r={ready} /></td>
                 <td>{champion ? <>مدل <bdi dir="ltr">{champion.version}</bdi></> : 'قاعده'}</td>
                 <td className="num">{score ? `${faInt(score.rows)} مشتری · ${faInt(score.duration_ms ?? 0)} میلی‌ثانیه` : '—'}</td>
                 <td className="num">{score?.psi == null ? '—' : `${faDec(score.psi)}${score.drift_flag ? ' (رانش)' : ''}`}</td>
@@ -104,6 +123,7 @@ export default async function ModelsPage() {
       <section className="section" aria-labelledby="up-h">
         <div className="section-head"><h2 id="up-h">مدل اثر پیام (Uplift)</h2><Help term="qini" />
           <span className="muted">{uplift.champion ? <>مدل فعال <bdi dir="ltr">{uplift.champion.version}</bdi></> : 'بدون مدل فعال: کمپین‌ها با قاعده سگمنت هدف می‌گیرند'}</span></div>
+        {!uplift.champion && <Readiness r={modelReadiness(uplift.latest ? [{ ...uplift.latest }] : [], 'uplift')} />}
         <p className="muted">به جای ارسال به همه یک سگمنت، پیش‌بینی می‌کند پیام رفتار کدام مشتری را واقعاً تغییر می‌دهد (احتمال خرید با پیام منهای بدون پیام). فقط وقتی فعال می‌شود که روی کمپین‌های اخیر بهتر از انتخاب تصادفی باشد (ضریب Qini با اطمینان بالای صفر)، و فقط برای کمپینی که حداقل اثر پیش‌بینی‌شده را بخواهد.</p>
         {uplift.latest ? (
           <div className="card"><div className="card-body">

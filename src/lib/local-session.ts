@@ -48,3 +48,17 @@ export async function refreshLocal(oldToken: string): Promise<LocalSession | nul
 export async function logoutLocal(token: string): Promise<void> {
   await withPublicActions((db) => db.query('SELECT public.local_auth_logout($1)', [tokenHash(token)]));
 }
+
+/** Signup (0116): the store is created when the code is proven. A member who signs up again just gets a login code. */
+export async function requestSignup(email: string, storeName: string, ip: string | null): Promise<CodeResult> {
+  const code = newCode();
+  const status: string = await withPublicActions(async (db) => (await db.query(
+    'SELECT public.local_signup_request($1, $2, $3, $4, $5) AS s', [emailKey(email), email, storeName, codeHmac(email, code), ipKey(ip)])).rows[0].s);
+  if (status === 'rate') return 'rate';
+  if (status !== 'send') return 'sent';
+  const r = await sendLoginCode(email, code);
+  if (!r.ok) console.error(`signup email failed: ${r.error}`);
+  return r.ok ? 'sent' : 'unavailable';
+}
+
+export const signupEnabled = () => process.env.AUTH_PROVIDER === 'local' && process.env.SIGNUP_ENABLED === 'true';

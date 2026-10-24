@@ -6,7 +6,7 @@ import { guarded } from '@/lib/flash';
 import { cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
 import { authProvider } from '@/lib/local-auth.mjs';
-import { requestLocalCode, verifyLocalCode } from '@/lib/local-session';
+import { requestLocalCode, requestSignup, signupEnabled, verifyLocalCode } from '@/lib/local-session';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const CODE_RE = /^\d{6,10}$/;
@@ -16,6 +16,22 @@ function config() {
   const cfg = authConfigFromEnv();
   if (!cfg) throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY are not set');
   return cfg;
+}
+
+/** Signup (0116): store name + email -> the same code step as the login; the store exists once the code is proven. */
+async function signupAction_(formData: FormData) {
+  if (!signupEnabled()) redirect('/login');
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const store = String(formData.get('store') ?? '').trim().replace(/\s+/g, ' ');
+  if (!EMAIL_RE.test(email)) redirect('/signup?error=email');
+  if (store.length < 2 || store.length > 80) redirect('/signup?error=store');
+  if (formData.get('terms') !== 'yes') redirect('/signup?error=terms');
+  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
+  const r = await requestSignup(email, store, ip);
+  if (r === 'rate') redirect('/signup?error=rate');
+  if (r === 'unavailable') redirect('/signup?error=unavailable');
+  (await cookies()).set(LOGIN_EMAIL_COOKIE, email, cookieOptions(15 * 60));
+  redirect('/login?step=code');
 }
 
 /** Step 1: email -> one-time code. The same answer for known and unknown emails. */
@@ -81,3 +97,4 @@ async function restartLoginAction_() {
 export async function requestCodeAction(formData: FormData) { return guarded(() => requestCodeAction_(formData)); }
 export async function verifyCodeAction(formData: FormData) { return guarded(() => verifyCodeAction_(formData)); }
 export async function restartLoginAction() { return guarded(() => restartLoginAction_()); }
+export async function signupAction(formData: FormData) { return guarded(() => signupAction_(formData)); }

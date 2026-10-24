@@ -3,7 +3,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { readFlash } from '@/lib/flash';
 import { foldedPages } from '@/lib/business-profile.mjs';
-import { AppShell } from './app-shell';
+import { AppShell, type Billing, type SetupStep } from './app-shell';
 import { FlashNotice } from './flash-notice';
 import './globals.css';
 
@@ -16,17 +16,29 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; hasProfile: boolean } | null> {
+async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null } | null> {
   const claims = await getSessionClaims();
   if (!claims) return null;
   try {
     // the menu follows the kind of store (0093): pages it rarely needs fold into «پیشرفته»
-    const r = await withTenant(claims, async (db) => (await db.query(`SELECT s.name, to_jsonb(p) AS profile
+    // the subscription (0116) and, for a store that signed up, the first steps until they are done
+    const r = await withTenant(claims, async (db) => (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
+        app.subscription_state(s.id) AS sub,
+        EXISTS (SELECT 1 FROM public.products) AS has_products,
+        EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices
       FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0]);
-    return r?.name ? {
-      storeName: r.name, isOwner: claims.seller_role === 'owner',
-      folded: foldedPages(r.profile).map((f) => f.href), hasProfile: r.profile != null,
-    } : null;
+    if (!r?.name) return null;
+    const isOwner = claims.seller_role === 'owner';
+    const setup: SetupStep[] = [
+      { key: 'profile', done: r.profile != null, text: 'نوع کسب‌وکار را مشخص کنید (دو دقیقه)', href: '/settings#profile-h' },
+      { key: 'products', done: r.has_products, text: 'فهرست کالاها را وارد کنید', href: '/import' },
+      { key: 'invoices', done: r.has_invoices, text: 'فروش‌ها را وارد کنید (فایل، فروشگاه اینترنتی یا ثبت دستی)', href: '/import' },
+    ];
+    return {
+      storeName: r.name, isOwner, folded: foldedPages(r.profile).map((f) => f.href), hasProfile: r.profile != null,
+      billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
+      setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
+    };
   } catch {
     return null;                                             // the page itself reports a database problem
   }
@@ -43,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         {f
-          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} askProfile={f.isOwner && !f.hasProfile} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

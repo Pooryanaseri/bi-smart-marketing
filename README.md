@@ -760,6 +760,20 @@ tests/                 node:test روی پایگاه داده واقعی
   - بقیه: مالک در صفحه `/team` (`team_invite`، `team_set_status`، با ثبت در ممیزی).
   - برداشتن دسترسی همه نشست‌های آن شخص را همان لحظه می‌بندد.
 
+### ثبت‌نام آزاد و اشتراک (مایگریشن 0116)
+- **ثبت‌نام:** `/signup` → `local_signup_request` → همان مرحله کد ورود.
+  - `local_auth_verify_code` فروشگاه، مالک و دوره رایگان ۱۴ روزه را فقط بعد از اثبات ایمیل می‌سازد (ممیزی `store.signed_up`).
+  - کسی که از قبل عضو است و دوباره «ثبت‌نام» کند فقط وارد می‌شود. صفحه فرقی نشان نمی‌دهد.
+- **اشتراک:** `subscriptions` و `app.subscription_state` (trial، active، grace ۷ روز، expired، unmanaged).
+  - `job_active_sellers` فروشگاه expired را رد می‌کند.
+  - قاب اپ در ۳ روز آخر و پس از پایان هشدار می‌دهد.
+- **پرداخت:** `billing_start` مبلغ را از `billing_plans` حساب می‌کند. مرورگر مبلغی نمی‌فرستد. کلید یکتایی هر کلیک دوباره همان تلاش را برمی‌گرداند.
+  - درگاه (`src/lib/billing.mjs`: زرین‌پال v4 یا sandbox در توسعه) کاربر را به `/billing/callback` برمی‌گرداند.
+  - سرور مبلغ را از پایگاه داده می‌خواند، از درگاه verify می‌گیرد و فقط بعد از آن `billing_confirm` را اجرا می‌کند. اگر درگاه جواب ندهد، پرداخت «نیمه‌کاره» می‌ماند تا دوباره بررسی شود.
+  - تمدید از پایان دوره فعلی حساب می‌شود.
+- **شروع کار:** فروشگاه تازه تا وقتی نوع کسب‌وکار، کالاها و فروش‌ها را وارد نکرده، در `/` و `/today` فهرست قدم‌های شروع را می‌بیند.
+- **صفحه‌های حقوقی:** `/terms` و `/privacy`، با `LEGAL_OPERATOR_NAME` و `LEGAL_CONTACT_EMAIL`.
+
 ### هویت و نقش‌ها
 `seller_members` کاربر را به فروشنده با نقش `owner` یا `staff` وصل می‌کند. تابع `public.custom_access_token_hook` (قرارداد Custom Access Token Hook سوپابیس) هنگام صدور توکن `seller_id` و `seller_role` را از همین جدول می‌گذارد؛ مقدار ارسالی کلاینت دور ریخته می‌شود. فعال‌سازی در سوپابیس: Authentication → Hooks → Custom Access Token → `public.custom_access_token_hook`.
 به جای سیاست `USING (true)` که مستندات سوپابیس پیشنهاد می‌کند (و `CLAUDE.md` ممنوع کرده)، hook از نوع `SECURITY DEFINER` است و فقط `supabase_auth_admin` اجازه اجرایش را دارد.

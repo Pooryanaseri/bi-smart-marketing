@@ -132,8 +132,43 @@ function Brand({ storeName }: { storeName: string }) {
   );
 }
 
-export function AppShell({ storeName, isOwner, folded, askProfile, notice, children }: {
-  storeName: string; isOwner: boolean; folded: string[]; askProfile: boolean; notice?: ReactNode; children: ReactNode;
+export interface Billing { state: 'trial' | 'active' | 'grace' | 'expired'; endsAt: string; stopsAt: string }
+export interface SetupStep { key: string; done: boolean; text: string; href: string }
+
+const daysTo = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
+const faNum = (n: number) => n.toLocaleString('fa-IR');
+
+/** Only when something must be done: the last 3 days of the trial or the subscription, the grace days, a stop. */
+function BillingBanner({ b, isOwner }: { b: Billing; isOwner: boolean }) {
+  const pay = isOwner ? <> <Link href="/billing">پرداخت اشتراک</Link></> : ' به مالک فروشگاه خبر دهید.';
+  if (b.state === 'expired') return <p className="notice danger-notice">اشتراک تمام شده و کارهای خودکار (تحلیل شبانه و فرستادن پیام) متوقف است. داده‌ها سر جایش است.{pay}</p>;
+  if (b.state === 'grace') return <p className="notice danger-notice">اشتراک تمام شده است. {faNum(daysTo(b.stopsAt))} روز دیگر کارهای خودکار متوقف می‌شود.{pay}</p>;
+  const d = daysTo(b.endsAt);
+  if (d > 3) return null;
+  return <p className="notice">{b.state === 'trial' ? 'دوره رایگان' : 'اشتراک'} {d === 0 ? 'امروز' : `${faNum(d)} روز دیگر`} تمام می‌شود.{pay}</p>;
+}
+
+/** A store that just signed up: the steps that make the analyses possible, until each is done. */
+function SetupCard({ steps }: { steps: SetupStep[] }) {
+  return (
+    <section className="card setup-card" aria-labelledby="setup-h">
+      <div className="card-body">
+        <h2 id="setup-h" style={{ marginBlock: 0, fontSize: 17 }}>شروع کار: {faNum(steps.filter((s) => s.done).length)} از {faNum(steps.length)}</h2>
+        <ol className="setup-steps">
+          {steps.map((s) => (
+            <li key={s.key} className={s.done ? 'done' : undefined}>
+              {s.done ? <span>✓ {s.text}</span> : <Link href={s.href}>{s.text}</Link>}
+            </li>
+          ))}
+        </ol>
+        <p className="muted" style={{ margin: 0 }}>تحلیل‌ها از شب بعد از ورود فروش‌ها ساخته می‌شوند؛ هر پیشنهاد فقط وقتی نشان داده می‌شود که داده کافی پشتش باشد.</p>
+      </div>
+    </section>
+  );
+}
+
+export function AppShell({ storeName, isOwner, folded, askProfile, billing, setup, notice, children }: {
+  storeName: string; isOwner: boolean; folded: string[]; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
@@ -169,6 +204,12 @@ export function AppShell({ storeName, isOwner, folded, askProfile, notice, child
       </div>
       <div className="app-main">
         {notice}
+        {(billing || setup) && (
+          <div className="shell-top">
+            {billing && <BillingBanner b={billing} isOwner={isOwner} />}
+            {setup && (path === '/' || path === '/today') && <SetupCard steps={setup} />}
+          </div>
+        )}
         {askProfile && path === '/' && (
           <p className="notice profile-ask">
             نوع کسب‌وکارتان را مشخص کنید تا آستانه‌ها، منو و لحن پیام‌ها متناسب با فروشگاه شما شود (دو دقیقه).{' '}

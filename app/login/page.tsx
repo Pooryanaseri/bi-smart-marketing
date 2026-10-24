@@ -1,7 +1,9 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, LOGIN_EMAIL_COOKIE } from '@/lib/auth';
+import Link from 'next/link';
 import { authProvider } from '@/lib/local-auth.mjs';
+import { signupEnabled } from '@/lib/local-session';
 import { requestCodeAction, restartLoginAction, verifyCodeAction } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +50,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               ) : (
                 <>
                   <p className="muted">
-                    ایمیلی را وارد کنید که مالک فروشگاه برای شما ثبت کرده است. یک کد یک‌بارمصرف برایتان می‌فرستیم.
+                    ایمیل خودتان را وارد کنید (مالک، یا ایمیلی که مالک برای شما ثبت کرده است). یک کد یک‌بارمصرف برایتان می‌فرستیم.
                     فروشگاه و نقش شما را سرور از عضویت ثبت‌شده تعیین می‌کند.
                   </p>
                   <form action={requestCodeAction} className="login-form">
@@ -56,6 +58,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                     <input id="email" name="email" type="email" className="input" autoComplete="email" required autoFocus dir="ltr" />
                     <button className="btn btn-primary" type="submit">فرستادن کد</button>
                   </form>
+                  {signupEnabled() && <p className="muted">فروشگاهتان هنوز حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link></p>}
                 </>
               )}
             </>

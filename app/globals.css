@@ -515,3 +515,12 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .details-block > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .details-block > .details-body { padding: 0 16px 16px; }
 .details-block > summary .details-title { display: inline; font-size: 16px; margin: 0; color: var(--text); }
+
+/* first steps of a store that signed up (0116) */
+.shell-top { max-width: 1240px; margin-inline: auto; padding: 20px 28px 0; display: grid; gap: 12px; }
+.shell-top:empty { display: none; }
+@media (max-width: 640px) { .shell-top { padding: 14px 14px 0; } }
+.setup-card { border-inline-start: 4px solid var(--primary, #0f766e); }
+.setup-steps { list-style-type: persian; margin: 12px 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.setup-steps li.done { color: var(--text-secondary, #475569); }
+.legal h2 { font-size: 17px; margin-block: 8px 0; }

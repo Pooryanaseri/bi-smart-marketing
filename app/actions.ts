@@ -25,6 +25,8 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberStatus } from '@/modules/team';
+import { setAuthority, startPayment } from '@/modules/billing';
+import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -778,6 +780,25 @@ async function cashOnlyAction_(formData: FormData) {
   redirect(`/customers/${id}`);
 }
 
+/** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
+async function billingStartAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اشتراک را پرداخت می‌کند.');
+  const gw = gatewayFromEnv();
+  const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
+  if (!gw || !base) throw new Error('پرداخت آنلاین هنوز راه‌اندازی نشده است. با ارائه‌دهنده سرویس تماس بگیرید.');
+  const months = Number(formData.get('months'));
+  const plan = String(formData.get('plan') ?? '');
+  const key = String(formData.get('key') ?? '');
+  if (!MONTHS.includes(months) || !/^[a-z][a-z0-9_]{1,30}$/.test(plan) || !UUID_RE.test(key)) throw new Error('درخواست نامعتبر');
+  const p = await withTenant(claims, (db) => startPayment(db, plan, months, gw.name, key));
+  if (p.status !== 'pending' || p.authority) redirect('/billing');            // the same click twice: already on its way
+  const r = await gw.request(Number(p.amount_rial), `اشتراک ${months} ماهه`, `${base}/billing/callback`);
+  await withTenant(claims, (db) => setAuthority(db, p.id, r.ok ? r.authority : null));
+  if (!r.ok) { console.error(`billing request failed: ${r.error}`); throw new Error('درگاه پرداخت جواب نداد. چند دقیقه بعد دوباره امتحان کنید.'); }
+  redirect(r.payUrl);
+}
+
 /** The owner adds or removes a login (local provider, 0115); the database re-checks the owner and audits it. */
 async function inviteMemberAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -853,3 +874,4 @@ export async function inquiryUpdateAction(formData: FormData) { return guarded((
 export async function inquiryOfferAction(formData: FormData) { return guarded(() => inquiryOfferAction_(formData)); }
 export async function inviteMemberAction(formData: FormData) { return guarded(() => inviteMemberAction_(formData)); }
 export async function memberStatusAction(formData: FormData) { return guarded(() => memberStatusAction_(formData)); }
+export async function billingStartAction(formData: FormData) { return guarded(() => billingStartAction_(formData)); }

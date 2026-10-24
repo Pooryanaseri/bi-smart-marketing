@@ -106,7 +106,12 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'local_auth_request_code(text,text,text,text)', 'local_auth_verify_code(text,text,text,integer)',
     'local_auth_refresh(text,text,integer)', 'local_auth_logout(text)',
     // the owner's team (0115): the claimed owner of the claimed store only; reads local_users, which no app role may
-    'team_members()', 'team_invite(text,text)', 'team_set_status(uuid,text)'];
+    'team_members()', 'team_invite(text,text)', 'team_set_status(uuid,text)',
+    // signup (0116): before any claim, app_public_actions only, the same limits as the login
+    'local_signup_request(text,text,text,text,text)',
+    // the gateway's return (0116): no session; the payment is found by the gateway's ticket and confirmed only after
+    // the server verified that amount with the gateway; app_public_actions only
+    'billing_payment_by_authority(text)', 'billing_confirm(text,text,boolean)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

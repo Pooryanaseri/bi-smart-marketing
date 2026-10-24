@@ -50,6 +50,7 @@ const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'نمای کلی', items: [
     { href: '/', label: 'داشبورد', icon: 'home' },
     { href: '/today', label: 'امروز چه کنم؟', icon: 'today' },
+    { href: '/sell', label: 'ثبت فروش', icon: 'cart' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
     { href: '/kpi', label: 'شاخص‌ها', icon: 'kpi' },
   ] },

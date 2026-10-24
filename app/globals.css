@@ -340,7 +340,7 @@ table.ab th, table.ab td { white-space: normal; }
 .acc-row .acc-product { flex: 3 1 220px; }
 .acc-row .acc-num { flex: 1 1 90px; min-inline-size: 0; }
 .acc-line { flex: 1 1 100%; }
-.acc-pay { display: flex; gap: 6px; align-items: end; }
+.acc-pay { display: flex; gap: 6px; align-items: flex-end; }
 .acc-pay .acc-field { flex: 1; }
 .acc-total { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 12px; background: var(--surface-muted); border-radius: var(--radius-md); }
 .acc-inline { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
@@ -524,3 +524,22 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .setup-steps { list-style-type: persian; margin: 12px 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 .setup-steps li.done { color: var(--text-secondary, #475569); }
 .legal h2 { font-size: 17px; margin-block: 8px 0; }
+
+/* quick sale from the phone (0117) */
+.sell-form { display: grid; gap: 14px; max-inline-size: 560px; }
+.sell-form label { display: grid; gap: 4px; }
+.sell-form input:not([type=checkbox]):not([type=radio]), .sell-form select { min-block-size: 44px; font-size: 16px; }
+.sell-box { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 12px 14px 14px; display: grid; gap: 10px; background: var(--surface, #fff); margin: 0; }
+.sell-box legend { font-weight: 700; padding-inline: 4px; }
+.sell-row { display: grid; grid-template-columns: 1fr; gap: 8px; padding-block-end: 10px; border-block-end: 1px dashed var(--border, #e2e8f0); }
+@media (min-width: 641px) { .sell-row { grid-template-columns: 2fr 1fr 1.4fr auto; align-items: end; } }
+.sell-check { display: flex !important; gap: 8px; align-items: center; }
+.sell-pay { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 420px) { .sell-pay { grid-template-columns: repeat(2, 1fr); } }
+.sell-pay-opt { display: flex !important; justify-content: center; align-items: center; gap: 6px; min-block-size: 44px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; cursor: pointer; }
+.sell-pay-opt.on { border-color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+.sell-pay-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.sell-pay-opt:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sell-submit { min-block-size: 52px; font-size: 17px; }
+.sell-new { margin-block-start: 20px; max-inline-size: 560px; }
+.sell-new summary { cursor: pointer; }

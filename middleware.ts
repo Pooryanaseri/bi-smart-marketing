@@ -66,5 +66,5 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // pages only: not static files or fonts, not the public opt-out link, not provider webhooks, not the refresh route
-  matcher: ['/((?!_next/|api/webhooks/|api/auth/|u/|r/|f/|fonts/|favicon.ico).*)'],
+  matcher: ['/((?!_next/|api/webhooks/|api/auth/|u/|r/|f/|fonts/|icons/|sw.js|offline.html|manifest.webmanifest|favicon.ico).*)'],
 };

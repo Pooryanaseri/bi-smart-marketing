@@ -26,6 +26,7 @@ import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberStatus } from '@/modules/team';
 import { setAuthority, startPayment } from '@/modules/billing';
+import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
@@ -780,6 +781,42 @@ async function cashOnlyAction_(formData: FormData) {
   redirect(`/customers/${id}`);
 }
 
+const toLatinDigits = (v: unknown) => String(v ?? '').trim().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const money = (v: unknown) => { const s = toLatinDigits(v).replace(/[,،٬\s]/g, ''); return s === '' ? null : Number(s); };
+
+/** A sale from the phone (0117): the customer by phone, then the ordinary accounting sale. Owner or staff. */
+async function quickSaleAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  let p: Record<string, unknown>;
+  try { p = JSON.parse(String(formData.get('payload') ?? '{}')); } catch { throw new Error('درخواست نامعتبر'); }
+  const items = (Array.isArray(p.items) ? p.items : []).slice(0, 50).map((i: Record<string, unknown>) => ({
+    product_id: UUID_RE.test(String(i.product_id)) ? String(i.product_id) : null,
+    quantity: Math.trunc(money(i.quantity) ?? 0), unit_price: money(i.unit_price),
+  })).filter((i) => i.product_id && i.quantity > 0);
+  if (items.length === 0) throw new Error('دست‌کم یک کالا با تعداد انتخاب کنید.');
+  const r = await withTenant(claims, (db) => quickSale(db, {
+    idempotency_key: String(p.idempotency_key ?? '').slice(0, 80), phone: toLatinDigits(p.phone).slice(0, 20), name: String(p.name ?? '').trim().slice(0, 80),
+    channel: String(p.channel ?? ''), pay: String(p.pay ?? 'cash'), consent_sms: p.consent_sms === true, discount_amount: money(p.discount_amount) ?? 0,
+    items, note: String(p.note ?? '').slice(0, 200),
+  })).catch((e) => { throw quickSaleError(e); });
+  revalidatePath('/sell');
+  redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
+}
+
+async function quickProductAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه کالا و قیمت تعریف می‌کند.');
+  const key = String(formData.get('key') ?? '');
+  if (!UUID_RE.test(key)) throw new Error('درخواست نامعتبر');
+  const sale = money(formData.get('sale_price')), cost = money(formData.get('cost_price')), stock = money(formData.get('stock'));
+  if (sale === null || !Number.isFinite(sale) || cost === null || !Number.isFinite(cost)) throw new Error('قیمت فروش و قیمت خرید را با عدد وارد کنید.');
+  const id = await withTenant(claims, (db) => quickProduct(db, String(formData.get('name') ?? ''), sale, cost,
+    stock === null || !Number.isFinite(stock) ? null : Math.trunc(stock), key));
+  revalidatePath('/sell');
+  redirect(`/sell?product=${id}`);
+}
+
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -875,3 +912,5 @@ export async function inquiryOfferAction(formData: FormData) { return guarded(()
 export async function inviteMemberAction(formData: FormData) { return guarded(() => inviteMemberAction_(formData)); }
 export async function memberStatusAction(formData: FormData) { return guarded(() => memberStatusAction_(formData)); }
 export async function billingStartAction(formData: FormData) { return guarded(() => billingStartAction_(formData)); }
+export async function quickSaleAction(formData: FormData) { return guarded(() => quickSaleAction_(formData)); }
+export async function quickProductAction(formData: FormData) { return guarded(() => quickProductAction_(formData)); }

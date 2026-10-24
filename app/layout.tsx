@@ -5,11 +5,15 @@ import { readFlash } from '@/lib/flash';
 import { foldedPages } from '@/lib/business-profile.mjs';
 import { AppShell, type Billing, type SetupStep } from './app-shell';
 import { FlashNotice } from './flash-notice';
+import { SwRegister } from './sw-register';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'هوش تجاری فروشگاه',
   description: 'داشبورد هوش موجودی و سگمنت‌بندی مشتریان (RFM)',
+  applicationName: 'هوش تجاری فروشگاه',
+  appleWebApp: { capable: true, title: 'فروشگاه', statusBarStyle: 'default' },
+  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
 };
 export const viewport: Viewport = {
   themeColor: [{ media: '(prefers-color-scheme: light)', color: '#0f766e' }, { media: '(prefers-color-scheme: dark)', color: '#0b1220' }],
@@ -31,8 +35,8 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: s
     const isOwner = claims.seller_role === 'owner';
     const setup: SetupStep[] = [
       { key: 'profile', done: r.profile != null, text: 'نوع کسب‌وکار را مشخص کنید (دو دقیقه)', href: '/settings#profile-h' },
-      { key: 'products', done: r.has_products, text: 'فهرست کالاها را وارد کنید', href: '/import' },
-      { key: 'invoices', done: r.has_invoices, text: 'فروش‌ها را وارد کنید (فایل، فروشگاه اینترنتی یا ثبت دستی)', href: '/import' },
+      { key: 'products', done: r.has_products, text: 'کالاها را اضافه کنید (یکی‌یکی یا از فایل)', href: '/sell' },
+      { key: 'invoices', done: r.has_invoices, text: 'فروش‌ها را ثبت کنید: هر فروش از «ثبت فروش»، یا فروش‌های گذشته از فایل', href: '/sell' },
     ];
     return {
       storeName: r.name, isOwner, folded: foldedPages(r.profile).map((f) => f.href), hasProfile: r.profile != null,
@@ -54,6 +58,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="preload" href="/fonts/estedad-arabic-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="" />
       </head>
       <body>
+        <SwRegister />
         {f
           ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}

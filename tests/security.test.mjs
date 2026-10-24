@@ -100,7 +100,13 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // the post-purchase question's page (0100): by its code only; one answer, or the customer's own SMS opt-out
     'feedback_page(text)', 'submit_feedback(text,integer,text,timestamp with time zone)', 'opt_out_by_feedback(text)',
     // the Bale bot's webhook (0101): /start <code> links one customer's chat (their consent); «لغو» unlinks the chat
-    'bale_link(text,text)', 'bale_unlink(text)'];
+    'bale_link(text,text)', 'bale_unlink(text)',
+    // the local email login (0115): before any claim exists; app_public_actions only; codes and tokens arrive hashed,
+    // and only the HMAC of the right code (≤ 5 tries, 10 minutes) or a live refresh token yields a session
+    'local_auth_request_code(text,text,text,text)', 'local_auth_verify_code(text,text,text,integer)',
+    'local_auth_refresh(text,text,integer)', 'local_auth_logout(text)',
+    // the owner's team (0115): the claimed owner of the claimed store only; reads local_users, which no app role may
+    'team_members()', 'team_invite(text,text)', 'team_set_status(uuid,text)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

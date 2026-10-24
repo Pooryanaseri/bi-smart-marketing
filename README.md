@@ -745,6 +745,21 @@ tests/                 node:test روی پایگاه داده واقعی
 - ورود آزمایشی (`/api/dev-login`) توکن با صادرکننده `dev-login` می‌سازد که در production همیشه رد می‌شود.
 - آزمون‌ها با `tests/support/mock-gotrue.mjs` اجرا می‌شوند: شبیه‌ساز Supabase Auth که توکن ES256 می‌سازد و claims را از همان قلاب واقعی پایگاه داده می‌گیرد.
 
+### ورود ایمیلی بدون Supabase (`AUTH_PROVIDER=local`، مایگریشن 0115)
+برای میزبان ایرانی. همان صفحه `/login` و همان کوکی‌ها؛ فقط کد و نشست در پایگاه داده خود اپ است:
+- **جدول‌ها:** `local_users`، `local_login_codes`، `local_login_requests` و `local_sessions`.
+  - RLS روشن است و هیچ نقش اپ مستقیم به آن‌ها دسترسی ندارد.
+  - فقط چهار تابع ورود، با نقش `app_public_actions`، آن‌ها را می‌خوانند و می‌نویسند.
+- **چیزی که ذخیره می‌شود:** کد فقط به شکل HMAC (با `JWT_SECRET`) و توکن تازه‌سازی فقط به شکل sha256. ایمیل و IP در جدول محدودیت هم HMAC شده‌اند.
+- **کد:** ۶ رقمی، ۱۰ دقیقه اعتبار، حداکثر ۵ تلاش. ۵ درخواست در ساعت برای هر ایمیل و ۳۰ برای هر IP. برای ایمیل ناشناخته همان پاسخ «کد فرستاده شد» داده می‌شود.
+- **توکن دسترسی:** HS256 با `JWT_SECRET`، صادرکننده `local-auth`، یک ساعت. claims از همان `custom_access_token_hook` گرفته می‌شود.
+- **تازه‌سازی:** `middleware.ts` از `/api/auth/refresh` تازه‌سازی می‌کند. هر توکن تازه‌سازی یک‌بارمصرف است؛ استفاده دوباره از توکن چرخیده کل نشست را می‌بندد. خروج هم نشست را در پایگاه داده می‌بندد.
+- **ایمیل:** `src/lib/smtp.mjs`، بدون وابستگی، با smtps یا STARTTLS اجباری؛ رمز هرگز بدون رمزنگاری فرستاده نمی‌شود. بدون `SMTP_URL` (فقط بیرون از production) کد در `.outbox/mail.jsonl` نوشته می‌شود.
+- **اعضا:**
+  - اولین مالک: `npm run users:add -- --email … --new-seller "…"` یا `--seller <uuid> --role staff`.
+  - بقیه: مالک در صفحه `/team` (`team_invite`، `team_set_status`، با ثبت در ممیزی).
+  - برداشتن دسترسی همه نشست‌های آن شخص را همان لحظه می‌بندد.
+
 ### هویت و نقش‌ها
 `seller_members` کاربر را به فروشنده با نقش `owner` یا `staff` وصل می‌کند. تابع `public.custom_access_token_hook` (قرارداد Custom Access Token Hook سوپابیس) هنگام صدور توکن `seller_id` و `seller_role` را از همین جدول می‌گذارد؛ مقدار ارسالی کلاینت دور ریخته می‌شود. فعال‌سازی در سوپابیس: Authentication → Hooks → Custom Access Token → `public.custom_access_token_hook`.
 به جای سیاست `USING (true)` که مستندات سوپابیس پیشنهاد می‌کند (و `CLAUDE.md` ممنوع کرده)، hook از نوع `SECURITY DEFINER` است و فقط `supabase_auth_admin` اجازه اجرایش را دارد.

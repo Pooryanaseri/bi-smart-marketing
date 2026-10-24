@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { authConfigFromEnv, refresh } from '@/lib/gotrue.mjs';
 
-// Keeps a Supabase session alive: when the access token is missing or about
+// Keeps a session alive (Supabase, or the local login of 0115 via /api/auth/refresh): when the access token is missing or about
 // to expire and a refresh token exists, swap it for a new pair before the page
 // renders. Nothing is verified here (the page verifies every token); a failed
 // refresh clears both cookies, so a revoked session ends at once.
@@ -21,12 +21,30 @@ function expiresSoon(token: string | undefined): boolean {
   }
 }
 
-export async function middleware(req: NextRequest) {
-  const cfg = authConfigFromEnv();
-  const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value;
-  if (!cfg || !refreshToken || !expiresSoon(req.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
+type Refreshed = { ok: boolean; accessToken: string; refreshToken: string; expiresIn: number } | null;
 
-  const s = await refresh(cfg, refreshToken).catch(() => null);
+// The middleware cannot reach the database, so the local login refreshes through its own route. Behind a proxy
+// the public origin may not be reachable from inside the container: AUTH_INTERNAL_ORIGIN (e.g. http://127.0.0.1:3000).
+async function refreshLocal(req: NextRequest, refreshToken: string): Promise<Refreshed> {
+  const origin = process.env.AUTH_INTERNAL_ORIGIN || req.nextUrl.origin;
+  const r = await fetch(`${origin}/api/auth/refresh`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }), cache: 'no-store',
+  });
+  if (r.status === 409) return null;   // a parallel request rotated it: leave the cookies alone
+  if (!r.ok) return { ok: false, accessToken: '', refreshToken: '', expiresIn: 0 };
+  const j = await r.json() as { access_token: string; refresh_token: string; expires_in: number };
+  return { ok: true, accessToken: j.access_token, refreshToken: j.refresh_token, expiresIn: j.expires_in };
+}
+
+export async function middleware(req: NextRequest) {
+  const local = process.env.AUTH_PROVIDER === 'local';
+  const cfg = local ? null : authConfigFromEnv();
+  const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value;
+  if ((!cfg && !local) || !refreshToken || !expiresSoon(req.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
+
+  // a network error is not a rejection: keep the cookies and let the page ask for a login if the token is gone
+  const s: Refreshed = local ? await refreshLocal(req, refreshToken).catch(() => null) : (await refresh(cfg!, refreshToken).catch(() => null)) as Refreshed;
+  if (s === null && local) return NextResponse.next();
   const secure = process.env.NODE_ENV === 'production';
   if (!s?.ok) {
     req.cookies.delete(SESSION_COOKIE);
@@ -47,6 +65,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // pages only: not static files or fonts, not the public opt-out link, not provider webhooks
-  matcher: ['/((?!_next/|api/webhooks/|u/|r/|f/|fonts/|favicon.ico).*)'],
+  // pages only: not static files or fonts, not the public opt-out link, not provider webhooks, not the refresh route
+  matcher: ['/((?!_next/|api/webhooks/|api/auth/|u/|r/|f/|fonts/|favicon.ico).*)'],
 };

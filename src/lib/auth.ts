@@ -1,6 +1,7 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { authConfigFromEnv, jwks } from './gotrue.mjs';
+import { authProvider, LOCAL_ISSUER } from './local-auth.mjs';
 import { DEV_ISSUER, signHs256, verifyAccessToken } from './session-tokens.mjs';
 
 export const SESSION_COOKIE = 'bi_session';
@@ -35,6 +36,10 @@ export function signDevJwt(claims: { sub: string; seller_id: string; seller_role
  * set, the legacy shared secret (JWT_SECRET) otherwise or in addition.
  */
 export async function verifySessionToken(token: string): Promise<TenantClaims | null> {
+  // the local login (0115) signs with JWT_SECRET and its own issuer: nothing else is accepted then
+  if (authProvider() === 'local') {
+    return verifyAccessToken(token, { jwtSecret: process.env.JWT_SECRET, issuer: LOCAL_ISSUER, allowDevIssuer: devLoginAllowed() }) as TenantClaims | null;
+  }
   const cfg = authConfigFromEnv();
   let kid: string | undefined;
   try {

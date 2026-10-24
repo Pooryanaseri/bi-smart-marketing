@@ -30,8 +30,16 @@ export function envChecks(env, { web = true, worker = true } = {}) {
   if (web) {
     add(isUrl(env.RUNTIME_DATABASE_URL, ['postgres:', 'postgresql:']), 'RUNTIME_DATABASE_URL (ورود app_runtime برای اپ)',
       'از پنل پایگاه داده رشته اتصال بگیرید و نام کاربر را app_runtime بگذارید (رمز: npm run db:login-roles)');
-    add(isUrl(env.SUPABASE_URL, ['https:']) && has(env.SUPABASE_ANON_KEY), 'SUPABASE_URL و SUPABASE_ANON_KEY (ورود با کد ایمیلی)',
-      'Supabase → Project Settings → API');
+    if (env.AUTH_PROVIDER === 'local') {
+      // the local email login (0115): our own codes and sessions, the email through the host's SMTP
+      secret('JWT_SECRET', 'امضای نشست‌های ورود ایمیلی');
+      add(isUrl(env.SMTP_URL, ['smtps:', 'smtp:']), 'SMTP_URL (فرستادن کد ورود)',
+        'از میزبان ایمیل بگیرید: smtps://USER:PASS@mail.example.ir:465 (یا smtp://…:587 با STARTTLS)');
+      add(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.MAIL_FROM ?? ''), 'MAIL_FROM (فرستنده ایمیل کد)', 'مثلاً no-reply@example.ir، از دامنه‌ای که SMTP اجازه‌اش را دارد');
+    } else {
+      add(isUrl(env.SUPABASE_URL, ['https:']) && has(env.SUPABASE_ANON_KEY), 'SUPABASE_URL و SUPABASE_ANON_KEY (ورود با کد ایمیلی)',
+        'Supabase → Project Settings → API؛ یا روی میزبان ایرانی AUTH_PROVIDER=local (docs/deploy.md راه ج)');
+    }
     if (sending) secret('SMS_WEBHOOK_SECRET', 'گزارش تحویل پیامک');
     add(env.DEV_LOGIN_ENABLED !== 'true', 'ورود آزمایشی خاموش', 'DEV_LOGIN_ENABLED را false بگذارید یا حذف کنید');
   }
@@ -74,8 +82,14 @@ async function dbChecks(env) {
       const files = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^\d{14}_.+\.sql$/.test(f)).length;
       const applied = Number((await c.query('SELECT count(*) AS n FROM app_meta.schema_migrations').catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
       add(applied === files, `مایگریشن‌ها: ${applied} از ${files}`, 'npm run migrate (یا Actions → migrate در GitHub)');
-      const hook = (await c.query("SELECT to_regprocedure('public.custom_access_token_hook(jsonb)') IS NOT NULL AS ok")).rows[0].ok;
-      add(hook, 'قلاب ورود (custom_access_token_hook)', 'Supabase → Authentication → Hooks → Custom Access Token → public.custom_access_token_hook');
+      if (env.AUTH_PROVIDER === 'local') {
+        const owners = Number((await c.query(`SELECT count(*) AS n FROM public.seller_members m JOIN public.local_users u ON u.id = m.user_id
+          WHERE m.role = 'owner' AND m.status = 'active' AND u.disabled_at IS NULL`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
+        add(owners > 0, 'دست‌کم یک مالک برای ورود ایمیلی', 'npm run users:add -- --email <ایمیل مالک> --new-seller "نام فروشگاه"');
+      } else {
+        const hook = (await c.query("SELECT to_regprocedure('public.custom_access_token_hook(jsonb)') IS NOT NULL AS ok")).rows[0].ok;
+        add(hook, 'قلاب ورود (custom_access_token_hook)', 'Supabase → Authentication → Hooks → Custom Access Token → public.custom_access_token_hook');
+      }
       const noRls = Number((await c.query(`SELECT count(*) AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE c.relkind = 'r' AND n.nspname = 'public' AND NOT c.relrowsecurity`)).rows[0].n);
       add(noRls === 0, `جداسازی فروشگاه‌ها (RLS) روی همه جدول‌ها${noRls ? `: ${noRls} جدول بدون RLS` : ''}`, 'npm run audit:rls و اجرای کامل مایگریشن‌ها');

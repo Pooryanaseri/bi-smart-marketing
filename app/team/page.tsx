@@ -1,0 +1,78 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { faDate } from '@/lib/format';
+import { authProvider } from '@/lib/local-auth.mjs';
+import { listTeam, ROLE_FA } from '@/modules/team';
+import { inviteMemberAction, memberStatusAction } from '../actions';
+
+export const dynamic = 'force-dynamic';
+
+/** Who may log in to this store (local login, 0115): the owner adds an email, the person logs in with a code. */
+export default async function TeamPage() {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  if (claims.seller_role !== 'owner') redirect('/today');
+  const local = authProvider() === 'local';
+  const team = local ? await withTenant(claims, (db) => listTeam(db)) : [];
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>تیم</h1>
+          <div className="muted">چه کسانی می‌توانند وارد این فروشگاه شوند · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
+        </div>
+        <div className="topbar-actions"><Link href="/settings" className="btn">تنظیمات</Link></div>
+      </header>
+
+      {!local ? (
+        <p className="notice">ورود با Supabase تنظیم شده است؛ اعضا را در Supabase اضافه کنید و عضویتشان را در جدول seller_members ثبت کنید.</p>
+      ) : (
+        <>
+          <section className="section" aria-labelledby="add-h">
+            <div className="section-head"><h2 id="add-h">افزودن عضو</h2></div>
+            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+              <p className="muted" style={{ margin: 0 }}>
+                ایمیل را وارد کنید. آن شخص در صفحه ورود همین ایمیل را می‌زند و با کدی که به ایمیلش می‌رسد وارد می‌شود. رمز عبوری در کار نیست.
+                «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
+              </p>
+              <form action={inviteMemberAction} className="inline-form">
+                <input type="email" name="email" required maxLength={254} placeholder="name@example.ir" aria-label="ایمیل" dir="ltr" />
+                <select name="role" defaultValue="staff" aria-label="نقش">
+                  <option value="staff">کارمند</option>
+                  <option value="owner">مالک</option>
+                </select>
+                <button type="submit" className="btn btn-primary">افزودن</button>
+              </form>
+            </div></div>
+          </section>
+
+          <section className="section" aria-labelledby="list-h">
+            <div className="section-head"><h2 id="list-h">اعضا</h2></div>
+            <div className="card"><div className="table-wrap"><table>
+              <thead><tr><th scope="col">ایمیل</th><th scope="col">نقش</th><th scope="col">وضعیت</th><th scope="col">از</th><th scope="col" /></tr></thead>
+              <tbody>{team.map((m) => (
+                <tr key={m.user_id}>
+                  <td>{m.email ? <bdi dir="ltr">{m.email}</bdi> : <span className="muted">ایمیل ورود ثبت نشده (با «افزودن» ایمیلش را بدهید)</span>}{m.is_me && <span className="muted"> (شما)</span>}</td>
+                  <td>{ROLE_FA[m.role] ?? m.role}</td>
+                  <td>{m.status === 'active' ? 'فعال' : 'بدون دسترسی'}</td>
+                  <td>{faDate(m.created_at)}</td>
+                  <td>{!m.is_me && (
+                    <form action={memberStatusAction} className="inline-form">
+                      <input type="hidden" name="userId" value={m.user_id} />
+                      <input type="hidden" name="status" value={m.status === 'active' ? 'revoked' : 'active'} />
+                      <button type="submit" className="btn">{m.status === 'active' ? 'برداشتن دسترسی' : 'بازگرداندن دسترسی'}</button>
+                    </form>
+                  )}</td>
+                </tr>
+              ))}</tbody>
+            </table></div></div>
+            <p className="muted">با برداشتن دسترسی، آن شخص همان لحظه از همه دستگاه‌ها خارج می‌شود.</p>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

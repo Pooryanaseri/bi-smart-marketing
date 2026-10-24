@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, LOGIN_EMAIL_COOKIE } from '@/lib/auth';
-import { authConfigFromEnv } from '@/lib/gotrue.mjs';
+import { authProvider } from '@/lib/local-auth.mjs';
 import { requestCodeAction, restartLoginAction, verifyCodeAction } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (await getSessionClaims()) redirect('/');
   const { step, error } = await searchParams;
   const email = (await cookies()).get(LOGIN_EMAIL_COOKIE)?.value;
-  const enabled = authConfigFromEnv() !== null;
+  const enabled = authProvider() !== null;
   const codeStep = step === 'code' && Boolean(email);
 
   return (
@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="card-body">
           <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود به داشبورد</h1>
           {!enabled ? (
-            <p className="notice">ورود با ایمیل هنوز تنظیم نشده است (SUPABASE_URL و SUPABASE_ANON_KEY).</p>
+            <p className="notice">ورود با ایمیل هنوز تنظیم نشده است: AUTH_PROVIDER=local با SMTP_URL و MAIL_FROM، یا SUPABASE_URL و SUPABASE_ANON_KEY.</p>
           ) : (
             <>
               {error && ERRORS[error] && <p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}

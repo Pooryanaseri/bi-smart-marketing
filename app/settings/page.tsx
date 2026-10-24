@@ -47,7 +47,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <h1>تنظیمات</h1>
           <div className="muted">نوع کسب‌وکار، زمان ارسال، استراحت مشتری و هزینه‌ها · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
         </div>
-        <div className="topbar-actions"><Link href="/uplift" className="btn">اثر کمپین‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions">{owner && <Link href="/team" className="btn">تیم</Link>}<Link href="/uplift" className="btn">اثر کمپین‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
       <section className="section" aria-labelledby="profile-h">

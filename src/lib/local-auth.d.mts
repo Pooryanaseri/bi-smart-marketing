@@ -1,0 +1,13 @@
+export const LOCAL_ISSUER: string;
+export const ACCESS_TTL_S: number;
+export const REFRESH_DAYS: number;
+export function authProvider(env?: Record<string, string | undefined>): 'local' | 'supabase' | null;
+export function newCode(): string;
+export function codeHmac(email: string, code: string, env?: Record<string, string | undefined>): string;
+export function emailKey(email: string, env?: Record<string, string | undefined>): string;
+export function ipKey(ip: string | null | undefined, env?: Record<string, string | undefined>): string | null;
+export function newRefreshToken(): string;
+export function tokenHash(t: string): string;
+export function accessTokenFor(userId: string, claims: Record<string, unknown>, env?: Record<string, string | undefined>): string | null;
+export function loginEmail(code: string, store?: string): { subject: string; text: string };
+export function sendLoginCode(to: string, code: string, env?: Record<string, string | undefined>): Promise<{ ok: boolean; error?: string }>;

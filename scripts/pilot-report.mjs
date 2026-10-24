@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// The pilot report (docs/pilot.md): for every store, is there enough data, are the findings acted on, and has any
+// value been measured? Read-only, with the admin DATABASE_URL (the operator's view across stores; nothing of a
+// customer is printed: counts and sums only).
+//
+//   npm run pilot:report                    # every active store
+//   npm run pilot:report -- --out report.md # also write it as Markdown
+import { writeFileSync } from 'node:fs';
+import pg from 'pg';
+import { databaseUrl } from './lib/db-guard.mjs';
+import { isMain } from './lib/is-main.mjs';
+
+/** The pilot's bar at week 8 (docs/pilot.md); the report says which ones a store meets. */
+export const BAR = { invoices30: 30, identifiedPct: 60, decisions: 3, weeks: 8 };
+
+const fa = (n) => Number(n ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 0 });
+
+/** What to do about one store (pure, tested): the first thing in the way, in the order it blocks the next. */
+export function pilotVerdict(s) {
+  const out = [];
+  if (s.invoices30 < BAR.invoices30) out.push({ ok: false, text: `فروش ثبت‌شده کم است (${fa(s.invoices30)} فاکتور در ۳۰ روز؛ دست‌کم ${fa(BAR.invoices30)})`, todo: 'ثبت هر فروش را با فروشنده تمرین کنید (/sell) یا اتصال فروشگاه اینترنتی را برقرار کنید' });
+  else out.push({ ok: true, text: `${fa(s.invoices30)} فاکتور معتبر در ۳۰ روز` });
+  if (s.invoices30 > 0 && s.identifiedPct < BAR.identifiedPct) out.push({ ok: false, text: `فقط ${fa(s.identifiedPct)}٪ فروش‌ها به مشتری وصل است (دست‌کم ${fa(BAR.identifiedPct)}٪)`, todo: 'پرسیدن شماره مشتری هنگام فروش' });
+  else if (s.invoices30 > 0) out.push({ ok: true, text: `${fa(s.identifiedPct)}٪ فروش‌ها با مشتری` });
+  if (s.costMissing > 0) out.push({ ok: false, text: `${fa(s.costMissing)} کالای فعال قیمت خرید ندارد`, todo: 'قیمت خرید کالاها؛ بدون آن سود و تخفیف حساب نمی‌شود' });
+  if (s.proposed === 0) out.push({ ok: null, text: 'هنوز پیشنهادی ساخته نشده (برای داده کم عادی است)' });
+  else if (s.decided < BAR.decisions) out.push({ ok: false, text: `${fa(s.proposed)} پیشنهاد، ${fa(s.decided)} تصمیم`, todo: 'بپرسید چرا پیشنهادها بی‌تصمیم مانده: نامفهوم؟ نامربوط؟ وقت نداشت؟' });
+  else out.push({ ok: true, text: `${fa(s.decided)} تصمیم از ${fa(s.proposed)} پیشنهاد` });
+  if (s.measured > 0) out.push({ ok: s.measuredValue > 0, text: `ارزش سنجیده‌شده: ${fa(s.measuredValue)} تومان در ${fa(s.measured)} اقدام` });
+  else if (s.done > 0) out.push({ ok: null, text: `${fa(s.done)} اقدام انجام شده؛ سنجش بعد از ۲۸ روز` });
+  if (s.daysSinceUse !== null && s.daysSinceUse > 7) out.push({ ok: false, text: `${fa(s.daysSinceUse)} روز است کسی از فروشگاه کاری در اپ نکرده`, todo: 'تماس با فروشنده' });
+  return out;
+}
+
+const SQL = `
+  WITH inv AS (
+    SELECT seller_id, count(*) FILTER (WHERE purchased_at > now() - interval '30 days') AS n30,
+           count(*) FILTER (WHERE purchased_at > now() - interval '30 days' AND customer_id IS NOT NULL) AS id30,
+           max(purchased_at) AS last_sale
+    FROM public.v_valid_invoices GROUP BY seller_id),
+  ins AS (
+    SELECT seller_id, count(*) FILTER (WHERE status <> 'expired' OR decided_at IS NOT NULL) AS proposed,
+           count(*) FILTER (WHERE decided_at IS NOT NULL OR (status = 'done' AND automation = 'auto')) AS decided,
+           count(*) FILTER (WHERE status = 'done') AS done, count(measured_value) AS measured, coalesce(sum(measured_value), 0) AS measured_value
+    FROM public.insights GROUP BY seller_id),
+  use AS (SELECT seller_id, max(created_at) AS last_use FROM public.audit_log WHERE actor_role IN ('owner', 'staff') GROUP BY seller_id)
+  SELECT s.id, s.name, s.created_at, app.subscription_state(s.id) ->> 'state' AS sub,
+         (SELECT count(*) FROM public.products p WHERE p.seller_id = s.id AND p.is_active) AS products,
+         (SELECT count(*) FROM public.products p WHERE p.seller_id = s.id AND p.is_active AND p.cost_price <= 0) AS cost_missing,
+         (SELECT count(*) FROM public.customers c WHERE c.seller_id = s.id AND c.erased_at IS NULL) AS customers,
+         (SELECT count(*) FROM public.customers c WHERE c.seller_id = s.id AND c.consent_sms AND c.erased_at IS NULL) AS consenting,
+         coalesce(inv.n30, 0) AS n30, coalesce(inv.id30, 0) AS id30, inv.last_sale,
+         coalesce(ins.proposed, 0) AS proposed, coalesce(ins.decided, 0) AS decided, coalesce(ins.done, 0) AS done,
+         coalesce(ins.measured, 0) AS measured, coalesce(ins.measured_value, 0) AS measured_value, use.last_use
+  FROM public.sellers s LEFT JOIN inv ON inv.seller_id = s.id LEFT JOIN ins ON ins.seller_id = s.id LEFT JOIN use ON use.seller_id = s.id
+  WHERE s.status = 'active' ORDER BY s.created_at`;
+
+const SUB_FA = { unmanaged: 'بدون اشتراک', trial: 'دوره رایگان', active: 'فعال', grace: 'مهلت پرداخت', expired: 'متوقف' };
+const days = (t) => (t ? Math.floor((Date.now() - new Date(t).getTime()) / 86_400_000) : null);
+
+/** One store's numbers from a row of SQL (pure). */
+export function storeFrom(r) {
+  const n30 = Number(r.n30);
+  return {
+    name: r.name, weeks: Math.floor((days(r.created_at) ?? 0) / 7), sub: r.sub, products: Number(r.products), costMissing: Number(r.cost_missing),
+    customers: Number(r.customers), consenting: Number(r.consenting), invoices30: n30, identifiedPct: n30 ? Math.round((100 * Number(r.id30)) / n30) : 0,
+    daysSinceSale: days(r.last_sale), proposed: Number(r.proposed), decided: Number(r.decided), done: Number(r.done),
+    measured: Number(r.measured), measuredValue: Number(r.measured_value), daysSinceUse: days(r.last_use),
+  };
+}
+
+export function markdown(stores, now = new Date()) {
+  const lines = [`# گزارش آزمایشی فروشگاه‌ها`, '', `تاریخ: ${now.toLocaleDateString('fa-IR-u-ca-persian')} · ${fa(stores.length)} فروشگاه فعال`, ''];
+  for (const s of stores) {
+    lines.push(`## ${s.name}`, '', `${s.weeks < BAR.weeks ? `هفته ${fa(s.weeks + 1)} از ${fa(BAR.weeks)}` : `${fa(s.weeks)} هفته از شروع`} · اشتراک: ${SUB_FA[s.sub] ?? s.sub} · ${fa(s.products)} کالا · ${fa(s.customers)} مشتری (${fa(s.consenting)} با رضایت پیامک)`, '');
+    for (const v of pilotVerdict(s)) lines.push(`- ${v.ok === true ? '✓' : v.ok === false ? '✗' : '…'} ${v.text}${v.todo ? ` ← ${v.todo}` : ''}`);
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+async function main() {
+  const outIdx = process.argv.indexOf('--out');
+  const c = new pg.Client({ connectionString: databaseUrl() });
+  await c.connect();
+  try {
+    await c.query('BEGIN READ ONLY');
+    const stores = (await c.query(SQL)).rows.map(storeFrom);
+    await c.query('COMMIT');
+    const md = markdown(stores);
+    console.log(md);
+    if (outIdx > 0 && process.argv[outIdx + 1]) writeFileSync(process.argv[outIdx + 1], md);
+  } finally { await c.end(); }
+}
+
+if (isMain(import.meta.url)) main().catch((e) => { console.error(`❌ pilot:report: ${e.message}`); process.exit(1); });

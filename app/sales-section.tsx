@@ -1,4 +1,5 @@
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { Details } from './finding';
 import { change, GROUPING_LABEL, type Benchmark, type SalesSummary } from '@/modules/profitability';
 import { SalesChart } from './sales-chart';
 
@@ -35,11 +36,7 @@ function Stat({ label, value, children }: { label: string; value: string; childr
 export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }) {
   const c = s.current, p = s.previous;
   return (
-    <section className="section" aria-labelledby="sales-h">
-      <div className="section-head">
-        <h2 id="sales-h">فروش و سود خالص در {faInt(s.days)} روز منتهی به {faDate(s.as_of)}</h2>
-        <span className="muted">فقط فاکتورهای معتبر</span>
-      </div>
+    <Details id="sales-h" title={<>فروش و سود خالص در {faInt(s.days)} روز منتهی به {faDate(s.as_of)}</>} extra={<><span className="muted">فقط فاکتورهای معتبر</span></>}>
       <div className="sales-stats">
         <Stat label="درآمد" value={faTomanCompact(c.revenue)}><Delta cur={c.revenue} prev={p.revenue} /></Stat>
         <Stat label="سود خالص" value={faTomanCompact(c.net_profit)}><Delta cur={c.net_profit} prev={p.net_profit} /></Stat>
@@ -81,7 +78,7 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
           <li>روزها به وقت تهران؛ فاکتورهای لغو، تقلبی و نامعتبر کنار گذاشته می‌شوند.</li>
         </ul>
       </details>
-    </section>
+    </Details>
   );
 }
 

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Details, Finding, Findings } from '../finding';
 import { Help } from '../help';
 import { redirect } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
@@ -38,6 +39,9 @@ export default async function BasketPage() {
   const perf = new Map(d.perf.map((p) => [p.bundle_id, p]));
   const sig = d.rules.filter((r) => r.significant).length / 2;
   const tested = d.rules[0]?.evidence?.test?.match(/over (\d+) pairs/)?.[1];
+  // only pairs that pass the test (5+ together, q ≤ 0.05, lower bound of lift above 1) and hold in both halves of the window
+  const real = pairs.filter((r) => r.significant && r.stable).sort((a, b) => b.pair_count - a.pair_count).slice(0, 3);
+  const noDiscountCats = d.resp.filter((r) => r.verdict === 'unresponsive');
 
   return (
     <main className="shell">
@@ -49,9 +53,25 @@ export default async function BasketPage() {
         <div className="topbar-actions"><Link href="/forecast" className="btn">پیش‌بینی فروش</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
-      <section className="section" aria-labelledby="sig-h">
-        <div className="section-head"><h2 id="sig-h">کدام هم‌خریدها واقعی‌اند؟</h2><span><Help term="lift" /> <Help term="q" /></span>
-          <span className="muted">{faInt(sig)} جفت معنادار از {tested ? faInt(Number(tested)) : '—'} جفت آزموده</span></div>
+      <Findings id="find-h" empty="هنوز هم‌خریدی که تصادفی نباشد دیده نشده است.">
+        {[
+          ...real.map((r) => (
+            <Finding key={`${r.antecedent_product_id}${r.consequent_product_id}`} tone="good" title={`${r.antecedent_name} و ${r.consequent_name} با هم خریده می‌شوند`}
+              data={`${faInt(r.pair_count)} بار در یک سبد · ${faDec(r.lift)} برابر بیشتر از حالت تصادفی`}
+              analysis="آزمون آماری نشان می‌دهد تصادفی نیست و در هر دو نیمه دوره دیده شده است."
+              action={`${r.consequent_name} را کنار ${r.antecedent_name} بچینید؛ پیشنهاد به خریداران ${r.antecedent_name} خودکار ساخته می‌شود`} />
+          )),
+          noDiscountCats.length > 0 && (
+            <Finding key="cats" tone="warn" title="تخفیف فروش این دسته‌ها را بالا نمی‌برد"
+              data={noDiscountCats.map((c) => c.category_name).join('، ')}
+              analysis="در ۵۲ هفته اخیر، هفته‌های با تخفیف بیشتر فروش بیشتری نداشتند."
+              action="به این دسته‌ها تخفیف ندهید؛ پیشنهادهای تخفیف خودکار هم برایشان ساخته نمی‌شود" />
+          ),
+        ]}
+      </Findings>
+
+      <Details id="sig-h" title="کدام هم‌خریدها واقعی‌اند؟" extra={<><span><Help term="lift" /> <Help term="q" /></span>
+          <span className="muted">{faInt(sig)} جفت معنادار از {tested ? faInt(Number(tested)) : '—'} جفت آزموده</span></>}>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>جفت کالا</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">بازه ۹۵٪</th><th className="num">احتمال تصادف (q)</th>
             <th className="num">Lift نیمه قدیم / جدید</th><th>نتیجه</th></tr></thead>
@@ -65,10 +85,9 @@ export default async function BasketPage() {
           ))}</tbody>
         </table></div></div>
         <p className="muted">آزمون دقیق فیشر (یک‌طرفه)؛ q با تصحیح Benjamini-Hochberg روی همه جفت‌های آزموده، تا از بین ده‌ها جفت، تصادف به‌جای رابطه گرفته نشود. «معنادار» = دست‌کم ۵ هم‌خرید، q حداکثر ۰٫۰۵ و حد پایین بازه Lift بالای ۱. ⚠ یعنی رابطه در یکی از دو نیمه پنجره دیده نشده (ناپایدار). پیشنهاد فقط وقتی ساخته می‌شود که کالای دوم فعال و موجود باشد.</p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="cat-h">
-        <div className="section-head"><h2 id="cat-h">هم‌خرید دسته‌ها</h2></div>
+      <Details id="cat-h" title="هم‌خرید دسته‌ها">
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>دسته‌ها</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">q</th><th>نتیجه</th></tr></thead>
           <tbody>{!d.cats.some((c) => c.antecedent_category_id < c.consequent_category_id) && <tr><td colSpan={5} className="muted">هنوز هم‌خرید دسته‌ای ثبت نشده است.</td></tr>}{d.cats.filter((c) => c.antecedent_category_id < c.consequent_category_id).map((c) => (
@@ -77,10 +96,9 @@ export default async function BasketPage() {
               <td>{c.significant ? <strong>معنادار</strong> : '—'}</td></tr>
           ))}</tbody>
         </table></div></div>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="resp-h">
-        <div className="section-head"><h2 id="resp-h">واکنش فروش دسته‌ها به تخفیف</h2><span className="muted">۵۲ هفته اخیر · مشاهده‌ای، نه آزمایش</span></div>
+      <Details id="resp-h" title="واکنش فروش دسته‌ها به تخفیف" extra={<><span className="muted">۵۲ هفته اخیر · مشاهده‌ای، نه آزمایش</span></>}>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>دسته</th><th className="num">هفته (با تخفیف)</th><th className="num">میانگین تخفیف</th><th className="num">تغییر فروش با ۱۰ واحد تخفیف بیشتر</th><th>نتیجه</th></tr></thead>
           <tbody>{d.resp.length === 0 && <tr><td colSpan={5} className="muted">هنوز فروش دسته‌بندی‌شده‌ای نیست.</td></tr>}
@@ -92,10 +110,9 @@ export default async function BasketPage() {
             ))}</tbody>
         </table></div></div>
         <p className="muted">برای هر دسته، رابطه فروش هفتگی با عمق تخفیف همان هفته با بازه اطمینان ۹۵٪ سنجیده می‌شود. چون تخفیف‌ها تصادفی نبوده‌اند، این عدد فقط برای خودداری از تخفیف به کار می‌رود: برای مشتریانی که دسته اصلی‌شان «تخفیف فروش را بالا نمی‌برد» است، پله تخفیف هدفمند پیشنهاد نمی‌شود؛ هیچ‌وقت برای تخفیف بزرگ‌تر استفاده نمی‌شود.</p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="cand-h">
-        <div className="section-head"><h2 id="cand-h">باندل‌های پیشنهادی</h2><span className="muted">تخفیف روی کالای دوم</span></div>
+      <Details id="cand-h" title="باندل‌های پیشنهادی" extra={<><span className="muted">تخفیف روی کالای دوم</span></>}>
         {d.cands.length === 0 ? <p className="notice">جفت معنادار و موجودی برای باندل نیست.</p> : d.cands.map((c) => (
           <div key={`${c.antecedent_product_id}${c.consequent_product_id}`} className="card" style={{ marginBlockEnd: 12 }}><div className="card-body">
             <div className="section-head"><h3>{c.antecedent_name} + {c.consequent_name}</h3>
@@ -126,10 +143,9 @@ export default async function BasketPage() {
             )}
           </div></div>
         ))}
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="offers-h">
-        <div className="section-head"><h2 id="offers-h">باندل‌های ثبت‌شده</h2></div>
+      <Details id="offers-h" title="باندل‌های ثبت‌شده">
         {d.offers.length === 0 ? <p className="notice">هنوز باندلی ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>باندل</th><th className="num">تخفیف</th><th>وضعیت</th><th>اثر (قبل ← بعد)</th><th>اقدام</th></tr></thead>
@@ -159,7 +175,7 @@ export default async function BasketPage() {
           </table></div></div>
         )}
         <p className="muted">اثر = سهم سفارش‌های کالای اول که کالای دوم هم داشتند، بعد از تأیید در برابر همان مدت پیش از آن. مقایسه قبل و بعد است، نه اثر افزایشی (گروه کنترل ندارد) و فصل و کمپین‌ها هم آن را جابه‌جا می‌کنند.</p>
-      </section>
+      </Details>
     </main>
   );
 }

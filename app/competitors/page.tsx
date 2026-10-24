@@ -7,6 +7,14 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { faDateTime, faDec, faInt, faSigned, faTomanCompact } from '@/lib/format';
 import { competitorConnectorAction, competitorConnectorConfigAction, competitorSiteAction, recordCompetitorPriceAction, trackCompetitorAction } from '../actions';
 import { ALERT_FA, AVAILABILITY_FA, getAlerts, getConnectors, getTracked, RECOMMENDATION_FA } from '@/modules/competitors';
+import { Details, Finding, Findings } from '../finding';
+
+// what the owner does with each recommendation, and why (in their words)
+const REC_WHY: Record<string, string> = {
+  price_review: 'رقیب ارزان‌تر است و هم‌قیمت شدن هنوز برای شما سود دارد.',
+  bundle: 'هم‌قیمت شدن سود را کم می‌کند، ولی این کالا با کالای دیگری زیاد با هم خریده می‌شود.',
+  service_perk: 'اگر هم‌قیمت شوید، هر فروش زیان می‌دهد؛ با خدمات (ارسال، ضمانت) رقابت کنید.',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -34,8 +42,16 @@ export default async function CompetitorsPage() {
         <div className="topbar-actions"><Link href="/basket" className="btn">سبد و باندل</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
-      <section className="section" aria-labelledby="al-h">
-        <div className="section-head"><h2 id="al-h">هشدارها</h2><span className="muted">{active.length ? `${faInt(active.length)} مورد` : 'هشداری نیست'}</span></div>
+      <Findings id="find-h" empty={d.alerts.length ? 'قیمت رقبا تغییری نکرده که کاری لازم باشد.' : 'هنوز قیمت رقیبی ثبت نشده است.'}>
+        {active.filter((a) => a.alert !== 'stale' && REC_WHY[a.recommendation]).slice(0, 5).map((a) => (
+          <Finding key={a.tracking_id} tone={a.recommendation === 'service_perk' ? 'bad' : 'warn'} title={`${a.product_name}: ${ALERT_FA[a.alert]}`}
+            data={`قیمت شما ${faTomanCompact(a.our_price)} · ${a.competitor_name} ${faTomanCompact(a.competitor_price)}${a.gap_pct == null ? '' : ` (${faDec(a.gap_pct)}٪ فاصله)`} · ${faDateTime(a.checked_at)}`}
+            analysis={REC_WHY[a.recommendation]} action={RECOMMENDATION_FA[a.recommendation]}
+            value={a.margin_if_matched == null ? undefined : `سود هر عدد اگر هم‌قیمت شوید: ${faTomanCompact(a.margin_if_matched)}`} />
+        ))}
+      </Findings>
+
+      <Details id="al-h" title="هشدارها" extra={<><span className="muted">{active.length ? `${faInt(active.length)} مورد` : 'هشداری نیست'}</span></>}>
         {d.alerts.length === 0 ? <p className="notice">هنوز قیمت رقیبی ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>کالا</th><th>رقیب</th><th className="num">قیمت ما</th><th className="num">قیمت رقیب</th><th className="num">فاصله</th>
@@ -52,11 +68,9 @@ export default async function CompetitorsPage() {
           </table></div></div>
         )}
         <p className="muted">فاصله = (قیمت ما − قیمت رقیب) ÷ قیمت ما. اگر هم‌قیمت شدن سود هر واحد را صفر یا منفی کند، پیشنهاد مزیت خدماتی است نه تخفیف؛ اگر کالا باندل معنادار دارد، باندل. هر تغییر قیمت تصمیم مالک است.</p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="site-h">
-        <div className="section-head"><h2 id="site-h">سایت‌های رقیب</h2>
-          <span className="muted">{sites.length ? `${faInt(sites.length)} سایت` : 'هنوز سایتی نام نبرده‌اید'}{!crawler && ' · بررسی خودکار روی سرور خاموش است'}</span></div>
+      <Details id="site-h" title="سایت‌های رقیب" extra={<><span className="muted">{sites.length ? `${faInt(sites.length)} سایت` : 'هنوز سایتی نام نبرده‌اید'}{!crawler && ' · بررسی خودکار روی سرور خاموش است'}</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <p className="muted" style={{ margin: 0 }}>
             سایت رقیب را یک بار نام ببرید؛ بعد هر کالایی که لینک صفحه‌اش را از همان سایت در «کالاهای ردیابی‌شده» بگذارید، روزی یک بار خودکار بررسی می‌شود.
@@ -81,10 +95,9 @@ export default async function CompetitorsPage() {
             </form>
           )}
         </div></div>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="tr-h">
-        <div className="section-head"><h2 id="tr-h">کالاهای ردیابی‌شده</h2></div>
+      <Details id="tr-h" title="کالاهای ردیابی‌شده">
         {d.tracked.length === 0 && <p className="notice">هنوز کالایی برای ردیابی قیمت رقیب ثبت نشده است؛ از فرم زیر شروع کنید.</p>}
         {d.tracked.length > 0 && (
           <div className="card"><div className="table-wrap"><table>
@@ -117,7 +130,7 @@ export default async function CompetitorsPage() {
           </form>
           <p className="muted" style={{ marginBlockEnd: 0 }}>اگر لینک از سایتی باشد که بالا نام برده‌اید، قیمت خودکار بررسی می‌شود؛ وگرنه دستی ثبت کنید. فقط نام، لینک و قیمت ذخیره می‌شود.</p>
         </div></div>
-      </section>
+      </Details>
 
       {/* automatic checks need a competitor with an official JSON API, which shops selling on Instagram rarely have:
           folded away unless a connection is on (the kill switch then stays in sight) */}

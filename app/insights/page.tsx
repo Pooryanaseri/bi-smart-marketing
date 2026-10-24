@@ -3,36 +3,13 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
-import { explain, FEATURE_LINK, getDataStatus, getOpenInsights, getRecentInsights, measuredText, STATUS_FA, type Insight } from '@/modules/insights';
-import { decideInsightAction, undoInsightAction } from '../actions';
+import { explain, getDataStatus, getOpenInsights, getRecentInsights, measuredText, STATUS_FA } from '@/modules/insights';
+import { undoInsightAction } from '../actions';
+import { insightCards } from '../insight-findings';
 
 export const dynamic = 'force-dynamic';
 
 const UNDOABLE = new Set(['set_price', 'markdown', 'pause_reorder', 'pause_action_kind', 'cash_only']);
-
-/** One finding: data, analysis, action, value. */
-function Card({ i, owner }: { i: Insight; owner: boolean }) {
-  const e = explain(i);
-  return (
-    <li className="card"><div className="card-body">
-      <strong>{e.title}</strong>
-      <dl className="cycle-steps">
-        <dt>داده</dt><dd>{e.data}</dd>
-        <dt>تحلیل</dt><dd>{e.analysis} <Link href={FEATURE_LINK[i.feature]} className="muted">جزئیات</Link></dd>
-        <dt>اقدام</dt><dd><b>{e.action}</b></dd>
-        <dt>ارزش</dt><dd>{e.value}</dd>
-      </dl>
-      {i.automation === 'approval' && (owner ? (
-        <form action={decideInsightAction} className="inline-form today-actions" style={{ marginBlockStart: 10 }}>
-          <input type="hidden" name="insightId" value={i.id} />
-          <button type="submit" name="decision" value="approve" className="btn btn-primary">انجام بده</button>
-          <input name="note" placeholder="اگر رد می‌کنید، چرا؟" aria-label={`دلیل رد: ${e.title}`} />
-          <button type="submit" name="decision" value="reject" className="btn">رد</button>
-        </form>
-      ) : <p className="muted" style={{ margin: '8px 0 0' }}>تصمیم با مالک است.</p>)}
-    </div></li>
-  );
-}
 
 /** Data → analysis → action → value, for each finding of the nightly analyses (0112-0113). */
 export default async function InsightsPage() {
@@ -58,7 +35,7 @@ export default async function InsightsPage() {
       <section className="section" aria-labelledby="now-h">
         <div className="section-head"><h2 id="now-h">پیشنهادها</h2></div>
         {open.length === 0 ? <p className="notice">پیشنهادی نیست.</p> : (
-          <ol className="today-list">{open.map((i) => <Card key={i.id} i={i} owner={owner} />)}</ol>
+          <ol className="today-list">{insightCards(open, ['pricing', 'dead_stock', 'product_pnl', 'scoreboard', 'buy_plan', 'credit', 'competitors'], owner)}</ol>
         )}
         {status.held > 0 && <p className="muted">{faInt(status.held)} مورد دیگر به‌خاطر داده ناکافی پیشنهاد نشد.</p>}
       </section>

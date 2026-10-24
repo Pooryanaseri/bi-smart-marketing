@@ -16,7 +16,7 @@ after(() => db.end());
 const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 const claims = (c) => db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(c)]);
 const key = () => `t-${randomUUID()}`;
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());   // the books' date
 
 /** one nightly run for store A as the worker, back to the owner after */
 async function refresh(asOf = SEED_ANCHOR) {

@@ -504,3 +504,14 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .cycle-steps { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 10px 0 0; }
 .cycle-steps dt { color: var(--text-2); font-weight: 600; white-space: nowrap; }
 .cycle-steps dd { margin: 0; }
+
+/* findings (data, analysis, action, value) lead every analysis page; details stay folded */
+.finding { border-inline-start: 4px solid var(--border); }
+.finding-good { border-inline-start-color: var(--success); }
+.finding-warn { border-inline-start-color: var(--warning); }
+.finding-bad { border-inline-start-color: var(--danger); }
+.details-block { margin-block: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.details-block > summary { cursor: pointer; padding: 12px 16px; font-weight: 600; color: var(--text-2); }
+.details-block > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.details-block > .details-body { padding: 0 16px 16px; }
+.details-block > summary .details-title { display: inline; font-size: 16px; margin: 0; color: var(--text); }

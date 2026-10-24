@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Details, Finding, Findings } from '../finding';
 import { Help } from '../help';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -89,13 +90,29 @@ export default async function ModelsPage() {
         </div>
         <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
-      <p className="notice">
-        هر مدل تا وقتی داده کافی جمع نشده و از قاعده ساده بهتر نشده «غیرفعال» است و در هیچ تصمیمی به کار نمی‌رود؛ تا آن زمان قاعده‌های قابل‌توضیح
-        (RFM و فاصله خرید) کار می‌کنند. آموزش هر هفته خودکار دوباره امتحان می‌شود و کنار هر مدل نوشته شده چقدر داده کم است.
-      </p>
+      <Findings id="find-h" empty="">
+        {MODEL_KEYS.map((k) => {
+          const ready = modelReadiness(models.filter((m) => m.model_key === k), MODEL_FA[k].kind);
+          const score = runs.find((r) => r.model_key === k && r.run_type === 'score' && r.rows > 0);
+          const need = ready.progress.filter((p) => p.have < p.need).map((p) => `${p.label}: ${faInt(p.have)} از ${faInt(p.need)}`).join(' · ');
+          if (ready.state === 'active' && score?.drift_flag) return (
+            <Finding key={k} tone="warn" title={`${MODEL_FA[k].title}: مشتری‌های امروز با گذشته فرق دارند`}
+              data={`${faInt(score.rows)} مشتری امتیاز گرفتند`} analysis="مدل روی جمعیتی آموزش دیده که با امروز فرق دارد؛ دقتش ممکن است کم شده باشد."
+              action="آموزش هفتگی خودکار دوباره انجام می‌شود؛ تا آن زمان به پیش‌بینی‌ها کمتر تکیه کنید" />
+          );
+          if (ready.state === 'active') return (
+            <Finding key={k} tone="good" title={`${MODEL_FA[k].title}: فعال`} data={score ? `${faInt(score.rows)} مشتری امتیاز گرفتند` : 'آماده امتیازدهی'}
+              analysis="روی داده‌ای که ندیده بود از قاعده ساده بهتر پیش‌بینی کرد." action="پیش‌بینی‌های مشتری‌ها خودکار از این مدل می‌آید" />
+          );
+          return (
+            <Finding key={k} title={`${MODEL_FA[k].title}: هنوز با قاعده`} data={need || 'داده هست، ولی مدل هنوز از قاعده بهتر نشده'}
+              analysis={ready.state === 'rules_better' ? 'مدل آموزش دید ولی از قاعده ساده (RFM و فاصله خرید) بهتر نبود.' : 'برای مدلی که بشود به آن اعتماد کرد، داده کافی نیست.'}
+              action="کاری لازم نیست؛ تا آن زمان قاعده کار می‌کند و آموزش هر هفته خودکار دوباره امتحان می‌شود" />
+          );
+        })}
+      </Findings>
 
-      <section className="section" aria-labelledby="st-h">
-        <div className="section-head"><h2 id="st-h">وضعیت فعلی</h2><span><Help term="auc" /> <Help term="psi" /></span></div>
+      <Details id="st-h" title="وضعیت فعلی" extra={<><span><Help term="auc" /> <Help term="psi" /></span></>}>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>مدل</th><th>وضعیت</th><th>منبع پیش‌بینی</th><th className="num">آخرین امتیازدهی</th><th className="num">رانش (PSI)</th><th>ارزیابی زنده</th></tr></thead>
           <tbody>{MODEL_KEYS.map((k) => {
@@ -118,11 +135,10 @@ export default async function ModelsPage() {
           })}</tbody>
         </table></div></div>
         <p className="muted">رانش ۰٫۲ یا بیشتر یعنی جمعیت امروز با جمعیت اعتبارسنجی مدل فرق دارد؛ آموزش دوباره و بازبینی لازم است.</p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="up-h">
-        <div className="section-head"><h2 id="up-h">مدل اثر پیام (Uplift)</h2><Help term="qini" />
-          <span className="muted">{uplift.champion ? <>مدل فعال <bdi dir="ltr">{uplift.champion.version}</bdi></> : 'بدون مدل فعال: کمپین‌ها با قاعده سگمنت هدف می‌گیرند'}</span></div>
+      <Details id="up-h" title="مدل اثر پیام (Uplift)" extra={<><Help term="qini" />
+          <span className="muted">{uplift.champion ? <>مدل فعال <bdi dir="ltr">{uplift.champion.version}</bdi></> : 'بدون مدل فعال: کمپین‌ها با قاعده سگمنت هدف می‌گیرند'}</span></>}>
         {!uplift.champion && <Readiness r={modelReadiness(uplift.latest ? [{ ...uplift.latest }] : [], 'uplift')} />}
         <p className="muted">به جای ارسال به همه یک سگمنت، پیش‌بینی می‌کند پیام رفتار کدام مشتری را واقعاً تغییر می‌دهد (احتمال خرید با پیام منهای بدون پیام). فقط وقتی فعال می‌شود که روی کمپین‌های اخیر بهتر از انتخاب تصادفی باشد (ضریب Qini با اطمینان بالای صفر)، و فقط برای کمپینی که حداقل اثر پیش‌بینی‌شده را بخواهد.</p>
         {uplift.latest ? (
@@ -132,21 +148,19 @@ export default async function ModelsPage() {
             {uplift.scores.customers > 0 && <div>{faInt(uplift.scores.customers)} مشتری امتیاز گرفته‌اند: {faInt(uplift.scores.positive)} با اثر مثبت، {faInt(uplift.scores.negative)} با اثر منفی (پیام برایشان مضر پیش‌بینی می‌شود).</div>}
           </div></div>
         ) : <p className="notice">هنوز آموزش ندیده است (<bdi dir="ltr">npm run job:train-uplift</bdi>). داده لازم: دست‌کم ۲۰۰ مشتری آزمون و ۱۰۰ کنترل از کمپین‌های سنجیده‌شده.</p>}
-      </section>
+      </Details>
 
       {models.length === 0 && <p className="notice">هنوز مدلی آموزش داده نشده است. Job آموزش هفتگی (<bdi dir="ltr">npm run job:train-models</bdi>) آن را می‌سازد.</p>}
 
       {MODEL_KEYS.filter((k) => models.some((m) => m.model_key === k)).map((k) => (
-        <section key={k} className="section" aria-labelledby={`m-${k}`}>
-          <div className="section-head"><h2 id={`m-${k}`}>{MODEL_FA[k].title}</h2></div>
+        <Details key={k} id={`m-${k}`} title={`جزئیات ${MODEL_FA[k].title}`}>
           <p className="muted">هدف: {MODEL_FA[k].target} · مبنا و جایگزین: {MODEL_FA[k].rule}</p>
           {models.filter((m) => m.model_key === k).slice(0, 3).map((m) => <ModelCard key={m.id} m={m} />)}
-        </section>
+        </Details>
       ))}
 
       {runs.length > 0 && (
-        <section className="section" aria-labelledby="rn-h">
-          <div className="section-head"><h2 id="rn-h">اجراهای اخیر</h2></div>
+        <Details id="rn-h" title="اجراهای اخیر">
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>مدل</th><th>نوع</th><th>روز تحلیل</th><th className="num">ردیف</th><th className="num">مدت</th><th className="num">PSI</th><th>زمان</th></tr></thead>
             <tbody>{runs.map((r, i) => (
@@ -155,7 +169,7 @@ export default async function ModelsPage() {
                 <td className="num">{r.psi == null ? '—' : `${faDec(r.psi)}${r.drift_flag ? ' (رانش)' : ''}`}</td><td>{faDateTime(r.created_at)}</td></tr>
             ))}</tbody>
           </table></div></div>
-        </section>
+        </Details>
       )}
       <p className="muted">ویژگی‌ها در SQL و نقطه‌به‌نقطه از فاکتورهای معتبر ساخته می‌شوند. مدل فقط وقتی جایگزین قاعده می‌شود که روی داده اعتبارسنجی زمانی در همه معیارها بهتر باشد؛ مدل CLV باید پرارزش‌ترین ۱۰٪ مشتریان را هم دست‌کم به خوبی قاعده پیدا کند.</p>
     </main>

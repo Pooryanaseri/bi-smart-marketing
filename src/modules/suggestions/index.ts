@@ -66,9 +66,9 @@ export const TONE_LABEL: Record<string, string> = {
   exclusive: 'انحصاری و محترمانه', encouraging: 'ترغیب‌کننده', empathetic: 'همدلانه', welcoming: 'خوش‌آمدگویانه', transparent: 'شفاف', neutral: '—',
 };
 export const INCENTIVE_LABEL: Record<string, string> = {
-  none: 'بدون مشوق', gift: 'هدیه', free_shipping: 'ارسال رایگان', wallet_credit: 'شارژ کیف پول', discount: 'تخفیف',
+  none: 'بدون مشوق', gift: 'هدیه', free_shipping: 'ارسال رایگان', wallet_credit: 'اعتبار خرید', discount: 'تخفیف',
 };
-export const LADDER = ['پیام خدماتی', 'درخواست بازخورد', 'شارژ کیف پول', 'تخفیف هدفمند', 'توقف پیام‌رسانی'];
+export const LADDER = ['پیام خدماتی', 'درخواست بازخورد', 'اعتبار خرید', 'تخفیف هدفمند', 'توقف پیام‌رسانی'];
 export const STATUS_LABEL: Record<SuggestionStatus, string> = {
   draft: 'پیش‌نویس', pending_approval: 'منتظر تأیید مالک', approved: 'تأییدشده', rejected: 'ردشده', scheduled: 'زمان‌بندی‌شده',
   executed: 'اجراشده', expired: 'منقضی', cancelled: 'بدون اقدام',

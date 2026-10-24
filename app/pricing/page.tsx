@@ -5,6 +5,9 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { replacementCostAction } from '../actions';
+import { Details, Finding, Findings } from '../finding';
+import { insightCards } from '../insight-findings';
+import { getOpenInsights } from '@/modules/insights';
 import { getDiscountResponse, getFreeShipping, getLaggingPrices, getMarkdownPlans, getPriceChangeResults, getPriceRises, getProductPnl, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -31,17 +34,21 @@ export default async function PricingPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const { resp, plans, ship, lag, rises, changes, pnl } = await withTenant(claims, async (db) => ({
+  const { resp, plans, ship, lag, rises, changes, pnl, insights } = await withTenant(claims, async (db) => ({
     resp: await getDiscountResponse(db, asOf), plans: await getMarkdownPlans(db, asOf), ship: await getFreeShipping(db, asOf),
     lag: await getLaggingPrices(db), rises: await getPriceRises(db, asOf),
     changes: claims.seller_role === 'owner' ? await getPriceChangeResults(db, asOf) : [],
-    pnl: await getProductPnl(db, asOf, 90),
+    pnl: await getProductPnl(db, asOf, 90), insights: await getOpenInsights(db),
   }));
   const losing = pnl.filter((p) => p.verdict !== 'ok');
   const pnlNotes = pnl[0]?.evidence.notes ?? {};
   const owner = claims.seller_role === 'owner';
   const pays = resp.filter((r) => r.verdict === 'discount_pays').length;
   const hold = plans[0]?.evidence.holding_cost_pct_month ?? null;
+  // measured (not assumed) responses only; the profit of a depth is at the conservative end of the slope (0080)
+  const payingDiscounts = resp.filter((r) => r.verdict === 'discount_pays' && r.source !== 'none' && (r.delta_np_per_week ?? 0) > 0)
+    .sort((a, b) => (b.delta_np_per_week ?? 0) - (a.delta_np_per_week ?? 0)).slice(0, 3);
+  const noDiscount = resp.filter((r) => r.verdict === 'no_profitable_discount' && r.source !== 'none');
 
   return (
     <main className="shell">
@@ -53,9 +60,26 @@ export default async function PricingPage() {
         <div className="topbar-actions"><Link href="/basket" className="btn">سبد خرید</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
-      <section className="section" aria-labelledby="lag-h">
-        <div className="section-head"><h2 id="lag-h">قیمت خرید امروز و قیمت‌های عقب‌مانده</h2>
-          <span className="muted">{lag.length ? `${faInt(lag.length)} کالا گران‌تر از میانگین بهای انبار خریده می‌شود${lag.some((l) => l.below_cost) ? ` · ${faInt(lag.filter((l) => l.below_cost).length)} کالا زیر قیمت خرید امروز` : ''}` : 'موردی نیست'}</span></div>
+      <Findings id="find-h" empty="امروز کاری روی قیمت‌ها لازم نیست.">
+        {[
+          ...insightCards(insights, ['pricing', 'dead_stock', 'product_pnl'], owner, '/pricing'),
+          ...payingDiscounts.map((r) => (
+            <Finding key={`d-${r.product_id}`} tone="good" title={`${r.product_name}: تخفیف ${faDec(r.recommended_depth_pct)}٪ سود می‌دهد`}
+              data={`${faInt(r.weeks)} هفته فروش، ${faInt(r.discounted_weeks)} هفته با تخفیف · هفته‌ای ${faDec(r.base_weekly_units)} عدد`}
+              analysis="با بدبینانه‌ترین برآورد از واکنش مشتری‌ها، این تخفیف فروش را آن‌قدر بالا می‌برد که سود بیشتر شود."
+              action={`در کمپین یا فروش ویژه این کالا تا ${faDec(r.recommended_depth_pct)}٪ تخفیف بدهید، نه بیشتر`}
+              value={`حدود ${faTomanCompact((r.delta_np_per_week ?? 0) * 4.345)} در ماه`} />
+          )),
+          noDiscount.length > 0 && (
+            <Finding key="no-disc" tone="warn" title={`${faInt(noDiscount.length)} کالا: سود تخفیف ثابت نشده`}
+              data={noDiscount.slice(0, 4).map((r) => r.product_name).join('، ') + (noDiscount.length > 4 ? ' و …' : '')}
+              analysis="در تخفیف‌های گذشته، با برآورد محتاطانه، فروش آن‌قدر بالا نرفته که کم شدن سود هر فروش جبران شود."
+              action="به این کالاها تخفیف ندهید، مگر به‌صورت آزمون در کمپین با گروه کنترل" />
+          ),
+        ]}
+      </Findings>
+
+      <Details id="lag-h" title="قیمت خرید امروز و قیمت‌های عقب‌مانده" extra={<><span className="muted">{lag.length ? `${faInt(lag.length)} کالا گران‌تر از میانگین بهای انبار خریده می‌شود${lag.some((l) => l.below_cost) ? ` · ${faInt(lag.filter((l) => l.below_cost).length)} کالا زیر قیمت خرید امروز` : ''}` : 'موردی نیست'}</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <p className="muted" style={{ margin: 0 }}>
             با تورم، پر کردن دوباره قفسه گران‌تر از بهای میانگین انبار است. همه محاسبه‌های سود تخفیف و پیشنهادها حالا با بیشترِ این دو انجام می‌شود
@@ -85,11 +109,9 @@ export default async function PricingPage() {
             </table></div>
           )}
         </div></div>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="pnl-h">
-        <div className="section-head"><h2 id="pnl-h">سود واقعی هر کالا</h2>
-          <span className="muted">{pnl.length ? `۹۰ روز گذشته · ${faInt(pnl.filter((p) => p.verdict === 'loss').length)} کالا زیان‌ده، ${faInt(pnl.filter((p) => p.verdict === 'thin').length)} کم‌سود` : 'فروشی ثبت نشده'}</span></div>
+      <Details id="pnl-h" title="سود واقعی هر کالا" extra={<><span className="muted">{pnl.length ? `۹۰ روز گذشته · ${faInt(pnl.filter((p) => p.verdict === 'loss').length)} کالا زیان‌ده، ${faInt(pnl.filter((p) => p.verdict === 'thin').length)} کم‌سود` : 'فروشی ثبت نشده'}</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <p className="muted" style={{ margin: 0 }}>
             سود خالص ثبت‌شده هر کالا (پس از تخفیف‌ها) منهای هزینه سفارش‌های مرجوعی، هزینه نگهداری موجودی امروز و فاصله قیمت خرید امروز با قیمتی که
@@ -119,11 +141,12 @@ export default async function PricingPage() {
             </table></div>
           )}
         </div></div>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="rise-h">
-        <div className="section-head"><h2 id="rise-h">افزایش قیمت پیشنهادی</h2>
-          <span className="muted">{rises.length ? `${faInt(rises.length)} کالا` : 'پیشنهادی نیست'}</span></div>
+      <Details id="rise-h" title="افزایش قیمت" extra={<><span className="muted">{(() => {
+        const proven = rises.filter((r) => r.reason === 'raise_pays' || r.reason === 'below_cost').length;
+        return rises.length ? `${faInt(rises.length)} کالا بررسی شد · ${proven ? `${faInt(proven)} با شواهد کافی` : 'هیچ‌کدام با شواهد کافی نیست'}` : 'موردی نیست';
+      })()}</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <p className="muted" style={{ margin: 0 }}>
             از واکنش واقعی فروش هر کالا به قیمت (همان مدل تخفیف، برعکس) و با قیمت خرید امروز حساب می‌شود. اگر تخفیف‌ها فروش را بیشتر نکرده‌اند،
@@ -147,11 +170,10 @@ export default async function PricingPage() {
             </table></div>
           )}
         </div></div>
-      </section>
+      </Details>
 
       {owner && (
-        <section className="section" aria-labelledby="pchg-h">
-          <div className="section-head"><h2 id="pchg-h">نتیجه تغییر قیمت‌ها</h2><span className="muted">۲۸ روز پیش و پس از هر تغییر، در برابر بقیه کالاها</span></div>
+        <Details id="pchg-h" title="نتیجه تغییر قیمت‌ها" extra={<><span className="muted">۲۸ روز پیش و پس از هر تغییر، در برابر بقیه کالاها</span></>}>
           {changes.length === 0 ? <p className="notice">هنوز تغییر قیمتی که ۲۸ روز از آن گذشته باشد ثبت نشده است.</p> : (
             <div className="card"><div className="table-wrap"><table>
               <thead><tr><th scope="col">کالا</th><th scope="col">تغییر</th><th scope="col">فروش روزانه (پیش ← پس)</th><th scope="col">اثر بر فروش جدا از روند فروشگاه</th><th scope="col">اثر بر سود روزانه</th><th scope="col">نتیجه</th></tr></thead>
@@ -168,12 +190,10 @@ export default async function PricingPage() {
               ))}</tbody>
             </table></div></div>
           )}
-        </section>
+        </Details>
       )}
 
-      <section className="section" aria-labelledby="depth-h">
-        <div className="section-head"><h2 id="depth-h">چقدر تخفیف سود می‌دهد؟</h2>
-          <span className="muted">{faInt(pays)} کالا از {faInt(resp.length)} با تخفیف سود بیشتری می‌دهد</span></div>
+      <Details id="depth-h" title="چقدر تخفیف سود می‌دهد؟" extra={<><span className="muted">{faInt(pays)} کالا از {faInt(resp.length)} با تخفیف سود بیشتری می‌دهد</span></>}>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>کالا</th><th className="num">فروش هفتگی بی‌تخفیف</th><th>بر اساس</th><th className="num">تخفیف پیشنهادی</th>
             <th className="num">سود اضافه در هفته</th><th>نتیجه</th></tr></thead>
@@ -205,11 +225,9 @@ export default async function PricingPage() {
           چون تخفیف‌های گذشته تصادفی نبوده‌اند، محاسبه با حد پایین بازه اطمینان انجام می‌شود: فقط وقتی تخفیفی پیشنهاد می‌شود که حتی با محتاطانه‌ترین برآورد، سود خالص هفتگی بیشتر شود (هرگز زیر قیمت تمام‌شده و بیشتر از سقف تخفیف فروشگاه).
           «تخفیف سود را بالا نمی‌برد» یعنی شواهدی نیست که تخفیف فروش را آن‌قدر بالا ببرد که کاهش حاشیه را جبران کند.
         </p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="md-h">
-        <div className="section-head"><h2 id="md-h">کالاهای راکد: تخفیف پله‌ای</h2>
-          <span className="muted">هزینه نگهداری: {hold == null ? <Link href="/settings#cost-h">وارد نشده</Link> : `${faDec(hold)}٪ در ماه`}</span></div>
+      <Details id="md-h" title="کالاهای راکد: تخفیف پله‌ای" extra={<><span className="muted">هزینه نگهداری: {hold == null ? <Link href="/settings#cost-h">وارد نشده</Link> : `${faDec(hold)}٪ در ماه`}</span></>}>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>کالا</th><th className="num">موجودی</th><th>برنامه</th><th className="num">فروش مورد انتظار</th><th className="num">سود اضافه</th><th>نتیجه</th></tr></thead>
           <tbody>
@@ -235,11 +253,9 @@ export default async function PricingPage() {
           اگر پله‌ای فروش کافی نیاورد، پله بعدی عمیق‌تر است. این فقط پیشنهاد است: هر تخفیف همچنان با تأیید شما در کمپین یا پیشنهادهای هوشمند اجرا می‌شود.
           {hold == null && ' هزینه نگهداری موجودی را در تنظیمات وارد کنید تا در محاسبه بیاید.'}
         </p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="ship-h">
-        <div className="section-head"><h2 id="ship-h">آستانه ارسال رایگان</h2>
-          <span className="muted">{ship[0] ? `${faInt(ship[0].orders)} سفارش ۱۸۰ روز اخیر · ${faInt(ship[0].orders_paying_fee)} سفارش هزینه ارسال پرداخته · حاشیه ${faPct(ship[0].margin)}` : ''}</span></div>
+      <Details id="ship-h" title="آستانه ارسال رایگان" extra={<><span className="muted">{ship[0] ? `${faInt(ship[0].orders)} سفارش ۱۸۰ روز اخیر · ${faInt(ship[0].orders_paying_fee)} سفارش هزینه ارسال پرداخته · حاشیه ${faPct(ship[0].margin)}` : ''}</span></>}>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th className="num">رایگان از</th><th className="num">بالای آن</th><th className="num">ارسال ازدست‌رفته در ماه</th>
             <th className="num">نزدیک</th><th className="num">حداقل همراهی</th><th className="num">اگر نیمی همراهی کنند</th><th>نتیجه</th></tr></thead>
@@ -266,7 +282,7 @@ export default async function PricingPage() {
           «شدنی» یعنی کافی است یک‌چهارم یا کمتر بالا ببرند. سفارش‌های تازه‌ای که ارسال رایگان می‌آورد حساب نشده است (سمت محتاطانه). اگر آستانه‌ای
           را امتحان کردید، چند هفته بعد همین جدول و میانگین سبد را با قبل مقایسه کنید.
         </p>
-      </section>
+      </Details>
     </main>
   );
 }

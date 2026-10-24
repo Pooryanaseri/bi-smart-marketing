@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -62,6 +63,25 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="topbar-actions"><Link href="/today" className="btn">امروز</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
+
+      <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
+        {[
+          // three or more asks before a product counts as lost demand: one or two can be chance
+          ...lost.filter((p) => p.out_of_stock >= 3).slice(0, 3).map((p) => (
+            <Finding key={`o-${p.product}`} tone="bad" title={`${p.product}: پرسیدند و نبود`}
+              data={`${faInt(p.out_of_stock)} استعلام در ${faInt(days)} روز اخیر که کالا موجود نبود`}
+              analysis="این مشتری‌ها دنبال همین کالا بودند و دست خالی رفتند."
+              action="موجودی این کالا را تأمین کنید"
+              value={p.price_now ? `حدود ${faTomanCompact(p.out_of_stock * p.price_now)} فروش ازدست‌رفته` : undefined} />
+          )),
+          ...pricey.filter((p) => p.too_expensive >= 3).slice(0, 3).map((p) => (
+            <Finding key={`e-${p.product}`} tone="warn" title={`${p.product}: به نظر مشتری‌ها گران است`}
+              data={`${faInt(p.too_expensive)} نفر از ${faInt(p.asked)} استعلام گفتند گران است`}
+              analysis="اعتراض به قیمت تکرار شده است؛ ولی تا قیمت رقبا را ندانید، معلوم نیست مشکل از قیمت است."
+              action="قیمت این کالا را در «قیمت رقبا» ثبت و مقایسه کنید" link="/competitors" />
+          )),
+        ]}
+      </Findings>
 
       <section className="section" aria-labelledby="new-h">
         <div className="section-head"><h2 id="new-h">ثبت استعلام</h2></div>
@@ -157,9 +177,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
         <p className="muted">پیام خودکار فقط برای کسی می‌رود که شماره و رضایت پیامک دارد: «موجود شد» وقتی کالای ناموجود واقعاً موجود شود، و یک پیام تشکر و راهنما ۲ تا ۷ روز بعد اگر هنوز فکر می‌کند. برای «گران بود» پیام و تخفیف خودکار نمی‌رود.</p>
       </section>
 
-      <section className="section" aria-labelledby="offer-h">
-        <div className="section-head"><h2 id="offer-h">پیشنهاد تخفیف به استعلام‌های بی‌نتیجه</h2>
-          <span className="muted">{offer?.enabled && offer.discountPct !== null ? `روشن: ${faInt(offer.discountPct)}٪، ${faInt(offer.afterDays)} روز پس از استعلام` : 'خاموش'}</span></div>
+      <Details id="offer-h" title="پیشنهاد تخفیف به استعلام‌های بی‌نتیجه" extra={<><span className="muted">{offer?.enabled && offer.discountPct !== null ? `روشن: ${faInt(offer.discountPct)}٪، ${faInt(offer.afterDays)} روز پس از استعلام` : 'خاموش'}</span></>}>
         <div className="card"><div className="card-body">
           {owner && offer ? (
             <form action={inquiryOfferAction} className="stack-form">
@@ -178,16 +196,13 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
             «بدون اقدام» با عدد و دلیلش در پیشنهادها می‌آید. هر پیشنهاد و کمپینش پیش از ارسال منتظر تأیید شماست. پیام تخفیف مهلت واقعی ۷ روز دارد.
           </p>
         </div></div>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="rep-h">
-        <div className="section-head"><h2 id="rep-h">تبدیل به مشتری</h2>
-          <nav className="seg-control" aria-label="بازه">
+      <Details id="rep-h" title="تبدیل به مشتری" extra={<><nav className="seg-control" aria-label="بازه">
             {DAYS.map((d) => (
               <Link key={d} href={`/inquiries?days=${d}#rep-h`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
             ))}
-          </nav>
-        </div>
+          </nav></>}>
         <div className="card"><div className="card-body">
           <p style={{ marginBlock: 0 }}>
             {faInt(report.inquiries)} استعلام تا {faDate(asOf)}؛ {faInt(report.converted)} نفر ظرف ۱۴ روز خرید کردند
@@ -206,10 +221,9 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
             </table></div>
           )}
         </div></div>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="lost-h">
-        <div className="section-head"><h2 id="lost-h">تقاضای ازدست‌رفته و اعتراض به قیمت</h2></div>
+      <Details id="lost-h" title="تقاضای ازدست‌رفته و اعتراض به قیمت">
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>کالا</th><th className="num">استعلام</th><th className="num">ناموجود بود</th><th className="num">گران بود</th>
             <th className="num">قیمت اعلام‌شده (میانگین)</th><th className="num">قیمت فعلی</th></tr></thead>
@@ -226,10 +240,9 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           </tbody>
         </table></div></div>
         <p className="muted">«ناموجود بود» تقاضایی است که به‌خاطر نبود موجودی از دست رفت؛ برای سفارش دوباره مفید است. «گران بود» شاهدی برای بازبینی قیمت است، نه دلیل تخفیف خودکار.</p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="list-h">
-        <div className="section-head"><h2 id="list-h">استعلام‌های اخیر</h2></div>
+      <Details id="list-h" title="استعلام‌های اخیر">
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>وضعیت</th><th>نتیجه</th></tr></thead>
           <tbody>
@@ -254,7 +267,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           استعلام تا ۳۰ روز باز می‌ماند؛ اگر فرد ظرف ۱۴ روز خرید کند «خریدار شد» حساب می‌شود و از آن به بعد مسیرهای خوشامد، خرید دوم و باشگاه
           وفاداری برایش اجرا می‌شود. نام کاربری و یادداشت ۹۰ روز پس از بسته شدن استعلام پاک می‌شود.
         </p>
-      </section>
+      </Details>
     </main>
   );
 }

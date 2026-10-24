@@ -39,7 +39,7 @@ const ENTITY_LABEL: Record<string, string> = {
   calendar_event: 'رویداد تقویم', membership: 'عضویت', seller: 'فروشگاه', customer: 'مشتری',
   bundle_offer: 'پیشنهاد باندل', competitor_connector: 'اتصال قیمت رقبا', competitor_tracking: 'ردیابی کالای رقیب',
   loyalty: 'امتیاز وفاداری', loyalty_account: 'حساب وفاداری', loyalty_program: 'برنامه وفاداری', loyalty_tier: 'رده وفاداری',
-  ml_model: 'مدل پیش‌بینی', referral_program: 'برنامه معرفی', wallet: 'کیف پول', uplift_correction: 'اصلاح خودکار',
+  ml_model: 'مدل پیش‌بینی', referral_program: 'برنامه معرفی', wallet: 'اعتبار خرید', uplift_correction: 'اصلاح خودکار',
   shop_integration: 'اتصال فروشگاه اینترنتی',
 };
 /** Unmapped identifiers stay readable inside RTL text: a left-to-right isolate. */
@@ -61,8 +61,8 @@ const FIELD_LABEL: Record<string, string> = {
   messaging_enabled: 'ارسال پیام', daily_message_cap: 'سقف روزانه', bulk_audience_threshold: 'آستانه ارسال انبوه',
   high_risk_threshold: 'آستانه ریسک', max_discount_pct: 'سقف تخفیف', large_discount_pct: 'آستانه تخفیف بزرگ',
   quiet_hours_start: 'شروع ساعت سکوت', quiet_hours_end: 'پایان ساعت سکوت', budget: 'بودجه', role: 'نقش',
-  wallet_credit_pct_of_aov: 'سهم شارژ کیف پول از میانگین سبد', wallet_credit_max: 'سقف شارژ کیف پول',
-  wallet_credit_valid_days: 'مهلت شارژ کیف پول', unproven_wallet_uplift_pp: 'اثر فرضی شارژ کیف پول',
+  wallet_credit_pct_of_aov: 'سهم اعتبار خرید از میانگین سبد', wallet_credit_max: 'سقف اعتبار خرید',
+  wallet_credit_valid_days: 'مهلت اعتبار خرید', unproven_wallet_uplift_pp: 'اثر فرضی اعتبار خرید',
   targeted_discount_pct: 'درصد تخفیف هدفمند', unproven_discount_uplift_pp: 'اثر فرضی تخفیف', unproven_message_uplift_pp: 'اثر فرضی پیام',
   enabled: 'وضعیت', legal_attestation: 'تأییدیه قانونی', rate_limit_per_minute: 'سقف درخواست در دقیقه', status: 'وضعیت',
   name: 'نام', title: 'عنوان', discount_pct: 'درصد تخفیف', decision_note: 'یادداشت تصمیم', source_url: 'لینک',

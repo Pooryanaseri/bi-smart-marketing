@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -41,6 +42,9 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
   const unknown = rows.find((r) => r.channel === 'unknown')?.new_customers ?? 0;
   const months = recentJalaliMonths(asOf, 12);
   const err = ERR[sp.err ?? ''] ?? null;
+  // a channel is judged only on 10+ new customers with spend entered; between 1 and 3 times its cost is not a finding
+  const judged = rows.filter((r) => r.channel !== 'unknown' && r.spend > 0 && r.new_customers >= 10 && r.ltv_cac != null && r.avg_clv != null && r.cac != null);
+  const bad = judged.filter((r) => r.ltv_cac! < 1), good = judged.filter((r) => r.ltv_cac! >= 3);
 
   return (
     <main className="shell">
@@ -60,9 +64,32 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
       </header>
 
 
-      <section className="section" aria-labelledby="ch-h">
-        <div className="section-head"><h2 id="ch-h">هر کانال چقدر می‌ارزد؟</h2>
-          <span className="muted">{faInt(total.news)} مشتری جدید · هزینه {faTomanCompact(total.spend)}{total.news > 0 && total.spend > 0 ? ` · CAC کل ${faTomanCompact(total.spend / total.news)}` : ''}</span></div>
+      <Findings id="find-h" empty="برای قضاوت درباره کانال‌ها هنوز داده کافی نیست (دست‌کم ۱۰ مشتری جدید و هزینه ثبت‌شده برای هر کانال).">
+        {[
+          ...bad.map((r) => (
+            <Finding key={r.channel} tone="bad" title={`${CHANNEL_FA[r.channel]}: بیشتر از ارزشش خرج دارد`}
+              data={`${faInt(r.new_customers)} مشتری جدید با ${faTomanCompact(r.spend)} هزینه`}
+              analysis={`جذب هر مشتری ${faTomanCompact(r.cac)} خرج داشته، ولی هر مشتری در عمرش حدود ${faTomanCompact(r.avg_clv)} سود می‌دهد.`}
+              action="هزینه این کانال را کم یا قطع کنید"
+              value={`برآورد زیان ${faTomanCompact((r.cac! - r.avg_clv!) * r.new_customers)} در این بازه`} />
+          )),
+          ...good.map((r) => (
+            <Finding key={r.channel} tone="good" title={`${CHANNEL_FA[r.channel]}: سودآور است`}
+              data={`${faInt(r.new_customers)} مشتری جدید با ${faTomanCompact(r.spend)} هزینه`}
+              analysis={`هر مشتری حدود ${faDec(r.ltv_cac)} برابر هزینه جذبش سود می‌دهد.`}
+              action="بودجه این کانال را بیشتر کنید"
+              value={`برآورد سود ${faTomanCompact((r.avg_clv! - r.cac!) * r.new_customers)} از مشتری‌های این بازه`} />
+          )),
+          total.news >= 10 && unknown / total.news >= 0.3 && (
+            <Finding key="unknown" tone="warn" title="منبع بیشتر مشتری‌های جدید معلوم نیست"
+              data={`${faInt(unknown)} مشتری از ${faInt(total.news)} مشتری جدید`}
+              analysis="تا منبع معلوم نباشد، نمی‌شود گفت کدام تبلیغ می‌ارزد."
+              action="هنگام ثبت مشتری بپرسید از کجا آشنا شده (یا کانال جذب را در فایل ورود بگذارید)" />
+          ),
+        ]}
+      </Findings>
+
+      <Details id="ch-h" title="هر کانال چقدر می‌ارزد؟" extra={<><span className="muted">{faInt(total.news)} مشتری جدید · هزینه {faTomanCompact(total.spend)}{total.news > 0 && total.spend > 0 ? ` · CAC کل ${faTomanCompact(total.spend / total.news)}` : ''}</span></>}>
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>کانال</th><th className="num">مشتری جدید</th><th className="num">هزینه</th><th className="num">هزینه جذب هر مشتری (CAC)</th>
             <th className="num">ارزش عمر (CLV)</th><th className="num">CLV ÷ CAC</th><th className="num">برگشت هزینه تا امروز</th><th>نتیجه</th></tr></thead>
@@ -91,7 +118,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
           قاعده سرانگشتی: CLV ÷ CAC از ۳ به بالا سودآور، ۱ تا ۳ مرزی، زیر ۱ زیان‌ده. «برگشت هزینه» سهمی از CAC است که سود واقعی این مشتریان تا امروز جبران کرده.
           {unknown > 0 && ` منبع ${faInt(unknown)} مشتری جدید نامعلوم است: ستون «کانال جذب» یا utm_source را در فایل ورود مشتری بگذارید، یا در صفحه هر مشتری اصلاح کنید؛ سفارش‌های ووکامرس منبع را خودشان می‌آورند.`}
         </p>
-      </section>
+      </Details>
 
       <section className="section" aria-labelledby="spend-h">
         <div className="section-head"><h2 id="spend-h">هزینه جذب هر ماه</h2></div>

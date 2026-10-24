@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import { Details, Findings } from './finding';
+import { insightCards } from './insight-findings';
+import { getOpenInsights } from '@/modules/insights';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
@@ -87,6 +90,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       suggestionSummary: await getSuggestionSummary(db),
       suggestionOutcomes: await getOutcomeSummary(db),
       journey: await getJourney(db, asOf),
+      insights: await getOpenInsights(db),
     };
   });
 
@@ -135,17 +139,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
 
+      <Findings id="find-h" title="مهم‌ترین یافته‌ها" empty="امروز تصمیمی از تحلیل‌ها منتظر شما نیست.">
+        {insightCards(data.insights.filter((i) => i.automation !== 'info').slice(0, 3), ['pricing', 'dead_stock', 'product_pnl', 'scoreboard', 'buy_plan', 'credit'], claims.seller_role === 'owner', '/')}
+      </Findings>
+      {data.insights.filter((i) => i.automation !== 'info').length > 3 && <p className="muted"><Link href="/insights">همه یافته‌ها</Link></p>}
+
       <SalesSection s={data.sales} bench={data.benchmark} />
 
       <SuggestionsSection items={data.suggestions} summary={data.suggestionSummary} outcomes={data.suggestionOutcomes} journey={data.journey} canDecide={claims.seller_role === 'owner'} />
 
       <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} smsCost={data.smsCost} withLink={data.withLink} canDecide={claims.seller_role === 'owner'} notice={notice} />
 
-      <section className="section">
-        <div className="section-head">
-          <h2>هوش موجودی</h2>
-          <span className="muted">سرعت فروش در {faInt(inventoryRows[0]?.windowDays ?? 30)} روز اخیر · مرتب‌شده بر اساس فوریت · <Link href="/pricing">تخفیف پله‌ای کالاهای راکد</Link> · <Link href="/replenishment">یادآوری خرید دوباره</Link></span>
-        </div>
+      <Details id="sec-1" title="هوش موجودی" extra={<><span className="muted">سرعت فروش در {faInt(inventoryRows[0]?.windowDays ?? 30)} روز اخیر · مرتب‌شده بر اساس فوریت · <Link href="/pricing">تخفیف پله‌ای کالاهای راکد</Link> · <Link href="/replenishment">یادآوری خرید دوباره</Link></span></>}>
         <div className="card">
           {inventoryRows.length === 0 ? (
             <div className="empty">هنوز کالایی ثبت نشده است.</div>
@@ -171,13 +176,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
           )}
         </div>
-      </section>
+      </Details>
 
-      <section className="section">
-        <div className="section-head">
-          <h2>فروش مکمل (سبد خرید)</h2>
-          <span className="muted">فقط قواعد با نمونه کافی و بالابری بالاتر از یک، مرتب‌شده بر اساس امتیاز سود، اطمینان و موجودی</span>
-        </div>
+      <Details id="sec-2" title="فروش مکمل (سبد خرید)" extra={<><span className="muted">فقط قواعد با نمونه کافی و بالابری بالاتر از یک، مرتب‌شده بر اساس امتیاز سود، اطمینان و موجودی</span></>}>
         <div className="card">
           {data.basket.length === 0 ? (
             <div className="empty">هنوز الگوی خرید معناداری با نمونه کافی پیدا نشده است.</div>
@@ -222,9 +223,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
           )}
         </div>
-      </section>
+      </Details>
 
-      <section className="section grid-2">
+      <Details id="rfm-h" title="مشتریان و سگمنت‌ها" extra={`${faInt(data.rfmResult.total)} مشتری خریدار`} open={!!activeSegment}>
+        <div className="grid-2">
         <div>
           <div className="section-head">
             <h2>سگمنت‌های RFM</h2>
@@ -322,17 +324,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             )}
           </div>
         </div>
-      </section>
+      </div>
+      </Details>
       {data.audit && (
-        <section className="section">
-          <div className="section-head">
-            <h2>رویدادهای اخیر (ثبت ممیزی)</h2>
-            <span className={`badge ${data.audit.chain.ok ? 'success' : 'danger'}`}>
+        <Details id="sec-3" title="رویدادهای اخیر (ثبت ممیزی)" extra={<><span className={`badge ${data.audit.chain.ok ? 'success' : 'danger'}`}>
               {data.audit.chain.ok
                 ? `زنجیره ممیزی سالم است (${faInt(data.audit.chain.rows)} رویداد)`
                 : `هشدار: رویداد شماره ${faInt(data.audit.chain.firstBrokenSeq)} دست‌کاری شده است`}
-            </span>
-          </div>
+            </span></>}>
           <div className="card">
             {data.audit.entries.length === 0 ? (
               <div className="empty">هنوز رویدادی ثبت نشده است.</div>
@@ -355,7 +354,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             )}
           </div>
           <p className="muted">این فهرست فقط‌افزودنی است؛ هیچ‌کس، حتی مدیر پایگاه داده، نمی‌تواند رویدادی را بی‌ردپا تغییر دهد.</p>
-        </section>
+        </Details>
       )}
     </main>
   );

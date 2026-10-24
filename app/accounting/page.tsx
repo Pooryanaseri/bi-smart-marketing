@@ -14,6 +14,9 @@ import {
   stockCountAction, supplierAction, voidChequeAction, voidPurchaseAction, voidSaleAction,
 } from './actions';
 import { OpeningForm, PurchaseForm, SaleForm } from './forms';
+import { Findings } from '../finding';
+import { insightCards } from '../insight-findings';
+import { getOpenInsights } from '@/modules/insights';
 import { AmountField, ConfirmSubmit, ExpenseForm, JalaliDateField, RecurringForm, TransferForm } from './inputs';
 
 export const dynamic = 'force-dynamic';
@@ -82,7 +85,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
       const ledgerKey = sp.ledger?.match(/^(customer|supplier|account):([0-9a-f-]{36})$/i);
       return {
         ...base, stock, imported, pl: await getProfitLoss(db, from, to), balances: await getMoneyBalances(db), parties: await getPartyBalances(db),
-        trial: await getTrialBalance(db, to), credit: await getCreditCost(db, today, rate),
+        trial: await getTrialBalance(db, to), credit: await getCreditCost(db, today, rate), insights: await getOpenInsights(db),
         ledger: ledgerKey ? { kind: ledgerKey[1], id: ledgerKey[2], rows: await getLedger(db, { [ledgerKey[1]]: ledgerKey[2] }, from, to) } : null,
       };
     }
@@ -304,6 +307,11 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
         </section>
       )}
 
+      {tab === 'reports' && owner && 'insights' in d && (
+        <Findings id="find-h" title="نسیه و چک" empty="نسیه یا چکی نیست که هزینه‌اش بیش از سود مشتری باشد.">
+          {insightCards(d.insights, ['credit'], owner, '/accounting?tab=reports')}
+        </Findings>
+      )}
       {tab === 'reports' && owner && 'pl' in d && 'trial' in d && 'parties' in d && 'balances' in d && (
         <section className="section" aria-labelledby="rep-h">
           <div className="section-head"><h2 id="rep-h">گزارش‌ها</h2>

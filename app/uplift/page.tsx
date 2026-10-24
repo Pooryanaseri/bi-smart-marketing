@@ -7,6 +7,9 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faSigned, faTomanCompact } from '@/lib/format';
 import { actionKindAction, decideCorrectionAction, holdoutAction } from '../actions';
 import { TYPE_LABEL } from '@/modules/suggestions';
+import { getOpenInsights } from '@/modules/insights';
+import { Details, Finding, Findings } from '../finding';
+import { insightCards } from '../insight-findings';
 import {
   DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getScoreboard, getUplift, SCORE_VERDICT_FA, stratumFa, VERDICT_FA,
 } from '@/modules/uplift';
@@ -26,7 +29,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
   const d = await withTenant(claims, async (db) => ({
     overall: (await getUplift(db, asOf, 'overall'))[0], rows: await getUplift(db, asOf, dim),
     exp: await getExpectationVsRealized(db, asOf), corr: await getCorrections(db), hold: await getHoldoutEffect(db, asOf, 30),
-    score: await getScoreboard(db),
+    score: await getScoreboard(db), insights: await getOpenInsights(db),
   }));
   const o = d.overall;
   // a headline number only when the effect is established (both bounds above zero); otherwise it is an estimate
@@ -42,8 +45,24 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
-      <section className="section" aria-labelledby="score-h">
-        <div className="section-head"><h2 id="score-h">کارنامه سود هر نوع اقدام</h2><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></div>
+      <Findings id="find-h" empty="هنوز کمپینی با گروه کنترل آن‌قدر سنجیده نشده که بشود درباره‌اش نتیجه گرفت.">
+        {[
+          ...insightCards(d.insights, ['scoreboard'], owner, '/uplift'),
+          // "pays" only when the whole 95% range is above zero (0107): established, not an estimate
+          ...d.score.filter((r) => r.verdict === 'pays').map((r) => {
+            const name = TYPE_LABEL[r.kind] ?? (r.kind.startsWith('manual_') ? `کمپین دستی (${r.kind.slice(7)})` : r.kind);
+            return (
+              <Finding key={r.kind} tone="good" title={`«${name}» سود می‌دهد`}
+                data={`${faInt(r.positive + r.not_positive)} کمپین با گروه کنترل سنجیده شد · ${faInt(r.treated)} مشتری پیام گرفتند`}
+                analysis="مشتری‌هایی که پیام گرفتند، حتی با بدبینانه‌ترین برآورد، از آن‌هایی که نگرفتند سود بیشتری دادند."
+                action={r.kind.startsWith('manual_') ? 'این نوع کمپین را تکرار کنید' : 'ادامه دارد؛ کاری لازم نیست'}
+                value={`دست‌کم ${faTomanCompact(r.low_95)} سود افزوده در سال گذشته`} />
+            );
+          }),
+        ]}
+      </Findings>
+
+      <Details id="score-h" title="کارنامه سود هر نوع اقدام" extra={<><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></>}>
         {d.score.length === 0 ? <p className="notice">هنوز کمپینی سنجیده نشده است. هر کمپین پس از پایان پنجره سنجش اینجا می‌آید.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>نوع اقدام</th><th className="num">کمپین سنجیده</th><th className="num">سود خالص افزایشی (بازه ۹۵٪)</th><th className="num">هزینه</th><th>نتیجه</th><th>وضعیت</th></tr></thead>
@@ -71,10 +90,9 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
           «سود داده» یعنی حتی پایین بازه ۹۵٪ جمع کمپین‌ها بالای صفر است؛ «سود نداده» یعنی بالای بازه زیر صفر است، یا سه کمپین یا بیشتر هیچ‌کدام مثبت نبوده‌اند.
           هیچ نوعی خودکار خاموش نمی‌شود؛ پیشنهادهای نوع خاموش‌شده دیگر فرستاده نمی‌شوند تا دوباره روشنش کنید. کمپین با گروه کوچک‌تر از حداقل («کوچک») در جمع نیست.
         </p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="ov-h">
-        <div className="section-head"><h2 id="ov-h">همه کمپین‌ها</h2><span><Help term="uplift" /> <Help term="ci95" /></span></div>
+      <Details id="ov-h" title="همه کمپین‌ها" extra={<><span><Help term="uplift" /> <Help term="ci95" /></span></>}>
         {!o ? <p className="notice">هنوز کمپینی با پنجره سنجش کامل نیست؛ بدون گروه کنترل هیچ اثری ادعا نمی‌شود.</p> : (
           <div className="kpi-grid">
             <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید</div>
@@ -91,7 +109,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
               <div className="kpi-note">نرخ خرید: آزمون {faPct(o.conv_treated)}، کنترل {faPct(o.conv_control)}</div></div>
           </div>
         )}
-      </section>
+      </Details>
 
       {/* a store with a few hundred customers rarely gets a clear answer from it, and it withholds every message from
           a share of customers: folded away while off */}
@@ -125,13 +143,11 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         )}
       </details>
 
-      <section className="section" aria-labelledby="by-h">
-        <div className="section-head"><h2 id="by-h">برای چه کسی کار کرد؟</h2>
-          <nav className="seg-control" aria-label="تفکیک">
+      <Details id="by-h" title="برای چه کسی کار کرد؟" extra={<><nav className="seg-control" aria-label="تفکیک">
             {DIMENSIONS.filter((x) => x !== 'overall').map((x) => (
               <Link key={x} href={`/uplift?by=${x}`} className={`btn${x === dim ? ' btn-primary' : ''}`} aria-current={x === dim ? 'page' : undefined}>{DIMENSION_FA[x]}</Link>
             ))}
-          </nav></div>
+          </nav></>}>
         {d.rows.length === 0 ? <p className="notice">داده‌ای برای این تفکیک نیست.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>{DIMENSION_FA[dim]}</th><th className="num">کمپین</th><th className="num">آزمون / کنترل</th><th className="num">افزایش نرخ خرید (واحد درصد)</th>
@@ -145,10 +161,9 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
           </table></div></div>
         )}
         <p className="muted">در هر کمپین، گروه آزمون با گروه کنترل همان کمپین مقایسه شده و نتیجه کمپین‌ها با وزن n آزمون × n کنترل ÷ مجموع ترکیب شده است؛ خرید ارگانیک به کمپین نسبت داده نمی‌شود. «سودآور» یعنی هم سود خالص پس از هزینه پیام و هم افزایش نرخ خرید با اطمینان ۹۵٪ بالای صفر است؛ «زیان‌ده» یعنی سود خالص با اطمینان ۹۵٪ زیر صفر است. کمتر از حداقل اندازه گروه = «نمونه کم».</p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="exp-h">
-        <div className="section-head"><h2 id="exp-h">انتظار در برابر واقعیت</h2><span className="muted">کمپین‌های مشوق‌دار سنجیده‌شده</span></div>
+      <Details id="exp-h" title="انتظار در برابر واقعیت" extra={<><span className="muted">کمپین‌های مشوق‌دار سنجیده‌شده</span></>}>
         {d.exp.length === 0 ? <p className="notice">هنوز کمپین مشوق‌داری سنجیده نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>کمپین</th><th className="num">افزایش فرض‌شده</th><th className="num">افزایش سنجیده</th><th className="num">سود خالص افزایشی مورد انتظار</th><th className="num">سود خالص افزایشی واقعی</th></tr></thead>
@@ -158,10 +173,9 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             ))}</tbody>
           </table></div></div>
         )}
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="corr-h">
-        <div className="section-head"><h2 id="corr-h">اصلاح خودکار پیشنهادی</h2><span className="muted">هیچ تغییری بدون تأیید مالک اعمال نمی‌شود</span></div>
+      <Details id="corr-h" title="اصلاح خودکار پیشنهادی" extra={<><span className="muted">هیچ تغییری بدون تأیید مالک اعمال نمی‌شود</span></>}>
         {d.corr.length === 0 ? <p className="notice">پیشنهادی نیست: شواهد سنجیده‌شده هنوز تغییری را توجیه نمی‌کند.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>پیشنهاد</th><th>شواهد</th><th>وضعیت</th><th>اقدام</th></tr></thead>
@@ -186,7 +200,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
           </table></div></div>
         )}
         <p className="muted">اقدام ناموفق کورکورانه تکرار نمی‌شود. اگر کمپین‌های مشوق‌دار کمتر از فرض اثر داشته‌اند، سقف فرض پایین می‌آید تا دروازه سود واقع‌بینانه‌تر شود؛ اگر یک هدف برای یک سگمنت با اطمینان زیان‌ده بوده، آن ترکیب ۹۰ روز از مخاطبان کمپین‌ها کنار می‌رود.</p>
-      </section>
+      </Details>
     </main>
   );
 }

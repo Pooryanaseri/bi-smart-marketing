@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -42,6 +43,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const owner = claims.seller_role === 'owner';
   const events = await withTenant(claims, (db) => getUpcoming(db, asOf));
   const jy = isoToJalali(asOf).jy;
+  // only occasions that raised sales measurably last year (a start lead exists only for a significant rise), in the next 60 days
+  const soon = events.filter((e) => e.days_left <= 60 && e.last?.had_sales && e.last.suggested_start_days_before).slice(0, 3);
 
   return (
     <main className="shell">
@@ -55,8 +58,22 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
       {added != null && <p className="notice" role="status">{Number(added) ? `${faInt(Number(added))} مناسبت به تقویم اضافه شد.` : 'همه مناسبت‌های این سال از قبل در تقویم بودند.'}</p>}
 
-      <section className="section" aria-labelledby="up-h">
-        <div className="section-head"><h2 id="up-h">پیش رو</h2><span className="muted">{faInt(events.length)} رویداد</span></div>
+      <Findings id="find-h" empty="در ۶۰ روز آینده مناسبتی نیست که سال گذشته فروش را به‌طور معنادار بالا برده باشد.">
+        {soon.map((e) => {
+          const lead = e.last!.suggested_start_days_before!;
+          const start = addDays(e.event_date, -lead);
+          const best = (['week_3', 'week_2', 'week_1', 'event'] as const).map((k) => e.last!.windows?.[k]).filter((w) => w?.significant && w.change_pct != null)
+            .sort((a, b) => b!.change_pct! - a!.change_pct!)[0];
+          return (
+            <Finding key={e.id} tone="good" title={`${e.title}: ${e.days_left > 0 ? `${faInt(e.days_left)} روز مانده` : 'جاری'}`}
+              data={`سال گذشته (${faDate(e.last!.last_occasion)})${best ? ` فروش تا ${faDec(best.change_pct)}٪ بالاتر از روزهای عادی بود` : ''}`}
+              analysis={`این افزایش تصادفی نبود و از حدود ${faInt(lead)} روز قبل شروع شد.`}
+              action={e.days_left > lead ? `کمپین را از ${faDate(start)} شروع کنید و موجودی را پیش از آن تأمین کنید` : 'زمان شروع رسیده است؛ کمپین را همین حالا آماده کنید'} />
+          );
+        })}
+      </Findings>
+
+      <Details id="up-h" title="پیش رو" extra={<><span className="muted">{faInt(events.length)} رویداد</span></>}>
         {events.length === 0 ? <p className="notice">رویدادی در تقویم نیست. مناسبت‌های ایرانی را از فرم زیر اضافه کنید.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>رویداد</th><th>تاریخ</th><th className="num">مانده</th><th>چه زمانی شروع کنیم؟</th></tr></thead>
@@ -78,11 +95,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </table></div></div>
         )}
         <p className="muted">پیشنهاد زمان شروع یعنی سال گذشته در همان هفته‌ها فروش روزانه با اطمینان ۹۵٪ از روزهای عادی بیشتر بوده است. متن پیام فقط وقتی مهلت یا فوریت دارد که به همین رویداد واقعی وصل باشد؛ فوریت ساختگی ممنوع است.</p>
-      </section>
+      </Details>
 
       {owner && (
-        <section className="section" aria-labelledby="add-h">
-          <div className="section-head"><h2 id="add-h">افزودن مناسبت‌های ایرانی</h2></div>
+        <Details id="add-h" title="افزودن مناسبت‌های ایرانی">
           <form action={addOccasionsAction} className="inline-form">
             <label htmlFor="year">سال شمسی</label>
             <select id="year" name="year" defaultValue={String(jy)}>
@@ -95,7 +111,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             قمری: روز مادر، روز پدر، مبعث، نیمه شعبان، ماه رمضان، عید فطر، عید قربان، عید غدیر، و تاسوعا و عاشورا (برای اینکه پیام تبلیغاتی در آن برنامه‌ریزی نشود).
             تاریخ قمری محاسبه‌شده است و ممکن است یک روز با تقویم رسمی فرق کند؛ با دکمه‌های کنار هر رویداد اصلاحش کنید. تکراری اضافه نمی‌شود.
           </p>
-        </section>
+        </Details>
       )}
     </main>
   );

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -70,6 +71,9 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
   const flagged = products.filter((r) => r.verdict === 'high');
   const reasons = store ? Object.entries(store.reasons).sort((a, b) => b[1] - a[1]) : [];
   const recorded = reasons.filter(([k]) => k !== 'unrecorded').reduce((a, [, n]) => a + n, 0);
+  // "high" only when the group's 95% range is above the store's rate (0085): not a few unlucky orders
+  const highs = [...flagged.sort((a, b) => b.return_cost - a.return_cost).slice(0, 3),
+    ...rows.filter((r) => ['payment', 'discount', 'channel', 'category'].includes(r.dimension) && r.verdict === 'high').slice(0, 2)];
 
   return (
     <main className="shell">
@@ -88,6 +92,21 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
         </div>
       </header>
 
+      {store && (
+        <Findings id="find-h" empty="هیچ کالا یا گروهی به‌طور معنادار بیشتر از معمول فروشگاه مرجوع نمی‌شود.">
+          {highs.map((r) => {
+            const top = topReason(r.reasons);
+            return (
+              <Finding key={`${r.dimension}-${r.key}`} tone="bad" title={`${labelOf(r)}: بیشتر از معمول مرجوع می‌شود`}
+                data={`${faInt(r.returned)} مرجوعی از ${faInt(r.orders)} سفارش (${faPct(r.rate)}؛ کل فروشگاه ${faPct(store.rate)})`}
+                analysis={`این فاصله تصادفی نیست${top ? `؛ دلیل اصلی: ${REASON_FA[top]}` : '؛ دلیل مرجوعی‌ها ثبت نشده'}.`}
+                action={(top && REASON_HINT[top]) || 'دلیل مرجوعی‌ها را هنگام ثبت بپرسید تا علت معلوم شود'}
+                value={`هزینه این مرجوعی‌ها ${faTomanCompact(r.return_cost)}`} />
+            );
+          })}
+        </Findings>
+      )}
+
       {!store ? (
         <div className="card"><div className="empty">در این بازه سفارشی ثبت نشده است.</div></div>
       ) : (
@@ -105,9 +124,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
             </div></div>
           </section>
 
-          <section className="section" aria-labelledby="why-h">
-            <div className="section-head"><h2 id="why-h">چرا برمی‌گردانند؟</h2>
-              <span className="muted">دلیل {faInt(recorded)} مرجوعی از {faInt(store.returned)} ثبت شده</span></div>
+          <Details id="why-h" title="چرا برمی‌گردانند؟" extra={<><span className="muted">دلیل {faInt(recorded)} مرجوعی از {faInt(store.returned)} ثبت شده</span></>}>
             <div className="card"><div className="card-body">
               {reasons.length === 0 ? <p className="muted" style={{ marginBlock: 0 }}>مرجوعی‌ای نیست.</p> : (
                 <ul style={{ marginBlock: 0 }}>
@@ -117,29 +134,25 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
               <p className="muted">دلیل هر مرجوعی را در صفحه همان مشتری، کنار فاکتور، ثبت کنید؛ در فایل ورود فاکتور هم ستون «دلیل مرجوعی» خوانده می‌شود
                 ({REASONS.map((r) => REASON_FA[r]).join('، ')}).</p>
             </div></div>
-          </section>
+          </Details>
 
-          <section className="section" aria-labelledby="prod-h">
-            <div className="section-head"><h2 id="prod-h">کالاها</h2><span className="muted">مرتب‌شده بر اساس نرخ مرجوعی</span></div>
+          <Details id="prod-h" title="کالاها" extra={<><span className="muted">مرتب‌شده بر اساس نرخ مرجوعی</span></>}>
             <Table rows={products} first="کالا" />
-          </section>
+          </Details>
 
-          <section className="section" aria-labelledby="cat-h">
-            <div className="section-head"><h2 id="cat-h">دسته‌ها، روش پرداخت، تخفیف و کانال جذب</h2></div>
+          <Details id="cat-h" title="دسته‌ها، روش پرداخت، تخفیف و کانال جذب">
             <Table rows={[...of('category')]} first="دسته" />
             <div style={{ marginBlockStart: 12 }}><Table rows={[...of('payment'), ...of('discount')]} first="روش پرداخت / تخفیف" /></div>
             <div style={{ marginBlockStart: 12 }}><Table rows={of('channel')} first="کانال جذب" /></div>
-          </section>
+          </Details>
 
-          <section className="section" aria-labelledby="cust-h">
-            <div className="section-head"><h2 id="cust-h">مشتریانی که بیش از حد برمی‌گردانند</h2>
-              <span className="muted">دست‌کم ۳ سفارش و نرخ به‌طور معنادار بالاتر از فروشگاه</span></div>
+          <Details id="cust-h" title="مشتریانی که بیش از حد برمی‌گردانند" extra={<><span className="muted">دست‌کم ۳ سفارش و نرخ به‌طور معنادار بالاتر از فروشگاه</span></>}>
             <Table rows={of('customer')} first="مشتری" link={(r) => `/customers/${r.key}`} hint={false} />
             <p className="muted">
               این مشتریان در محاسبه سود واقعی (هزینه خدمت‌رسانی) زیان‌ده‌تر دیده می‌شوند و اگر زیان‌ده باشند مشوق پولی نمی‌گیرند. پیش از هر اقدام
               دلیل مرجوعی‌هایشان را ببینید؛ مرجوعی به‌خاطر ایراد کالا تقصیر مشتری نیست.
             </p>
-          </section>
+          </Details>
 
           <p className="muted">
             «بالاتر از فروشگاه» یعنی حتی پایین‌ترین حد بازه ۹۵٪ نرخ مرجوعی از نرخ کل فروشگاه بیشتر است، پس اتفاقی نیست؛ زیر ۲۰ سفارش داوری نمی‌شود.

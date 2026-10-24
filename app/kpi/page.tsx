@@ -4,6 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { Details, Finding, Findings } from '../finding';
 import { getFeedbackSummary, getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
 
 export const dynamic = 'force-dynamic';
@@ -62,6 +63,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   }));
   const growth = realGrowth(real);
   const hero = k.profit.net_profit;
+  // a real-growth claim only on a price index measured in most of the year's periods
+  const realOk = growth && growth.measuredPeriods >= 9;
+  const lowIdr = idr.recent.invoices >= 30 && (idr.recent.rate ?? 1) < 0.6;
+  const fbOk = fb.answered >= 10 && fb.average != null;
 
   return (
     <main className="shell">
@@ -93,9 +98,32 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         </div>
       </section>
 
-      <section className="section" aria-labelledby="k-real">
-        <div className="section-head"><h2 id="k-real">رشد واقعی فروش (بدون اثر تورم)</h2>
-          <span className="muted">شاخص قیمت از کالاهای خود فروشگاه</span></div>
+      <Findings id="find-h" empty="شاخص‌ها نکته‌ای که کاری لازم داشته باشد ندارند.">
+        {[
+          realOk && (
+            <Finding key="real" tone={growth!.real < 0 ? 'bad' : 'good'} title={growth!.real < 0 ? 'فروش واقعی کم شده است' : 'فروش واقعی رشد کرده است'}
+              data={`فروش ۹۰ روز اخیر ${faTomanCompact(growth!.now)} · همین ۹۰ روز پارسال ${faTomanCompact(growth!.then)}`}
+              analysis={`با قیمت‌های امروز، فروش پارسال ${faTomanCompact(growth!.thenReal)} می‌شد؛ پس رشد واقعی ${faPct(growth!.real)} است${growth!.nominal > 0 && growth!.real < 0 ? '، هرچند عدد فروش بالا رفته' : ''}.`}
+              action={growth!.real < 0 ? 'مشتری‌های در خطر را برگردانید و کالاهایی که فروششان افتاده را بررسی کنید' : 'کاری لازم نیست'}
+              link={growth!.real < 0 ? '/forecast' : undefined} />
+          ),
+          lowIdr && (
+            <Finding key="idr" tone="warn" title="بیشتر خریدها بی‌نام ثبت می‌شود"
+              data={`${faInt(idr.recent.identified)} فاکتور از ${faInt(idr.recent.invoices)} در ۹۰ روز اخیر مشتری مشخص دارد`}
+              analysis="خریدار بی‌نام در هیچ کمپین، یادآوری یا باشگاه مشتریان نیست."
+              action="هنگام فروش شماره همراه مشتری را بپرسید و ثبت کنید"
+              value={`${faTomanCompact(idr.recent.unidentified_sales)} فروش که امروز به بازاریابی نمی‌رسد`} />
+          ),
+          fbOk && (fb.average! < 4 || fb.low.length > 0) && (
+            <Finding key="fb" tone={fb.average! < 4 ? 'bad' : 'warn'} title="رضایت مشتریان"
+              data={`${faInt(fb.answered)} پاسخ در ${faInt(fb.days)} روز اخیر · میانگین ${faDec(fb.average)} از ۵`}
+              analysis={fb.low.length ? `${faInt(fb.low.length)} مشتری ناراضی بوده‌اند.` : 'میانگین رضایت کمتر از ۴ است.'}
+              action="با مشتری‌های ناراضی تماس بگیرید؛ نامشان در «امروز چه کنم؟» است" link="/today" />
+          ),
+        ]}
+      </Findings>
+
+      <Details id="k-real" title="رشد واقعی فروش (بدون اثر تورم)" extra={<><span className="muted">شاخص قیمت از کالاهای خود فروشگاه</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           {!growth ? <p className="muted" style={{ margin: 0 }}>برای مقایسه با پارسال هنوز یک سال فروش ثبت نشده است.</p> : (
             <p style={{ margin: 0 }}>
@@ -119,11 +147,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             در <Link href="/settings#infl-h">تنظیمات</Link> «حذف اثر تورم» را روشن کنید.
           </p>
         </div></div>
-      </section>
+      </Details>
 
       {fb.sent > 0 && (
-        <section className="section" aria-labelledby="k-fb">
-          <div className="section-head"><h2 id="k-fb">نظر مشتریان پس از خرید</h2><span className="muted">{faInt(fb.days)} روز اخیر</span></div>
+        <Details id="k-fb" title="نظر مشتریان پس از خرید" extra={<><span className="muted">{faInt(fb.days)} روز اخیر</span></>}>
           <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
             <p style={{ margin: 0 }}>
               {faInt(fb.answered)} پاسخ از {faInt(fb.sent)} پرسش ({fb.response_rate == null ? '—' : faPct(fb.response_rate)})
@@ -138,12 +165,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             )}
             <p className="muted" style={{ margin: 0 }}>فقط مشتریانی که پاسخ داده‌اند شمرده می‌شوند؛ ناراضی‌ها معمولاً کمتر پاسخ می‌دهند، پس میانگین واقعی احتمالاً کمتر است.</p>
           </div></div>
-        </section>
+        </Details>
       )}
 
-      <section className="section" aria-labelledby="k-ident">
-        <div className="section-head"><h2 id="k-ident">مشتری شناخته‌شده در فاکتورها</h2>
-          <span className="muted">۹۰ روز اخیر · فقط فاکتورهای معتبر</span></div>
+      <Details id="k-ident" title="مشتری شناخته‌شده در فاکتورها" extra={<><span className="muted">۹۰ روز اخیر · فقط فاکتورهای معتبر</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           {idr.recent.invoices === 0 ? <p className="muted" style={{ margin: 0 }}>در ۹۰ روز اخیر فاکتوری نیست.</p> : (
             <>
@@ -174,18 +199,16 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             </>
           )}
         </div></div>
-      </section>
+      </Details>
 
       {SECTIONS.map((sec) => (
-        <section key={sec} className="section" aria-labelledby={`k-${sec}`}>
-          <div className="section-head"><h2 id={`k-${sec}`}>{SECTION_META[sec].label}</h2><span className="muted">{SECTION_META[sec].note}</span></div>
+        <Details key={sec} id={`k-${sec}`} title={SECTION_META[sec].label} extra={SECTION_META[sec].note}>
           <div className="kpi-grid">
             {Object.entries(k[sec]).sort(([, a], [, b]) => Number(b.available) - Number(a.available))
               .map(([name, v]) => <Tile key={name} sec={sec} name={name} v={v} />)}
           </div>
-        </section>
+        </Details>
       ))}
-      <p className="muted">هر عدد از تابع <bdi dir="ltr">kpi_summary</bdi> می‌آید و تعریف و شواهدش کنارش است. شاخصی که داده‌اش هنوز نیست با دلیل خالی می‌ماند، نه عدد ساختگی.</p>
     </main>
   );
 }

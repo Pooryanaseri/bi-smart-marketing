@@ -1,4 +1,5 @@
 import { decideCampaignAction, dispatchCampaignAction } from './actions';
+import { Details } from './finding';
 import { Help } from './help';
 import { sentText, smsParts } from '@/lib/sms.mjs';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
@@ -17,13 +18,9 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notic
   notice?: string | null;
 }) {
   return (
-    <section className="section">
-      <div className="section-head">
-        <h2>کمپین‌ها و موتور اقدام</h2>
-        <span className={`badge ${messagingEnabled ? 'success' : 'danger'}`}>
+    <Details id="sec-1" title="کمپین‌ها و موتور اقدام" extra={<><span className={`badge ${messagingEnabled ? 'success' : 'danger'}`}>
           {messagingEnabled ? 'ارسال پیام فعال است' : 'ارسال پیام خاموش است (کلید قطع اضطراری)'}
-        </span>
-      </div>
+        </span></>}>
       {notice && DISPATCH_NOTICE[notice] && (
         <p className="notice" role="status" style={{ marginBlockEnd: 12 }}>{DISPATCH_NOTICE[notice]}</p>
       )}
@@ -34,7 +31,7 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notic
           {campaigns.map((c) => <CampaignCard key={c.id} c={c} canDecide={canDecide} smsCost={smsCost} withLink={withLink} />)}
         </div>
       )}
-    </section>
+    </Details>
   );
 }
 

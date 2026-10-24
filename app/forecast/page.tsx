@@ -5,6 +5,9 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { parseAmount } from '@/modules/wallet';
+import { getOpenInsights } from '@/modules/insights';
+import { Details, Finding, Findings } from '../finding';
+import { insightCards } from '../insight-findings';
 import {
   type BacktestRow, choiceFa, getBuyPlan, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getRestockSignals, getSeasonalProfile, getWeekly,
   METHOD_FA, NO_AHEAD_FA, SEASON_FA, SIGNAL_FA,
@@ -72,7 +75,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
   const d = await withTenant(claims, async (db) => ({
     run: await getLatestForecast(db, asOf), actual: await getWeekly(db, asOf, 'seller', 'revenue', 26), names: await getNames(db),
     restock: await getRestockSignals(db, asOf), seasons: await getSeasonalProfile(db, asOf), events: await getEventEffect(db, asOf),
-    accuracy: await getForecastAccuracy(db, asOf), buy: await getBuyPlan(db, asOf, cash),
+    accuracy: await getForecastAccuracy(db, asOf), buy: await getBuyPlan(db, asOf, cash), insights: await getOpenInsights(db),
   }));
   const buyIn = d.buy.filter((l) => l.in_cash_limit);
   const why = d.buy.find((l) => l.ahead_qty === 0 && l.evidence.no_ahead_reason)?.evidence.no_ahead_reason ?? null;
@@ -85,6 +88,9 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
   const cats = [...new Set(run?.backtests.filter((b) => b.scope === 'category').map((b) => b.scope_id as string) ?? [])];
   const seasonCats = [...new Set(d.seasons.map((s) => s.category_id as string))];
   const shortfalls = d.restock.filter((r) => r.signal !== 'covered');
+  const owner = claims.seller_role === 'owner';
+  // a forecast is a finding only when its back-test says it is usable (error under 30% of sales)
+  const usable = revChoice?.wape != null && revChoice.wape < 0.3 && rev.length >= 4;
 
   return (
     <main className="shell">
@@ -96,10 +102,20 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
+      <Findings id="find-h" empty="پیش‌بینی هنوز به دقت کافی نرسیده و خریدی هم لازم نیست.">
+        {[
+          ...insightCards(d.insights, ['buy_plan'], owner, '/forecast'),
+          usable && (
+            <Finding key="rev" title="فروش ۴ هفته آینده"
+              data={`${faInt(d.actual.length)} هفته فروش گذشته`}
+              analysis={`حدود ${faTomanCompact(sum(rev))} فروش و ${faTomanCompact(sum(profit))} سود خالص؛ معمولاً تا ${faPct(revChoice!.wape)} خطا دارد.`}
+              action="خرید و نقدینگی چهار هفته آینده را با همین عدد برنامه‌ریزی کنید" />
+          ),
+        ]}
+      </Findings>
 
-      <section className="section" aria-labelledby="buy-h">
-        <div className="section-head"><h2 id="buy-h">برنامه خرید این هفته</h2>
-          <span className="muted">{d.buy.length ? `${faInt(buyIn.length)} قلم · ${faTomanCompact(buyIn.reduce((t, l) => t + l.cash_needed, 0))}${cash ? ` از ${faTomanCompact(cash)}` : ''} · صرفه‌جویی خرید جلوتر ${faTomanCompact(buyIn.reduce((t, l) => t + l.expected_saving, 0))}` : 'خریدی لازم نیست'}</span></div>
+
+      <Details id="buy-h" title="برنامه خرید این هفته" extra={<><span className="muted">{d.buy.length ? `${faInt(buyIn.length)} قلم · ${faTomanCompact(buyIn.reduce((t, l) => t + l.cash_needed, 0))}${cash ? ` از ${faTomanCompact(cash)}` : ''} · صرفه‌جویی خرید جلوتر ${faTomanCompact(buyIn.reduce((t, l) => t + l.expected_saving, 0))}` : 'خریدی لازم نیست'}</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <form method="get" className="inline-form">
             <label htmlFor="cash">نقدینگی این هفته برای خرید (تومان؛ خالی = بدون سقف)</label>
@@ -130,15 +146,13 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
             {why && <> اکنون خرید جلوتر پیشنهاد نمی‌شود: {NO_AHEAD_FA[why] ?? why}.</>} هیچ سفارشی خودکار ثبت نمی‌شود.
           </p>
         </div></div>
-      </section>
+      </Details>
 
       {!run ? (
         <p className="notice">Job هفتگی پیش‌بینی (<bdi dir="ltr">npm run job:forecast-sales</bdi>) هنوز اجرا نشده است.</p>
       ) : (
         <>
-          <section className="section" aria-labelledby="f-h">
-            <div className="section-head"><h2 id="f-h">درآمد هفتگی: ۲۶ هفته گذشته و ۱۲ هفته آینده</h2>
-              <span className="muted">روش: {METHOD_FA[revChoice?.method ?? ''] ?? '—'}</span></div>
+          <Details id="f-h" title="درآمد هفتگی: ۲۶ هفته گذشته و ۱۲ هفته آینده" extra={<><span className="muted">روش: {METHOD_FA[revChoice?.method ?? ''] ?? '—'}</span></>}>
             <div className="kpi-grid">
               <div className="kpi kpi-tile"><div className="kpi-label">درآمد ۴ هفته آینده</div><div className="kpi-value">{faTomanCompact(sum(rev))}</div>
                 <div className="kpi-note">بازه ۸۰٪: {faTomanCompact(rev.slice(0, 4).reduce((s, f) => s + f.lo, 0))} تا {faTomanCompact(rev.slice(0, 4).reduce((s, f) => s + f.hi, 0))}</div></div>
@@ -161,11 +175,9 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
                 ))}</tbody>
               </table></div>
             </details>
-          </section>
+          </Details>
 
-          <section className="section" aria-labelledby="r-h">
-            <div className="section-head"><h2 id="r-h">موجودی در برابر تقاضای ۴ هفته آینده</h2>
-              <span className="muted">{d.restock.length === 0 ? 'بدون پیش‌بینی' : shortfalls.length ? `${faInt(shortfalls.length)} کالا نیاز به بررسی` : 'همه کالاهای پیش‌بینی‌شده پوشش دارند'}</span></div>
+          <Details id="r-h" title="موجودی در برابر تقاضای ۴ هفته آینده" extra={<><span className="muted">{d.restock.length === 0 ? 'بدون پیش‌بینی' : shortfalls.length ? `${faInt(shortfalls.length)} کالا نیاز به بررسی` : 'همه کالاهای پیش‌بینی‌شده پوشش دارند'}</span></>}>
             <div className="card"><div className="table-wrap"><table>
               <thead><tr><th>کالا</th><th className="num">موجودی</th><th className="num">تقاضای پیش‌بینی‌شده</th><th className="num">حد بالای بازه</th><th>روش</th><th>وضعیت</th></tr></thead>
               <tbody>{d.restock.length === 0 && <tr><td colSpan={6} className="muted">داده کافی برای پیش‌بینی تقاضای هیچ کالایی نیست.</td></tr>}{d.restock.map((r) => (
@@ -175,10 +187,9 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
               ))}</tbody>
             </table></div></div>
             <p className="muted">هشدار داشبورد است، نه پیام به مشتری. کالایی که داده کافی ندارد اینجا نیست.</p>
-          </section>
+          </Details>
 
-          <section className="section" aria-labelledby="c-h">
-            <div className="section-head"><h2 id="c-h">دسته‌ها: ۴ هفته آینده</h2></div>
+          <Details id="c-h" title="دسته‌ها: ۴ هفته آینده">
             <div className="card"><div className="table-wrap"><table>
               <thead><tr><th>دسته</th><th className="num">درآمد</th><th className="num">تعداد</th><th>روش (درآمد)</th><th className="num">خطای آزمون</th></tr></thead>
               <tbody>{cats.length === 0 && <tr><td colSpan={5} className="muted">برای هیچ دسته‌ای پیش‌بینی ساخته نشده است.</td></tr>}{cats.map((id) => {
@@ -191,19 +202,17 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
                 );
               })}</tbody>
             </table></div></div>
-          </section>
+          </Details>
 
-          <section className="section" aria-labelledby="b-h">
-            <div className="section-head"><h2 id="b-h">آزمون روش‌ها (کل فروشگاه)</h2></div>
+          <Details id="b-h" title="آزمون روش‌ها (کل فروشگاه)">
             <div className="card"><BacktestTable rows={run.backtests.filter((b) => b.scope === 'seller')} label={(b) => METRIC_FA[b.metric]} /></div>
             <p className="muted">هر روش از ۸ هفته اخیر، فقط با داده قبل از آن هفته، ۱ تا ۴ هفته جلوتر را پیش‌بینی کرده است. WAPE = جمع خطای مطلق ÷ جمع فروش واقعی؛ MASE بالاتر از ۱ یعنی بدتر از «همان هفته قبل» در داده آموزش؛ سوگیری منفی یعنی کم‌برآوردی. روشی جای میانگین متحرک را می‌گیرد که دست‌کم ۲٪ خطای کمتری داشته باشد. نسخه <bdi dir="ltr">{run.model_version}</bdi>.</p>
-          </section>
+          </Details>
         </>
       )}
 
       {d.accuracy.length > 0 && (
-        <section className="section" aria-labelledby="a-h">
-          <div className="section-head"><h2 id="a-h">دقت پیش‌بینی‌های گذشته (ارزیابی زنده)</h2></div>
+        <Details id="a-h" title="دقت پیش‌بینی‌های گذشته (ارزیابی زنده)">
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>سری</th><th className="num">چند هفته جلوتر</th><th className="num">تعداد هفته</th><th className="num">WAPE</th><th className="num">سوگیری</th><th className="num">داخل بازه ۸۰٪</th></tr></thead>
             <tbody>{d.accuracy.filter((a) => a.scope === 'seller').map((a, i) => (
@@ -211,11 +220,10 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
                 <td className="num">{a.wape == null ? '—' : faPct(a.wape)}</td><td className="num">{a.bias == null ? '—' : faPct(a.bias)}</td><td className="num">{faPct(a.inside_band)}</td></tr>
             ))}</tbody>
           </table></div></div>
-        </section>
+        </Details>
       )}
 
-      <section className="section" aria-labelledby="s-h">
-        <div className="section-head"><h2 id="s-h">فصلی‌بودن دسته‌ها</h2></div>
+      <Details id="s-h" title="فصلی‌بودن دسته‌ها">
         <div className="card"><div className="table-wrap"><table>
           <thead><tr><th>دسته</th>{['spring', 'summer', 'autumn', 'winter'].map((s) => <th key={s} className="num">{SEASON_FA[s]}</th>)}<th>فصل اعلام‌شده کالاها</th></tr></thead>
           <tbody>{seasonCats.length === 0 && <tr><td colSpan={6} className="muted">هنوز داده کافی برای فصلی‌بودن دسته‌ها نیست.</td></tr>}{seasonCats.map((id) => {
@@ -231,10 +239,9 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
           })}</tbody>
         </table></div></div>
         <p className="muted">شاخص = تعداد فروش روزانه در آن فصل ÷ میانگین کل دسته (۱ یعنی معمولی). * یعنی آن فصل فقط یک بار در تاریخچه دیده شده و شاخص، روند و فصل را از هم جدا نمی‌کند (اطمینان کم). پیش‌بینی فصلی واقعی دست‌کم دو سال داده لازم دارد.</p>
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="e-h">
-        <div className="section-head"><h2 id="e-h">رویدادهای تقویم</h2></div>
+      <Details id="e-h" title="رویدادهای تقویم">
         {d.events.length === 0 ? <p className="notice">رویدادی در تقویم نیست.</p> : (
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>رویداد</th><th>تاریخ</th><th>وضعیت</th><th className="num">اثر بر فروش روزانه</th><th>مبنا</th></tr></thead>
@@ -248,7 +255,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
           </table></div></div>
         )}
         <p className="muted">اثر رویداد در عدد پیش‌بینی وارد نمی‌شود؛ فقط کنار آن نمایش داده می‌شود تا با تکرار رویدادها شواهد کافی جمع شود.</p>
-      </section>
+      </Details>
     </main>
   );
 }

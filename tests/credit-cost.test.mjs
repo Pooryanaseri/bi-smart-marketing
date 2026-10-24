@@ -13,7 +13,9 @@ before(async () => { db = client(); await db.connect(); });
 after(() => db.end());
 const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 const key = () => `t-${randomUUID()}`;
-const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+// the books' dates are Tehran dates: just after midnight there, the UTC date is still yesterday
+const tehran = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date(ms));
+const daysAgo = (n) => tehran(Date.now() - n * 864e5);
 const TODAY = daysAgo(0);
 
 /** a customer with no books yet; two sales on account (60 and 10 days ago), part of the older one paid */
@@ -51,7 +53,7 @@ test('receivable: oldest unpaid first, its age and the value lost at the owner\'
 test('a received cheque: the wait to its due date costs; a bounced one marks the customer', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const c = await setup();
-    const due = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+    const due = tehran(Date.now() + 90 * 864e5);
     const ch = (await q1('SELECT public.acc_cheque($1) AS id', [{ direction: 'received', idempotency_key: key(), cheque_number: '7001',
       amount: 900000, due_date: due, customer_id: c }])).id;
     let r = await row(c, 0.03);

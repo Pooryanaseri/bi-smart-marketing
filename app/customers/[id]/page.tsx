@@ -15,6 +15,7 @@ import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/m
 import { CHANNEL_FA, CHANNELS, type Channel } from '@/modules/acquisition';
 import { REASON_FA, REASONS } from '@/modules/returns';
 import { baleEnabled, baleInviteLink } from '@/lib/bale.mjs';
+import { Details, Finding, Findings } from '../../finding';
 
 export const dynamic = 'force-dynamic';
 
@@ -104,9 +105,31 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <Link href="/" className="btn">بازگشت به داشبورد</Link>
       </header>
 
+      {!c.erased && rfm && seg && (
+        <Findings id="find-h" title="این مشتری" empty="">
+          {[
+            <Finding key="seg" tone={seg === 'At Risk' || seg === 'Churned' ? 'warn' : seg === 'VIP' ? 'good' : undefined} title={SEGMENT_META[seg].label}
+              data={`${faInt(rfm.lifetime_orders)} خرید · آخرین خرید ${faInt(rfm.recency_days)} روز پیش${rfm.ipi_days != null && rfm.lifetime_orders >= 3 ? ` · معمولاً هر ${faInt(Math.round(Number(rfm.ipi_days)))} روز` : ''}`}
+              analysis={rfm.lifetime_orders >= 3 && rfm.expected_next_purchase
+                ? `بر اساس فاصله خریدهایش، خرید بعدی حدود ${faDate(rfm.expected_next_purchase)} انتظار می‌رود.`
+                : 'هنوز خرید کافی برای پیش‌بینی زمان خرید بعدی ندارد.'}
+              action={SEGMENT_META[seg].action} value={`سود خالص از این مشتری: ${faTomanCompact(rfm.net_profit)}`} />,
+            cts && cts.contribution < 0 && rfm.lifetime_orders >= 2 && (
+              <Finding key="cts" tone="bad" title="با هزینه‌ها زیان‌ده است"
+                data={`سود فاکتورها ${faTomanCompact(cts.lifetime_net_profit)} · مرجوعی ${faTomanCompact(cts.return_costs)} · ارسال و کارمزد و پیام`}
+                analysis={`پس از همه هزینه‌های خدمت‌رسانی، نتیجه ${faTomanCompact(cts.contribution)} است.`}
+                action="خودکار از کمپین‌های تخفیف، هدیه و اعتبار کنار گذاشته می‌شود" />
+            ),
+            c.cash_only && (
+              <Finding key="cash" tone="warn" title="فقط نقدی" data="با تصمیم شما" analysis="نسیه به این مشتری به‌صرفه نبوده است."
+                action="کارمند نمی‌تواند به او نسیه بفروشد؛ خودتان می‌توانید" />
+            ),
+          ]}
+        </Findings>
+      )}
+
       {!c.erased && (
-        <section className="section" aria-labelledby="consent-h">
-          <div className="section-head"><h2 id="consent-h">رضایت دریافت پیام</h2></div>
+        <Details id="consent-h" title="رضایت دریافت پیام">
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>کانال</th><th>وضعیت</th><th>اقدام</th></tr></thead>
             {/* messages go by SMS only (no email sender exists); an email consent given earlier is listed only so it can be withdrawn */}
@@ -160,7 +183,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               {!c.consent_bale && baleInviteLink(c.bale_link_code) && <> · پیوند دعوت برای مشتری: <bdi dir="ltr"><code>{baleInviteLink(c.bale_link_code)}</code></bdi></>}
             </p>
           )}
-          <p className="muted" style={{ marginBlockStart: 8 }}>
+          <div className="muted" style={{ marginBlockStart: 8 }}>
             فروش نسیه: {c.cash_only ? <><span className="badge warning">فقط نقدی</span> کارمند نمی‌تواند به او نسیه بفروشد؛ مالک می‌تواند.</> : 'آزاد'}
             {owner && (
               <form action={cashOnlyAction} style={{ display: 'inline' }}>
@@ -169,23 +192,20 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 {' '}<button className="btn" type="submit">{c.cash_only ? 'برداشتن محدودیت' : 'فقط نقدی شود'}</button>
               </form>
             )}
-          </p>
+          </div>
           <p className="muted" style={{ marginBlockStart: 8 }}>هر کمپین فقط به مشتریانی می‌رود که برای همان کانال رضایت دارند. لینک لغو در پیامک فقط رضایت پیامک را برمی‌دارد.</p>
-        </section>
+        </Details>
       )}
 
       {feedback.length > 0 && (
-        <section className="section" aria-labelledby="fb-h">
-          <div className="section-head"><h2 id="fb-h">نظر پس از خرید</h2></div>
+        <Details id="fb-h" title="نظر پس از خرید">
           <ul className="today-list">{feedback.map((f: { score: number; comment: string | null; answered_at: string }) => (
             <li key={String(f.answered_at)}>{faInt(f.score)} از ۵ · {faDate(f.answered_at)}{f.comment && <div className="muted">«{f.comment}»</div>}</li>
           ))}</ul>
-        </section>
+        </Details>
       )}
 
-      <section className="section" aria-labelledby="loyalty-h">
-        <div className="section-head"><h2 id="loyalty-h">باشگاه مشتریان</h2>
-          {loyalty && <span className="muted">رده {loyalty.tier_name ?? '—'}{loyalty.tier_expires_at ? ` تا ${faDate(loyalty.tier_expires_at)}` : ''}</span>}</div>
+      <Details id="loyalty-h" title="باشگاه مشتریان" extra={<>{loyalty && <span className="muted">رده {loyalty.tier_name ?? '—'}{loyalty.tier_expires_at ? ` تا ${faDate(loyalty.tier_expires_at)}` : ''}</span>}</>}>
         {!loyalty ? (
           <p className="notice">هنوز امتیازی محاسبه نشده است (محاسبه شبانه وفاداری فقط خریدهای معتبرِ گذشته از بازه مرجوعی را امتیاز می‌دهد).</p>
         ) : (
@@ -215,13 +235,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             )}
           </div></div>
         )}
-      </section>
+      </Details>
 
       {referral && !c.erased && (
-        <section className="section" aria-labelledby="ref-h">
-          <div className="section-head"><h2 id="ref-h">معرفی دوستان</h2>
-            <span className="muted">{referral.code ? <>کد معرفی: <bdi dir="ltr">{referral.code}</bdi></> : 'کد معرفی ندارد'}
-              {referral.referredBy ? ` · معرفی‌شده توسط ${referral.referredBy.referrer_code}` : ''}</span></div>
+        <Details id="ref-h" title="معرفی دوستان" extra={<><span className="muted">{referral.code ? <>کد معرفی: <bdi dir="ltr">{referral.code}</bdi></> : 'کد معرفی ندارد'}
+              {referral.referredBy ? ` · معرفی‌شده توسط ${referral.referredBy.referrer_code}` : ''}</span></>}>
           <div className="card"><div className="card-body">
             {referral.ineligible.length > 0 ? (
               <p className="muted" style={{ marginBlock: 0 }}>از این مشتری درخواست معرفی نمی‌شود: {referral.ineligible.map((x) => INELIGIBLE_FA[x] ?? x).join('، ')}.</p>
@@ -255,13 +273,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </table></div>
             )}
           </div></div>
-        </section>
+        </Details>
       )}
 
-      <section className="section" aria-labelledby="acq-h">
-        <div className="section-head"><h2 id="acq-h">منبع جذب</h2>
-          <span className="muted">{c.acquisition_channel ? CHANNEL_FA[c.acquisition_channel as Channel] : c.referred ? `${CHANNEL_FA.referral} (از برنامه معرفی)` : CHANNEL_FA.unknown}
-            {c.acquisition_source ? ` · منبع: ${c.acquisition_source}` : ''}{c.acquisition_campaign ? ` · کمپین: ${c.acquisition_campaign}` : ''}</span></div>
+      <Details id="acq-h" title="منبع جذب" extra={<><span className="muted">{c.acquisition_channel ? CHANNEL_FA[c.acquisition_channel as Channel] : c.referred ? `${CHANNEL_FA.referral} (از برنامه معرفی)` : CHANNEL_FA.unknown}
+            {c.acquisition_source ? ` · منبع: ${c.acquisition_source}` : ''}{c.acquisition_campaign ? ` · کمپین: ${c.acquisition_campaign}` : ''}</span></>}>
         {owner && !c.erased && (
           <form action={customerChannelAction} className="inline-form">
             <input type="hidden" name="customerId" value={id} />
@@ -274,10 +290,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <Link href="/acquisition" className="muted">هزینه جذب کانال‌ها</Link>
           </form>
         )}
-      </section>
+      </Details>
 
-      <section className="section" aria-labelledby="wallet-h">
-        <div className="section-head"><h2 id="wallet-h">اعتبار خرید</h2><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></div>
+      <Details id="wallet-h" title="اعتبار خرید" extra={<><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></>}>
         <div className="card">
           {wallet.transactions.length === 0 ? <div className="empty">تراکنشی ثبت نشده است.</div> : (
             <div className="table-wrap"><table>
@@ -317,7 +332,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           )}
         </div>
         <p className="muted" style={{ marginBlockStart: 8 }}>برداشت هنگام خرید، از اعتباری که زودتر منقضی می‌شود؛ مانده منقضی‌شده هر شب از موجودی خارج می‌شود. هر تراکنش در ثبت ممیزی است.</p>
-      </section>
+      </Details>
 
       {rfm && seg ? (
         <section className="section">
@@ -357,9 +372,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       )}
 
       {predictions.length > 0 && (
-        <section className="section" aria-labelledby="ch-h">
-          <div className="section-head"><h2 id="ch-h">پیش‌بینی‌ها</h2>
-            <span className="muted">محاسبه {faDate(predictions[0].as_of)} · {predictions.every((p) => p.source === 'rule_fallback') ? 'مدل‌ها تا داده کافی غیرفعال‌اند؛ این‌ها از قاعده‌اند' : 'از مدل فعال یا قاعده'} · <Link href="/models">جزئیات مدل‌ها</Link></span></div>
+        <Details id="ch-h" title="پیش‌بینی‌ها" extra={<><span className="muted">محاسبه {faDate(predictions[0].as_of)} · {predictions.every((p) => p.source === 'rule_fallback') ? 'مدل‌ها تا داده کافی غیرفعال‌اند؛ این‌ها از قاعده‌اند' : 'از مدل فعال یا قاعده'} · <Link href="/models">جزئیات مدل‌ها</Link></span></>}>
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>پیش‌بینی</th><th className="num">مقدار</th><th>منبع</th><th>مهم‌ترین عوامل</th></tr></thead>
             <tbody>{predictions.map((p) => (
@@ -374,13 +387,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             ))}</tbody>
           </table></div></div>
           <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. احتمال ریزش RFM قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
-        </section>
+        </Details>
       )}
 
       {price && (
-        <section className="section" aria-labelledby="ps-h">
-          <div className="section-head"><h2 id="ps-h">حساسیت قیمت</h2>
-            <span className="muted">{price.band === 'unknown' ? 'سابقه کافی نیست' : `${faDec(price.score)} از ۱۰۰ · ${BAND_LABEL[price.band as string]}`}</span></div>
+        <Details id="ps-h" title="حساسیت قیمت" extra={<><span className="muted">{price.band === 'unknown' ? 'سابقه کافی نیست' : `${faDec(price.score)} از ۱۰۰ · ${BAND_LABEL[price.band as string]}`}</span></>}>
           {price.band === 'unknown' ? (
             <p className="notice">برای امتیاز دست‌کم {faInt(price.evidence.min_orders)} خرید معتبر لازم است؛ این مشتری {faInt(price.evidence.orders)} خرید دارد.</p>
           ) : (
@@ -395,7 +406,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 {' '}تخفیف یا شارژ فقط وقتی سود خالص افزایشی مثبت باشد.</p>
             </div></div>
           )}
-        </section>
+        </Details>
       )}
 
       {suggestions.length > 0 && (
@@ -417,9 +428,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       )}
 
       {!c.erased && recs.length > 0 && (
-        <section className="section" aria-labelledby="pr-h">
-          <div className="section-head"><h2 id="pr-h">کالاهای پیشنهادی برای این مشتری</h2>
-            <span className="muted">{recEval?.validated ? 'روش در آزمون اخیر از «پرفروش‌ترین‌ها» بهتر بوده است' : 'هنوز اعتبارسنجی نشده: فقط به‌عنوان ایده'}</span></div>
+        <Details id="pr-h" title="کالاهای پیشنهادی برای این مشتری" extra={<><span className="muted">{recEval?.validated ? 'روش در آزمون اخیر از «پرفروش‌ترین‌ها» بهتر بوده است' : 'هنوز اعتبارسنجی نشده: فقط به‌عنوان ایده'}</span></>}>
           <div className="card"><div className="table-wrap"><table>
             <thead><tr><th>کالا</th><th>چرا</th><th className="num">موجودی</th></tr></thead>
             <tbody>{recs.map((r) => (
@@ -429,11 +438,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             ))}</tbody>
           </table></div></div>
           {recEval && <p className="muted">آزمون اخیر: از {faInt(recEval.metrics.test_customers)} مشتری بازگشتی، {faPct(recEval.metrics.hit_rate_personal)} یکی از ۵ پیشنهاد شخصی را در ۶۰ روز بعد خریدند؛ با ۵ کالای پرفروش {faPct(recEval.metrics.hit_rate_popularity)}.</p>}
-        </section>
+        </Details>
       )}
 
-      <section className="section" aria-labelledby="hist-h">
-        <div className="section-head"><h2 id="hist-h">تاریخچه خرید</h2><span className="muted">{faInt(invoices.length)} فاکتور</span></div>
+      <Details id="hist-h" title="تاریخچه خرید" extra={<><span className="muted">{faInt(invoices.length)} فاکتور</span></>}>
         <div className="card">
           {invoices.length === 0 ? <div className="empty">فاکتوری ثبت نشده است.</div> : (
             <div className="table-wrap"><table>
@@ -468,7 +476,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             </table></div>
           )}
         </div>
-      </section>
+      </Details>
     </main>
   );
 }

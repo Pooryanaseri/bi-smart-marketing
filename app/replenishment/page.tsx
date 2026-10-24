@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -26,6 +27,7 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
   const active = rows.filter((r) => r.cycle_days !== null);
   const due = active.reduce((a, r) => a + r.due_customers, 0);
   const err = ERR[sp.err ?? ''] ?? null;
+  const dueNow = active.filter((r) => r.due_customers > 0).sort((a, b) => b.due_customers - a.due_customers).slice(0, 3);
 
   return (
     <main className="shell">
@@ -37,9 +39,16 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
         <div className="topbar-actions"><Link href="/pricing" className="btn">قیمت و تخفیف</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
-      <section className="section" aria-labelledby="cyc-h">
-        <div className="section-head"><h2 id="cyc-h">کدام کالاها دوباره خریده می‌شوند؟</h2>
-          <span className="muted">{faInt(active.length)} کالا با دوره خرید دوباره · {faInt(due)} مشتری امروز در زمان یادآوری</span></div>
+      <Findings id="find-h" empty="امروز مشتری‌ای در زمان خرید دوباره نیست.">
+        {dueNow.map((r) => (
+          <Finding key={r.product_id} tone="good" title={`${r.product_name}: ${faInt(r.due_customers)} مشتری وقت خرید دوباره‌شان است`}
+            data={`${faInt(r.buyers)} خریدار، ${faInt(r.intervals)} خرید دوباره`}
+            analysis={r.verdict === 'owner_set' ? `دوره‌ای که خودتان گذاشته‌اید (هر ${faInt(r.cycle_days)} روز) برای این مشتری‌ها رسیده است.` : `این کالا معمولاً هر ${faInt(r.cycle_days)} روز دوباره خریده می‌شود و این مشتری‌ها به همان زمان رسیده‌اند.`}
+            action="یادآوری خودکار ساخته و فرستاده می‌شود (فقط با رضایت پیام مشتری و وقتی ارسال پیام روشن است)" />
+        ))}
+      </Findings>
+
+      <Details id="cyc-h" title="کدام کالاها دوباره خریده می‌شوند؟" extra={<><span className="muted">{faInt(active.length)} کالا با دوره خرید دوباره · {faInt(due)} مشتری امروز در زمان یادآوری</span></>}>
         {err && <p className="notice danger-notice" role="alert">{err}</p>}
         {sp.ok === 'days' && <p className="notice" role="status">ثبت شد.</p>}
         <div className="card"><div className="table-wrap"><table>
@@ -81,7 +90,7 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
           {owner ? ' برای کالای مصرفی که می‌شناسید دوره را به روز بنویسید؛ ۰ یعنی هرگز یادآوری نشود؛ خالی یعنی از داده فروش. هر تغییر در ثبت ممیزی است.'
             : ' فقط مالک فروشگاه دوره را تغییر می‌دهد.'}
         </p>
-      </section>
+      </Details>
     </main>
   );
 }

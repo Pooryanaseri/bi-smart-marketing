@@ -95,7 +95,7 @@ const KEY_RE = /^[0-9a-f-]{36}$/i;
 /** Owner credits a customer's wallet. The form carries a one-time key, so a double submit credits once (GR-04). */
 async function creditWalletAction_(formData: FormData) {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند کیف پول را شارژ کند.');
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند اعتبار خرید بدهد.');
   const customerId = String(formData.get('customerId') ?? '');
   const key = String(formData.get('key') ?? '');
   const amount = parseAmount(String(formData.get('amount') ?? ''));
@@ -153,7 +153,7 @@ async function decideReferralAction_(formData: FormData) {
 /** Owner reverses a credit (what is left of it) or refunds a debit. */
 async function reverseWalletAction_(formData: FormData) {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند تراکنش کیف پول را برگرداند.');
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند تراکنش اعتبار خرید را برگرداند.');
   const customerId = String(formData.get('customerId') ?? '');
   const txId = String(formData.get('txId') ?? '');
   const key = String(formData.get('key') ?? '');
@@ -746,7 +746,11 @@ async function decideInsightAction_(formData: FormData) {
   await withTenant(claims, (db) => decideInsight(db, id, decision === 'approve', note)).catch(insightError);
   revalidatePath('/insights');
   backToToday(formData);
-  redirect('/insights');
+  // back to the page the finding was decided on (an internal path only)
+  const back = String(formData.get('back') ?? '');
+  const to = /^\/[a-z0-9/_-]*(\?[a-z0-9=&_-]*)?$/i.test(back) ? back : '/insights';
+  revalidatePath(to.split('?')[0]);
+  redirect(to);
 }
 
 /** The owner takes a done action back (with a reason): the previous price, reorder, kind of action or credit. */

@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { faDec, faInt } from '@/lib/format';
 import { TRIGGER_LABEL } from '@/modules/action-engine';
-import { actionText, evidenceText, FEATURE_FA, FINDING_FA, getOpenInsights } from '@/modules/insights';
+import { explain, getOpenInsights } from '@/modules/insights';
 import { calibrationText, listCalibrations } from '@/modules/settings';
 
 /**
@@ -71,10 +71,10 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
 
   // the insight cycle (0112): findings of the nightly analyses that wait for the owner
   for (const i of (await getOpenInsights(db)).filter((x) => x.automation === 'approval')) {
-    items.push({ kind: 'insight', id: i.id, link: '/insights#wait-h', decidable: true, expectedProfit: i.value_basis === 'per_month' ? i.expected_value : null,
+    const e = explain(i);
+    items.push({ kind: 'insight', id: i.id, link: '/insights', decidable: true, expectedProfit: i.value_basis === 'per_month' ? i.expected_value : null,
       customerId: i.subject_type === 'customer' ? i.subject_id ?? undefined : undefined,
-      title: `${FEATURE_FA[i.feature].title}: ${i.subject_name ?? ''} ${FINDING_FA[i.finding] ?? ''}`.trim(),
-      detail: `${actionText(i)} · ${evidenceText(i)}` });
+      title: e.title, detail: `${e.analysis} اقدام: ${e.action} · ارزش: ${e.value}` });
   }
 
   // alerts (no decision here; a link to where it is handled)

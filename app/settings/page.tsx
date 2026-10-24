@@ -208,13 +208,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="section-head"><h2 id="budget-h">بودجه ماهانه بازاریابی</h2>
               <span className="muted">{b?.budget == null ? 'بدون سقف' : `${faTomanCompact(b.remaining)} مانده از ${faTomanCompact(b.budget)}`}</span></div>
             <div className="card"><div className="card-body">
-              {b && <p style={{ marginBlockStart: 0 }}>خرج این ماه: {faTomanCompact(b.spent)} (پیام {faTomanCompact(b.spent_messages)}، شارژ کیف پول {faTomanCompact(b.spent_wallet_credit)})</p>}
+              {b && <p style={{ marginBlockStart: 0 }}>خرج این ماه: {faTomanCompact(b.spent)} (پیام {faTomanCompact(b.spent_messages)}، اعتبار خرید {faTomanCompact(b.spent_wallet_credit)})</p>}
               <form action={budgetAction} className="inline-form">
                 <label htmlFor="budget">سقف ماهانه (تومان؛ خالی = بدون سقف)</label>
                 <input id="budget" name="budget" inputMode="numeric" defaultValue={s.monthly_marketing_budget == null ? '' : String(s.monthly_marketing_budget)} disabled={!owner} />
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
-              <p className="muted" style={{ marginBlockEnd: 0 }}>با سقف بودجه، پیشنهادهای تأییدشده به ترتیب «سود خالص افزایشی مورد انتظار به ازای هر تومان هزینه» اجرا می‌شوند تا بودجه تمام شود؛ بقیه تأییدشده می‌مانند و در اجرای بعدی یا ماه بعد بررسی می‌شوند. هزینه = پیام + شارژ کیف پول یا تخفیف.</p>
+              <p className="muted" style={{ marginBlockEnd: 0 }}>با سقف بودجه، پیشنهادهای تأییدشده به ترتیب «سود خالص افزایشی مورد انتظار به ازای هر تومان هزینه» اجرا می‌شوند تا بودجه تمام شود؛ بقیه تأییدشده می‌مانند و در اجرای بعدی یا ماه بعد بررسی می‌شوند. هزینه = پیام + اعتبار خرید یا تخفیف.</p>
             </div></div>
           </section>
 
@@ -240,7 +240,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <p className="muted" style={{ marginBlockEnd: 0 }}>
                 سود واقعی هر مشتری = سود خالص فاکتورها + هزینه ارسال دریافتی − هزینه ارسال پرداختی − کارمزدها − هزینه مرجوعی‌ها − هزینه پیام‌ها.
                 هزینه‌ای که وارد نشده صفر حساب می‌شود و در جزئیات هر مشتری «وارد نشده» نوشته می‌شود. CLV با همین سود واقعی حساب می‌شود
-                و مشتری تکراری که با این هزینه‌ها زیان‌ده است در کمپین‌های تخفیف، هدیه یا اعتبار کیف پول شرکت داده نمی‌شود.
+                و مشتری تکراری که با این هزینه‌ها زیان‌ده است در کمپین‌های تخفیف، هدیه یا اعتبار خرید شرکت داده نمی‌شود.
                 کارمزد درگاه فقط برای فاکتورهایی حساب می‌شود که روش پرداختشان «آنلاین» ثبت شده است.
                 هزینه نگهداری موجودی در برنامه تخفیف پله‌ای کالاهای راکد (<Link href="/pricing">قیمت و تخفیف</Link>) به کار می‌رود.
               </p>

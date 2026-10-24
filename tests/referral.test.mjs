@@ -167,36 +167,10 @@ test('lifecycle: qualifying first order -> held through the return window -> ref
   });
 });
 
-test('0041: a reward paid in points is taken back on a refund; a refund before release frees the invoice; whole points only', async () => {
+test('0106: referral rewards are purchase credit only; a points reward is refused', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    await asRole(db, 'none', () => db.query(`INSERT INTO public.referral_programs (seller_id, referrer_reward_type, referrer_reward)
-      VALUES ($1, 'points', 500) ON CONFLICT (seller_id) DO UPDATE SET referrer_reward_type = 'points', referrer_reward = 500`, [A]));
-    // 0.4 points used to round to 0 and abort the whole run
-    await expectSqlError(db, "UPDATE public.referral_programs SET referrer_reward = 0.4 WHERE seller_id = $1", [A], '23514');
-    const ref = await referrer();
-    const code = (await r('SELECT public.invite_referral($1, $2::date) AS r', [ref, today()])).referral_code;
-    const friend = await newCustomer();
-    const reg = await r('SELECT public.register_referral($1, $2, $3) AS r', [friend, code, key()]);
-    const points = async () => Number((await q1('SELECT points_balance FROM public.loyalty_accounts WHERE customer_id = $1', [ref]))?.points_balance ?? 0);
-    // refund BEFORE release: back to registered, and the cancelled order no longer points at the referral
-    const first = await invoice(friend, new Date(Date.now() + 3_600_000).toISOString(), 900_000);
-    assert.equal((await process(plusDays(2))).qualified, 1);
-    await db.query("UPDATE public.invoices SET status = 'cancelled' WHERE id = $1", [first]);
-    await process(plusDays(3));
-    assert.equal((await q1('SELECT status FROM public.referral_logs WHERE id = $1', [reg.referral_id])).status, 'registered');
-    assert.equal((await q1('SELECT referral_id FROM public.invoices WHERE id = $1', [first])).referral_id, null);
-    // a new qualifying order, released in points, then refunded: the points go back
-    const order = await invoice(friend, new Date(Date.now() + 7_200_000).toISOString(), 900_000);
-    await process(plusDays(4));
-    assert.equal((await db.query('SELECT 1 FROM public.invoices WHERE referral_id = $1', [reg.referral_id])).rowCount, 1, 'one invoice per referral');
-    const before = await points();
-    assert.equal((await process(plusDays(20))).rewarded, 1);
-    assert.equal(await points(), before + 500);
-    await db.query("UPDATE public.invoices SET status = 'returned' WHERE id = $1", [order]);
-    assert.equal((await process(plusDays(21))).reversed, 1);
-    assert.equal(await points(), before, 'the 500 points are reversed');
-    const rev = await q1("SELECT transaction_type, direction, points FROM public.loyalty_transactions WHERE idempotency_key = $1", [`referral:reverse:${reg.referral_id}`]);
-    assert.deepEqual([rev.transaction_type, rev.direction, rev.points], ['reverse', -1, 500]);
+    await expectSqlError(db, `INSERT INTO public.referral_programs (seller_id, referrer_reward_type, referrer_reward)
+      VALUES ($1, 'points', 500) ON CONFLICT (seller_id) DO UPDATE SET referrer_reward_type = 'points', referrer_reward = 500`, [A], '23514');
   });
 });
 

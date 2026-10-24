@@ -23,8 +23,10 @@ async function runSeller(client, sellerId, asOf) {
       JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId }),
     ]);
     const { rows: [r] } = await client.query('SELECT public.accrue_loyalty($1::date) AS r', [asOf]);
+    // 0106: one reward currency: redeemable points become purchase credit the same night
+    const { rows: [c] } = await client.query('SELECT public.convert_loyalty_points($1::date) AS c', [asOf]);
     await client.query('COMMIT');
-    return r.r;
+    return { ...r.r, converted: c.c };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     throw e;
@@ -43,7 +45,7 @@ async function main() {
       for (let attempt = 1; ; attempt++) {
         try {
           const r = await runSeller(client, s.id, asOf);
-          console.log(`✓ ${s.name}: ${r.earned} earned, ${r.reversed} reversed, ${r.expired} expired, ${r.upgraded} upgraded, ${r.downgraded} downgraded (${asOf})`);
+          console.log(`✓ ${s.name}: ${r.earned} earned, ${r.reversed} reversed, ${r.expired} expired, ${r.upgraded} upgraded, ${r.downgraded} downgraded, ${r.converted.converted} accounts converted to ${r.converted.credit} toman of credit (${asOf})`);
           break;
         } catch (e) {
           if (attempt >= MAX_ATTEMPTS) { failed++; console.error(`✗ ${s.name}: giving up after ${attempt} attempts — ${e.message}`); break; }

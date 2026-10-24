@@ -52,7 +52,7 @@ function CampaignCard({ c, canDecide, smsCost, withLink }: { c: Campaign; canDec
               {OBJECTIVE_LABEL[c.objective] ?? c.objective} · {CHANNEL_LABEL[c.channel] ?? c.channel} ·
               مخاطب: {c.segments.map((s) => SEGMENT_META[s as Segment]?.label ?? s).join('، ')}
               {c.discountPct > 0 ? ` · تخفیف ${faInt(c.discountPct)}٪` : ''}
-              {c.walletAmount ? ` · شارژ کیف پول ${faToman(c.walletAmount)} (${faInt(c.walletValidDays)} روز)` : ''}
+              {c.walletAmount ? ` · اعتبار خرید ${faToman(c.walletAmount)} (${faInt(c.walletValidDays)} روز)` : ''}
             </div>
           </div>
           <span className={`badge ${status.tone}`}>{status.label}</span>
@@ -145,7 +145,7 @@ function EstimateDetails({ e }: { e: NonNullable<Campaign['risk']>['incentive_es
       <ul>
         <li>{faInt(e.treated_customers)} مشتری در گروه آزمون؛ احتمال خرید بدون پیشنهاد در پنجره: {faPct(e.avg_organic_purchase_probability)}</li>
         <li>افزایش احتمال خرید به‌کاررفته: {faDec(e.expected_uplift_pp)} واحد درصد · {e.wallet_credit
-          ? <>شارژ کیف پول: {faToman(e.wallet_credit)} برای هر مشتری؛ اعتبار مورد انتظارِ خرج‌شده (خریداران ارگانیک هم خرج می‌کنند): {faTomanCompact(e.expected_credit_spent ?? 0)}</>
+          ? <>اعتبار خرید: {faToman(e.wallet_credit)} برای هر مشتری؛ اعتبار مورد انتظارِ خرج‌شده (خریداران ارگانیک هم خرج می‌کنند): {faTomanCompact(e.expected_credit_spent ?? 0)}</>
           : <>تخفیف: {faInt(e.discount_pct ?? 0)}٪</>}</li>
         {e.uplift && <UpliftSource u={e.uplift} />}
         <li>میانگین سبد: {faTomanCompact(e.avg_order_value)} · حاشیه سود: {faPct(e.avg_margin)}</li>
@@ -245,7 +245,7 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
       </div>
       <p className="muted" style={{ marginBlockEnd: 0 }}>
         سود افزایشی = {faInt(m.treatment.customers)} × (میانگین آزمون − میانگین کنترل) = {faTomanCompact(m.incremental_net_profit)}،
-        منهای هزینه پیام {faTomanCompact(m.message_cost)}{m.wallet_cost ? <> و اعتبار کیف پولِ خرج‌شده {faTomanCompact(m.wallet_cost)}</> : null}. خریدهای ارگانیک گروه کنترل از اثر کمپین کم شده است.
+        منهای هزینه پیام {faTomanCompact(m.message_cost)}{m.wallet_cost ? <> و اعتبار خرید خرج‌شده {faTomanCompact(m.wallet_cost)}</> : null}. خریدهای ارگانیک گروه کنترل از اثر کمپین کم شده است.
         {m.significant_95
           ? ` تفاوت نرخ خرید در سطح ۹۵٪ معنادار است (z = ${faDec(m.conversion_z_score)}).`
           : ` تفاوت نرخ خرید هنوز در سطح ۹۵٪ معنادار نیست (z = ${faDec(m.conversion_z_score)})؛ پیش از گسترش، با نمونه بزرگ‌تر تکرار کنید.`}

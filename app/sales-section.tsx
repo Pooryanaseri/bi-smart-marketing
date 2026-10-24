@@ -66,8 +66,9 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
               ))}</tbody>
             </table></div>
           )}
-          {/* only once there is a group of 5+ active stores of the same trade: an empty promise otherwise */}
-          {bench.available && <><h3 style={{ fontSize: 15 }}>مقایسه با هم‌صنف‌ها</h3><BenchmarkCard b={bench} /></>}
+          {/* migration 0105: always there; a group shows only with 5+ stores (privacy), the store's own figures always */}
+          <h3 style={{ fontSize: 15 }}>مقایسه با هم‌صنف‌ها</h3>
+          <BenchmarkCard b={bench} />
         </div></div>
       </div>
       <details className="evidence" style={{ marginBlockStart: 8 }}>
@@ -84,20 +85,32 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
   );
 }
 
-function BenchmarkCard({ b }: { b: Extract<Benchmark, { available: true }> }) {
+function BenchmarkCard({ b }: { b: Benchmark }) {
+  const pct = (v: number | null) => (v == null ? '—' : faPct(v));
   return (
-    <table>
-      <thead><tr><th>گروه</th><th className="num">فروش روزانه</th><th className="num">میانگین سبد</th></tr></thead>
-      <tbody>
-        <tr><td><strong>فروشگاه شما</strong></td><td className="num">{faTomanCompact(b.mine.daily_sales)}</td><td className="num">{faTomanCompact(b.mine.average_order_value)}</td></tr>
-        {b.groups.map((g) => (
-          <tr key={g.grouping}>
-            <td>{GROUPING_LABEL[g.grouping]} ({faInt(g.sellers)} فروشگاه)</td>
-            <td className="num">{faTomanCompact(g.average_daily_sales)}</td>
-            <td className="num">{faTomanCompact(g.average_order_value)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <div className="table-wrap"><table>
+        <thead><tr><th>گروه</th><th className="num">فروش روزانه</th><th className="num">میانگین سبد</th><th className="num">خرید دوباره</th><th className="num">سهم تخفیف</th></tr></thead>
+        <tbody>
+          <tr><td><strong>فروشگاه شما</strong></td><td className="num">{faTomanCompact(b.mine.daily_sales)}</td><td className="num">{faTomanCompact(b.mine.average_order_value)}</td>
+            <td className="num">{pct(b.mine.repeat_rate)}</td><td className="num">{pct(b.mine.discount_share)}</td></tr>
+          {b.groups.map((g) => (
+            <tr key={g.grouping}>
+              <td>{GROUPING_LABEL[g.grouping]} ({faInt(g.sellers)} فروشگاه)</td>
+              <td className="num">{faTomanCompact(g.average_daily_sales)}</td>
+              <td className="num">{faTomanCompact(g.average_order_value)}</td>
+              <td className="num">{pct(g.repeat_rate)}</td><td className="num">{pct(g.discount_share)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      <p className="muted" style={{ marginBlockEnd: 0 }}>
+        {b.reason === 'industry_not_set' ? 'نوع کسب‌وکار مشخص نشده؛ از تنظیمات آن را مشخص کنید تا با هم‌صنف‌ها مقایسه شوید. '
+          : b.reason === 'not_enough_sellers' ? `هنوز کمتر از ${faInt(b.min_sellers)} فروشگاه هم‌صنف روی پلتفرم است؛ مقایسه هم‌صنف از ${faInt(b.min_sellers)} فروشگاه نشان داده می‌شود تا عدد هیچ فروشگاهی قابل‌شناسایی نباشد. `
+          : ''}
+        {b.groups.some((g) => g.grouping === 'all') && 'ردیف «همه فروشگاه‌ها» صنف‌های مختلف را با هم دارد و فقط برای حدود کلی است. '}
+        هر گروه میانگین فروشگاه‌هاست، نه عدد یک فروشگاه.
+      </p>
+    </>
   );
 }

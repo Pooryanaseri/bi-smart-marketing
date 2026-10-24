@@ -98,12 +98,22 @@ test('benchmark: a group of fewer than 5 sellers is never visible, not even its 
     await addSellers(3, 'پوشاک', 'تهران');                      // with negarin: 4 sellers
     await refresh();
     const b = await mine();
-    assert.deepEqual(b, { available: false, reason: 'not_enough_sellers', min_sellers: 5 });
+    // 0105: the store's own figures are there; no group of its trade (fewer than 5), not even a count
+    assert.equal(b.reason, 'not_enough_sellers');
+    assert.equal(b.min_sellers, 5);
+    assert.ok(!b.groups.some((g) => g.grouping !== 'all'), 'no trade group');
+    assert.ok(b.mine.invoices >= 0 && !('peers' in b));
     const visible = await asRole(db, 'authenticated', async () => {
       await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
       return (await q1('SELECT count(*)::int n FROM public.market_stats')).n;
     }, 'none');
-    assert.equal(visible, 0);
+    // only the all-stores group can be visible here (it has 5 stores with arian); none of the trade groups
+    const trade = await asRole(db, 'authenticated', async () => {
+      await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
+      return (await q1("SELECT count(*)::int n FROM public.market_stats WHERE grouping <> 'all'")).n;
+    }, 'none');
+    assert.equal(trade, 0);
+    assert.ok(visible <= 1);
   } finally {
     await db.query('ROLLBACK');
   }
@@ -120,6 +130,8 @@ test('benchmark: with 5 sellers the aggregates appear, without any seller identi
     assert.equal(b.available, true);
     const ind = b.groups.find((g) => g.grouping === 'industry');
     assert.equal(ind.sellers, 5);
+    assert.ok('repeat_rate' in ind && 'discount_share' in ind && 'repeat_rate' in b.mine, '0105 measures');
+    assert.ok(b.groups.some((g) => g.grouping === 'all'), 'the all-stores group');
     // average daily sales = mean over the 5 sellers of (28-day revenue / 28)
     const revenues = await asRole(db, 'none', async () => (await db.query(`
       SELECT coalesce(sum(i.total_amount), 0) AS r FROM public.sellers s

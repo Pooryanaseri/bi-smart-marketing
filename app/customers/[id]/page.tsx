@@ -33,7 +33,7 @@ const UNDELIVERABLE_FA: Record<string, string> = {
 };
 const BAND_LABEL: Record<string, string> = { high: 'حساسیت بالا', medium: 'حساسیت متوسط', low: 'حساسیت پایین' };
 const INCENTIVE_FA: Record<string, string> = {
-  discount: 'تخفیف', wallet_credit: 'شارژ کیف پول', real_deadline: 'مهلت واقعی', bundle: 'باندل', free_shipping: 'ارسال رایگان',
+  discount: 'تخفیف', wallet_credit: 'اعتبار خرید', real_deadline: 'مهلت واقعی', bundle: 'باندل', free_shipping: 'ارسال رایگان',
   service_perk: 'مزیت خدماتی', exclusivity: 'دسترسی انحصاری', vip_service: 'خدمات VIP', new_product_notice: 'اطلاع محصول جدید', gift_wrap: 'بسته‌بندی هدیه',
 };
 
@@ -180,8 +180,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <p className="notice">هنوز امتیازی محاسبه نشده است (محاسبه شبانه وفاداری فقط خریدهای معتبرِ گذشته از بازه مرجوعی را امتیاز می‌دهد).</p>
         ) : (
           <div className="card"><div className="card-body">
+            <p className="muted" style={{ marginBlockStart: 0 }}>
+              مشتری فقط یک پاداش دارد: اعتبار خرید (تومان). امتیاز باشگاه برای رده است و هر شب، وقتی به حداقل تبدیل
+              ({faInt(loyalty.program?.min_redeem_points ?? 0)} امتیاز) رسید، خودکار به اعتبار خرید تبدیل می‌شود.
+            </p>
             <div className="sales-stats">
-              <div className="kpi"><div className="kpi-label">امتیاز قابل استفاده</div><div className="kpi-value">{faInt(loyalty.points_balance)}</div>
+              <div className="kpi"><div className="kpi-label">امتیاز در راه اعتبار</div><div className="kpi-value">{faInt(loyalty.points_balance)}</div>
                 {loyalty.program && <div className="kpi-note">ارزش {faToman(loyalty.points_balance * loyalty.program.point_value_toman)}</div>}</div>
               <div className="kpi"><div className="kpi-label">امتیاز کل از ابتدا</div><div className="kpi-value">{faInt(loyalty.lifetime_points)}</div></div>
               <div className="kpi"><div className="kpi-label">امتیاز دوره رده</div><div className="kpi-value">{faInt(loyalty.qualifying_points)}</div>
@@ -196,7 +200,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 <input type="hidden" name="customerId" value={c.id} />
                 <input type="hidden" name="key" value={randomUUID()} />
                 <input className="input" name="points" required inputMode="numeric" placeholder={`امتیاز (دست‌کم ${faInt(loyalty.program.min_redeem_points)})`} aria-label="امتیاز برای تبدیل" style={{ flexBasis: 160 }} />
-                <button className="btn" type="submit">تبدیل به اعتبار کیف پول</button>
+                <button className="btn" type="submit">تبدیل همین حالا به اعتبار خرید</button>
               </form>
             )}
           </div></div>
@@ -263,7 +267,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       </section>
 
       <section className="section" aria-labelledby="wallet-h">
-        <div className="section-head"><h2 id="wallet-h">کیف پول</h2><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></div>
+        <div className="section-head"><h2 id="wallet-h">اعتبار خرید</h2><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></div>
         <div className="card">
           {wallet.transactions.length === 0 ? <div className="empty">تراکنشی ثبت نشده است.</div> : (
             <div className="table-wrap"><table>
@@ -298,7 +302,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <select className="input" name="expiresInDays" aria-label="مهلت استفاده" defaultValue="30" style={{ flex: '0 0 auto' }}>
                 <option value="30">مهلت ۳۰ روز</option><option value="60">مهلت ۶۰ روز</option><option value="90">مهلت ۹۰ روز</option><option value="0">بدون انقضا</option>
               </select>
-              <button className="btn btn-primary" type="submit">شارژ کیف پول</button>
+              <button className="btn btn-primary" type="submit">افزودن اعتبار خرید</button>
             </form>
           )}
         </div>
@@ -374,7 +378,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <ul className="plain-list">
                 <li>خرید تخفیف‌دار: {faPct(price.components.discount_ratio)} ({faInt(price.evidence.discounted_orders)} از {faInt(price.evidence.orders)} سفارش) · خرید تمام‌قیمت: {faInt(price.evidence.orders - price.evidence.discounted_orders)} سفارش</li>
                 <li>میانگین تخفیف در خریدهای تخفیف‌دار: {faDec(price.components.discount_depth_pct)}٪ (سقف تخفیف فروشگاه {faDec(price.evidence.max_discount_pct)}٪)</li>
-                <li>واکنش به کیف پول: {price.components.wallet_reaction === null ? 'اعتباری دریافت نکرده' : `${faPct(price.components.wallet_reaction)} از اعتبار دریافتی خرج شده`}</li>
+                <li>واکنش به اعتبار خرید: {price.components.wallet_reaction === null ? 'اعتباری دریافت نکرده' : `${faPct(price.components.wallet_reaction)} از اعتبار دریافتی خرج شده`}</li>
                 <li className="muted">واکنش به ارسال رایگان و باندل: هنوز ثبت نمی‌شود.</li>
               </ul>
               <p style={{ marginBlockEnd: 0 }}>مشوق مناسب: {(price.recommended_incentives as string[]).map((x) => INCENTIVE_FA[x] ?? x).join('، ')}.
@@ -446,7 +450,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                       )}
                     </td>
                     <td className="num">{faTomanCompact(i.total_amount)}</td>
-                    <td className="num">{faTomanCompact(i.net_profit)}{Number(i.wallet_amount) > 0 && <div className="muted" style={{ fontSize: 12 }}>پس از {faTomanCompact(i.wallet_amount)} کیف پول</div>}</td>
+                    <td className="num">{faTomanCompact(i.net_profit)}{Number(i.wallet_amount) > 0 && <div className="muted" style={{ fontSize: 12 }}>پس از {faTomanCompact(i.wallet_amount)} اعتبار خرید</div>}</td>
                     <td className="wrap">{(i.items as { name: string; quantity: number }[]).map((it) => `${it.name} × ${faInt(it.quantity)}`).join('، ')}</td>
                   </tr>
                 );

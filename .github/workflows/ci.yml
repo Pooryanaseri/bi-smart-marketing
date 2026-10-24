@@ -119,6 +119,7 @@ jobs:
         run: |
           npm run job:loyalty -- --as-of=2026-10-01 | tee /tmp/loy2.log
           ! grep -qE ': [1-9][0-9]* earned' /tmp/loy2.log
+          ! grep -qE ' [1-9][0-9]* accounts converted' /tmp/loy2.log
 
       - name: Referral job (no referrals on a fresh seed; must succeed for every seller)
         run: npm run job:referrals -- --as-of=2026-10-01

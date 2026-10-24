@@ -162,7 +162,7 @@ test('ladder step 2 end to end: owner approves the suggestion and the campaign; 
       assert.equal(c.status, 'pending_approval', 'the owner also approves the campaign: text and total exposure (GR-07)');
       const amount = Number(c.incentive_wallet_amount);
       assert.ok(credits.has(amount), `${amount} is one of the approved suggestions' credits`);
-      assert.ok(c.message.includes(`${amount.toLocaleString('fa-IR')} تومانی`), c.message);
+      assert.ok(c.message.includes(`${amount.toLocaleString('fa-IR')} تومان اعتبار خرید`), c.message);
       assert.match(c.message, /۱۴ روز/);
       assert.deepEqual(await r("SELECT app.message_claims($1) AS r", [c.message]), []);
     }

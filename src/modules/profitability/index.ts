@@ -15,13 +15,17 @@ export interface SalesSummary {
   definitions: Record<string, string>;
 }
 export interface BenchmarkGroup {
-  grouping: 'industry' | 'industry_city' | 'industry_region'; industry: string; city: string | null; region: string | null;
+  grouping: 'industry' | 'industry_city' | 'industry_region' | 'all'; industry: string; city: string | null; region: string | null;
   sellers: number; average_daily_sales: number; average_weekly_sales: number; average_invoice_count: number;
-  average_order_value: number | null; top_category: string | null; period_start: string; period_end: string;
+  average_order_value: number | null; top_category: string | null; repeat_rate: number | null; discount_share: number | null;
+  period_start: string; period_end: string;
 }
-export type Benchmark =
-  | { available: false; reason: 'industry_not_set' | 'not_enough_sellers'; min_sellers?: number }
-  | { available: true; groups: BenchmarkGroup[]; mine: { daily_sales: number; weekly_sales: number; invoices: number; average_order_value: number | null } };
+/** migration 0105: the store's own figures always; groups of 5+ stores only (privacy floor); 'all' while the trade is thin */
+export interface Benchmark {
+  available: boolean; reason: 'industry_not_set' | 'not_enough_sellers' | null; industry: string | null; min_sellers: number;
+  groups: BenchmarkGroup[];
+  mine: { daily_sales: number; weekly_sales: number; invoices: number; average_order_value: number | null; repeat_rate: number | null; discount_share: number | null };
+}
 
 const numify = <T extends object>(o: T): T =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v])) as T;
@@ -51,5 +55,5 @@ export function change(cur: number | null, prev: number | null): number | null {
 }
 
 export const GROUPING_LABEL: Record<BenchmarkGroup['grouping'], string> = {
-  industry: 'هم‌صنف‌ها در کل کشور', industry_city: 'هم‌صنف‌های هم‌شهر', industry_region: 'هم‌صنف‌های هم‌استان',
+  industry: 'هم‌صنف‌ها در کل کشور', industry_city: 'هم‌صنف‌های هم‌شهر', industry_region: 'هم‌صنف‌های هم‌استان', all: 'همه فروشگاه‌های پلتفرم',
 };

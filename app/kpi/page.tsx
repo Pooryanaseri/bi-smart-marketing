@@ -69,7 +69,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div>
           <h1>شاخص‌های کلیدی (KPI)</h1>
           <div className="muted">
-            {faInt(days)} روز تا {faDate(asOf)} · فقط فاکتورهای معتبر؛ سود پس از تخفیف و کیف پول · فعالیت سیستم: {faInt(days)} روز اخیر
+            {faInt(days)} روز تا {faDate(asOf)} · فقط فاکتورهای معتبر؛ سود پس از تخفیف و اعتبار خرید · فعالیت سیستم: {faInt(days)} روز اخیر
           </div>
         </div>
         <div className="topbar-actions">

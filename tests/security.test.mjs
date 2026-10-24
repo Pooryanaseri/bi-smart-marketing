@@ -83,7 +83,7 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
   //    (no arguments: it only answers for the caller's own claims)
   //  - log_consent_event appends history on behalf of writers without INSERT rights
   const systemPaths = ['custom_access_token_hook(jsonb)', 'opt_out_by_log(uuid)',
-    'record_delivery_status(text,text,boolean,timestamp with time zone)',
+    'record_delivery_status(text,text,boolean,timestamp with time zone,text)',
     'app.claimed_membership_role()', 'app.log_consent_event()',
     // audit triggers append on behalf of every writer; tenants cannot call them directly
     'app.audit_append(uuid,text,text,uuid,jsonb,jsonb)', 'app.audit_row()',
@@ -96,7 +96,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'shop_integration_for_webhook(uuid)', 'receive_shop_event(uuid,text,jsonb,integer)',
     // a message's short link (0095): no seller claim; the code finds one sent message, sets its click once, returns
     // only the store's public destination URL
-    'record_click(text,timestamp with time zone,boolean)'];
+    'record_click(text,timestamp with time zone,boolean)',
+    // the post-purchase question's page (0100): by its code only; one answer, or the customer's own SMS opt-out
+    'feedback_page(text)', 'submit_feedback(text,integer,text,timestamp with time zone)', 'opt_out_by_feedback(text)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

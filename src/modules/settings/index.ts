@@ -18,6 +18,9 @@ export interface MarketingSettings {
   owner_notify_phone: string | null;
   /** where a message's short link lands (0095); null = no link */
   click_url: string | null;
+  /** one question after a purchase (0100) */
+  feedback_enabled: boolean;
+  feedback_after_days: number;
 }
 
 /** Daily SMS digest to the owner (migration 0051). The phone is the owner's own number. */
@@ -42,7 +45,7 @@ export async function getMarketingSettings(db: PoolClient): Promise<MarketingSet
   return (await db.query(`SELECT messaging_enabled, daily_message_cap, quiet_hours_start::text, quiet_hours_end::text,
       send_time_optimization, fatigue_max_unanswered, fatigue_cooldown_days, global_holdout_pct::float8 AS global_holdout_pct,
       global_holdout_since::text, monthly_marketing_budget::float8 AS monthly_marketing_budget,
-      owner_notify_enabled, owner_notify_phone, click_url FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
+      owner_notify_enabled, owner_notify_phone, click_url, feedback_enabled, feedback_after_days FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
 }
 
 /**
@@ -209,4 +212,22 @@ export async function getInflationAdjust(db: PoolClient): Promise<boolean> {
 export async function setInflationAdjust(db: PoolClient, on: boolean) {
   await db.query(`INSERT INTO public.analytics_settings (inflation_adjust) VALUES ($1)
     ON CONFLICT (seller_id) DO UPDATE SET inflation_adjust = EXCLUDED.inflation_adjust`, [on]);
+}
+
+/** SMS-consented numbers that do not receive SMS, by reason (migration 0099). */
+export interface SmsReachability { consented: number; undeliverable: number; blocked: number; invalid_number: number; repeated_failure: number }
+
+export async function getSmsReachability(db: PoolClient): Promise<SmsReachability> {
+  return (await db.query('SELECT public.sms_reachability() AS r')).rows[0].r;
+}
+
+/** Owner: the customer says SMS reaches them again (the function checks the role). */
+export async function clearSmsUndeliverable(db: PoolClient, customerId: string) {
+  await db.query('SELECT public.clear_sms_undeliverable($1)', [customerId]);
+}
+
+/** Owner: the post-purchase question on or off, and how many days after the purchase (0100). */
+export async function setFeedbackSettings(db: PoolClient, enabled: boolean, afterDays: number) {
+  const { rowCount } = await db.query('UPDATE public.messaging_settings SET feedback_enabled = $1, feedback_after_days = $2', [enabled, afterDays]);
+  if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
 }

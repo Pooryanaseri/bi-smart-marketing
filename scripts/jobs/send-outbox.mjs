@@ -16,7 +16,7 @@ import pg from 'pg';
 import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { renderMessage } from '../../src/lib/opt-out-token.mjs';
-import { sentText } from '../../src/lib/sms.mjs';
+import { optOutKeyword, sentText } from '../../src/lib/sms.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-0000000005e0';
 
@@ -76,7 +76,7 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
         if (m.channel !== 'sms' || !m.phone) {
           result = { ok: false, error: `unsupported channel or missing address (${m.channel})` };
         } else {
-          const text = renderMessage(m.message, { baseUrl, logId: m.log_id, secret, linkCode: m.link_code });
+          const text = renderMessage(m.message, { baseUrl, logId: m.log_id, secret, linkCode: m.link_code, optOutKeyword: optOutKeyword() });
           result = await provider.send({ to: m.phone, text, idempotencyKey: m.idempotency_key });
         }
         const state = await asTenant(client, sellerId, async () =>
@@ -91,6 +91,28 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
         counts.errors++;
         console.error(`✗ ${sellerId}: message ${m.log_id} not reported (${e.message}); lease will expire and retry`);
       }
+    }
+    // post-purchase questions (0100): same provider, kill switch, quiet hours and daily cap; one short link
+    try {
+      const asks = await asTenant(client, sellerId, async () =>
+        (await client.query('SELECT * FROM public.claim_feedback_batch($1, $2::timestamptz)', [limit, now])).rows);
+      for (const f of asks) {
+        try {
+          const text = `${f.message}\nنظر یا لغو پیام: ${baseUrl.replace(/\/$/, '')}/f/${f.code}`;
+          const result = f.phone ? await provider.send({ to: f.phone, text, idempotencyKey: f.idempotency_key })
+            : { ok: false, error: 'missing phone' };
+          const state = await asTenant(client, sellerId, async () => (await client.query(
+            'SELECT public.report_feedback_send($1, $2, $3, $4, $5, $6::timestamptz) AS s',
+            [f.request_id, result.ok, provider.name, result.providerMessageId ?? null, result.error ?? null, now])).rows[0].s);
+          counts.feedback = (counts.feedback ?? 0) + (state === 'sent' ? 1 : 0);
+        } catch (e) {
+          counts.errors++;
+          console.error(`✗ ${sellerId}: question ${f.request_id} not reported (${e.message}); lease will expire and retry`);
+        }
+      }
+    } catch (e) {
+      counts.errors++;
+      console.error(`✗ ${sellerId}: feedback claim failed (${e.message})`);
     }
     summary[sellerId] = counts;
   }
@@ -113,7 +135,7 @@ async function main() {
   try {
     const summary = await runOutbox({ client, provider, now: nowArg, baseUrl, secret });
     for (const [seller, c] of Object.entries(summary)) {
-      console.log(`${seller}: claimed ${c.claimed}, sent ${c.sent}, retry ${c.retry}, failed ${c.failed}, skipped ${c.skipped}, errors ${c.errors} (${provider.name})`);
+      console.log(`${seller}: claimed ${c.claimed}, sent ${c.sent}, retry ${c.retry}, failed ${c.failed}, skipped ${c.skipped}, questions ${c.feedback ?? 0}, errors ${c.errors} (${provider.name})`);
     }
   } finally {
     await client.end();

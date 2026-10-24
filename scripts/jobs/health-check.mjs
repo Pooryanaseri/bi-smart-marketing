@@ -72,7 +72,7 @@ async function main() {
   const results = [];
   const owners = process.env.OWNER_NOTIFICATIONS_ENABLED === 'true';
   if (owners && !process.env.APP_BASE_URL) console.error('owner alerts: APP_BASE_URL is required (the link in the SMS); none sent');
-  const provider = owners && process.env.APP_BASE_URL ? providerFromEnv() : null;
+  const provider = owners && process.env.APP_BASE_URL ? providerFromEnv(process.env, { purpose: 'service' }) : null;
   try {
     for (const s of await activeSellers(client)) {
       await client.query('BEGIN');

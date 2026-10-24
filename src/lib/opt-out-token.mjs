@@ -39,8 +39,10 @@ export function verifyOptOutToken(token, secret) {
  * Message body + the store's link when it set one (a short per-message code, 0095) + the mandatory opt-out line
  * (CLAUDE.md §9).
  */
-export function renderMessage(text, { baseUrl, logId, secret, linkCode = null }) {
+export function renderMessage(text, { baseUrl, logId, secret, linkCode = null, optOutKeyword = null }) {
   const base = baseUrl.replace(/\/$/, '');
   const link = linkCode ? `\n${base}/r/${linkCode}` : '';
-  return `${text}${link}\nلغو دریافت پیام: ${base}/u/${createOptOutToken(logId, secret)}`;
+  // advertising lines usually also take a reply keyword (e.g. «لغو۱۱»; SMS_OPT_OUT_KEYWORD, 0099), handled by the panel
+  const keyword = optOutKeyword ? ` یا ارسال «${optOutKeyword}»` : '';
+  return `${text}${link}\nلغو دریافت پیام: ${base}/u/${createOptOutToken(logId, secret)}${keyword}`;
 }

@@ -4,9 +4,10 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
+import { optOutKeyword } from '@/lib/sms.mjs';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
-import { calibrationText, getActualAov, getClickStats, getInflationAdjust, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { budgetAction, businessProfileAction, clickUrlAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { calibrationText, getActualAov, getClickStats, getInflationAdjust, getSmsReachability, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
+import { budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,11 +27,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const costErr = COST_ERR[(await searchParams).cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl } = await withTenant(claims, async (db) => {
+  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
       s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
-      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db), infl: await getInflationAdjust(db),
+      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db), infl: await getInflationAdjust(db), reach: await getSmsReachability(db),
     };
   });
   const pending = compare.filter((c) => c.current !== c.preset);
@@ -261,6 +262,46 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 کلیک همان پیام ثبت می‌شود و مشتری به همین نشانی می‌رود. چیزی از مشتری به آن نشانی فرستاده نمی‌شود. پیش‌نمایش‌گرهای پیام‌رسان‌ها و
                 ربات‌ها کلیک حساب نمی‌شوند. کلیک زودتر از خرید نشان می‌دهد پیام دیده و جذاب بوده است و در «شاخص‌ها» (نرخ کلیک) و نتیجه کمپین‌ها می‌آید.
                 پیوند حدود {faInt(30)} نویسه به پیامک اضافه می‌کند؛ پیش‌نمایش هر کمپین شمار بخش‌ها و هزینه را با آن نشان می‌دهد.
+              </p>
+            </div></div>
+          </section>
+
+          <section className="section" aria-labelledby="reach-h">
+            <div className="section-head"><h2 id="reach-h">رسیدن پیامک</h2>
+              <span className="muted">{faInt(reach.undeliverable)} شماره از {faInt(reach.consented)} شماره با رضایت پیامک نمی‌گیرد</span></div>
+            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+              {reach.undeliverable > 0 && (
+                <div className="chips">
+                  <span>تبلیغات بسته نزد اپراتور: {faInt(reach.blocked)}</span>
+                  <span>شماره نامعتبر: {faInt(reach.invalid_number)}</span>
+                  <span>سه پیام پشت‌سرهم تحویل نشد: {faInt(reach.repeated_failure)}</span>
+                </div>
+              )}
+              <p className="muted" style={{ margin: 0 }}>
+                پیامک تبلیغاتی به شماره‌ای که تبلیغات را نزد اپراتور بسته، یا شماره نامعتبر، نمی‌رسد ولی هزینه دارد و اثر کمپین را کم نشان می‌دهد.
+                چنین شماره‌ای از گزارش تحویل سرویس پیامک (یا سه پیام پشت‌سرهم تحویل‌نشده) علامت می‌خورد و پیش از تقسیم آزمون و کنترل از هر دو گروه کنار می‌رود،
+                پس سنجش اثر درست می‌ماند. با عوض شدن شماره، یا از صفحه همان مشتری، علامت برداشته می‌شود.
+              </p>
+              <p className="muted" style={{ margin: 0 }}>
+                {optOutKeyword() ? `پیام‌ها کنار پیوند لغو، کلیدواژه «${optOutKeyword()}» خط تبلیغاتی را هم دارند.` : 'کلیدواژه لغو خط تبلیغاتی (مثلاً «لغو۱۱») روی سرور تنظیم نشده است؛ اگر سرویس پیامک شما لازم دارد، SMS_OPT_OUT_KEYWORD را تنظیم کنید.'}
+                {' '}پیام‌های خود شما (خلاصه روزانه و هشدارها) اگر SMS_SERVICE_SENDER تنظیم شود از خط خدماتی می‌روند.
+              </p>
+            </div></div>
+          </section>
+
+          <section className="section" aria-labelledby="fb-h">
+            <div className="section-head"><h2 id="fb-h">نظرسنجی پس از خرید</h2><span className="muted">{s.feedback_enabled ? 'روشن' : 'خاموش'}</span></div>
+            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+              <form action={feedbackSettingsAction} className="inline-form">
+                <label><input type="checkbox" name="enabled" defaultChecked={s.feedback_enabled} disabled={!owner} /> چند روز پس از خرید، یک پرسش «چقدر راضی بودید؟» بفرست</label>
+                <label htmlFor="afterDays">چند روز بعد</label>
+                <input id="afterDays" name="afterDays" inputMode="numeric" defaultValue={String(s.feedback_after_days)} disabled={!owner} style={{ inlineSize: 60 }} />
+                {owner && <button type="submit" className="btn">ذخیره</button>}
+              </form>
+              <p className="muted" style={{ margin: 0 }}>
+                فقط به مشتری با رضایت پیامک، حداکثر هر ۹۰ روز یک بار، با همان کلید قطع، ساعت سکوت و سقف روزانه پیام‌ها. پیام یک پیوند کوتاه دارد:
+                پنج گزینه و یک توضیح اختیاری، و دکمه لغو دریافت پیام. برای پاسخ هیچ هدیه‌ای داده نمی‌شود تا نظرها واقعی بمانند.
+                نتیجه در <Link href="/kpi#k-fb">شاخص‌ها</Link> و نظرهای ناراضی در «امروز چه کنم؟» می‌آید. هر پرسش یک پیامک (معمولاً دوبخشی) هزینه دارد.
               </p>
             </div></div>
           </section>

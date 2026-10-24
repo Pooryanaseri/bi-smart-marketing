@@ -17,7 +17,7 @@ import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackPro
 import { analyticsAsOf } from '@/lib/as-of';
 import { productIdBySku as pricingProductBySku, setReplacementCost } from '@/modules/pricing';
 import { parseProfileForm } from '@/lib/business-profile.mjs';
-import { applyBusinessProfile, createShopIntegration, decideCalibration, setClickUrl, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
+import { applyBusinessProfile, createShopIntegration, clearSmsUndeliverable, decideCalibration, setClickUrl, setFeedbackSettings, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
@@ -293,6 +293,28 @@ async function replacementCostAction_(formData: FormData) {
   });
   revalidatePath('/pricing');
   redirect('/pricing#lag-h');
+}
+
+/** Owner: a number marked as not receiving SMS gets messages again (migration 0099). */
+async function clearSmsUndeliverableAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این علامت را برمی‌دارد.');
+  const id = String(formData.get('customerId') ?? '');
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => clearSmsUndeliverable(db, id));
+  revalidatePath(`/customers/${id}`);
+  redirect(`/customers/${id}#consent-h`);
+}
+
+/** Owner: the post-purchase question (migration 0100). */
+async function feedbackSettingsAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نظرسنجی را روشن یا خاموش می‌کند.');
+  const days = parseAmount(String(formData.get('afterDays') ?? '').trim());
+  if (!Number.isInteger(days) || days < 1 || days > 14) throw new Error('فاصله پرسش از خرید باید ۱ تا ۱۴ روز باشد.');
+  await withTenant(claims, (db) => setFeedbackSettings(db, formData.get('enabled') === 'on', days));
+  revalidatePath('/settings');
+  redirect('/settings#fb-h');
 }
 
 /** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
@@ -662,6 +684,8 @@ export async function decideCalibrationAction(formData: FormData) { return guard
 export async function clickUrlAction(formData: FormData) { return guarded(() => clickUrlAction_(formData)); }
 export async function inflationAdjustAction(formData: FormData) { return guarded(() => inflationAdjustAction_(formData)); }
 export async function replacementCostAction(formData: FormData) { return guarded(() => replacementCostAction_(formData)); }
+export async function clearSmsUndeliverableAction(formData: FormData) { return guarded(() => clearSmsUndeliverableAction_(formData)); }
+export async function feedbackSettingsAction(formData: FormData) { return guarded(() => feedbackSettingsAction_(formData)); }
 export async function ownerNotifyAction(formData: FormData) { return guarded(() => ownerNotifyAction_(formData)); }
 export async function createShopAction(formData: FormData) { return guarded(() => createShopAction_(formData)); }
 export async function shopIntegrationAction(formData: FormData) { return guarded(() => shopIntegrationAction_(formData)); }

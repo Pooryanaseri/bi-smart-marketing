@@ -159,3 +159,14 @@ export async function getRealSales(db: PoolClient, asOf: string): Promise<RealSa
 }
 
 export { realGrowth } from './real-growth.mjs';
+
+/** What customers answered to the post-purchase question (migration 0100). */
+export interface FeedbackSummary {
+  days: number; sent: number; answered: number; response_rate: number | null; average: number | null;
+  distribution: Record<string, number>;
+  low: { customer_id: string; customer: string; score: number; comment: string | null; answered_at: string }[];
+}
+
+export async function getFeedbackSummary(db: PoolClient, days = 90): Promise<FeedbackSummary> {
+  return (await db.query('SELECT public.feedback_summary($1) AS r', [days])).rows[0].r;
+}

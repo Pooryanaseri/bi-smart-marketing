@@ -4,7 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
-import { getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
+import { getFeedbackSummary, getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,8 +57,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const { days: d } = await searchParams;
   const days = PERIODS.includes(Number(d)) ? Number(d) : 30;
   const asOf = analyticsAsOf();
-  const { k, idr, real } = await withTenant(claims, async (db) => ({
-    k: await getKpiSummary(db, asOf, days), idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf),
+  const { k, idr, real, fb } = await withTenant(claims, async (db) => ({
+    k: await getKpiSummary(db, asOf, days), idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf), fb: await getFeedbackSummary(db),
   }));
   const growth = realGrowth(real);
   const hero = k.profit.net_profit;
@@ -120,6 +120,26 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
           </p>
         </div></div>
       </section>
+
+      {fb.sent > 0 && (
+        <section className="section" aria-labelledby="k-fb">
+          <div className="section-head"><h2 id="k-fb">نظر مشتریان پس از خرید</h2><span className="muted">{faInt(fb.days)} روز اخیر</span></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+            <p style={{ margin: 0 }}>
+              {faInt(fb.answered)} پاسخ از {faInt(fb.sent)} پرسش ({fb.response_rate == null ? '—' : faPct(fb.response_rate)})
+              {fb.average != null && <> · میانگین رضایت <b>{faDec(fb.average)}</b> از ۵</>}
+            </p>
+            <div className="chips">{[5, 4, 3, 2, 1].map((g) => <span key={g}>{faInt(g)}: {faInt(fb.distribution[String(g)] ?? 0)}</span>)}</div>
+            {fb.low.length > 0 && (
+              <ul className="today-list">{fb.low.map((l) => (
+                <li key={`${l.customer_id}-${l.answered_at}`}><Link href={`/customers/${l.customer_id}`}>{l.customer}</Link> · {faInt(l.score)} از ۵ · {faDate(l.answered_at)}
+                  {l.comment && <div className="muted">«{l.comment}»</div>}</li>
+              ))}</ul>
+            )}
+            <p className="muted" style={{ margin: 0 }}>فقط مشتریانی که پاسخ داده‌اند شمرده می‌شوند؛ ناراضی‌ها معمولاً کمتر پاسخ می‌دهند، پس میانگین واقعی احتمالاً کمتر است.</p>
+          </div></div>
+        </section>
+      )}
 
       <section className="section" aria-labelledby="k-ident">
         <div className="section-head"><h2 id="k-ident">مشتری شناخته‌شده در فاکتورها</h2>

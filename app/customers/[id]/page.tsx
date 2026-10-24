@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
-import { creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, returnReasonAction, reverseWalletAction, setChannelConsentAction } from '../../actions';
+import { creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, returnReasonAction, reverseWalletAction, setChannelConsentAction, clearSmsUndeliverableAction } from '../../actions';
 import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
 import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
@@ -27,6 +27,9 @@ const STATUS: Record<string, { label: string; tone: string; counted: boolean }> 
 };
 
 /** One customer's purchase history (PDF phase 1); RLS keeps it inside the caller's seller. */
+const UNDELIVERABLE_FA: Record<string, string> = {
+  blocked: 'پیامک تبلیغاتی برای این شماره بسته است', invalid_number: 'شماره نامعتبر', repeated_failure: 'سه پیام پشت‌سرهم تحویل نشد',
+};
 const BAND_LABEL: Record<string, string> = { high: 'حساسیت بالا', medium: 'حساسیت متوسط', low: 'حساسیت پایین' };
 const INCENTIVE_FA: Record<string, string> = {
   discount: 'تخفیف', wallet_credit: 'شارژ کیف پول', real_deadline: 'مهلت واقعی', bundle: 'باندل', free_shipping: 'ارسال رایگان',
@@ -51,10 +54,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       `SELECT id, code, nullif(btrim(concat_ws(' ', first_name, last_name)), '') AS name, city, region,
               consent_sms, consent_email, archived_for_marketing AS archived,
               erased_at IS NOT NULL AS erased, created_at, acquisition_channel, acquisition_source, acquisition_campaign,
-              referred_by_customer_id IS NOT NULL AS referred
+              referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
+    const feedback = (await db.query(`SELECT score, comment, answered_at FROM public.feedback_requests
+      WHERE customer_id = $1 AND answered_at IS NOT NULL ORDER BY answered_at DESC LIMIT 5`, [id])).rows;
     const price = (await db.query('SELECT score, band, components, recommended_incentives, evidence FROM public.price_sensitivity_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
     const invoices = (await db.query(
       `SELECT i.id, i.order_number, i.status, i.purchased_at, i.total_amount, i.net_profit - i.wallet_amount AS net_profit, i.wallet_amount, i.discount_amount,
@@ -69,10 +74,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         GROUP BY i.id, rr.reason, rr.note ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
     const recs = (await db.query('SELECT * FROM public.personal_recommendations($1, $2::date, 5)', [id, asOf])).rows;
     const recEval = (await db.query('SELECT metrics, validated FROM public.recommendation_evaluations ORDER BY as_of DESC LIMIT 1')).rows[0] ?? null;
-    return { c, rfm, price, invoices, recs, recEval, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
+    return { c, rfm, feedback, price, invoices, recs, recEval, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, price, invoices, suggestions, wallet, loyalty, referral, recs, recEval } = data;
+  const { c, rfm, feedback, price, invoices, suggestions, wallet, loyalty, referral, recs, recEval } = data;
   const predictions = MODEL_KEYS.flatMap((k) => (data.predictions[k] ? [data.predictions[k]] : []));
   const seg = rfm?.segment as Segment | undefined;
   const owner = claims.seller_role === 'owner';
@@ -136,7 +141,28 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               );
             })}</tbody>
           </table></div></div>
+          {c.sms_undeliverable_at && (
+            <div className="notice" style={{ marginBlockStart: 8 }}>
+              پیامک به این شماره نمی‌رسد ({UNDELIVERABLE_FA[c.sms_undeliverable_reason] ?? c.sms_undeliverable_reason}، از {faDate(c.sms_undeliverable_at)})؛
+              تا وقتی شماره عوض نشده، در کمپین‌ها و پیشنهادهای پیامکی نیست.
+              {canGrant && (
+                <form action={clearSmsUndeliverableAction} style={{ display: 'inline' }}>
+                  <input type="hidden" name="customerId" value={c.id} />
+                  {' '}<button className="btn" type="submit">مشتری می‌گوید پیامک می‌رسد؛ دوباره امتحان کن</button>
+                </form>
+              )}
+            </div>
+          )}
           <p className="muted" style={{ marginBlockStart: 8 }}>هر کمپین فقط به مشتریانی می‌رود که برای همان کانال رضایت دارند. لینک لغو در پیامک فقط رضایت پیامک را برمی‌دارد.</p>
+        </section>
+      )}
+
+      {feedback.length > 0 && (
+        <section className="section" aria-labelledby="fb-h">
+          <div className="section-head"><h2 id="fb-h">نظر پس از خرید</h2></div>
+          <ul className="today-list">{feedback.map((f: { score: number; comment: string | null; answered_at: string }) => (
+            <li key={String(f.answered_at)}>{faInt(f.score)} از ۵ · {faDate(f.answered_at)}{f.comment && <div className="muted">«{f.comment}»</div>}</li>
+          ))}</ul>
         </section>
       )}
 

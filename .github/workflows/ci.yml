@@ -165,6 +165,9 @@ jobs:
           npm run job:calibrate -- --as-of=2026-10-01
           npm run job:calibrate -- --as-of=2026-10-01 | tee /tmp/calib.log && grep -q "recency pending" /tmp/calib.log && ! grep -q "proposed" /tmp/calib.log
 
+      - name: Post-purchase questions queued only for stores that turned them on (none on a fresh seed)
+        run: npm run job:feedback -- --as-of=2026-10-01 | tee /tmp/feedback.log && grep -q " 0 questions queued" /tmp/feedback.log
+
       - name: Audit chain checkpoint (the tests then run with one in place)
         run: npm run job:audit-checkpoint | tee /tmp/audit.log && grep -q "audit chain intact" /tmp/audit.log && ! grep -q "broken" /tmp/audit.log
 

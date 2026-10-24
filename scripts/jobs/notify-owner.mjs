@@ -56,7 +56,7 @@ async function main() {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error(`invalid day: ${day}`);
   const baseUrl = process.env.APP_BASE_URL;
   if (!baseUrl) throw new Error('APP_BASE_URL is required (the link in the SMS)');
-  const provider = providerFromEnv();
+  const provider = providerFromEnv(process.env, { purpose: 'service' });
   const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
   await client.connect();
   let failed = 0;

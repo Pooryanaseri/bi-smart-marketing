@@ -143,7 +143,7 @@ export function AppShell({ storeName, isOwner, folded, askProfile, notice, child
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  if (path.startsWith('/u/') || path.startsWith('/login')) return <>{notice}{children}</>;
+  if (path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/login')) return <>{notice}{children}</>;
 
   return (
     <div className="app">

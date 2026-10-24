@@ -85,6 +85,14 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   const budget = (await db.query('SELECT public.marketing_budget_status(now()) AS r')).rows[0]?.r;
   if (budget?.budget != null && Number(budget.remaining) <= 0) items.push({ kind: 'alert', id: 'budget', title: 'بودجه ماهانه بازاریابی تمام شده است',
     link: '/settings#budget-h', decidable: false, expectedProfit: null, detail: 'پیشنهادهای تأییدشده تا ماه بعد یا افزایش بودجه منتظر می‌مانند.' });
+  // unhappy customers in the last 7 days (0100): a call before they leave
+  const low = (await db.query(`SELECT f.customer_id, f.score, f.comment,
+      coalesce(nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), ''), cu.code) AS customer
+    FROM public.feedback_requests f JOIN public.customers cu ON cu.seller_id = f.seller_id AND cu.id = f.customer_id
+    WHERE f.score <= 2 AND f.answered_at >= now() - interval '7 days' ORDER BY f.answered_at DESC`)).rows;
+  for (const l of low) items.push({ kind: 'alert', id: `feedback-${l.customer_id}`, link: `/customers/${l.customer_id}`, decidable: false, expectedProfit: null,
+    customerId: l.customer_id, title: `${l.customer} از خریدش ناراضی بود (${faInt(l.score)} از ۵)`,
+    detail: l.comment ? `«${l.comment}» · پیش از اینکه برود، تماس بگیرید.` : 'توضیحی ننوشته است؛ پیش از اینکه برود، تماس بگیرید.' });
   // selling below what the next purchase costs (0098)
   const below = (await db.query('SELECT count(*) FILTER (WHERE below_cost)::int AS n FROM public.lagging_prices()')).rows[0].n;
   if (below) items.push({ kind: 'alert', id: 'below-cost', link: '/pricing#lag-h', decidable: false, expectedProfit: null,

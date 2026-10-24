@@ -16,11 +16,17 @@ export function smsParts(text) {
   return { encoding: 'UCS-2', chars, parts: chars <= 70 ? 1 : Math.ceil(chars / 67), perPart: chars <= 70 ? 70 : 67 };
 }
 
+/** The reply keyword of the store's advertising line, if the SMS panel needs one (0099); at most 20 characters. */
+export function optOutKeyword(env = process.env) {
+  const k = (env.SMS_OPT_OUT_KEYWORD ?? '').trim();
+  return k && k.length <= 20 ? k : null;
+}
+
 /**
  * The text a customer receives: the message, the store's short link when it set one (0095), and the personal opt-out
  * link (the same length for every customer).
  */
 export function sentText(message, baseUrl = process.env.APP_BASE_URL || 'https://example.ir', withLink = false) {
   return renderMessage(message, { baseUrl, logId: '00000000-0000-4000-8000-000000000000', secret: 'preview-only-not-a-secret-000000',
-    linkCode: withLink ? 'xxxxxxxxxx' : null });
+    linkCode: withLink ? 'xxxxxxxxxx' : null, optOutKeyword: optOutKeyword() });
 }

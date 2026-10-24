@@ -98,16 +98,21 @@ export function httpProvider({ url, bodyTemplate, authHeader, authValue, idPath,
   };
 }
 
-export function providerFromEnv(env = process.env) {
+/**
+ * purpose 'service' (0099): messages to the owner (daily digest, alerts) go from the service line when one is set
+ * (SMS_SERVICE_SENDER): an advertising line is blocked for many numbers and needs the opt-out keyword.
+ */
+export function providerFromEnv(env = process.env, { purpose = 'marketing', fetchImpl = fetch } = {}) {
+  const service = purpose === 'service' && env.SMS_SERVICE_SENDER ? env.SMS_SERVICE_SENDER : null;
   // in production a missing setting is an error: the sandbox would record real phones as "sent" (review 0058)
   if (env.NODE_ENV === 'production' && !env.SMS_PROVIDER) throw new Error('SMS_PROVIDER must be set in production (sandbox, kavenegar or http)');
   const name = env.SMS_PROVIDER ?? 'sandbox';
   if (name === 'sandbox') return sandboxProvider({ file: env.SANDBOX_OUTBOX_FILE });
-  if (name === 'kavenegar') return kavenegarProvider({ apiKey: env.KAVENEGAR_API_KEY, sender: env.KAVENEGAR_SENDER });
+  if (name === 'kavenegar') return kavenegarProvider({ apiKey: env.KAVENEGAR_API_KEY, sender: service ?? env.KAVENEGAR_SENDER, fetchImpl });
   if (name === 'http') {
     return httpProvider({ url: env.SMS_HTTP_URL, bodyTemplate: env.SMS_HTTP_BODY_TEMPLATE, authHeader: env.SMS_HTTP_AUTH_HEADER,
       authValue: env.SMS_HTTP_AUTH_VALUE, idPath: env.SMS_HTTP_ID_PATH, okPath: env.SMS_HTTP_OK_PATH, okValue: env.SMS_HTTP_OK_VALUE,
-      sender: env.SMS_HTTP_SENDER });
+      sender: service ?? env.SMS_HTTP_SENDER, fetchImpl });
   }
   throw new Error(`unknown SMS_PROVIDER: ${name}`);
 }

@@ -3,7 +3,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { withPublicActions } from '@/lib/db';
 
 // Delivery receipts from the SMS provider.
-// POST { "provider": "kavenegar", "messageId": "123", "delivered": true, "at": "ISO"? }
+// POST { "provider": "kavenegar", "messageId": "123", "delivered": true, "at": "ISO"?, "reason": "blocked" | "invalid_number"? }
+// reason (0099): the provider's reason for an undelivered message, when it gives one; the number is then left out
+// of later SMS campaigns (also after 3 undelivered in a row without a reason).
 // Header x-webhook-secret must equal SMS_WEBHOOK_SECRET. Duplicate or late
 // receipts are no-ops in SQL (record_delivery_status), so retries are safe.
 function authorized(req: NextRequest): boolean {
@@ -25,8 +27,9 @@ export async function POST(req: NextRequest) {
   if (!provider || !messageId || typeof body?.delivered !== 'boolean') {
     return NextResponse.json({ error: 'expected { provider, messageId, delivered }' }, { status: 400 });
   }
+  const reason = body?.reason === 'blocked' || body?.reason === 'invalid_number' ? body.reason : null;
   const { rows } = await withPublicActions((db) =>
-    db.query('SELECT public.record_delivery_status($1, $2, $3, $4::timestamptz) AS s', [provider, messageId, body.delivered, at])
+    db.query('SELECT public.record_delivery_status($1, $2, $3, $4::timestamptz, $5) AS s', [provider, messageId, body.delivered, at, reason])
   );
   return NextResponse.json({ status: rows[0].s });
 }

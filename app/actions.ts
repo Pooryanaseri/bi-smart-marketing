@@ -17,7 +17,7 @@ import { disableCrawler, recordPrice, setConnector, setConnectorConfig, trackPro
 import { analyticsAsOf } from '@/lib/as-of';
 import { productIdBySku as pricingProductBySku, setReplacementCost } from '@/modules/pricing';
 import { parseProfileForm } from '@/lib/business-profile.mjs';
-import { applyBusinessProfile, createShopIntegration, clearSmsUndeliverable, decideCalibration, setClickUrl, setFeedbackSettings, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
+import { applyBusinessProfile, createShopIntegration, clearSmsUndeliverable, decideCalibration, setBalePreferred, setBirthdayEnabled, setClickUrl, setFeedbackSettings, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
@@ -315,6 +315,24 @@ async function feedbackSettingsAction_(formData: FormData) {
   await withTenant(claims, (db) => setFeedbackSettings(db, formData.get('enabled') === 'on', days));
   revalidatePath('/settings');
   redirect('/settings#fb-h');
+}
+
+/** Owner: campaign messages by Bale to customers linked there (migration 0101). */
+async function balePreferredAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
+  await withTenant(claims, (db) => setBalePreferred(db, formData.get('on') === 'on'));
+  revalidatePath('/settings');
+  redirect('/settings#bale-h');
+}
+
+/** Owner: the birthday greeting (migration 0102). */
+async function birthdayAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
+  await withTenant(claims, (db) => setBirthdayEnabled(db, formData.get('on') === 'on'));
+  revalidatePath('/settings');
+  redirect('/settings#bday-h');
 }
 
 /** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
@@ -686,6 +704,8 @@ export async function inflationAdjustAction(formData: FormData) { return guarded
 export async function replacementCostAction(formData: FormData) { return guarded(() => replacementCostAction_(formData)); }
 export async function clearSmsUndeliverableAction(formData: FormData) { return guarded(() => clearSmsUndeliverableAction_(formData)); }
 export async function feedbackSettingsAction(formData: FormData) { return guarded(() => feedbackSettingsAction_(formData)); }
+export async function balePreferredAction(formData: FormData) { return guarded(() => balePreferredAction_(formData)); }
+export async function birthdayAction(formData: FormData) { return guarded(() => birthdayAction_(formData)); }
 export async function ownerNotifyAction(formData: FormData) { return guarded(() => ownerNotifyAction_(formData)); }
 export async function createShopAction(formData: FormData) { return guarded(() => createShopAction_(formData)); }
 export async function shopIntegrationAction(formData: FormData) { return guarded(() => shopIntegrationAction_(formData)); }

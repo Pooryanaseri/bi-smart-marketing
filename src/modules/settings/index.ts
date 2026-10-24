@@ -21,6 +21,10 @@ export interface MarketingSettings {
   /** one question after a purchase (0100) */
   feedback_enabled: boolean;
   feedback_after_days: number;
+  /** campaign messages by Bale for linked customers (0101) */
+  bale_preferred: boolean;
+  /** a greeting on the customer's birthday (0102) */
+  birthday_enabled: boolean;
 }
 
 /** Daily SMS digest to the owner (migration 0051). The phone is the owner's own number. */
@@ -45,7 +49,7 @@ export async function getMarketingSettings(db: PoolClient): Promise<MarketingSet
   return (await db.query(`SELECT messaging_enabled, daily_message_cap, quiet_hours_start::text, quiet_hours_end::text,
       send_time_optimization, fatigue_max_unanswered, fatigue_cooldown_days, global_holdout_pct::float8 AS global_holdout_pct,
       global_holdout_since::text, monthly_marketing_budget::float8 AS monthly_marketing_budget,
-      owner_notify_enabled, owner_notify_phone, click_url, feedback_enabled, feedback_after_days FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
+      owner_notify_enabled, owner_notify_phone, click_url, feedback_enabled, feedback_after_days, bale_preferred, birthday_enabled FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
 }
 
 /**
@@ -230,4 +234,26 @@ export async function clearSmsUndeliverable(db: PoolClient, customerId: string) 
 export async function setFeedbackSettings(db: PoolClient, enabled: boolean, afterDays: number) {
   const { rowCount } = await db.query('UPDATE public.messaging_settings SET feedback_enabled = $1, feedback_after_days = $2', [enabled, afterDays]);
   if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
+}
+
+/** Owner: send campaign messages by Bale to linked customers (0101). */
+export async function setBalePreferred(db: PoolClient, on: boolean) {
+  const { rowCount } = await db.query('UPDATE public.messaging_settings SET bale_preferred = $1', [on]);
+  if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
+}
+
+export async function getBaleLinked(db: PoolClient): Promise<{ linked: number; sent30: number }> {
+  return (await db.query(`SELECT (SELECT count(*) FROM public.customers WHERE consent_bale)::int AS linked,
+      (SELECT count(*) FROM public.campaign_logs WHERE provider = 'bale' AND sent_at >= now() - interval '30 days')::int AS sent30`)).rows[0];
+}
+
+/** Owner: the birthday greeting on or off (0102). */
+export async function setBirthdayEnabled(db: PoolClient, on: boolean) {
+  const { rowCount } = await db.query('UPDATE public.messaging_settings SET birthday_enabled = $1', [on]);
+  if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
+}
+
+export async function getBirthdayCoverage(db: PoolClient): Promise<{ with_birthday: number; consented: number }> {
+  return (await db.query(`SELECT count(*) FILTER (WHERE birth_date IS NOT NULL AND consent_sms)::int AS with_birthday,
+      count(*) FILTER (WHERE consent_sms)::int AS consented FROM public.customers WHERE erased_at IS NULL`)).rows[0];
 }

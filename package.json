@@ -49,8 +49,9 @@
     "job:reports": "node --env-file-if-exists=.env.local scripts/jobs/refresh-reports.mjs",
     "job:calibrate": "node --env-file-if-exists=.env.local scripts/jobs/calibrate-settings.mjs",
     "job:feedback": "node --env-file-if-exists=.env.local scripts/jobs/queue-feedback.mjs",
+    "job:birthdays": "node --env-file-if-exists=.env.local scripts/jobs/queue-birthdays.mjs",
     "job:audit-checkpoint": "node --env-file-if-exists=.env.local scripts/jobs/audit-checkpoint.mjs",
-    "job:nightly": "npm run job:wallet-expiry && npm run job:purge-idempotency && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:self-correction && npm run job:loyalty && npm run job:referrals && npm run job:score-models && npm run job:forecast-sales && npm run job:reports && npm run job:calibrate && npm run job:feedback && npm run job:suggestions && npm run job:execute-suggestions && npm run job:accounting-autopilot && npm run job:audit-checkpoint"
+    "job:nightly": "npm run job:wallet-expiry && npm run job:purge-idempotency && npm run job:analytics && npm run job:affinity && npm run job:benchmark && npm run job:outcomes && npm run job:self-correction && npm run job:loyalty && npm run job:referrals && npm run job:score-models && npm run job:forecast-sales && npm run job:reports && npm run job:calibrate && npm run job:feedback && npm run job:birthdays && npm run job:suggestions && npm run job:execute-suggestions && npm run job:accounting-autopilot && npm run job:audit-checkpoint"
   },
   "dependencies": {
     "next": "15.5.27",

@@ -5,9 +5,10 @@ import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
 import { optOutKeyword } from '@/lib/sms.mjs';
+import { baleEnabled } from '@/lib/bale.mjs';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
-import { calibrationText, getActualAov, getClickStats, getInflationAdjust, getSmsReachability, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { calibrationText, getActualAov, getBaleLinked, getBirthdayCoverage, getClickStats, getInflationAdjust, getSmsReachability, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
+import { balePreferredAction, birthdayAction, budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,11 +28,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const costErr = COST_ERR[(await searchParams).cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach } = await withTenant(claims, async (db) => {
+  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
       s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
-      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db), infl: await getInflationAdjust(db), reach: await getSmsReachability(db),
+      profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db), infl: await getInflationAdjust(db), reach: await getSmsReachability(db), bale: await getBaleLinked(db), bday: await getBirthdayCoverage(db),
     };
   });
   const pending = compare.filter((c) => c.current !== c.preset);
@@ -302,6 +303,38 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 فقط به مشتری با رضایت پیامک، حداکثر هر ۹۰ روز یک بار، با همان کلید قطع، ساعت سکوت و سقف روزانه پیام‌ها. پیام یک پیوند کوتاه دارد:
                 پنج گزینه و یک توضیح اختیاری، و دکمه لغو دریافت پیام. برای پاسخ هیچ هدیه‌ای داده نمی‌شود تا نظرها واقعی بمانند.
                 نتیجه در <Link href="/kpi#k-fb">شاخص‌ها</Link> و نظرهای ناراضی در «امروز چه کنم؟» می‌آید. هر پرسش یک پیامک (معمولاً دوبخشی) هزینه دارد.
+              </p>
+            </div></div>
+          </section>
+
+          <section className="section" aria-labelledby="bale-h">
+            <div className="section-head"><h2 id="bale-h">پیام از راه بله</h2>
+              <span className="muted">{baleEnabled() ? `${faInt(bale.linked)} مشتری وصل · ${faInt(bale.sent30)} پیام ۳۰ روز اخیر` : 'روی سرور خاموش است'}</span></div>
+            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+              <form action={balePreferredAction} className="inline-form">
+                <label><input type="checkbox" name="on" defaultChecked={s.bale_preferred} disabled={!owner} /> پیام کمپین را برای مشتری وصل به بله از بله بفرست (اگر نرسید، پیامک)</label>
+                {owner && <button type="submit" className="btn">ذخیره</button>}
+              </form>
+              <p className="muted" style={{ margin: 0 }}>
+                پیام بله هزینه بخش پیامک ندارد و محدود به خط تبلیغاتی نیست، ولی ربات فقط به کسی پیام می‌دهد که خودش آن را شروع کرده باشد.
+                پیوند دعوت هر مشتری در صفحه همان مشتری است (مثلاً برای فرستادن یا چاپ QR کنار صندوق). با زدن «شروع»، رضایت بله ثبت می‌شود و با فرستادن «لغو» همان لحظه برداشته می‌شود.
+                همان کمپین و همان متن و پیوند لغو فرستاده می‌شود، پس سنجش اثر عوض نمی‌شود؛ فقط به مشتریانی که رضایت پیامک هم دارند.
+                {!baleEnabled() && ' برای روشن کردن، ربات بله و BALE_ENABLED و BALE_BOT_TOKEN روی سرور لازم است.'}
+              </p>
+            </div></div>
+          </section>
+
+          <section className="section" aria-labelledby="bday-h">
+            <div className="section-head"><h2 id="bday-h">تبریک تولد</h2>
+              <span className="muted">{s.birthday_enabled ? 'روشن' : 'خاموش'} · تاریخ تولد {faInt(bday.with_birthday)} از {faInt(bday.consented)} مشتری با رضایت پیامک ثبت شده</span></div>
+            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+              <form action={birthdayAction} className="inline-form">
+                <label><input type="checkbox" name="on" defaultChecked={s.birthday_enabled} disabled={!owner} /> روز تولد مشتری یک پیام تبریک بفرست</label>
+                {owner && <button type="submit" className="btn">ذخیره</button>}
+              </form>
+              <p className="muted" style={{ margin: 0 }}>
+                فقط تبریک، بدون هدیه یا تخفیف (تخفیف فقط وقتی سود خالص افزایشی ثابت شده باشد). سالی یک بار، فقط به مشتری با رضایت پیامک که دست‌کم یک خرید دارد
+                و در دوره استراحت پیام نیست. همه تبریک‌های یک روز یک کمپین با گروه کنترل ۲۰٪ می‌شوند تا اثرشان سنجیده شود، نه فرض.
               </p>
             </div></div>
           </section>

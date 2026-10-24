@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { getCustomerSuggestions, RISK_META, STATUS_LABEL, TYPE_LABEL } from '@/modules/suggestions';
 import { CHANNEL_FA, CHANNELS, type Channel } from '@/modules/acquisition';
 import { REASON_FA, REASONS } from '@/modules/returns';
+import { baleEnabled, baleInviteLink } from '@/lib/bale.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,7 +55,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       `SELECT id, code, nullif(btrim(concat_ws(' ', first_name, last_name)), '') AS name, city, region,
               consent_sms, consent_email, archived_for_marketing AS archived,
               erased_at IS NOT NULL AS erased, created_at, acquisition_channel, acquisition_source, acquisition_campaign,
-              referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason
+              referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason, bale_link_code, consent_bale, bale_linked_at
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
@@ -152,6 +153,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 </form>
               )}
             </div>
+          )}
+          {baleEnabled() && (
+            <p className="muted" style={{ marginBlockStart: 8 }}>
+              بله: {c.consent_bale ? `وصل است (از ${faDate(c.bale_linked_at)})` : 'وصل نیست'}
+              {!c.consent_bale && baleInviteLink(c.bale_link_code) && <> · پیوند دعوت برای مشتری: <bdi dir="ltr"><code>{baleInviteLink(c.bale_link_code)}</code></bdi></>}
+            </p>
           )}
           <p className="muted" style={{ marginBlockStart: 8 }}>هر کمپین فقط به مشتریانی می‌رود که برای همان کانال رضایت دارند. لینک لغو در پیامک فقط رضایت پیامک را برمی‌دارد.</p>
         </section>

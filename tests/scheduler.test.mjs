@@ -33,6 +33,7 @@ test('slots: minute buckets, the Tehran day, a catch-up window, the week', () =>
   assert.ok(nightly.indexOf('refresh-analytics') < nightly.indexOf('generate-suggestions'));
   assert.ok(nightly.indexOf('refresh-reports') > nightly.indexOf('refresh-analytics'), 'reports after the snapshots (0092)');
   assert.ok(nightly.indexOf('calibrate-settings') > nightly.indexOf('refresh-analytics'), 'calibration measures the night\'s data (0094)');
+  assert.ok(nightly.indexOf('queue-birthdays') < nightly.indexOf('execute-suggestions'), 'greetings are sent the same night (0102)');
 });
 
 test('claim: once per slot, never two at a time, retries after a pause, a crashed run is taken over; worker only', async () => {

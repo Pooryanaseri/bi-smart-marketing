@@ -98,7 +98,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // only the store's public destination URL
     'record_click(text,timestamp with time zone,boolean)',
     // the post-purchase question's page (0100): by its code only; one answer, or the customer's own SMS opt-out
-    'feedback_page(text)', 'submit_feedback(text,integer,text,timestamp with time zone)', 'opt_out_by_feedback(text)'];
+    'feedback_page(text)', 'submit_feedback(text,integer,text,timestamp with time zone)', 'opt_out_by_feedback(text)',
+    // the Bale bot's webhook (0101): /start <code> links one customer's chat (their consent); «لغو» unlinks the chat
+    'bale_link(text,text)', 'bale_unlink(text)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

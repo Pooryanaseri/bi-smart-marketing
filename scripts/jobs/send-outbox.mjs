@@ -17,6 +17,7 @@ import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { renderMessage } from '../../src/lib/opt-out-token.mjs';
 import { optOutKeyword, sentText } from '../../src/lib/sms.mjs';
+import { baleEnabled, baleProvider } from '../../src/lib/bale.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-0000000005e0';
 
@@ -39,9 +40,10 @@ async function asTenant(client, sellerId, fn) {
 /**
  * Send every due message once. Returns per-seller counts.
  * @param {{ client: import('pg').Client, provider: { name: string, send: Function }, now?: string,
- *           baseUrl: string, secret: string, sellerIds?: string[], limit?: number }} o
+ *           baseUrl: string, secret: string, sellerIds?: string[], limit?: number, bale?: { name: string, send: Function } | null }} o
+ *   bale (0101): when given, a message to a customer linked on Bale (store prefers Bale) goes there first; SMS if it fails.
  */
-export async function runOutbox({ client, provider, now = new Date().toISOString(), baseUrl, secret, sellerIds, limit = 100 }) {
+export async function runOutbox({ client, provider, now = new Date().toISOString(), baseUrl, secret, sellerIds, limit = 100, bale = null }) {
   const ids = sellerIds ?? (await activeSellers(client)).map((r) => r.id);
   const summary = {};
   for (const sellerId of ids) {
@@ -61,6 +63,13 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
         'SELECT log_id, link_code, click_url FROM public.message_link_codes($1::uuid[])', [batch.map((m) => m.log_id)])).rows) : [];
       const codeOf = new Map(codes.filter((c) => c.click_url).map((c) => [c.log_id, c.link_code]));
       for (const m of batch) m.link_code = codeOf.get(m.log_id) ?? null;
+      // the customers linked on Bale, when the store prefers it (0101)
+      if (bale && batch.length) {
+        const chats = await asTenant(client, sellerId, async () => (await client.query(
+          'SELECT log_id, chat_id FROM public.message_bale_targets($1::uuid[])', [batch.map((m) => m.log_id)])).rows);
+        const chatOf = new Map(chats.map((c) => [c.log_id, c.chat_id]));
+        for (const m of batch) m.bale_chat = chatOf.get(m.log_id) ?? null;
+      }
     } catch (e) {
       counts.errors++;
       console.error(`✗ ${sellerId}: claim failed (${e.message}); other sellers continue`);
@@ -72,16 +81,20 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
       // One bad message must not stop the batch or the other sellers; an
       // unreported claim simply expires and is retried (or dead-lettered).
       try {
-        let result;
-        if (m.channel !== 'sms' || !m.phone) {
+        let result, via = provider.name;
+        if (m.channel !== 'sms' || (!m.phone && !m.bale_chat)) {
           result = { ok: false, error: `unsupported channel or missing address (${m.channel})` };
         } else {
           const text = renderMessage(m.message, { baseUrl, logId: m.log_id, secret, linkCode: m.link_code, optOutKeyword: optOutKeyword() });
-          result = await provider.send({ to: m.phone, text, idempotencyKey: m.idempotency_key });
+          if (m.bale_chat) {
+            result = await bale.send({ chatId: m.bale_chat, text });
+            if (result.ok) { via = bale.name; counts.bale = (counts.bale ?? 0) + 1; }
+          }
+          if (!result?.ok && m.phone) result = await provider.send({ to: m.phone, text, idempotencyKey: m.idempotency_key });
         }
         const state = await asTenant(client, sellerId, async () =>
           (await client.query('SELECT public.report_send_result($1, $2, $3, $4, $5, $6::timestamptz) AS s',
-            [m.log_id, result.ok, provider.name, result.providerMessageId ?? null, result.error ?? null, now])).rows[0].s
+            [m.log_id, result.ok, via, result.providerMessageId ?? null, result.error ?? null, now])).rows[0].s
         );
         if (state === 'sent') counts.sent++;
         else if (state === 'queued') counts.retry++;
@@ -133,9 +146,10 @@ async function main() {
   const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
   await client.connect();
   try {
-    const summary = await runOutbox({ client, provider, now: nowArg, baseUrl, secret });
+    const bale = baleEnabled() ? baleProvider({ token: process.env.BALE_BOT_TOKEN }) : null;
+    const summary = await runOutbox({ client, provider, now: nowArg, baseUrl, secret, bale });
     for (const [seller, c] of Object.entries(summary)) {
-      console.log(`${seller}: claimed ${c.claimed}, sent ${c.sent}, retry ${c.retry}, failed ${c.failed}, skipped ${c.skipped}, questions ${c.feedback ?? 0}, errors ${c.errors} (${provider.name})`);
+      console.log(`${seller}: claimed ${c.claimed}, sent ${c.sent}, retry ${c.retry}, failed ${c.failed}, skipped ${c.skipped}, questions ${c.feedback ?? 0}, by Bale ${c.bale ?? 0}, errors ${c.errors} (${provider.name})`);
     }
   } finally {
     await client.end();

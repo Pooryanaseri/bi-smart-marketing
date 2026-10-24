@@ -46,6 +46,7 @@
     "job:score-models": "node --env-file-if-exists=.env.local scripts/jobs/score-models.mjs",
     "worker": "node --env-file-if-exists=.env.local scripts/worker.mjs",
     "worker:once": "node --env-file-if-exists=.env.local scripts/worker.mjs --once",
+    "deploy:check": "node --env-file-if-exists=.env.local scripts/deploy-check.mjs",
     "job:accounting-autopilot": "node --env-file-if-exists=.env.local scripts/jobs/accounting-autopilot.mjs",
     "job:reports": "node --env-file-if-exists=.env.local scripts/jobs/refresh-reports.mjs",
     "job:calibrate": "node --env-file-if-exists=.env.local scripts/jobs/calibrate-settings.mjs",

@@ -29,6 +29,7 @@
   - روی سرور: `npm run worker` (با `JOBS_DATABASE_URL` نقش `app_jobs`) زیر systemd.
   - روی سکویی که فقط cron دارد: `npm run worker:once` هر دقیقه.
   - Vercel فرایند همیشه‌روشن ندارد؛ worker را روی یک سرور کوچک یا سرویس کانتینری اجرا کنید.
+  - میزبانی مدیریت‌شده (Render، GitHub Actions هر ۱۰ دقیقه با `WORKER_TICK_MINUTES=10`، یا میزبان ایرانی): `docs/deploy.md`.
 
 ## راه‌اندازی یک‌مرحله‌ای با Docker (`deploy/worker`)
 

@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 // Open to an uptime monitor without login, so a flood must not take the pool's connections:
 // one database ping per 5 seconds at most, shared by concurrent requests.
-type Ping = { ok: boolean; ms: number; worker?: { minutes_since: number | null; failing: string[] } };
+type Ping = { ok: boolean; ms: number; worker?: { minutes_since: number | null; failing: string[]; stale_after?: number } };
 let last: { at: number; result: Promise<Ping> } | null = null;
 
 // once the built-in scheduler (npm run worker) has run, a worker silent for longer than this is an outage:
@@ -32,7 +32,8 @@ export async function GET() {
   const headers = { 'cache-control': 'no-store' };
   if (!r.ok) return NextResponse.json({ ok: false, db: false }, { status: 503, headers });
   const m = r.worker?.minutes_since;
-  const workerOk = m === null || m === undefined || m <= WORKER_STALE_MIN;
+  // 0114: a worker started every few minutes by an outside timer stays ok for 3 of its intervals
+  const workerOk = m === null || m === undefined || m <= Math.max(WORKER_STALE_MIN, Number(r.worker?.stale_after ?? 0));
   const worker = r.worker ? { ok: workerOk, minutes_since: m, failing: r.worker.failing } : undefined;
   return NextResponse.json({ ok: workerOk, db: true, ms: r.ms, worker }, { status: workerOk ? 200 : 503, headers });
 }

@@ -85,7 +85,7 @@ export async function pingDatabase(): Promise<boolean> {
 }
 
 /** The built-in scheduler's heartbeat (0068): minutes since its last beat (null = never ran) and jobs failing in 24 h. */
-export async function schedulerHeartbeat(): Promise<{ minutes_since: number | null; failing: string[] }> {
+export async function schedulerHeartbeat(): Promise<{ minutes_since: number | null; failing: string[]; stale_after?: number }> {
   const client = await connect();
   try { return (await client.query('SELECT public.scheduler_heartbeat() AS h')).rows[0].h; } finally { client.release(); }
 }

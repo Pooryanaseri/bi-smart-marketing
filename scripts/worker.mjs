@@ -144,7 +144,8 @@ async function runJob(client, spec, slot) {
  * running twice, so the minute jobs and the heartbeat go on during a long nightly run.
  */
 export async function tick(client, at = new Date(), timetable = TIMETABLE) {
-  await asWorker(client, "SELECT public.scheduler_finish('_worker', 'heartbeat', true, 0, NULL)");
+  // the heartbeat says how often ticks come (0114): a worker started every N minutes by an outside timer is not "stopped"
+  await asWorker(client, "SELECT public.scheduler_finish('_worker', 'heartbeat', true, 0, $1)", [`tick:${tickMinutes()}`]);
   const ran = [];
   for (const spec of timetable) {
     if (stopping) break;
@@ -154,6 +155,12 @@ export async function tick(client, at = new Date(), timetable = TIMETABLE) {
     if (ok !== null) ran.push({ job: spec.job, ok });
   }
   return ran;
+}
+
+/** Minutes between ticks: 1 for the long-running worker; WORKER_TICK_MINUTES (1-120) when an outside timer runs --once. */
+export function tickMinutes(env = process.env, once = process.argv.includes('--once')) {
+  const n = Number(env.WORKER_TICK_MINUTES);
+  return once && Number.isInteger(n) && n >= 1 && n <= 120 ? n : 1;
 }
 
 const MAX_TICKS = 4;   // ticks in flight at most (a database that hangs must not pile them up)
@@ -181,7 +188,9 @@ async function health() {
     const hb = await asWorker(client, 'SELECT public.scheduler_heartbeat() AS h');
     const m = hb.h.minutes_since;
     console.log(`worker heartbeat: ${m === null ? 'never' : `${m} min ago`}${hb.h.failing.length ? `; failing: ${hb.h.failing.join(', ')}` : ''}`);
-    return m !== null && Number(m) <= 3;
+    // 3 minutes for the long-running worker; a worker started by an outside timer every N minutes: its 3N + 5 less the 5
+    const limit = Number(hb.h.stale_after ?? 15) > 15 ? Number(hb.h.stale_after) - 5 : 3;
+    return m !== null && Number(m) <= limit;
   } finally {
     await client.end();
   }

@@ -1,0 +1,34 @@
+# Render Blueprint (docs/deploy.md, option "managed worker"): the background worker as an always-on container from
+# deploy/worker/Dockerfile, restarted by Render when it stops. Render → New → Blueprint → this repository.
+# Secrets marked sync: false are asked for once in Render's dashboard and never stored in the repository.
+services:
+  - type: worker
+    name: bi-smart-marketing-worker
+    runtime: docker
+    dockerfilePath: ./deploy/worker/Dockerfile
+    dockerContext: .
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: JOBS_DATABASE_URL
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: OPT_OUT_SECRET
+        sync: false
+      - key: SMS_PROVIDER
+        value: kavenegar
+      - key: KAVENEGAR_API_KEY
+        sync: false
+      - key: KAVENEGAR_SENDER
+        sync: false
+      - key: MESSAGING_ENABLED
+        value: "false"
+      - key: OWNER_NOTIFICATIONS_ENABLED
+        value: "false"
+      - key: SHOP_WEBHOOKS_ENABLED
+        value: "false"
+      - key: COMPETITOR_CRAWLER_ENABLED
+        value: "false"
+      - key: OPS_ALERT_WEBHOOK_URL
+        sync: false

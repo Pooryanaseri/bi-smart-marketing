@@ -57,6 +57,22 @@ export async function alertOwner(client, sellerId, now, { provider, baseUrl }) {
   return { sent: r.ok, checks: claim.checks, error: r.error };
 }
 
+/**
+ * The SMS panel's credit (0114), read once per run for the whole platform and recorded for ops_health's 'sms_credit'.
+ * Nothing when the provider cannot tell its balance (sandbox, an http panel without a balance URL).
+ */
+export async function recordSmsCredit(client, provider) {
+  if (typeof provider?.balance !== 'function') return null;
+  const b = await provider.balance();
+  await client.query('BEGIN');
+  try {
+    await client.query('SET LOCAL ROLE app_worker');
+    await client.query('SELECT public.record_sms_credit($1, $2, $3)', [provider.name, b.ok ? b.creditToman : null, b.ok ? null : b.error]);
+    await client.query('COMMIT');
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+  return b;
+}
+
 export async function postWebhook(url, text, fetchImpl = fetch) {
   const u = new URL(url);
   if (u.protocol !== 'https:') throw new Error('OPS_ALERT_WEBHOOK_URL must be https');
@@ -74,6 +90,10 @@ async function main() {
   if (owners && !process.env.APP_BASE_URL) console.error('owner alerts: APP_BASE_URL is required (the link in the SMS); none sent');
   const provider = owners && process.env.APP_BASE_URL ? providerFromEnv(process.env, { purpose: 'service' }) : null;
   try {
+    if (process.env.MESSAGING_ENABLED === 'true' || owners) {
+      const credit = await recordSmsCredit(client, providerFromEnv(process.env)).catch((e) => ({ ok: false, error: e.message }));
+      if (credit) console.log(credit.ok ? `SMS credit: ${credit.creditToman} toman` : `SMS credit: not readable (${credit.error})`);
+    }
     for (const s of await activeSellers(client)) {
       await client.query('BEGIN');
       try {

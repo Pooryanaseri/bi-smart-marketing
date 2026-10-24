@@ -1,0 +1,31 @@
+# Apply new migrations to the production database from GitHub, without tools on anyone's computer (docs/deploy.md).
+# Manual only, behind the "production" environment (add required reviewers there). Each migration has its Down
+# section and the runner records what it applied (GR-10); the RLS audit runs after.
+name: migrate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Pending migrations
+        run: node scripts/migrate.mjs status || true
+      - name: Apply
+        run: node scripts/migrate.mjs up
+      - name: Every tenant table keeps its RLS
+        run: node scripts/audit-rls.mjs

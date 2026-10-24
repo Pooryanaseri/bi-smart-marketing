@@ -48,6 +48,18 @@ export function kavenegarProvider({ apiKey, sender, fetchImpl = fetch, baseUrl =
         return { ok: false, error: `kavenegar: ${e.message}` };
       }
     },
+    /** The panel's remaining credit (account/info.json, in rial) in toman; never throws, never echoes the key. */
+    async balance() {
+      try {
+        const res = await fetchImpl(`${baseUrl}/${encodeURIComponent(apiKey)}/account/info.json`, { signal: AbortSignal.timeout(15_000) });
+        const json = await res.json().catch(() => null);
+        const rial = Number(json?.entries?.remaincredit);
+        if (res.ok && json?.return?.status === 200 && Number.isFinite(rial)) return { ok: true, creditToman: Math.floor(rial / 10) };
+        return { ok: false, error: `kavenegar: HTTP ${res.status}, status ${json?.return?.status ?? 'n/a'}` };
+      } catch (e) {
+        return { ok: false, error: `kavenegar: ${e.name === 'TimeoutError' ? 'timeout' : 'unreachable'}` };
+      }
+    },
   };
 }
 
@@ -63,9 +75,12 @@ const pick = (obj, dotted) => String(dotted).split('.').reduce((o, k) => (o == n
  *   SMS_HTTP_ID_PATH        dotted path of the message id in the JSON reply (required)
  *   SMS_HTTP_OK_PATH / SMS_HTTP_OK_VALUE         optional extra success check
  *   SMS_HTTP_SENDER         sender line for {from}
+ *   SMS_HTTP_BALANCE_URL / SMS_HTTP_BALANCE_PATH / SMS_HTTP_BALANCE_UNIT (rial | toman, default rial)
+ *                           optional: GET (same auth header) and where the remaining credit is, for the low-credit warning
  * Errors never contain the auth value or the message text.
  */
-export function httpProvider({ url, bodyTemplate, authHeader, authValue, idPath, okPath, okValue, sender = '', fetchImpl = fetch }) {
+export function httpProvider({ url, bodyTemplate, authHeader, authValue, idPath, okPath, okValue, sender = '', fetchImpl = fetch,
+  balanceUrl, balancePath, balanceUnit = 'rial' }) {
   if (!url) throw new Error('SMS_HTTP_URL is required for the http provider');
   const u = new URL(url);
   if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw new Error('SMS_HTTP_URL must use https');
@@ -95,6 +110,22 @@ export function httpProvider({ url, bodyTemplate, authHeader, authValue, idPath,
         return { ok: false, error: `http: ${e.name === 'TimeoutError' ? 'timeout' : e.message}` };
       }
     },
+    // the remaining credit, only when the panel's balance endpoint is configured
+    ...(balanceUrl && balancePath ? { async balance() {
+      const b = new URL(balanceUrl);
+      if (b.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(b.hostname)) return { ok: false, error: 'http: SMS_HTTP_BALANCE_URL must use https' };
+      const headers = { accept: 'application/json' };
+      if (authHeader && authValue) headers[authHeader] = authValue;
+      try {
+        const res = await fetchImpl(b.toString(), { headers, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+        const json = await res.json().catch(() => null);
+        const v = Number(json ? pick(json, balancePath) : NaN);
+        if (res.ok && Number.isFinite(v)) return { ok: true, creditToman: Math.floor(balanceUnit === 'toman' ? v : v / 10) };
+        return { ok: false, error: `http: balance HTTP ${res.status}` };
+      } catch (e) {
+        return { ok: false, error: `http: balance ${e.name === 'TimeoutError' ? 'timeout' : 'unreachable'}` };
+      }
+    } } : {}),
   };
 }
 
@@ -112,7 +143,8 @@ export function providerFromEnv(env = process.env, { purpose = 'marketing', fetc
   if (name === 'http') {
     return httpProvider({ url: env.SMS_HTTP_URL, bodyTemplate: env.SMS_HTTP_BODY_TEMPLATE, authHeader: env.SMS_HTTP_AUTH_HEADER,
       authValue: env.SMS_HTTP_AUTH_VALUE, idPath: env.SMS_HTTP_ID_PATH, okPath: env.SMS_HTTP_OK_PATH, okValue: env.SMS_HTTP_OK_VALUE,
-      sender: service ?? env.SMS_HTTP_SENDER, fetchImpl });
+      sender: service ?? env.SMS_HTTP_SENDER, fetchImpl,
+      balanceUrl: env.SMS_HTTP_BALANCE_URL, balancePath: env.SMS_HTTP_BALANCE_PATH, balanceUnit: env.SMS_HTTP_BALANCE_UNIT === 'toman' ? 'toman' : 'rial' });
   }
   throw new Error(`unknown SMS_PROVIDER: ${name}`);
 }

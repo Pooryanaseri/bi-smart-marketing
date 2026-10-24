@@ -1,0 +1,62 @@
+# The background worker without a server of your own (docs/deploy.md, option "GitHub"): every 10 minutes GitHub
+# starts one tick (scripts/worker.mjs --once). Off until the repository variable WORKER_ENABLED is "true".
+# Secrets: Settings → Secrets and variables → Actions. A long nightly run delays the next ticks; the claims in the
+# database keep every job to one run per slot.
+name: worker
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tick:
+    if: ${{ vars.WORKER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      NODE_ENV: production
+      WORKER_TICK_MINUTES: '10'
+      JOBS_DATABASE_URL: ${{ secrets.JOBS_DATABASE_URL }}
+      APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+      MESSAGING_ENABLED: ${{ vars.MESSAGING_ENABLED }}
+      OWNER_NOTIFICATIONS_ENABLED: ${{ vars.OWNER_NOTIFICATIONS_ENABLED }}
+      SHOP_WEBHOOKS_ENABLED: ${{ vars.SHOP_WEBHOOKS_ENABLED }}
+      COMPETITOR_CRAWLER_ENABLED: ${{ vars.COMPETITOR_CRAWLER_ENABLED }}
+      BALE_ENABLED: ${{ vars.BALE_ENABLED }}
+      SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+      KAVENEGAR_API_KEY: ${{ secrets.KAVENEGAR_API_KEY }}
+      KAVENEGAR_SENDER: ${{ vars.KAVENEGAR_SENDER }}
+      SMS_SERVICE_SENDER: ${{ vars.SMS_SERVICE_SENDER }}
+      SMS_HTTP_URL: ${{ vars.SMS_HTTP_URL }}
+      SMS_HTTP_BODY_TEMPLATE: ${{ vars.SMS_HTTP_BODY_TEMPLATE }}
+      SMS_HTTP_AUTH_HEADER: ${{ vars.SMS_HTTP_AUTH_HEADER }}
+      SMS_HTTP_AUTH_VALUE: ${{ secrets.SMS_HTTP_AUTH_VALUE }}
+      SMS_HTTP_ID_PATH: ${{ vars.SMS_HTTP_ID_PATH }}
+      SMS_HTTP_OK_PATH: ${{ vars.SMS_HTTP_OK_PATH }}
+      SMS_HTTP_OK_VALUE: ${{ vars.SMS_HTTP_OK_VALUE }}
+      SMS_HTTP_SENDER: ${{ vars.SMS_HTTP_SENDER }}
+      SMS_HTTP_BALANCE_URL: ${{ vars.SMS_HTTP_BALANCE_URL }}
+      SMS_HTTP_BALANCE_PATH: ${{ vars.SMS_HTTP_BALANCE_PATH }}
+      SMS_HTTP_BALANCE_UNIT: ${{ vars.SMS_HTTP_BALANCE_UNIT }}
+      SMS_OPT_OUT_KEYWORD: ${{ vars.SMS_OPT_OUT_KEYWORD }}
+      OPT_OUT_SECRET: ${{ secrets.OPT_OUT_SECRET }}
+      BALE_BOT_TOKEN: ${{ secrets.BALE_BOT_TOKEN }}
+      SHOP_WEBHOOK_MASTER_KEY: ${{ secrets.SHOP_WEBHOOK_MASTER_KEY }}
+      OPS_ALERT_WEBHOOK_URL: ${{ secrets.OPS_ALERT_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: One tick of the scheduler
+        run: node scripts/worker.mjs --once

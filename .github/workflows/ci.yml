@@ -196,6 +196,18 @@ jobs:
       - name: REST API v1 end to end (built app over HTTP; runtime login, random JWT secret)
         run: npm run test:api
 
+  web-image:
+    name: web container image builds (docs/deploy.md, option C)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build deploy/web/Dockerfile
+        run: docker build -f deploy/web/Dockerfile -t bi-smart-marketing-web:ci .
+      - name: The image holds the build, no sources, tests or secrets, and runs as non-root
+        run: |
+          docker run --rm bi-smart-marketing-web:ci sh -c 'test -d .next && ! test -d app && ! test -d tests && ! ls -a | grep -q "^\.env" && test "$(id -u)" != 0'
+
   worker-image:
     name: worker container image builds
     runs-on: ubuntu-latest

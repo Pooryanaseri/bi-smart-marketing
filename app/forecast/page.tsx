@@ -3,10 +3,11 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
+import { parseAmount } from '@/modules/wallet';
 import {
-  type BacktestRow, choiceFa, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getRestockSignals, getSeasonalProfile, getWeekly,
-  METHOD_FA, SEASON_FA, SIGNAL_FA,
+  type BacktestRow, choiceFa, getBuyPlan, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getRestockSignals, getSeasonalProfile, getWeekly,
+  METHOD_FA, NO_AHEAD_FA, SEASON_FA, SIGNAL_FA,
 } from '@/modules/forecast';
 
 export const dynamic = 'force-dynamic';
@@ -61,15 +62,20 @@ function BacktestTable({ rows, label }: { rows: BacktestRow[]; label: (b: Backte
 const METRIC_FA: Record<string, string> = { revenue: 'درآمد', net_profit: 'سود خالص', units: 'تعداد' };
 
 /** Sales forecast (PDF §21), restock signal and seasonal analysis (PDF §6). */
-export default async function ForecastPage() {
+export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ cash?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
+  const rawCash = (await searchParams).cash?.trim() ?? '';
+  const cashN = rawCash ? parseAmount(rawCash) : NaN;
+  const cash = Number.isFinite(cashN) && cashN > 0 ? cashN : null;
   const d = await withTenant(claims, async (db) => ({
     run: await getLatestForecast(db, asOf), actual: await getWeekly(db, asOf, 'seller', 'revenue', 26), names: await getNames(db),
     restock: await getRestockSignals(db, asOf), seasons: await getSeasonalProfile(db, asOf), events: await getEventEffect(db, asOf),
-    accuracy: await getForecastAccuracy(db, asOf),
+    accuracy: await getForecastAccuracy(db, asOf), buy: await getBuyPlan(db, asOf, cash),
   }));
+  const buyIn = d.buy.filter((l) => l.in_cash_limit);
+  const why = d.buy.find((l) => l.ahead_qty === 0 && l.evidence.no_ahead_reason)?.evidence.no_ahead_reason ?? null;
   const run = d.run;
   const sellerF = (m: string) => run?.forecasts.filter((f) => f.scope === 'seller' && f.metric === m) ?? [];
   const rev = sellerF('revenue'), profit = sellerF('net_profit'), units = sellerF('units');
@@ -89,6 +95,42 @@ export default async function ForecastPage() {
         </div>
         <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
+
+
+      <section className="section" aria-labelledby="buy-h">
+        <div className="section-head"><h2 id="buy-h">برنامه خرید این هفته</h2>
+          <span className="muted">{d.buy.length ? `${faInt(buyIn.length)} قلم · ${faTomanCompact(buyIn.reduce((t, l) => t + l.cash_needed, 0))}${cash ? ` از ${faTomanCompact(cash)}` : ''} · صرفه‌جویی خرید جلوتر ${faTomanCompact(buyIn.reduce((t, l) => t + l.expected_saving, 0))}` : 'خریدی لازم نیست'}</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <form method="get" className="inline-form">
+            <label htmlFor="cash">نقدینگی این هفته برای خرید (تومان؛ خالی = بدون سقف)</label>
+            <input id="cash" name="cash" inputMode="numeric" defaultValue={rawCash} style={{ inlineSize: 160 }} />
+            <button type="submit" className="btn">حساب کن</button>
+          </form>
+          {d.buy.length > 0 && (
+            <div className="table-wrap"><table>
+              <thead><tr><th scope="col">کالا</th><th scope="col">موجودی</th><th scope="col">فروش هفتگی</th><th scope="col">لازم</th><th scope="col">خرید جلوتر</th><th scope="col">پول لازم</th><th scope="col">صرفه‌جویی</th><th scope="col">در سقف</th></tr></thead>
+              <tbody>{d.buy.map((l) => (
+                <tr key={l.product_id}>
+                  <td>{l.product_name} <bdi dir="ltr" className="muted">{l.sku}</bdi></td>
+                  <td>{faInt(l.on_hand)}{l.cover_weeks != null && <div className="muted">{faDec(l.cover_weeks)} هفته</div>}</td>
+                  <td>{faDec(l.weekly_demand)} <span className="muted">({l.demand_source === 'forecast' ? 'پیش‌بینی' : 'سرعت فروش'})</span></td>
+                  <td>{faInt(l.need_qty)}</td>
+                  <td>{l.ahead_qty ? <>{faInt(l.ahead_qty)} <span className="muted">({faInt(l.ahead_months)} ماه)</span></> : '—'}</td>
+                  <td>{faToman(l.cash_needed)}</td>
+                  <td>{l.expected_saving ? faTomanCompact(l.expected_saving) : '—'}</td>
+                  <td>{l.in_cash_limit ? 'بله' : 'نه'}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+          <p className="muted" style={{ margin: 0 }}>
+            «لازم» موجودی را به پوشش {faInt(d.buy[0]?.evidence.cover_days ?? 14)} روز به‌اضافه {faInt(d.buy[0]?.evidence.lead_days ?? 7)} روز زمان رسیدن کالا می‌رساند.
+            «خرید جلوتر» یک یا دو ماه فروش است، فقط وقتی قیمت‌های خود فروشگاه (شاخص قیمت) ماهانه تندتر از هزینه نگهداری موجودی بالا می‌روند، فروش رو به کاهش نیست و کالا کم‌فروش یا راکد نیست.
+            با سقف نقدینگی، اول همه «لازم»ها (کم‌پوشش‌ترها اول) و بعد خرید جلوتر با بیشترین صرفه‌جویی به‌ازای هر تومان.
+            {why && <> اکنون خرید جلوتر پیشنهاد نمی‌شود: {NO_AHEAD_FA[why] ?? why}.</>} هیچ سفارشی خودکار ثبت نمی‌شود.
+          </p>
+        </div></div>
+      </section>
 
       {!run ? (
         <p className="notice">Job هفتگی پیش‌بینی (<bdi dir="ltr">npm run job:forecast-sales</bdi>) هنوز اجرا نشده است.</p>

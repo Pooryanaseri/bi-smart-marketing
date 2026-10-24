@@ -48,3 +48,25 @@ export async function setHoldoutPct(db: PoolClient, pct: number) {
   const { rowCount } = await db.query('UPDATE public.messaging_settings SET global_holdout_pct = $1', [pct]);
   if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد.');
 }
+
+/** Measured incremental net profit per kind of action (migration 0107). */
+export interface ScoreRow {
+  kind: string; campaigns: number; measured: number; positive: number; not_positive: number; too_small: number;
+  incremental_net_profit: number | null; low_95: number | null; high_95: number | null; cost: number; treated: number;
+  verdict: 'pays' | 'loses' | 'unclear' | 'not_measured'; enabled: boolean; switch_note: string | null;
+}
+
+export async function getScoreboard(db: PoolClient, days = 365): Promise<ScoreRow[]> {
+  return (await db.query(`SELECT kind, campaigns, measured, positive, not_positive, too_small,
+      incremental_net_profit::float8 AS incremental_net_profit, low_95::float8 AS low_95, high_95::float8 AS high_95, cost::float8 AS cost,
+      treated, verdict, enabled, switch_note FROM public.action_scoreboard($1)`, [days])).rows;
+}
+
+export const SCORE_VERDICT_FA: Record<ScoreRow['verdict'], string> = {
+  pays: 'سود داده', loses: 'سود نداده', unclear: 'هنوز معلوم نیست', not_measured: 'سنجیده نشده',
+};
+
+/** Owner: switch a kind of action off (a reason is required) or on again; the function checks the role. */
+export async function setActionKind(db: PoolClient, kind: string, enabled: boolean, note: string | null) {
+  await db.query('SELECT public.set_action_kind($1, $2, $3)', [kind, enabled, note]);
+}

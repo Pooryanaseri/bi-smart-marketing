@@ -12,7 +12,7 @@ import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
 import { redeemPoints } from '@/modules/loyalty';
 import { decideReferral, inviteReferral } from '@/modules/referral';
 import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
-import { decideCorrection, setHoldoutPct } from '@/modules/uplift';
+import { decideCorrection, setActionKind, setHoldoutPct } from '@/modules/uplift';
 import { addCompetitorSite, disableCrawler, getConnectors, recordPrice, setConnector, setConnectorConfig, siteForUrl, trackProduct } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 import { productIdBySku as pricingProductBySku, setReplacementCost } from '@/modules/pricing';
@@ -336,6 +336,21 @@ async function birthdayAction_(formData: FormData) {
   await withTenant(claims, (db) => setBirthdayEnabled(db, formData.get('on') === 'on', pct));
   revalidatePath('/settings');
   redirect('/settings#bday-h');
+}
+
+/** Owner: a kind of action off (with a reason) or on again, from its measured profit (migration 0107). */
+async function actionKindAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نوع اقدام را خاموش یا روشن می‌کند.');
+  const kind = String(formData.get('kind') ?? '');
+  const enabled = String(formData.get('op') ?? '') === 'on';
+  const note = String(formData.get('note') ?? '').trim().slice(0, 500) || null;
+  if (!/^[a-z][a-z_]{2,40}$/.test(kind)) throw new Error('درخواست نامعتبر');
+  if (!enabled && !note) throw new Error('خاموش کردن دلیل لازم دارد.');
+  await withTenant(claims, (db) => setActionKind(db, kind, enabled, note));
+  revalidatePath('/uplift');
+  backToToday(formData);
+  redirect('/uplift#score-h');
 }
 
 /** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
@@ -724,6 +739,7 @@ export async function decideCalibrationAction(formData: FormData) { return guard
 export async function clickUrlAction(formData: FormData) { return guarded(() => clickUrlAction_(formData)); }
 export async function inflationAdjustAction(formData: FormData) { return guarded(() => inflationAdjustAction_(formData)); }
 export async function replacementCostAction(formData: FormData) { return guarded(() => replacementCostAction_(formData)); }
+export async function actionKindAction(formData: FormData) { return guarded(() => actionKindAction_(formData)); }
 export async function clearSmsUndeliverableAction(formData: FormData) { return guarded(() => clearSmsUndeliverableAction_(formData)); }
 export async function feedbackSettingsAction(formData: FormData) { return guarded(() => feedbackSettingsAction_(formData)); }
 export async function balePreferredAction(formData: FormData) { return guarded(() => balePreferredAction_(formData)); }

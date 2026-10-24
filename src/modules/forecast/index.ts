@@ -64,3 +64,24 @@ export function choiceFa(chosen: BacktestRow, all: BacktestRow[]): string {
   }
   return `${METHOD_FA[chosen.method]} در آزمون گذشته خطای ${pct(chosen.wape)} داشت در برابر ${pct(ma?.wape)} میانگین متحرک.`;
 }
+
+/** What to buy this week, and when buying ahead pays (migration 0109). Nothing is ordered. */
+export interface BuyLine {
+  product_id: string; sku: string; product_name: string; on_hand: number; weekly_demand: number; demand_source: 'forecast' | 'velocity';
+  cover_weeks: number | null; need_qty: number; ahead_qty: number; ahead_months: number; unit_cost: number; cash_needed: number;
+  expected_saving: number; in_cash_limit: boolean; reason: 'need' | 'buy_ahead' | 'need_and_ahead';
+  evidence: { monthly_price_rise: number | null; holding_cost_month: number | null; no_ahead_reason: string | null; cover_days: number; lead_days: number };
+}
+
+export async function getBuyPlan(db: PoolClient, asOf: string, cash: number | null): Promise<BuyLine[]> {
+  return (await db.query(`SELECT product_id, sku, product_name, on_hand, weekly_demand::float8 AS weekly_demand, demand_source,
+      cover_weeks::float8 AS cover_weeks, need_qty, ahead_qty, ahead_months, unit_cost::float8 AS unit_cost, cash_needed::float8 AS cash_needed,
+      expected_saving::float8 AS expected_saving, in_cash_limit, reason, evidence FROM public.buy_plan($1::date, $2)`, [asOf, cash])).rows;
+}
+
+export const NO_AHEAD_FA: Record<string, string> = {
+  holding_cost_not_entered: 'هزینه نگهداری موجودی در تنظیمات وارد نشده؛ بدون آن خرید جلوتر سنجیده نمی‌شود',
+  no_price_index: 'شاخص قیمت فروشگاه هنوز تغییری نشان نمی‌دهد',
+  demand_falling: 'فروش رو به کاهش است', slow_seller: 'کم‌فروش است',
+  prices_not_rising_faster_than_holding: 'قیمت‌ها تندتر از هزینه نگهداری بالا نمی‌روند',
+};

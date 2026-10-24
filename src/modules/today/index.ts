@@ -85,6 +85,11 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   const budget = (await db.query('SELECT public.marketing_budget_status(now()) AS r')).rows[0]?.r;
   if (budget?.budget != null && Number(budget.remaining) <= 0) items.push({ kind: 'alert', id: 'budget', title: 'بودجه ماهانه بازاریابی تمام شده است',
     link: '/settings#budget-h', decidable: false, expectedProfit: null, detail: 'پیشنهادهای تأییدشده تا ماه بعد یا افزایش بودجه منتظر می‌مانند.' });
+  // a kind of action that measured as losing money and is still on (0107)
+  const losing = (await db.query("SELECT kind FROM public.action_scoreboard(365) WHERE verdict = 'loses' AND enabled AND kind NOT LIKE 'manual\\_%'")).rows;
+  if (losing.length) items.push({ kind: 'alert', id: 'scoreboard', link: '/uplift#score-h', decidable: false, expectedProfit: null,
+    title: `${faInt(losing.length)} نوع اقدام با گروه کنترل سود نداده و هنوز روشن است`,
+    detail: 'در کارنامه سود ببینید و اگر دلیلش را می‌دانید خاموشش کنید.' });
   // unhappy customers in the last 7 days (0100): a call before they leave
   const low = (await db.query(`SELECT f.customer_id, f.score, f.comment,
       coalesce(nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), ''), cu.code) AS customer

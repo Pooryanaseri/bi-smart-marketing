@@ -5,9 +5,10 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faSigned, faTomanCompact } from '@/lib/format';
-import { decideCorrectionAction, holdoutAction } from '../actions';
+import { actionKindAction, decideCorrectionAction, holdoutAction } from '../actions';
+import { TYPE_LABEL } from '@/modules/suggestions';
 import {
-  DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getUplift, stratumFa, VERDICT_FA,
+  DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getScoreboard, getUplift, SCORE_VERDICT_FA, stratumFa, VERDICT_FA,
 } from '@/modules/uplift';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
   const d = await withTenant(claims, async (db) => ({
     overall: (await getUplift(db, asOf, 'overall'))[0], rows: await getUplift(db, asOf, dim),
     exp: await getExpectationVsRealized(db, asOf), corr: await getCorrections(db), hold: await getHoldoutEffect(db, asOf, 30),
+    score: await getScoreboard(db),
   }));
   const o = d.overall;
   // a headline number only when the effect is established (both bounds above zero); otherwise it is an estimate
@@ -39,6 +41,37 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         </div>
         <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
+
+      <section className="section" aria-labelledby="score-h">
+        <div className="section-head"><h2 id="score-h">کارنامه سود هر نوع اقدام</h2><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></div>
+        {d.score.length === 0 ? <p className="notice">هنوز کمپینی سنجیده نشده است. هر کمپین پس از پایان پنجره سنجش اینجا می‌آید.</p> : (
+          <div className="card"><div className="table-wrap"><table>
+            <thead><tr><th>نوع اقدام</th><th className="num">کمپین سنجیده</th><th className="num">سود خالص افزایشی (بازه ۹۵٪)</th><th className="num">هزینه</th><th>نتیجه</th><th>وضعیت</th></tr></thead>
+            <tbody>{d.score.map((r) => (
+              <tr key={r.kind}>
+                <td>{TYPE_LABEL[r.kind] ?? (r.kind.startsWith('manual_') ? `کمپین دستی (${r.kind.slice(7)})` : r.kind)}</td>
+                <td className="num">{faInt(r.positive + r.not_positive)} از {faInt(r.campaigns)}{r.too_small ? <div className="muted">{faInt(r.too_small)} کوچک</div> : null}</td>
+                <td className="num">{r.incremental_net_profit == null ? '—' : <>{faTomanCompact(r.incremental_net_profit)}<div className="muted">{faTomanCompact(r.low_95)} تا {faTomanCompact(r.high_95)}</div></>}</td>
+                <td className="num">{faTomanCompact(r.cost)}</td>
+                <td><span className={`badge ${r.verdict === 'pays' ? 'success' : r.verdict === 'loses' ? 'danger' : 'neutral'}`}>{SCORE_VERDICT_FA[r.verdict]}</span></td>
+                <td className="wrap">{r.kind.startsWith('manual_') ? '—' : r.enabled ? (owner ? (
+                  <form action={actionKindAction} className="inline-form">
+                    <input type="hidden" name="kind" value={r.kind} /><input type="hidden" name="op" value="off" />
+                    <input name="note" placeholder="دلیل خاموش کردن" aria-label={`دلیل خاموش کردن ${r.kind}`} required={false} />
+                    <button type="submit" className="btn">خاموش کن</button>
+                  </form>) : 'روشن') : (
+                  <>خاموش{r.switch_note && <div className="muted">{r.switch_note}</div>}
+                    {owner && <form action={actionKindAction}><input type="hidden" name="kind" value={r.kind} /><input type="hidden" name="op" value="on" />
+                      <button type="submit" className="btn">روشن کن</button></form>}</>)}</td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        )}
+        <p className="muted">
+          «سود داده» یعنی حتی پایین بازه ۹۵٪ جمع کمپین‌ها بالای صفر است؛ «سود نداده» یعنی بالای بازه زیر صفر است، یا سه کمپین یا بیشتر هیچ‌کدام مثبت نبوده‌اند.
+          هیچ نوعی خودکار خاموش نمی‌شود؛ پیشنهادهای نوع خاموش‌شده دیگر فرستاده نمی‌شوند تا دوباره روشنش کنید. کمپین با گروه کوچک‌تر از حداقل («کوچک») در جمع نیست.
+        </p>
+      </section>
 
       <section className="section" aria-labelledby="ov-h">
         <div className="section-head"><h2 id="ov-h">همه کمپین‌ها</h2><span><Help term="uplift" /> <Help term="ci95" /></span></div>

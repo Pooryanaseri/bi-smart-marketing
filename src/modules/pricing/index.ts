@@ -66,3 +66,32 @@ export async function setReplacementCost(db: PoolClient, productId: string, cost
 export async function productIdBySku(db: PoolClient, sku: string): Promise<string | null> {
   return (await db.query('SELECT id FROM public.products WHERE sku = $1', [sku])).rows[0]?.id ?? null;
 }
+
+/** Price rises that pay by the measured response to price (migration 0108); nothing is repriced. */
+export interface PriceRise {
+  product_id: string; sku: string; product_name: string; price: number; cost: number; weekly_units: number; source: string;
+  competitor_median: number | null; proposed_price: number | null; step_pct: number | null; delta_np_per_week: number | null;
+  worst_case_np_per_week: number | null; reason: 'below_cost' | 'raise_pays' | 'test_small_step' | 'keep';
+}
+
+export async function getPriceRises(db: PoolClient, asOf: string): Promise<PriceRise[]> {
+  return (await db.query(`SELECT product_id, sku, product_name, price::float8 AS price, cost::float8 AS cost, weekly_units::float8 AS weekly_units,
+      source, competitor_median::float8 AS competitor_median, proposed_price::float8 AS proposed_price, step_pct::float8 AS step_pct,
+      delta_np_per_week::float8 AS delta_np_per_week, worst_case_np_per_week::float8 AS worst_case_np_per_week, reason
+    FROM public.price_increase_suggestions($1::date)`, [asOf])).rows;
+}
+
+/** What each price change did, against the other products (0108). Owner only (reads the audit log). */
+export interface PriceChangeResult {
+  product_id: string; sku: string; product_name: string; changed_at: string; old_price: number; new_price: number;
+  units_per_day_before: number; units_per_day_after: number; units_effect_pct: number | null;
+  profit_per_day_before: number; profit_per_day_after: number; profit_effect_per_day: number; verdict: 'too_few_sales' | 'more_profit' | 'less_profit';
+}
+
+export async function getPriceChangeResults(db: PoolClient, asOf: string): Promise<PriceChangeResult[]> {
+  return (await db.query(`SELECT product_id, sku, product_name, changed_at::text, old_price::float8 AS old_price, new_price::float8 AS new_price,
+      units_per_day_before::float8 AS units_per_day_before, units_per_day_after::float8 AS units_per_day_after,
+      units_effect_pct::float8 AS units_effect_pct, profit_per_day_before::float8 AS profit_per_day_before,
+      profit_per_day_after::float8 AS profit_per_day_after, profit_effect_per_day::float8 AS profit_effect_per_day, verdict
+    FROM public.price_change_results($1::date)`, [asOf])).rows;
+}

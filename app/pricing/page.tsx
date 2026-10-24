@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { replacementCostAction } from '../actions';
-import { getDiscountResponse, getFreeShipping, getLaggingPrices, getMarkdownPlans, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
+import { getDiscountResponse, getFreeShipping, getLaggingPrices, getMarkdownPlans, getPriceChangeResults, getPriceRises, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,9 +31,10 @@ export default async function PricingPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const { resp, plans, ship, lag } = await withTenant(claims, async (db) => ({
+  const { resp, plans, ship, lag, rises, changes } = await withTenant(claims, async (db) => ({
     resp: await getDiscountResponse(db, asOf), plans: await getMarkdownPlans(db, asOf), ship: await getFreeShipping(db, asOf),
-    lag: await getLaggingPrices(db),
+    lag: await getLaggingPrices(db), rises: await getPriceRises(db, asOf),
+    changes: claims.seller_role === 'owner' ? await getPriceChangeResults(db, asOf) : [],
   }));
   const owner = claims.seller_role === 'owner';
   const pays = resp.filter((r) => r.verdict === 'discount_pays').length;
@@ -82,6 +83,55 @@ export default async function PricingPage() {
           )}
         </div></div>
       </section>
+
+      <section className="section" aria-labelledby="rise-h">
+        <div className="section-head"><h2 id="rise-h">افزایش قیمت پیشنهادی</h2>
+          <span className="muted">{rises.length ? `${faInt(rises.length)} کالا` : 'پیشنهادی نیست'}</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <p className="muted" style={{ margin: 0 }}>
+            از واکنش واقعی فروش هر کالا به قیمت (همان مدل تخفیف، برعکس) و با قیمت خرید امروز حساب می‌شود. اگر تخفیف‌ها فروش را بیشتر نکرده‌اند،
+            این ثابت نمی‌کند گران‌تر کردن بی‌هزینه است؛ پس اول فقط ۵٪ آزمایشی پیشنهاد می‌شود و نتیجه‌اش در جدول پایین سنجیده می‌شود. هرگز بالاتر از میانه
+            قیمت رقبایی که ثبت کرده‌اید نیست. «بدترین حالت» سود هفتگی با حساس‌ترین برآورد بازه ۹۵٪ است. قیمت هرگز خودکار عوض نمی‌شود.
+          </p>
+          {rises.length > 0 && (
+            <div className="table-wrap"><table>
+              <thead><tr><th scope="col">کالا</th><th scope="col">قیمت فعلی</th><th scope="col">پیشنهاد</th><th scope="col">سود خالص هفتگی بیشتر</th><th scope="col">بدترین حالت</th><th scope="col">پایه</th></tr></thead>
+              <tbody>{rises.map((r) => (
+                <tr key={r.product_id}>
+                  <td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi>{r.reason === 'below_cost' && <> <span className="badge danger">زیر قیمت خرید</span></>}</td>
+                  <td>{faToman(r.price)}</td>
+                  <td>{r.proposed_price ? <>{faToman(r.proposed_price)} <span className="muted">(+{faDec(r.step_pct)}٪)</span></> : 'آزمایش +۵٪'}</td>
+                  <td>{r.delta_np_per_week == null ? '—' : faTomanCompact(r.delta_np_per_week)}</td>
+                  <td>{r.worst_case_np_per_week == null ? '—' : faTomanCompact(r.worst_case_np_per_week)}</td>
+                  <td className="muted">{r.source === 'product' ? 'فروش همین کالا' : r.source === 'category' ? 'فروش دسته' : 'بدون سنجش'}{r.competitor_median ? ` · میانه رقبا ${faTomanCompact(r.competitor_median)}` : ''}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </div></div>
+      </section>
+
+      {owner && (
+        <section className="section" aria-labelledby="pchg-h">
+          <div className="section-head"><h2 id="pchg-h">نتیجه تغییر قیمت‌ها</h2><span className="muted">۲۸ روز پیش و پس از هر تغییر، در برابر بقیه کالاها</span></div>
+          {changes.length === 0 ? <p className="notice">هنوز تغییر قیمتی که ۲۸ روز از آن گذشته باشد ثبت نشده است.</p> : (
+            <div className="card"><div className="table-wrap"><table>
+              <thead><tr><th scope="col">کالا</th><th scope="col">تغییر</th><th scope="col">فروش روزانه (پیش ← پس)</th><th scope="col">اثر بر فروش جدا از روند فروشگاه</th><th scope="col">اثر بر سود روزانه</th><th scope="col">نتیجه</th></tr></thead>
+              <tbody>{changes.map((c) => (
+                <tr key={`${c.product_id}-${c.changed_at}`}>
+                  <td>{c.product_name} <bdi dir="ltr" className="muted">{c.sku}</bdi></td>
+                  <td>{faToman(c.old_price)} ← {faToman(c.new_price)}<div className="muted">{faDate(c.changed_at)}</div></td>
+                  <td>{faDec(c.units_per_day_before)} ← {faDec(c.units_per_day_after)}</td>
+                  <td>{c.units_effect_pct == null ? '—' : `${faDec(c.units_effect_pct)}٪`}</td>
+                  <td>{faTomanCompact(c.profit_effect_per_day)}</td>
+                  <td><span className={`badge ${c.verdict === 'more_profit' ? 'success' : c.verdict === 'less_profit' ? 'danger' : 'neutral'}`}>
+                    {c.verdict === 'more_profit' ? 'سود بیشتر' : c.verdict === 'less_profit' ? 'سود کمتر' : 'فروش کم برای قضاوت'}</span></td>
+                </tr>
+              ))}</tbody>
+            </table></div></div>
+          )}
+        </section>
+      )}
 
       <section className="section" aria-labelledby="depth-h">
         <div className="section-head"><h2 id="depth-h">چقدر تخفیف سود می‌دهد؟</h2>

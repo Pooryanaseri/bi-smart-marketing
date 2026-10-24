@@ -65,7 +65,17 @@ test('targeted discount: priced with organic buyers, approved twice by the owner
     assert.equal((await q1("SELECT count(*)::int n FROM public.campaigns WHERE incentive_type = 'discount' AND inclusion_rules ->> 'source' = 'smart_suggestions'")).n, 0);
     for (const p of pending) await db.query("SELECT public.decide_suggestion($1, true, 'تأیید')", [p.id]);
 
-    const e1 = await asWorker(() => r('SELECT public.execute_suggestions($1::date, $2::timestamptz) AS r', [SEED_ANCHOR, NOW]));
+    // groups come from a hash of the (random) campaign id: with a small audience everyone can land in control, and an
+    // empty treatment has nothing to price, so retry from a savepoint until the treatment group is not empty
+    let e1;
+    for (let i = 0; ; i++) {
+      await db.query('SAVEPOINT exec1');
+      e1 = await asWorker(() => r('SELECT public.execute_suggestions($1::date, $2::timestamptz) AS r', [SEED_ANCHOR, NOW]));
+      const t = await asRole(db, 'none', () => q1(`SELECT count(*)::int n FROM public.campaign_assignments a JOIN public.campaigns c ON c.id = a.campaign_id
+        WHERE c.incentive_type = 'discount' AND c.inclusion_rules ->> 'source' = 'smart_suggestions' AND a.group_name = 'treatment'`));
+      if (t.n > 0 || i >= 9) break;
+      await db.query('ROLLBACK TO SAVEPOINT exec1');
+    }
     assert.equal(e1.campaigns_created, 1);
     assert.equal(e1.waiting_for_wallet_or_discount_support, 0);
     const c = await q1(`SELECT id, status, incentive_type, incentive_discount_pct, message, risk, control_group_pct FROM public.campaigns

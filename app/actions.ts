@@ -23,6 +23,7 @@ import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel
 import { setReplenishDays } from '@/modules/replenishment';
 import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
+import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -718,6 +719,60 @@ async function inquiryOfferAction_(formData: FormData) {
 }
 
 // ---- what the forms call: a failure becomes a notice on the same page, never the error screen (src/lib/flash.ts)
+
+/** The database's reasons for refusing an insight decision, in the owner's words. */
+function insightError(e: unknown): never {
+  const m = (e as { message?: string })?.message ?? '';
+  const known: [RegExp, string][] = [
+    [/price changed since the analysis/, 'قیمت این کالا بعد از تحلیل عوض شده است؛ امشب دوباره سنجیده می‌شود.'],
+    [/price changed again since/, 'قیمت بعد از این اقدام دوباره عوض شده است؛ از صفحه کالا تغییرش دهید.'],
+    [/reason is required/, 'دلیل را بنویسید.'],
+    [/not open|only a done action/, 'این مورد دیگر باز نیست؛ صفحه را تازه کنید.'],
+    [/nothing to (approve|undo)/, 'این مورد اقدامی برای اجرا یا برگرداندن ندارد.'],
+  ];
+  for (const [re, text] of known) if (re.test(m)) throw new Error(text);
+  throw e;
+}
+
+/** The owner approves (the action runs) or rejects (with a reason) an insight of the nightly cycle (0112, GR-07). */
+async function decideInsightAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره این اقدام تصمیم می‌گیرد.');
+  const id = String(formData.get('insightId') ?? '');
+  const decision = String(formData.get('decision') ?? '');
+  const note = String(formData.get('note') ?? '').trim().slice(0, 500) || null;
+  if (!UUID_RE.test(id) || (decision !== 'approve' && decision !== 'reject')) throw new Error('درخواست نامعتبر');
+  if (decision === 'reject' && !note) throw new Error('برای رد دلیل لازم است.');
+  await withTenant(claims, (db) => decideInsight(db, id, decision === 'approve', note)).catch(insightError);
+  revalidatePath('/insights');
+  backToToday(formData);
+  redirect('/insights');
+}
+
+/** The owner takes a done action back (with a reason): the previous price, reorder, kind of action or credit. */
+async function undoInsightAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اقدام را برمی‌گرداند.');
+  const id = String(formData.get('insightId') ?? '');
+  const note = String(formData.get('note') ?? '').trim().slice(0, 500);
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  if (!note) throw new Error('برای برگرداندن دلیل لازم است.');
+  await withTenant(claims, (db) => undoInsight(db, id, note)).catch(insightError);
+  revalidatePath('/insights');
+  redirect('/insights#done-h');
+}
+
+/** The owner sets or lifts "cash only" on a customer's page. */
+async function cashOnlyAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه فروش نسیه را محدود می‌کند.');
+  const id = String(formData.get('customerId') ?? '');
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => setCashOnly(db, id, String(formData.get('op') ?? '') === 'on'));
+  revalidatePath(`/customers/${id}`);
+  redirect(`/customers/${id}`);
+}
+
 export async function decideCampaignAction(formData: FormData) { return guarded(() => decideCampaignAction_(formData)); }
 export async function dispatchCampaignAction(formData: FormData) { return guarded(() => dispatchCampaignAction_(formData)); }
 export async function eraseCustomerAction(formData: FormData) { return guarded(() => eraseCustomerAction_(formData)); }
@@ -727,6 +782,9 @@ export async function redeemPointsAction(formData: FormData) { return guarded(()
 export async function inviteReferralAction(formData: FormData) { return guarded(() => inviteReferralAction_(formData)); }
 export async function decideReferralAction(formData: FormData) { return guarded(() => decideReferralAction_(formData)); }
 export async function reverseWalletAction(formData: FormData) { return guarded(() => reverseWalletAction_(formData)); }
+export async function decideInsightAction(formData: FormData) { return guarded(() => decideInsightAction_(formData)); }
+export async function undoInsightAction(formData: FormData) { return guarded(() => undoInsightAction_(formData)); }
+export async function cashOnlyAction(formData: FormData) { return guarded(() => cashOnlyAction_(formData)); }
 export async function decideSuggestionAction(formData: FormData) { return guarded(() => decideSuggestionAction_(formData)); }
 export async function proposeBundleAction(formData: FormData) { return guarded(() => proposeBundleAction_(formData)); }
 export async function decideBundleAction(formData: FormData) { return guarded(() => decideBundleAction_(formData)); }

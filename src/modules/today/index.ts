@@ -1,13 +1,14 @@
 import type { PoolClient } from 'pg';
 import { faDec, faInt } from '@/lib/format';
 import { TRIGGER_LABEL } from '@/modules/action-engine';
+import { actionText, evidenceText, FEATURE_FA, FINDING_FA, getOpenInsights } from '@/modules/insights';
 import { calibrationText, listCalibrations } from '@/modules/settings';
 
 /**
  * "Today": every decision waiting for the owner and every alert, in one list (GR-07 approvals in one place).
  * Decisions first, by expected incremental net profit; then alerts. Each item carries its evidence (GR-09).
  */
-export type InboxKind = 'campaign' | 'suggestion' | 'bundle' | 'correction' | 'calibration' | 'referral' | 'alert';
+export type InboxKind = 'campaign' | 'suggestion' | 'bundle' | 'correction' | 'calibration' | 'referral' | 'insight' | 'alert';
 export interface InboxItem {
   kind: InboxKind;
   id: string;
@@ -66,6 +67,14 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   for (const r of refs) {
     items.push({ kind: 'referral', id: r.id, customerId: r.referee_id, link: `/customers/${r.referee_id}`, decidable: true, expectedProfit: null,
       title: 'معرفی دوست نیاز به بررسی دارد', detail: `امتیاز تقلب ${faDec(r.fraud_score)}` });
+  }
+
+  // the insight cycle (0112): findings of the nightly analyses that wait for the owner
+  for (const i of (await getOpenInsights(db)).filter((x) => x.automation === 'approval')) {
+    items.push({ kind: 'insight', id: i.id, link: '/insights#wait-h', decidable: true, expectedProfit: i.value_basis === 'per_month' ? i.expected_value : null,
+      customerId: i.subject_type === 'customer' ? i.subject_id ?? undefined : undefined,
+      title: `${FEATURE_FA[i.feature].title}: ${i.subject_name ?? ''} ${FINDING_FA[i.finding] ?? ''}`.trim(),
+      detail: `${actionText(i)} · ${evidenceText(i)}` });
   }
 
   // alerts (no decision here; a link to where it is handled)

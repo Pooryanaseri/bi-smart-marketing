@@ -14,7 +14,7 @@ import { providerFromEnv } from '../lib/sms-providers.mjs';
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c7';
 const FA = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 const LABELS = [['campaigns', 'کمپین'], ['suggestions', 'پیشنهاد'], ['bundles', 'باندل'], ['corrections', 'اصلاح خودکار'], ['referrals', 'معرفی'],
-  ['held_back', 'کمپین ارسال‌نشده'], ['cheques_due', 'چک با سررسید نزدیک'], ['acc_problems', 'ثبت ناموفق در حسابداری']];
+  ['held_back', 'کمپین ارسال‌نشده'], ['insights', 'تصمیم از تحلیل‌ها'], ['cheques_due', 'چک با سررسید نزدیک'], ['acc_problems', 'ثبت ناموفق در حسابداری']];
 const ACCOUNTING = ['cheques_due', 'acc_problems'];
 
 /** The digest text (pure, tested). */

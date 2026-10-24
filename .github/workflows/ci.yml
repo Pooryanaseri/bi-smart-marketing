@@ -106,6 +106,12 @@ jobs:
       - name: Run approved suggestions through the campaign gates (10:30 Tehran on the anchor day)
         run: npm run job:execute-suggestions -- --as-of=2026-10-01 --now=2026-10-01T07:00:00Z
 
+      - name: Insight cycle (every analysis → insight → decision → value) is idempotent
+        run: |
+          npm run job:insights -- --as-of=2026-10-01
+          npm run job:insights -- --as-of=2026-10-01 | tee /tmp/ins2.log
+          ! grep -qE ' [1-9][0-9]* done automatically' /tmp/ins2.log
+
       - name: Record 7-day suggestion outcomes (learning loop)
         run: npm run job:outcomes -- --as-of=2026-10-09
 

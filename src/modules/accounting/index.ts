@@ -189,6 +189,7 @@ export const ACC_ERRORS: Record<string, string> = {
   locked: 'دفاتر تا تاریخ قفل بسته شده‌اند؛ تاریخ سند را بعد از آن بگذارید.',
   future: 'تاریخ سند نمی‌تواند در آینده باشد.',
   credit_customer: 'برای فروش نسیه، مشتری را انتخاب کنید.',
+  cash_only: 'این مشتری «فقط نقدی» است؛ فروش نسیه به او را فقط مالک ثبت می‌کند.',
   overpaid: 'مبلغ پرداختی از جمع فاکتور بیشتر است.',
   discount: 'تخفیف از مبلغ کالا بیشتر است یا قیمت نامعتبر است.',
   no_items: 'دست‌کم یک کالا اضافه کنید.',
@@ -223,7 +224,7 @@ export function accountingError(e: unknown): keyof typeof ACC_ERRORS {
   const err = e as { code?: string; message?: string; constraint?: string };
   const m = err.message ?? '';
   const known: [RegExp, string][] = [
-    [/locked until/, 'locked'], [/in the future/, 'future'], [/credit needs a customer/, 'credit_customer'], [/paid more/, 'overpaid'],
+    [/locked until/, 'locked'], [/in the future/, 'future'], [/credit needs a customer/, 'credit_customer'], [/cash only: no sale on account/, 'cash_only'], [/paid more/, 'overpaid'],
     [/discount is larger|invalid price or discount/, 'discount'], [/at least one item/, 'no_items'],
     [/quantity|invalid opening stock|counted quantity/, 'quantity'], [/active supplier|choose the supplier|needs the supplier/, 'supplier'],
     [/choose the customer|needs the customer|unknown customer/, 'customer'], [/cash, bank or card-reader|active cash account/, 'money_account'],

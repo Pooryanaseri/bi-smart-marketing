@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
-import { creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, returnReasonAction, reverseWalletAction, setChannelConsentAction, clearSmsUndeliverableAction } from '../../actions';
+import { cashOnlyAction, creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, returnReasonAction, reverseWalletAction, setChannelConsentAction, clearSmsUndeliverableAction } from '../../actions';
 import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
 import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
 import { getWallet, WALLET_SOURCE_LABEL, WALLET_TX_LABEL } from '@/modules/wallet';
@@ -55,7 +55,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       `SELECT id, code, nullif(btrim(concat_ws(' ', first_name, last_name)), '') AS name, city, region,
               consent_sms, consent_email, archived_for_marketing AS archived,
               erased_at IS NOT NULL AS erased, created_at, acquisition_channel, acquisition_source, acquisition_campaign,
-              referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason, bale_link_code, consent_bale, bale_linked_at
+              referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason, bale_link_code, consent_bale, bale_linked_at, cash_only
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
@@ -160,6 +160,16 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               {!c.consent_bale && baleInviteLink(c.bale_link_code) && <> · پیوند دعوت برای مشتری: <bdi dir="ltr"><code>{baleInviteLink(c.bale_link_code)}</code></bdi></>}
             </p>
           )}
+          <p className="muted" style={{ marginBlockStart: 8 }}>
+            فروش نسیه: {c.cash_only ? <><span className="badge warning">فقط نقدی</span> کارمند نمی‌تواند به او نسیه بفروشد؛ مالک می‌تواند.</> : 'آزاد'}
+            {owner && (
+              <form action={cashOnlyAction} style={{ display: 'inline' }}>
+                <input type="hidden" name="customerId" value={c.id} />
+                <input type="hidden" name="op" value={c.cash_only ? 'off' : 'on'} />
+                {' '}<button className="btn" type="submit">{c.cash_only ? 'برداشتن محدودیت' : 'فقط نقدی شود'}</button>
+              </form>
+            )}
+          </p>
           <p className="muted" style={{ marginBlockStart: 8 }}>هر کمپین فقط به مشتریانی می‌رود که برای همان کانال رضایت دارند. لینک لغو در پیامک فقط رضایت پیامک را برمی‌دارد.</p>
         </section>
       )}

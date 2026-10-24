@@ -95,3 +95,19 @@ export async function getPriceChangeResults(db: PoolClient, asOf: string): Promi
       profit_per_day_after::float8 AS profit_per_day_after, profit_effect_per_day::float8 AS profit_effect_per_day, verdict
     FROM public.price_change_results($1::date)`, [asOf])).rows;
 }
+
+/** Profit per product after returns, discounts, holding stock and today's purchase cost (0110). Worst first. */
+export interface ProductPnl {
+  product_id: string; sku: string; product_name: string; units: number; revenue: number; net_profit: number; discounts: number;
+  returned_units: number; return_costs: number; holding_cost: number; replacement_gap: number; profit_after_all: number;
+  margin_after_all: number | null; verdict: 'loss' | 'thin' | 'ok';
+  evidence: { notes: Record<string, string> };
+}
+
+export async function getProductPnl(db: PoolClient, asOf: string, days = 90): Promise<ProductPnl[]> {
+  return (await db.query(`SELECT product_id, sku, product_name, units, revenue::float8 AS revenue, net_profit::float8 AS net_profit,
+      discounts::float8 AS discounts, returned_units, return_costs::float8 AS return_costs, holding_cost::float8 AS holding_cost,
+      replacement_gap::float8 AS replacement_gap, profit_after_all::float8 AS profit_after_all, margin_after_all::float8 AS margin_after_all,
+      verdict, evidence
+    FROM public.product_pnl($1::date, $2)`, [asOf, days])).rows;
+}

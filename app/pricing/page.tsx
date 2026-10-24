@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { replacementCostAction } from '../actions';
-import { getDiscountResponse, getFreeShipping, getLaggingPrices, getMarkdownPlans, getPriceChangeResults, getPriceRises, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
+import { getDiscountResponse, getFreeShipping, getLaggingPrices, getMarkdownPlans, getPriceChangeResults, getPriceRises, getProductPnl, SOURCE_FA, type FreeShippingRow } from '@/modules/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,11 +31,14 @@ export default async function PricingPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const { resp, plans, ship, lag, rises, changes } = await withTenant(claims, async (db) => ({
+  const { resp, plans, ship, lag, rises, changes, pnl } = await withTenant(claims, async (db) => ({
     resp: await getDiscountResponse(db, asOf), plans: await getMarkdownPlans(db, asOf), ship: await getFreeShipping(db, asOf),
     lag: await getLaggingPrices(db), rises: await getPriceRises(db, asOf),
     changes: claims.seller_role === 'owner' ? await getPriceChangeResults(db, asOf) : [],
+    pnl: await getProductPnl(db, asOf, 90),
   }));
+  const losing = pnl.filter((p) => p.verdict !== 'ok');
+  const pnlNotes = pnl[0]?.evidence.notes ?? {};
   const owner = claims.seller_role === 'owner';
   const pays = resp.filter((r) => r.verdict === 'discount_pays').length;
   const hold = plans[0]?.evidence.holding_cost_pct_month ?? null;
@@ -77,6 +80,40 @@ export default async function PricingPage() {
                   <td>{faToman(l.replacement_cost)}{l.replacement_cost_at && <div className="muted">{faDate(l.replacement_cost_at)}</div>}</td>
                   <td>{l.margin_now == null ? '—' : faPct(l.margin_now)}</td><td>{l.margin_at_replacement == null ? '—' : faPct(l.margin_at_replacement)}</td>
                   <td>{l.price_to_keep_margin == null ? '—' : faToman(l.price_to_keep_margin)}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="pnl-h">
+        <div className="section-head"><h2 id="pnl-h">سود واقعی هر کالا</h2>
+          <span className="muted">{pnl.length ? `۹۰ روز گذشته · ${faInt(pnl.filter((p) => p.verdict === 'loss').length)} کالا زیان‌ده، ${faInt(pnl.filter((p) => p.verdict === 'thin').length)} کم‌سود` : 'فروشی ثبت نشده'}</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <p className="muted" style={{ margin: 0 }}>
+            سود خالص ثبت‌شده هر کالا (پس از تخفیف‌ها) منهای هزینه سفارش‌های مرجوعی، هزینه نگهداری موجودی امروز و فاصله قیمت خرید امروز با قیمتی که
+            فروخته شده (اگر دوباره با قیمت امروز بخرید، همین فروش‌ها این‌قدر کمتر سود دارند). کمتر از ۵٪ فروش «کم‌سود» است. فقط فاکتورهای معتبر.
+          </p>
+          {(pnlNotes.return_cost || pnlNotes.holding_cost) && (
+            <p className="notice" style={{ margin: 0 }}>
+              {pnlNotes.return_cost && 'هزینه هر سفارش مرجوعی وارد نشده و صفر حساب شده. '}
+              {pnlNotes.holding_cost && 'هزینه نگهداری موجودی وارد نشده و صفر حساب شده. '}
+              <Link href="/settings">ورود در تنظیمات</Link>
+            </p>
+          )}
+          {losing.length === 0 ? <p className="muted" style={{ margin: 0 }}>{pnl.length ? 'همه کالاها پس از همه هزینه‌ها سود دارند.' : 'هنوز فروشی برای سنجش نیست.'}</p> : (
+            <div className="table-wrap"><table>
+              <thead><tr><th scope="col">کالا</th><th scope="col">فروش</th><th scope="col">سود ثبت‌شده</th><th scope="col">مرجوعی</th><th scope="col">نگهداری</th><th scope="col">گرانی خرید امروز</th><th scope="col">سود پس از همه</th></tr></thead>
+              <tbody>{losing.slice(0, 30).map((p) => (
+                <tr key={p.product_id}>
+                  <td>{p.product_name} <bdi dir="ltr" className="muted">{p.sku}</bdi> <span className={`badge ${p.verdict === 'loss' ? 'danger' : 'warning'}`}>{p.verdict === 'loss' ? 'زیان‌ده' : 'کم‌سود'}</span></td>
+                  <td>{faTomanCompact(p.revenue)}<div className="muted">{faInt(p.units)} عدد</div></td>
+                  <td>{faTomanCompact(p.net_profit)}{p.discounts > 0 && <div className="muted">تخفیف {faTomanCompact(p.discounts)}</div>}</td>
+                  <td>{p.return_costs > 0 ? `−${faTomanCompact(p.return_costs)}` : '—'}{p.returned_units > 0 && <div className="muted">{faInt(p.returned_units)} عدد برگشتی</div>}</td>
+                  <td>{p.holding_cost > 0 ? `−${faTomanCompact(p.holding_cost)}` : '—'}</td>
+                  <td>{p.replacement_gap > 0 ? `−${faTomanCompact(p.replacement_gap)}` : '—'}</td>
+                  <td><strong>{faTomanCompact(p.profit_after_all)}</strong>{p.margin_after_all != null && <div className="muted">{faPct(p.margin_after_all)} فروش</div>}</td>
                 </tr>
               ))}</tbody>
             </table></div>

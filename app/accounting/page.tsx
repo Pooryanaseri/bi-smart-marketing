@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
-import { faDate, faInt } from '@/lib/format';
+import { faDate, faDec, faInt, faPct } from '@/lib/format';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import {
-  ACC_ERRORS, getAccounts, getCheques, getCustomerOptions, getLedger, getLockDate, getMoneyBalances, getPartyBalances, getProfitLoss,
-  getImportedSummary, getPurchases, getRecurring, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
+  ACC_ERRORS, getAccounts, getCheques, getCreditCost, getCustomerOptions, getLedger, getLockDate, getMoneyBalances, getPartyBalances, getProfitLoss,
+  type CreditCostRow, getImportedSummary, getPurchases, getRecurring, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
 } from '@/modules/accounting';
 import {
   accountAction, cashCloseAction, recurringActiveAction, chequeAction, lockAction, moneyAction, reconcileStockAction, retryImportedAction, reverseEntryAction, settleChequeAction,
@@ -61,6 +61,9 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
   const tj = isoToJalali(today);
   const monthStart = jalaliToIso(tj.jy, tj.jm, 1);
   const from = toIso(sp.from, monthStart), to = toIso(sp.to, today);
+  // the owner's monthly price rise for the cost of credit (percent, 0-20); empty = the store's own price index
+  const rateIn = Number((sp.rate ?? '').replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace('٫', '.'));
+  const rate = sp.rate && Number.isFinite(rateIn) && rateIn >= 0 && rateIn <= 20 ? rateIn / 100 : null;
   const key = randomUUID();   // one per render: a double submit of the same form is the same document
 
   const d = await withTenant(claims, async (db) => {
@@ -79,7 +82,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
       const ledgerKey = sp.ledger?.match(/^(customer|supplier|account):([0-9a-f-]{36})$/i);
       return {
         ...base, stock, imported, pl: await getProfitLoss(db, from, to), balances: await getMoneyBalances(db), parties: await getPartyBalances(db),
-        trial: await getTrialBalance(db, to),
+        trial: await getTrialBalance(db, to), credit: await getCreditCost(db, today, rate),
         ledger: ledgerKey ? { kind: ledgerKey[1], id: ledgerKey[2], rows: await getLedger(db, { [ledgerKey[1]]: ledgerKey[2] }, from, to) } : null,
       };
     }
@@ -368,6 +371,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
               ))}
             </tbody>
           </table></div></div>
+          {'credit' in d && <CreditCost rows={d.credit} rate={rate} />}
           {d.ledger && (
             <>
               <h3 id="ledger">صورت‌حساب</h3>
@@ -554,5 +558,59 @@ function PurchasesTable({ purchases, withVoid }: { purchases: { id: string; purc
         ))}
       </tbody>
     </table></div></div>
+  );
+}
+
+const CREDIT_VERDICT: Record<CreditCostRow['verdict'], { text: string; tone: string }> = {
+  credit_costs_more: { text: 'هزینه نسیه بیش از سودش', tone: 'danger' },
+  bounced: { text: 'چک برگشتی', tone: 'danger' },
+  watch: { text: 'بیش از یک‌چهارم سودش', tone: 'warning' },
+  ok: { text: 'قابل‌قبول', tone: 'neutral' },
+};
+
+/** The cost of waiting for credit sales and dated cheques at the monthly price rise (0111). */
+function CreditCost({ rows, rate }: { rows: CreditCostRow[]; rate: number | null }) {
+  const first = rows[0];
+  const total = rows.reduce((s, r) => s + r.total_cost, 0);
+  const sur = first?.evidence.surcharge_to_break_even;
+  return (
+    <>
+      <h3 id="credit-h">هزینه فروش نسیه و چک</h3>
+      <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+        <p className="muted" style={{ margin: 0 }}>
+          وقتی قیمت‌ها هر ماه بالا می‌رود، پولی که دیرتر می‌رسد کم‌ارزش‌تر است. ارزش ازدست‌رفته = مبلغ × (۱ − (۱ + تورم ماهانه)^(−ماه‌های انتظار)).
+          برای طلب، قدیمی‌ترین فروش‌های پرداخت‌نشده حساب می‌شوند؛ برای چک دریافتی، از روز دریافت تا سررسید. سود هر مشتری از فاکتورهای معتبر ۳۶۵ روز گذشته است.
+        </p>
+        <form className="inline-form" method="get" action="/accounting">
+          <input type="hidden" name="tab" value="reports" />
+          <label htmlFor="credit-rate">تورم ماهانه (٪)</label>
+          <input id="credit-rate" name="rate" inputMode="decimal" defaultValue={rate == null ? '' : String(rate * 100)} placeholder="شاخص قیمت فروشگاه" style={{ inlineSize: 140 }} />
+          <button className="btn" type="submit">حساب کن</button>
+        </form>
+        {first && (
+          <p style={{ margin: 0 }}>
+            {first.rate_source === 'none'
+              ? 'شاخص قیمت فروشگاه هنوز داده کافی ندارد؛ برای قیمت‌گذاری انتظار، تورم ماهانه را وارد کنید.'
+              : <>تورم ماهانه {faPct(first.monthly_rate)} ({first.rate_source === 'owner' ? 'واردشده' : 'از شاخص قیمت فروشگاه'}) · هزینه انتظار همه: <b>{faInt(total)} تومان</b>
+                {sur && <> · برای اینکه قیمت نسیه هم‌ارزش نقد بماند: ۳۰ روز +{faPct(sur['30'])}، ۶۰ روز +{faPct(sur['60'])}، ۹۰ روز +{faPct(sur['90'])}</>}</>}
+          </p>
+        )}
+        {rows.length === 0 ? <p className="muted" style={{ margin: 0 }}>طلب باز یا چک دریافتی سررسیدنشده‌ای نیست.</p> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>مشتری</th><th className="num">طلب</th><th className="num">چک باز</th><th className="num">ارزش ازدست‌رفته</th><th className="num">سود ۳۶۵ روز</th><th>نتیجه</th></tr></thead>
+            <tbody>{rows.slice(0, 50).map((r) => (
+              <tr key={r.customer_id}>
+                <td>{r.customer_name}{r.phone && <span className="muted" dir="ltr"> {r.phone}</span>}</td>
+                <td className="num">{r.receivable ? faInt(r.receivable) : '—'}{r.receivable_age_days != null && <div className="muted">میانگین {faInt(r.receivable_age_days)} روز</div>}</td>
+                <td className="num">{r.open_cheques ? faInt(r.open_cheques_amount) : '—'}{r.cheque_wait_days != null && <div className="muted">{faInt(r.open_cheques)} چک · {faDec(r.cheque_wait_days)} روز انتظار</div>}</td>
+                <td className="num">{faInt(r.total_cost)}</td>
+                <td className="num">{faInt(r.profit_365)}</td>
+                <td><span className={`badge ${CREDIT_VERDICT[r.verdict].tone}`}>{CREDIT_VERDICT[r.verdict].text}</span>{r.bounced_cheques > 0 && r.verdict !== 'bounced' && <div className="muted">{faInt(r.bounced_cheques)} چک برگشتی</div>}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div></div>
+    </>
   );
 }

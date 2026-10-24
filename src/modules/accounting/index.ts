@@ -259,3 +259,20 @@ export async function getRecurring(db: PoolClient): Promise<RecurringRow[]> {
 export async function setRecurringActive(db: PoolClient, id: string, active: boolean) {
   await db.query('SELECT public.acc_set_recurring_active($1, $2)', [id, active]);
 }
+
+/** What waiting for credit sales and received cheques costs per customer at the monthly price rise (0111). Owner only. */
+export interface CreditCostRow {
+  customer_id: string; customer_name: string; phone: string | null; receivable: number; receivable_age_days: number | null;
+  receivable_value_lost: number; open_cheques: number; open_cheques_amount: number; cheque_wait_days: number | null; cheque_value_lost: number;
+  bounced_cheques: number; profit_365: number; total_cost: number; monthly_rate: number | null; rate_source: 'owner' | 'price_index' | 'none';
+  verdict: 'credit_costs_more' | 'bounced' | 'watch' | 'ok';
+  evidence: { surcharge_to_break_even: Record<'30' | '60' | '90', number> | null };
+}
+
+export async function getCreditCost(db: PoolClient, asOf: string, monthlyRate: number | null): Promise<CreditCostRow[]> {
+  return (await db.query(`SELECT customer_id, customer_name, phone, receivable::float8 AS receivable, receivable_age_days::float8 AS receivable_age_days,
+      receivable_value_lost::float8 AS receivable_value_lost, open_cheques, open_cheques_amount::float8 AS open_cheques_amount,
+      cheque_wait_days::float8 AS cheque_wait_days, cheque_value_lost::float8 AS cheque_value_lost, bounced_cheques, profit_365::float8 AS profit_365,
+      total_cost::float8 AS total_cost, monthly_rate::float8 AS monthly_rate, rate_source, verdict, evidence
+    FROM public.credit_cost($1::date, $2)`, [asOf, monthlyRate])).rows;
+}

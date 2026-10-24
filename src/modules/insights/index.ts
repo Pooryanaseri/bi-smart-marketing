@@ -99,7 +99,8 @@ export async function getOpenInsights(db: PoolClient): Promise<Insight[]> {
 }
 
 export async function getRecentInsights(db: PoolClient, limit = 40): Promise<Insight[]> {
-  return (await db.query(`SELECT ${COLS} FROM public.insights WHERE status <> 'open'
+  // decisions only: a finding that expired was never decided and its expected value never claimed
+  return (await db.query(`SELECT ${COLS} FROM public.insights WHERE status IN ('done', 'rejected', 'undone')
     ORDER BY coalesce(executed_at, decided_at, created_at) DESC LIMIT $1`, [limit])).rows;
 }
 
@@ -139,4 +140,30 @@ export async function undoInsight(db: PoolClient, id: string, note: string): Pro
 
 export async function setCashOnly(db: PoolClient, customerId: string, on: boolean): Promise<void> {
   await db.query('SELECT public.set_cash_only($1, $2)', [customerId, on]);
+}
+
+/** Why a candidate was held back instead of reaching the owner (0113): never an analysis on too little data. */
+export const HELD_FA: Record<string, string> = {
+  stale_data: 'داده تازه نیست (۱۴ روز فاکتور معتبر نیامده)',
+  too_few_sales: 'فروش کافی نیست',
+  no_measured_response: 'واکنش فروش به قیمت سنجیده نشده',
+  not_robust: 'سود در بدترین حالت بازه ۹۵٪ ثابت نشده',
+  price_finding_open: 'پیشنهاد قیمت دیگری برای همین کالا باز است',
+  owner_kept_on: 'مالک آن را عمداً روشن نگه داشته',
+  amount_too_small: 'مبلغ کمتر از ۱۰۰ هزار تومان',
+  too_few_purchases: 'کمتر از ۲ خرید در سال (سودش معلوم نیست)',
+  stale_prices: 'قیمت رقیب قدیمی است',
+  recently_decided: 'اخیراً تصمیم گرفته شده یا هنوز سنجیده نشده',
+};
+
+export interface InsightRun { feature: Feature; as_of: string; checked: number; raised: number; held: Record<string, number> }
+
+/** The latest run per feature: how many candidates were checked, raised and held, and why. */
+export async function getLatestRuns(db: PoolClient): Promise<InsightRun[]> {
+  return (await db.query(`SELECT DISTINCT ON (feature) feature, as_of::text, checked, raised, held
+    FROM public.insight_runs ORDER BY feature, as_of DESC, ran_at DESC`)).rows;
+}
+
+export function heldText(held: Record<string, number>): string {
+  return Object.entries(held).filter(([, n]) => n > 0).map(([k, n]) => `${faInt(n)}: ${HELD_FA[k] ?? k}`).join(' · ');
 }

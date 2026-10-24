@@ -128,14 +128,15 @@ export default async function PricingPage() {
           <p className="muted" style={{ margin: 0 }}>
             از واکنش واقعی فروش هر کالا به قیمت (همان مدل تخفیف، برعکس) و با قیمت خرید امروز حساب می‌شود. اگر تخفیف‌ها فروش را بیشتر نکرده‌اند،
             این ثابت نمی‌کند گران‌تر کردن بی‌هزینه است؛ پس اول فقط ۵٪ آزمایشی پیشنهاد می‌شود و نتیجه‌اش در جدول پایین سنجیده می‌شود. هرگز بالاتر از میانه
-            قیمت رقبایی که ثبت کرده‌اید نیست. «بدترین حالت» سود هفتگی با حساس‌ترین برآورد بازه ۹۵٪ است. قیمت هرگز خودکار عوض نمی‌شود.
+            قیمت رقبایی که ثبت کرده‌اید نیست. «بدترین حالت» سود هفتگی با حساس‌ترین برآورد بازه ۹۵٪ است؛ اگر در بدترین حالت سود ثابت نشود، «اثبات‌نشده» است و به‌عنوان پیشنهاد به شما داده
+            نمی‌شود. قیمت هرگز خودکار عوض نمی‌شود.
           </p>
           {rises.length > 0 && (
             <div className="table-wrap"><table>
               <thead><tr><th scope="col">کالا</th><th scope="col">قیمت فعلی</th><th scope="col">پیشنهاد</th><th scope="col">سود خالص هفتگی بیشتر</th><th scope="col">بدترین حالت</th><th scope="col">پایه</th></tr></thead>
               <tbody>{rises.map((r) => (
                 <tr key={r.product_id}>
-                  <td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi>{r.reason === 'below_cost' && <> <span className="badge danger">زیر قیمت خرید</span></>}</td>
+                  <td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi>{r.reason === 'below_cost' && <> <span className="badge danger">زیر قیمت خرید</span></>}{r.reason === 'uncertain' && <> <span className="badge neutral">اثبات‌نشده</span></>}</td>
                   <td>{faToman(r.price)}</td>
                   <td>{r.proposed_price ? <>{faToman(r.proposed_price)} <span className="muted">(+{faDec(r.step_pct)}٪)</span></> : 'آزمایش +۵٪'}</td>
                   <td>{r.delta_np_per_week == null ? '—' : faTomanCompact(r.delta_np_per_week)}</td>

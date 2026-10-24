@@ -18,8 +18,10 @@ test('a rise is proposed only with a positive expected gain; +5% where discounts
   await asClaims(db, ownerOf(A), async () => {
     const r = await rises();
     assert.ok(r.length > 0);
-    for (const x of r.filter((y) => y.reason === 'raise_pays')) {
+    for (const x of r.filter((y) => y.reason === 'raise_pays' || y.reason === 'uncertain')) {
       assert.ok(Number(x.delta_np_per_week) > 0, x.sku);
+      // 0113: "pays" only when the gain holds at the most price-sensitive end of the 95% range; else not proven
+      assert.equal(x.reason, Number(x.worst_case_np_per_week) > 0 ? 'raise_pays' : 'uncertain', x.sku);
       assert.equal(Number(x.proposed_price) % 1000, 0);
       if (Number(x.evidence.slope_used) === 0) assert.equal(Number(x.step_pct), 5, `${x.sku}: no measured effect, a test step`);
       assert.ok(Number(x.worst_case_np_per_week) <= Number(x.delta_np_per_week));
@@ -29,12 +31,12 @@ test('a rise is proposed only with a positive expected gain; +5% where discounts
 
 test('never above the competitors\' median; a product sold below today\'s cost is always listed', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const first = (await rises()).find((x) => x.reason === 'raise_pays');
+    const first = (await rises()).find((x) => x.reason === 'raise_pays' || x.reason === 'uncertain');
     // a competitor that sells for the current price: no rise above it
     const t = (await q1("SELECT public.track_competitor_product($1, 'رقیب', 'manual', NULL, NULL) AS r", [first.product_id])).r;
     await db.query("SELECT public.record_competitor_price($1, $2, 'in_stock', now(), 'manual', 'pr-test-1')", [t.tracking_id, Number(first.price)]);
     const again = (await rises()).find((x) => x.product_id === first.product_id);
-    assert.ok(!again || again.reason !== 'raise_pays', 'held at the competitors\' price');
+    assert.ok(!again || !['raise_pays', 'uncertain'].includes(again.reason), 'held at the competitors\' price');
     const other = (await rises()).find((x) => x.product_id !== first.product_id) ?? first;
     await db.query('SELECT public.set_replacement_cost($1, $2)', [other.product_id, Number(other.price) * 1.1]);
     const below = (await rises()).find((x) => x.product_id === other.product_id);

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Nightly job: the insight cycle (migration 0112): data → analysis → insight → decision → value.
-// Every analysis that can call for an action is read; each finding becomes an insight with its evidence; what is safe
+// Every analysis that can call for an action is read; a candidate that passes its data gates (0113) becomes an insight
+// with its evidence and the rest are counted with why (never shown as an analysis); what is safe
 // runs now (a losing kind of action switched off, this week's purchase list); price, markdown, reorder and credit
 // decisions wait for the owner (GR-07); done actions are measured once they can be.
 //
@@ -41,8 +42,8 @@ async function main() {
     for (const s of await activeSellers(client)) {
       try {
         const r = await runSeller(client, s.id, asOf);
-        console.log(`✓ ${s.name}: ${r.found} insights, ${r.auto_executed} done automatically, ${r.waiting_for_owner} waiting for the owner, `
-          + `${r.expired} expired, ${r.measured} measured (${asOf})`);
+        console.log(`✓ ${s.name}: ${r.found} insights, ${r.held_for_data} held for too little data${r.stale_data ? ' (no valid invoice for 14 days)' : ''}, `
+          + `${r.auto_executed} done automatically, ${r.waiting_for_owner} waiting for the owner, ${r.expired} expired, ${r.measured} measured (${asOf})`);
         for (const e of r.errors ?? []) { failed++; console.error(`✗ ${s.name}: ${e.feature} — ${e.error}`); }
       } catch (e) {
         failed++;

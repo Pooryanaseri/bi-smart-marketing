@@ -27,18 +27,26 @@ async function refresh(asOf = SEED_ANCHOR) {
 }
 const insight = (action, extra = '') => q1(`SELECT * FROM public.insights WHERE action = $1 ${extra} ORDER BY created_at DESC LIMIT 1`, [action]);
 
-test('the nightly run: findings with their evidence, safe ones done, the rest waiting; a second run adds nothing', async () => {
+test('the nightly run: only findings that pass their data gates; every held one counted with its reason; a second run adds nothing', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const r1 = await refresh();
     assert.deepEqual(r1.errors, [], 'every analysis ran');
-    assert.ok(r1.found >= 1);
-    const p = await insight('set_price', "AND status = 'open'");
-    assert.ok(p, 'a price finding from the seed (0108)');
-    assert.equal(p.automation, 'approval', 'a price never changes without the owner (GR-07)');
-    assert.ok(Number(p.proposal.new_price) > 0 && p.analysis.rule, 'the proposal and the rule behind it (GR-09)');
-    assert.equal(Number(p.data.price), Number((await q1('SELECT sale_price FROM public.products WHERE id = $1', [p.subject_id])).sale_price));
-    const list = await insight('buy_list');
-    if (list) assert.deepEqual([list.status, list.automation, list.execution.ordered], ['done', 'auto', false], 'the list is prepared, nothing ordered');
+    assert.equal(r1.stale_data, false, 'the seed sells up to the day before the anchor');
+    // pricing: a rise reaches the owner only when it pays at the worst case of the 95% range (0113)
+    const cands = (await db.query(`SELECT * FROM public.price_increase_suggestions($1::date)
+      WHERE reason IN ('raise_pays', 'uncertain', 'below_cost') AND proposed_price IS NOT NULL AND proposed_price <> price`, [SEED_ANCHOR])).rows;
+    const robust = cands.filter((c) => Number(c.weekly_units) >= 1 && (c.reason === 'below_cost'
+      || (['product', 'category'].includes(c.source) && c.reason === 'raise_pays' && Number(c.worst_case_np_per_week) > 0)));
+    const open = (await db.query("SELECT * FROM public.insights WHERE action = 'set_price' AND status = 'open'")).rows;
+    assert.deepEqual(open.map((i) => i.subject_id).sort(), robust.map((c) => c.product_id).sort());
+    for (const i of open) {
+      assert.ok(i.analysis.gates, 'the gates are in the evidence');
+      assert.ok(Number(i.expected_value) <= Number(i.data.expected_central_per_month ?? Infinity), 'the conservative value is shown');
+    }
+    const run = await q1("SELECT checked, raised, held FROM public.insight_runs WHERE feature = 'pricing' AND as_of = $1", [SEED_ANCHOR]);
+    assert.equal(run.checked, cands.length);
+    assert.equal(run.checked - run.raised, Object.values(run.held).reduce((a, b) => a + b, 0), 'every held candidate has its reason');
+    if (cands.some((c) => c.reason === 'uncertain')) assert.ok(run.held.not_robust >= 1);
     const r2 = await refresh();
     assert.equal(r2.auto_executed, 0);
     assert.equal((await q1("SELECT count(*)::int n FROM public.insights WHERE status = 'open' AND automation = 'approval'")).n, r2.waiting_for_owner);
@@ -47,13 +55,39 @@ test('the nightly run: findings with their evidence, safe ones done, the rest wa
     await expectSqlError(db, 'SELECT public.refresh_insights($1::date)', [SEED_ANCHOR], '42501');
     await claims(ownerOf(B));
     assert.equal((await q1('SELECT count(*)::int n FROM public.insights WHERE seller_id = $1', [A])).n, 0);
+    assert.equal((await q1('SELECT count(*)::int n FROM public.insight_runs WHERE seller_id = $1', [A])).n, 0);
   });
 });
 
-test('approve runs the action (audited); undo restores it; a reason for every no; staff never decide', async () => {
+test('stale data: while no valid invoice came in for 14 days, sales-based findings wait and open ones expire', async () => {
   await asClaims(db, ownerOf(A), async () => {
     await refresh();
-    const p = await insight('set_price', "AND status = 'open'");
+    const r = await refresh('2026-12-31');
+    assert.equal(r.stale_data, true);
+    assert.equal(r.last_sale, '2026-09-30');
+    for (const f of ['pricing', 'dead_stock', 'product_pnl']) {
+      const run = await q1('SELECT checked, raised, held FROM public.insight_runs WHERE feature = $1 AND as_of = $2', [f, '2026-12-31']);
+      assert.equal(run.raised, 0, f);
+      if (run.checked) assert.equal(run.held.stale_data, run.checked, f);
+    }
+    assert.equal((await q1("SELECT count(*)::int n FROM public.insights WHERE status = 'open' AND feature IN ('pricing', 'dead_stock', 'product_pnl')")).n, 0);
+  });
+});
+
+/** an open price finding as the cycle writes it (the decision mechanics, apart from the gates) */
+async function priceFinding() {
+  const pr = await q1('SELECT id, name, sale_price FROM public.products WHERE is_active ORDER BY sku LIMIT 1');
+  await asRole(db, 'none', () => db.query("UPDATE public.insights SET status = 'expired' WHERE seller_id = $1 AND action = 'set_price' AND subject_id = $2 AND status = 'open'", [A, pr.id]));
+  return asRole(db, 'none', () => q1(`INSERT INTO public.insights (seller_id, feature, action, automation, subject_type, subject_id, subject_key, subject_name,
+      finding, data, analysis, proposal, expected_value, value_basis, first_seen, last_seen, idempotency_key)
+    VALUES ($1, 'pricing', 'set_price', 'approval', 'product', $2, $7, $3, 'raise_pays', $4, '{"rule":"test"}', $5, 1000, 'per_month',
+            $6, $6, 'test:price') RETURNING *`,
+    [A, pr.id, pr.name, { price: Number(pr.sale_price) }, { new_price: Number(pr.sale_price) + 5000 }, SEED_ANCHOR, pr.id]));
+}
+
+test('approve runs the action (audited); undo restores it; a reason for every no; staff never decide', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const p = await priceFinding();
     await claims(tenant(A));
     await expectSqlError(db, 'SELECT public.decide_insight($1, true)', [p.id], '42501');
     await claims(ownerOf(A));
@@ -75,12 +109,12 @@ test('approve runs the action (audited); undo restores it; a reason for every no
     await db.query("SELECT public.undo_insight($1, 'مشتری‌ها شکایت کردند')", [p.id]);
     assert.equal(Number((await q1('SELECT sale_price FROM public.products WHERE id = $1', [p.subject_id])).sale_price), Number(p.data.price));
     assert.equal((await q1('SELECT status FROM public.insights WHERE id = $1', [p.id])).status, 'undone');
+  });
+  await asClaims(db, ownerOf(A), async () => {
     // a price changed by hand after the analysis: the approval refuses and the finding is analysed again
-    const q = await insight('set_price', "AND status = 'open'");
-    if (q) {
-      await asRole(db, 'none', () => db.query('UPDATE public.products SET sale_price = sale_price + 1000 WHERE id = $1', [q.subject_id]));
-      await expectSqlError(db, "SELECT public.decide_insight($1, true, 'x')", [q.id], '22023');
-    }
+    const q = await priceFinding();
+    await asRole(db, 'none', () => db.query('UPDATE public.products SET sale_price = sale_price + 1000 WHERE id = $1', [q.subject_id]));
+    await expectSqlError(db, "SELECT public.decide_insight($1, true, 'x')", [q.id], '22023');
   });
 });
 
@@ -192,4 +226,31 @@ test('a loss-making product stops being reordered on approval; a finding gone ex
   for (const fn of ['public.refresh_insights(date)']) {
     assert.equal((await q1("SELECT has_function_privilege('authenticated', $1, 'EXECUTE') AS x", [fn])).x, false, fn);
   }
+});
+
+test('a loss on a handful of sales is not a finding: held as too few sales (0113)', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const p = await asRole(db, 'none', async () => {
+      const pr = await q1(`INSERT INTO public.products (seller_id, sku, name, cost_price, sale_price, is_active)
+        VALUES ($1, 'GATE-1', 'کالای آزمون دروازه', 90000, 100000, true) RETURNING id`, [A]);
+      await db.query(`INSERT INTO public.inventory_events (seller_id, product_id, event_type, quantity, occurred_at)
+        VALUES ($1, $2, 'receipt', 5, '2026-09-01T08:00:00Z')`, [A, pr.id]);
+      for (const [i, status] of ['completed', 'returned', 'returned'].entries()) {
+        const inv = await q1(`INSERT INTO public.invoices (seller_id, order_number, status, subtotal, total_amount, purchased_at)
+          VALUES ($1, $2, $3, 100000, 100000, '2026-09-20T08:00:00Z') RETURNING id`, [A, `GATE-${i}`, status]);
+        await db.query(`INSERT INTO public.invoice_items (seller_id, invoice_id, product_id, quantity, unit_price, cost_price, net_profit)
+          VALUES ($1, $2, $3, 1, 100000, 90000, 10000)`, [A, inv.id, pr.id]);
+      }
+      await db.query(`INSERT INTO public.analytics_settings (seller_id, return_cost_per_order) VALUES ($1, 200000)
+        ON CONFLICT (seller_id) DO UPDATE SET return_cost_per_order = 200000`, [A]);
+      return pr;
+    });
+    const pnl = await q1("SELECT units, verdict FROM public.product_pnl($1::date, 90) WHERE sku = 'GATE-1'", [SEED_ANCHOR]);
+    assert.deepEqual([pnl.units, pnl.verdict], [1, 'loss'], 'the analysis itself says loss');
+    await refresh();
+    assert.equal((await q1("SELECT count(*)::int n FROM public.insights WHERE action = 'pause_reorder' AND subject_id = $1", [p.id])).n, 0,
+      'one sale and two returns are not enough to stop buying a product');
+    const run = await q1("SELECT held FROM public.insight_runs WHERE feature = 'product_pnl' AND as_of = $1", [SEED_ANCHOR]);
+    assert.ok(run.held.too_few_sales >= 1);
+  });
 });

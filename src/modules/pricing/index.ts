@@ -71,7 +71,7 @@ export async function productIdBySku(db: PoolClient, sku: string): Promise<strin
 export interface PriceRise {
   product_id: string; sku: string; product_name: string; price: number; cost: number; weekly_units: number; source: string;
   competitor_median: number | null; proposed_price: number | null; step_pct: number | null; delta_np_per_week: number | null;
-  worst_case_np_per_week: number | null; reason: 'below_cost' | 'raise_pays' | 'test_small_step' | 'keep';
+  worst_case_np_per_week: number | null; reason: 'below_cost' | 'raise_pays' | 'uncertain' | 'test_small_step' | 'keep';
 }
 
 export async function getPriceRises(db: PoolClient, asOf: string): Promise<PriceRise[]> {

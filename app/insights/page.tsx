@@ -4,7 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import {
-  actionText, evidenceText, FEATURE_FA, FINDING_FA, getCycle, getOpenInsights, getRecentInsights, STATUS_FA, valueText, type Insight,
+  actionText, evidenceText, FEATURE_FA, FINDING_FA, getCycle, getLatestRuns, getOpenInsights, getRecentInsights, heldText, STATUS_FA, valueText, type Insight,
 } from '@/modules/insights';
 import { decideInsightAction, undoInsightAction } from '../actions';
 
@@ -28,9 +28,11 @@ export default async function InsightsPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { cycle, open, recent } = await withTenant(claims, async (db) => ({
-    cycle: await getCycle(db, 90), open: await getOpenInsights(db), recent: await getRecentInsights(db, 40),
+  const { cycle, open, recent, runs } = await withTenant(claims, async (db) => ({
+    cycle: await getCycle(db, 90), open: await getOpenInsights(db), recent: await getRecentInsights(db, 40), runs: await getLatestRuns(db),
   }));
+  const runOf = new Map(runs.map((r) => [r.feature, r]));
+  const stale = runs.some((r) => (r.held.stale_data ?? 0) > 0);
   const byFeature = new Map(cycle.map((c) => [c.feature, c]));
   const waiting = open.filter((i) => i.automation === 'approval');
   const notes = open.filter((i) => i.automation === 'info');
@@ -48,12 +50,15 @@ export default async function InsightsPage() {
       <section className="section" aria-labelledby="cycle-h">
         <div className="section-head"><h2 id="cycle-h">چرخه هر قابلیت</h2><span className="muted">۹۰ روز گذشته</span></div>
         <p className="muted" style={{ marginBlockStart: 0 }}>
+          هیچ بینشی بدون داده کافی به شما نمی‌رسد: هر قابلیت حداقل داده خودش را دارد (تازگی داده، تعداد فروش، بازه اطمینان) و موردی که
+          از آن رد نشود کنار گذاشته می‌شود و فقط تعداد و دلیلش زیر همان قابلیت می‌آید. ارزش مورد انتظار با برآورد محتاطانه (بدترین حالت) نشان داده می‌شود.
           اقدام‌های کم‌خطر و برگشت‌پذیر خودکار انجام می‌شوند. تغییر قیمت، تخفیف، توقف خرید کالا و محدود کردن نسیه به تأیید شما نیاز دارند، چون
           اشتباهشان به مشتری یا پول نقد می‌رسد. هر اقدام انجام‌شده بعد از ۲۸ روز (نسیه: ۶۰ روز) سنجیده می‌شود و تا سنجیده نشده تکرار نمی‌شود.
         </p>
+        {stale && <p className="notice danger-notice">۱۴ روز است فاکتور معتبری ثبت نشده؛ تا داده تازه برسد، تحلیل‌های فروش بینشی نمی‌سازند. ورود فاکتورها را بررسی کنید.</p>}
         <div className="cycle-grid">
           {(Object.keys(FEATURE_FA) as (keyof typeof FEATURE_FA)[]).filter((f) => owner || f !== 'credit').map((f) => {
-            const t = FEATURE_FA[f], c = byFeature.get(f);
+            const t = FEATURE_FA[f], c = byFeature.get(f), run = f === 'customers' ? undefined : runOf.get(f);
             const decided = c ? [c.auto_done ? `${faInt(c.auto_done)} خودکار` : null, c.approved ? `${faInt(c.approved)} تأییدشده` : null,
               c.open_approval ? `${faInt(c.open_approval)} منتظر شما` : null, c.rejected ? `${faInt(c.rejected)} ردشده` : null,
               c.undone ? `${faInt(c.undone)} برگشتی` : null].filter(Boolean).join(' · ') : '';
@@ -64,6 +69,10 @@ export default async function InsightsPage() {
                 <dl className="cycle-steps">
                   <dt>۱. داده</dt><dd>{t.data}</dd>
                   <dt>۲. تحلیل</dt><dd>{t.analysis}</dd>
+                  {run && <><dt>داده کافی؟</dt><dd>
+                    {run.checked === 0 ? 'موردی برای بررسی نبود' : `${faInt(run.checked)} مورد بررسی شد، ${faInt(run.raised)} با داده کافی`}
+                    {run.checked > run.raised && <div className="muted">کنار گذاشته: {heldText(run.held)}</div>}
+                  </dd></>}
                   <dt>۳. بینش</dt><dd>{c?.findings ? `${faInt(c.findings)} یافته` : 'یافته‌ای نیست'}{c && c.expired > 0 && <span className="muted"> · {faInt(c.expired)} دیگر صادق نبود</span>}</dd>
                   <dt>۴. تصمیم</dt><dd>{t.decision}{decided && <div className="muted">{decided}</div>}</dd>
                   <dt>۵. ارزش</dt><dd>{t.value}

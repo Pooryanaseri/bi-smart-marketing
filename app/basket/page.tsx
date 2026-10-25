@@ -50,7 +50,7 @@ export default async function BasketPage() {
           <h1>سبد خرید و باندل</h1>
           <div className="muted">{faDate(asOf)} · پنجره {faInt(d.rules[0]?.evidence?.window_days ?? 180)} روز · فقط فاکتورهای معتبر</div>
         </div>
-        <div className="topbar-actions"><Link href="/forecast" className="btn">پیش‌بینی فروش</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions"><Link href="/forecast" className="btn">پیش‌بینی فروش</Link></div>
       </header>
 
       <Findings id="find-h" empty="هنوز هم‌خریدی که تصادفی نباشد دیده نشده است.">
@@ -72,9 +72,9 @@ export default async function BasketPage() {
 
       <Details id="sig-h" title="کدام هم‌خریدها واقعی‌اند؟" extra={<><span><Help term="lift" /> <Help term="q" /></span>
           <span className="muted">{faInt(sig)} جفت معنادار از {tested ? faInt(Number(tested)) : '—'} جفت آزموده</span></>}>
-        <div className="card"><div className="table-wrap"><table>
-          <thead><tr><th>جفت کالا</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">بازه ۹۵٪</th><th className="num">احتمال تصادف (q)</th>
-            <th className="num">Lift نیمه قدیم / جدید</th><th>نتیجه</th></tr></thead>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
+          <thead><tr><th>جفت کالا</th><th className="num">هم‌خرید</th><th className="num">ضریب هم‌خرید</th><th className="num">بازه ۹۵٪</th><th className="num">احتمال تصادف (q)</th>
+            <th className="num">ضریب هم‌خرید: نیمه قدیم / جدید</th><th>نتیجه</th></tr></thead>
           <tbody>{pairs.length === 0 && <tr><td colSpan={7} className="muted">هنوز جفت کالایی با هم‌خرید کافی برای آزمون نیست.</td></tr>}{pairs.map((r) => (
             <tr key={`${r.antecedent_product_id}${r.consequent_product_id}`}>
               <td>{r.antecedent_name} + {r.consequent_name}</td><td className="num">{faInt(r.pair_count)}</td><td className="num">{faDec(r.lift)}</td>
@@ -88,8 +88,8 @@ export default async function BasketPage() {
       </Details>
 
       <Details id="cat-h" title="هم‌خرید دسته‌ها">
-        <div className="card"><div className="table-wrap"><table>
-          <thead><tr><th>دسته‌ها</th><th className="num">هم‌خرید</th><th className="num">Lift</th><th className="num">q</th><th>نتیجه</th></tr></thead>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
+          <thead><tr><th>دسته‌ها</th><th className="num">هم‌خرید</th><th className="num">ضریب هم‌خرید</th><th className="num">q</th><th>نتیجه</th></tr></thead>
           <tbody>{!d.cats.some((c) => c.antecedent_category_id < c.consequent_category_id) && <tr><td colSpan={5} className="muted">هنوز هم‌خرید دسته‌ای ثبت نشده است.</td></tr>}{d.cats.filter((c) => c.antecedent_category_id < c.consequent_category_id).map((c) => (
             <tr key={`${c.antecedent_category_id}${c.consequent_category_id}`}><td>{c.antecedent_name} + {c.consequent_name}</td>
               <td className="num">{faInt(c.pair_count)}</td><td className="num">{faDec(c.lift)}</td><td className="num">{pv(c.q_value)}</td>
@@ -99,7 +99,7 @@ export default async function BasketPage() {
       </Details>
 
       <Details id="resp-h" title="واکنش فروش دسته‌ها به تخفیف" extra={<><span className="muted">۵۲ هفته اخیر · مشاهده‌ای، نه آزمایش</span></>}>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>دسته</th><th className="num">هفته (با تخفیف)</th><th className="num">میانگین تخفیف</th><th className="num">تغییر فروش با ۱۰ واحد تخفیف بیشتر</th><th>نتیجه</th></tr></thead>
           <tbody>{d.resp.length === 0 && <tr><td colSpan={5} className="muted">هنوز فروش دسته‌بندی‌شده‌ای نیست.</td></tr>}
             {d.resp.map((r) => (
@@ -116,8 +116,8 @@ export default async function BasketPage() {
         {d.cands.length === 0 ? <p className="notice">جفت معنادار و موجودی برای باندل نیست.</p> : d.cands.map((c) => (
           <div key={`${c.antecedent_product_id}${c.consequent_product_id}`} className="card" style={{ marginBlockEnd: 12 }}><div className="card-body">
             <div className="section-head"><h3>{c.antecedent_name} + {c.consequent_name}</h3>
-              <span className="muted">احتمال خرید دومی همراه اولی {faPct(c.confidence)} · Lift {faDec(c.lift)}{c.consequent_dead_stock ? ' · کالای دوم راکد است' : ''}</span></div>
-            <div className="table-wrap"><table>
+              <span className="muted">احتمال خرید دومی همراه اولی {faPct(c.confidence)} · ضریب هم‌خرید {faDec(c.lift)}{c.consequent_dead_stock ? ' · کالای دوم راکد است' : ''}</span></div>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th className="num">تخفیف</th><th className="num">مبلغ تخفیف</th><th className="num">افزایش لازم برای سود (نقطه سربه‌سر)</th><th className="num">سود خالص افزایشی هر سفارش اول با سقف {faDec(Number(c.uplift_cap) * 100)} واحد درصد</th></tr></thead>
               <tbody>{c.ladder.map((s: { discount_pct: number; discount_toman: number; breakeven_uplift_pp: number | null; delta_net_profit_per_a_order_at_cap: number; profitable_at_cap: boolean }) => (
                 <tr key={s.discount_pct}><td className="num">{faInt(s.discount_pct)}٪</td><td className="num">{faTomanCompact(s.discount_toman)}</td>
@@ -147,7 +147,7 @@ export default async function BasketPage() {
 
       <Details id="offers-h" title="باندل‌های ثبت‌شده">
         {d.offers.length === 0 ? <p className="notice">هنوز باندلی ثبت نشده است.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>باندل</th><th className="num">تخفیف</th><th>وضعیت</th><th>اثر (قبل ← بعد)</th><th>اقدام</th></tr></thead>
             <tbody>{d.offers.map((o) => {
               const p = perf.get(o.id);

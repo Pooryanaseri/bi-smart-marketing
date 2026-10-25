@@ -36,7 +36,7 @@ const UNDELIVERABLE_FA: Record<string, string> = {
 const BAND_LABEL: Record<string, string> = { high: 'حساسیت بالا', medium: 'حساسیت متوسط', low: 'حساسیت پایین' };
 const INCENTIVE_FA: Record<string, string> = {
   discount: 'تخفیف', wallet_credit: 'اعتبار خرید', real_deadline: 'مهلت واقعی', bundle: 'باندل', free_shipping: 'ارسال رایگان',
-  service_perk: 'مزیت خدماتی', exclusivity: 'دسترسی انحصاری', vip_service: 'خدمات VIP', new_product_notice: 'اطلاع محصول جدید', gift_wrap: 'بسته‌بندی هدیه',
+  service_perk: 'مزیت خدماتی', exclusivity: 'دسترسی انحصاری', vip_service: 'خدمات ویژه', new_product_notice: 'اطلاع محصول جدید', gift_wrap: 'بسته‌بندی هدیه',
 };
 
 function consentSummary(c: { consent_sms: boolean; consent_email: boolean; archived: boolean }): string {
@@ -103,12 +103,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <h1>{c.erased ? 'مشتری ناشناس‌شده' : (c.name ?? c.code)}</h1>
           <div className="muted"><bdi dir="ltr">{c.code}</bdi>{c.city ? ` · ${c.city}` : ''} · مشتری از {faDate(c.created_at)} · {consentSummary(c)}</div>
         </div>
-        <Link href="/" className="btn">بازگشت به داشبورد</Link>
+        <Link href="/customers" className="btn">همه مشتریان</Link>
       </header>
 
       {vipOffers.map((o) => (
         <p key={o.campaign_id} className="notice" role="status">
-          تخفیف ویژه VIP (تأییدشده مالک): {faInt(o.pct)}٪ روی {o.products ? o.products.join('، ') : 'همه کالاها'} تا {faDate(o.ends_at)}.
+          تخفیف مشتریان ویژه (تأییدشده مالک): {faInt(o.pct)}٪ روی {o.products ? o.products.join('، ') : 'همه کالاها'} تا {faDate(o.ends_at)}.
           در «ثبت فروش» خودکار کم می‌شود؛ در فاکتور کامل، مبلغ تخفیف را خودتان وارد کنید.
         </p>
       ))}
@@ -138,7 +138,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
 
       {!c.erased && (
         <Details id="consent-h" title="رضایت دریافت پیام">
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کانال</th><th>وضعیت</th><th>اقدام</th></tr></thead>
             {/* messages go by SMS only (no email sender exists); an email consent given earlier is listed only so it can be withdrawn */}
             <tbody>{(['sms', 'email'] as ConsentChannel[]).filter((ch) => ch === 'sms' || c.consent_email).map((ch) => {
@@ -270,7 +270,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </form>
             ) : <p className="muted" style={{ marginBlock: 0 }}>واجد شرایط است؛ دعوت را مالک تأیید می‌کند.</p>}
             {referral.referrals.length > 0 && (
-              <div className="table-wrap" style={{ marginBlockStart: 12 }}><table>
+              <div className="table-wrap" style={{ marginBlockStart: 12 }}><table className="table-stack">
                 <thead><tr><th>معرفی‌شده</th><th>وضعیت</th><th>امتیاز تقلب</th><th>اقدام</th></tr></thead>
                 <tbody>{referral.referrals.map((r) => (
                   <tr key={r.id}>
@@ -312,7 +312,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       <Details id="wallet-h" title="اعتبار خرید" extra={<><span className="muted">موجودی: <strong>{faToman(wallet.balance)}</strong></span></>}>
         <div className="card">
           {wallet.transactions.length === 0 ? <div className="empty">تراکنشی ثبت نشده است.</div> : (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th>زمان</th><th>نوع</th><th className="num">مبلغ</th><th className="num">موجودی پس از آن</th><th>انقضا / باقی‌مانده</th><th>دلیل</th>{canGrant && <th>اقدام</th>}</tr></thead>
               <tbody>{wallet.transactions.map((t) => (
                 <tr key={t.id}>
@@ -354,7 +354,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       {rfm && seg ? (
         <section className="section">
           <div className="sales-stats">
-            <div className="kpi"><div className="kpi-label">سگمنت</div><div className="kpi-value" style={{ fontSize: 20 }}>{SEGMENT_META[seg].label}</div><div className="kpi-note" dir="ltr">R{faInt(rfm.r_score)} F{faInt(rfm.f_score)} M{faInt(rfm.m_score)}</div></div>
+            <div className="kpi"><div className="kpi-label">گروه</div><div className="kpi-value" style={{ fontSize: 20 }}>{SEGMENT_META[seg].label}</div><div className="kpi-note" title="امتیاز از ۵">تازگی {faInt(rfm.r_score)} · دفعات {faInt(rfm.f_score)} · مبلغ {faInt(rfm.m_score)}</div></div>
             <div className="kpi"><div className="kpi-label">آخرین خرید</div><div className="kpi-value">{faInt(rfm.recency_days)} روز</div></div>
             <div className="kpi"><div className="kpi-label">خرید در بازه / کل</div><div className="kpi-value">{faInt(rfm.frequency)} / {faInt(rfm.lifetime_orders)}</div></div>
             <div className="kpi"><div className="kpi-label">سود خالص (بازه)</div><div className="kpi-value">{faTomanCompact(rfm.net_profit)}</div></div>
@@ -370,7 +370,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <summary>
                 سود واقعی پس از هزینه‌ها (کل دوره): <strong>{faTomanCompact(cts.contribution)}</strong>
                 {cts.contribution < 0 && rfm.lifetime_orders >= 2 ? ' · زیان‌ده: در کمپین‌های تخفیف، هدیه و اعتبار شرکت داده نمی‌شود' : ''}
-                {' '}· CLV: {faTomanCompact(rfm.clv)}
+                {' '}· ارزش عمر مشتری: {faTomanCompact(rfm.clv)}
               </summary>
               <ul>
                 <li>سود خالص فاکتورها: {faTomanCompact(cts.lifetime_net_profit)} (از فروش {faTomanCompact(cts.lifetime_revenue)})</li>
@@ -385,12 +385,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           )}
         </section>
       ) : (
-        <p className="notice">این مشتری هنوز خرید معتبری ندارد، پس سگمنت ندارد.</p>
+        <p className="notice">این مشتری هنوز خرید معتبری ندارد، پس گروه ندارد.</p>
       )}
 
       {predictions.length > 0 && (
         <Details id="ch-h" title="پیش‌بینی‌ها" extra={<><span className="muted">محاسبه {faDate(predictions[0].as_of)} · {predictions.every((p) => p.source === 'rule_fallback') ? 'مدل‌ها تا داده کافی غیرفعال‌اند؛ این‌ها از قاعده‌اند' : 'از مدل فعال یا قاعده'} · <Link href="/models">جزئیات مدل‌ها</Link></span></>}>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>پیش‌بینی</th><th className="num">مقدار</th><th>منبع</th><th>مهم‌ترین عوامل</th></tr></thead>
             <tbody>{predictions.map((p) => (
               <tr key={p.model_key}>
@@ -403,7 +403,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </tr>
             ))}</tbody>
           </table></div></div>
-          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. احتمال ریزش RFM قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
+          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. احتمال ریزش قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
         </Details>
       )}
 
@@ -429,7 +429,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       {suggestions.length > 0 && (
         <section className="section" aria-labelledby="cs-h">
           <div className="section-head"><h2 id="cs-h">پیشنهادهای هوشمند این مشتری</h2></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>نوع</th><th>توضیح</th><th className="num">سود خالص مورد انتظار</th><th>ریسک</th><th>وضعیت</th></tr></thead>
             <tbody>{suggestions.map((g) => (
               <tr key={g.id}>
@@ -446,7 +446,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
 
       {!c.erased && recs.length > 0 && (
         <Details id="pr-h" title="کالاهای پیشنهادی برای این مشتری" extra={<><span className="muted">{recEval?.validated ? 'روش در آزمون اخیر از «پرفروش‌ترین‌ها» بهتر بوده است' : 'هنوز اعتبارسنجی نشده: فقط به‌عنوان ایده'}</span></>}>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کالا</th><th>چرا</th><th className="num">موجودی</th></tr></thead>
             <tbody>{recs.map((r) => (
               <tr key={r.product_id}><td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi></td>
@@ -461,7 +461,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       <Details id="hist-h" title="تاریخچه خرید" extra={<><span className="muted">{faInt(invoices.length)} فاکتور</span></>}>
         <div className="card">
           {invoices.length === 0 ? <div className="empty">فاکتوری ثبت نشده است.</div> : (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th>زمان</th><th>شماره</th><th>وضعیت</th><th className="num">مبلغ</th><th className="num">سود خالص</th><th>اقلام</th></tr></thead>
               <tbody>{invoices.map((i) => {
                 const st = STATUS[i.status] ?? { label: i.status, tone: 'info', counted: false };

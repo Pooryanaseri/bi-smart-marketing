@@ -111,7 +111,6 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           <h1>حسابداری</h1>
           <div className="muted">فروش، خرید، هزینه و صندوق فروشگاه در یک جا · اشتباه پاک نمی‌شود، با «برگشت» اصلاح می‌شود</div>
         </div>
-        <div className="topbar-actions"><Link href="/today" className="btn">امروز چه کنم؟</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
       <nav className="acc-tabs" aria-label="بخش‌های حسابداری">
@@ -213,7 +212,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
       {tab === 'cheques' && 'cheques' in d && 'customers' in d && (
         <section className="section" aria-labelledby="ch-h">
           <div className="section-head"><h2 id="ch-h">چک‌ها</h2><span className="muted">چک‌های باز به ترتیب سررسید</span></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>نوع</th><th>شماره</th><th>طرف حساب</th><th className="num">مبلغ</th><th>سررسید</th><th>وضعیت</th><th /></tr></thead>
             <tbody>
               {d.cheques.length === 0 && <tr><td colSpan={7} className="empty">چکی ثبت نشده است.</td></tr>}
@@ -293,7 +292,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
       {tab === 'docs' && 'recent' in d && 'sales' in d && 'purchases' in d && (
         <section className="section" aria-labelledby="docs-h">
           <div className="section-head"><h2 id="docs-h">اسناد</h2><span className="muted">{owner ? 'همه اسناد' : 'اسنادی که خودتان ثبت کرده‌اید'}</span></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th className="num">شماره</th><th>تاریخ</th><th>نوع</th><th>شرح</th><th className="num">مبلغ</th><th /></tr></thead>
             <tbody>
               {d.recent.length === 0 && <tr><td colSpan={6} className="empty">هنوز سندی ثبت نشده است.</td></tr>}
@@ -348,7 +347,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
               <div className="kpi-note">{faDate(from)} تا {faDate(to)} · تومان</div></div>
           </div>
           {d.pl.expenses.length > 0 && (
-            <div className="card" style={{ marginBlockStart: 12 }}><div className="table-wrap"><table>
+            <div className="card" style={{ marginBlockStart: 12 }}><div className="table-wrap"><table className="table-stack">
               <thead><tr><th>هزینه</th><th className="num">مبلغ</th></tr></thead>
               <tbody>{d.pl.expenses.map((x) => <tr key={x.code}><td>{x.name}</td><td className="num">{faInt(x.amount)}</td></tr>)}</tbody>
             </table></div></div>
@@ -382,7 +381,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
             )}
           </div></div>
           <h3>طلب و بدهی</h3>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>طرف حساب</th><th>نوع</th><th className="num">مانده</th><th>آخرین سند</th><th /></tr></thead>
             <tbody>
               {d.parties.length === 0 && <tr><td colSpan={5} className="empty">طلب یا بدهی باز نیست.</td></tr>}
@@ -400,7 +399,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           {d.ledger && (
             <>
               <h3 id="ledger">صورت‌حساب</h3>
-              <div className="card"><div className="table-wrap"><table>
+              <div className="card"><div className="table-wrap"><table className="table-stack">
                 <thead><tr><th>تاریخ</th><th className="num">سند</th><th>شرح</th><th className="num">بدهکار</th><th className="num">بستانکار</th><th className="num">مانده</th></tr></thead>
                 <tbody>
                   <tr><td colSpan={5} className="muted">مانده ابتدای دوره</td><td className="num">{faInt(d.ledger.rows[0]?.opening ?? 0)}</td></tr>
@@ -413,7 +412,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
             </>
           )}
           <h3>تراز آزمایشی تا {faDate(to)}</h3>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کد</th><th>حساب</th><th className="num">گردش بدهکار</th><th className="num">گردش بستانکار</th><th className="num">مانده</th></tr></thead>
             <tbody>
               {d.trial.filter((t) => t.debit || t.credit).map((t) => (
@@ -458,7 +457,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           {'recurring' in d && d.recurring.length > 0 && (
             <>
               <h3>هزینه‌های ثابت ماهانه</h3>
-              <div className="card"><div className="table-wrap"><table>
+              <div className="card"><div className="table-wrap"><table className="table-stack">
                 <thead><tr><th>عنوان</th><th>بابت</th><th className="num">مبلغ</th><th>روز ماه</th><th>پرداخت</th><th>آخرین ثبت</th><th /></tr></thead>
                 <tbody>{d.recurring.map((r) => (
                   <tr key={r.id}>
@@ -473,7 +472,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
             </>
           )}
           <h3>حساب‌ها</h3>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کد</th><th>نام</th><th>نوع</th></tr></thead>
             <tbody>{d.accounts.map((a) => <tr key={a.id}><td dir="ltr">{a.code}</td><td>{a.name}{!a.active && <span className="muted"> · غیرفعال</span>}</td>
               <td>{({ asset: 'دارایی', liability: 'بدهی', equity: 'سرمایه', income: 'درآمد', expense: 'هزینه' } as Record<string, string>)[a.type]}</td></tr>)}</tbody>
@@ -540,7 +539,7 @@ function Balances({ balances }: { balances: { account_id: string; name: string; 
 const STATUS_FA: Record<string, string> = { completed: 'تکمیل', returned: 'مرجوع', cancelled: 'باطل', posted: 'ثبت‌شده', void: 'باطل' };
 function SalesTable({ sales, withVoid }: { sales: { id: string; order_number: string; purchased_at: string; customer: string | null; total_amount: number; status: string }[]; withVoid?: boolean }) {
   return (
-    <div className="card"><div className="table-wrap"><table>
+    <div className="card"><div className="table-wrap"><table className="table-stack">
       <thead><tr><th>شماره</th><th>تاریخ</th><th>مشتری</th><th className="num">مبلغ</th><th>وضعیت</th><th /></tr></thead>
       <tbody>
         {sales.length === 0 && <tr><td colSpan={6} className="empty">هنوز فاکتوری ثبت نشده است؛ اولین فروش را با فرم بالا ثبت کنید.</td></tr>}
@@ -566,7 +565,7 @@ function SalesTable({ sales, withVoid }: { sales: { id: string; order_number: st
 }
 function PurchasesTable({ purchases, withVoid }: { purchases: { id: string; purchase_no: number; purchase_date: string; supplier: string; reference: string | null; total_amount: number; paid_amount: number; status: string }[]; withVoid?: boolean }) {
   return (
-    <div className="card"><div className="table-wrap"><table>
+    <div className="card"><div className="table-wrap"><table className="table-stack">
       <thead><tr><th className="num">شماره</th><th>تاریخ</th><th>تأمین‌کننده</th><th className="num">مبلغ</th><th className="num">پرداخت‌شده</th><th>وضعیت</th>{withVoid && <th />}</tr></thead>
       <tbody>
         {purchases.length === 0 && <tr><td colSpan={7} className="empty">خریدی ثبت نشده است.</td></tr>}
@@ -621,7 +620,7 @@ function CreditCost({ rows, rate }: { rows: CreditCostRow[]; rate: number | null
           </p>
         )}
         {rows.length === 0 ? <p className="muted" style={{ margin: 0 }}>طلب باز یا چک دریافتی سررسیدنشده‌ای نیست.</p> : (
-          <div className="table-wrap"><table>
+          <div className="table-wrap"><table className="table-stack">
             <thead><tr><th>مشتری</th><th className="num">طلب</th><th className="num">چک باز</th><th className="num">ارزش ازدست‌رفته</th><th className="num">سود ۳۶۵ روز</th><th>نتیجه</th></tr></thead>
             <tbody>{rows.slice(0, 50).map((r) => (
               <tr key={r.customer_id}>

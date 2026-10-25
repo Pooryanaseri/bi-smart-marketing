@@ -24,7 +24,7 @@ export async function newArrivalsPreview(db: PoolClient): Promise<ArrivalsPrevie
 }
 export async function newArrivalsCampaign(db: PoolClient, productIds: string[], message: string) {
   return (await db.query('SELECT public.new_arrivals_campaign($1, $2) AS r', [productIds, message])).rows[0].r as
-    { campaign_id: string; accepted?: boolean; reason?: string; status: string };
+    { campaign_id: string; accepted?: boolean; reason?: string; status: string; duplicate?: boolean };
 }
 
 /** A discount for every VIP customer (0125): set and approved by the owner, given at the till whether or not the
@@ -41,7 +41,7 @@ export interface VipOfferRow {
 }
 export async function vipOfferCreate(db: PoolClient, pct: number, productIds: string[], days: number, message: string) {
   return (await db.query('SELECT public.vip_offer_create($1, $2, $3, $4) AS r', [pct, productIds.length ? productIds : null, days, message])).rows[0].r as
-    { campaign_id: string; accepted?: boolean; reason?: string; status?: string; quote: VipOfferQuote };
+    { campaign_id: string; accepted?: boolean; reason?: string; status?: string; duplicate?: boolean; quote: VipOfferQuote };
 }
 export async function vipOfferResults(db: PoolClient): Promise<VipOfferRow[]> {
   return (await db.query(`SELECT campaign_id, name, status, pct::float8 AS pct, starts_at, ends_at, offered, control, redemptions,

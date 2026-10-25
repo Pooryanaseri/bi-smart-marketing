@@ -39,10 +39,10 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>اثر واقعی کمپین‌ها (Uplift)</h1>
+          <h1>اثر واقعی کمپین‌ها</h1>
           <div className="muted">تا {faDate(asOf)} · فقط کمپین‌هایی که پنجره سنجششان تمام شده · گروه آزمون در برابر کنترل</div>
         </div>
-        <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link></div>
       </header>
 
       <Findings id="find-h" empty="هنوز کمپینی با گروه کنترل آن‌قدر سنجیده نشده که بشود درباره‌اش نتیجه گرفت.">
@@ -64,7 +64,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
 
       <Details id="score-h" title="کارنامه سود هر نوع اقدام" extra={<><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></>}>
         {d.score.length === 0 ? <p className="notice">هنوز کمپینی سنجیده نشده است. هر کمپین پس از پایان پنجره سنجش اینجا می‌آید.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>نوع اقدام</th><th className="num">کمپین سنجیده</th><th className="num">سود خالص افزایشی (بازه ۹۵٪)</th><th className="num">هزینه</th><th>نتیجه</th><th>وضعیت</th></tr></thead>
             <tbody>{d.score.map((r) => (
               <tr key={r.kind}>
@@ -149,7 +149,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             ))}
           </nav></>}>
         {d.rows.length === 0 ? <p className="notice">داده‌ای برای این تفکیک نیست.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>{DIMENSION_FA[dim]}</th><th className="num">کمپین</th><th className="num">آزمون / کنترل</th><th className="num">افزایش نرخ خرید (واحد درصد)</th>
               <th className="num">سود خالص افزایشی هر مشتری</th><th>نتیجه</th></tr></thead>
             <tbody>{d.rows.map((r) => (
@@ -165,7 +165,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
 
       <Details id="exp-h" title="انتظار در برابر واقعیت" extra={<><span className="muted">کمپین‌های مشوق‌دار سنجیده‌شده</span></>}>
         {d.exp.length === 0 ? <p className="notice">هنوز کمپین مشوق‌داری سنجیده نشده است.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کمپین</th><th className="num">افزایش فرض‌شده</th><th className="num">افزایش سنجیده</th><th className="num">سود خالص افزایشی مورد انتظار</th><th className="num">سود خالص افزایشی واقعی</th></tr></thead>
             <tbody>{d.exp.map((e) => (
               <tr key={e.campaign_id}><td>{e.name}</td><td className="num">{pp(e.assumed_uplift_pp)}</td><td className="num">{pp(e.realized_uplift_pp)}</td>
@@ -177,13 +177,13 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
 
       <Details id="corr-h" title="اصلاح خودکار پیشنهادی" extra={<><span className="muted">هیچ تغییری بدون تأیید مالک اعمال نمی‌شود</span></>}>
         {d.corr.length === 0 ? <p className="notice">پیشنهادی نیست: شواهد سنجیده‌شده هنوز تغییری را توجیه نمی‌کند.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>پیشنهاد</th><th>شواهد</th><th>وضعیت</th><th>اقدام</th></tr></thead>
             <tbody>{d.corr.map((k) => (
               <tr key={k.id}>
                 <td className="wrap">{k.kind === 'uplift_cap'
                   ? `سقف افزایش اثبات‌نشده از ${faDec(k.current_value)} به ${faDec(k.proposed_value)} واحد درصد`
-                  : `توقف ۹۰ روزه کمپین «${stratumFa(k.stratum.objective)}» برای سگمنت «${stratumFa(k.stratum.segment)}»`}</td>
+                  : `توقف ۹۰ روزه کمپین «${stratumFa(k.stratum.objective)}» برای گروه «${stratumFa(k.stratum.segment)}»`}</td>
                 <td className="wrap">{k.kind === 'uplift_cap'
                   ? `افزایش سنجیده کمپین‌های مشوق‌دار ${pp(k.evidence.uplift_pp)} (حداکثر ${pp(k.evidence.uplift_pp_hi)}) از ${faInt(k.evidence.campaigns)} کمپین`
                   : `سود خالص هر مشتری ${faTomanCompact(k.evidence.net_per_treated)} (حداکثر ${faTomanCompact(k.evidence.net_hi)}) از ${faInt(k.evidence.campaigns)} کمپین`}</td>
@@ -199,7 +199,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             ))}</tbody>
           </table></div></div>
         )}
-        <p className="muted">اقدام ناموفق کورکورانه تکرار نمی‌شود. اگر کمپین‌های مشوق‌دار کمتر از فرض اثر داشته‌اند، سقف فرض پایین می‌آید تا دروازه سود واقع‌بینانه‌تر شود؛ اگر یک هدف برای یک سگمنت با اطمینان زیان‌ده بوده، آن ترکیب ۹۰ روز از مخاطبان کمپین‌ها کنار می‌رود.</p>
+        <p className="muted">اقدام ناموفق کورکورانه تکرار نمی‌شود. اگر کمپین‌های مشوق‌دار کمتر از فرض اثر داشته‌اند، سقف فرض پایین می‌آید تا دروازه سود واقع‌بینانه‌تر شود؛ اگر یک هدف برای یک گروه با اطمینان زیان‌ده بوده، آن ترکیب ۹۰ روز از مخاطبان کمپین‌ها کنار می‌رود.</p>
       </Details>
     </main>
   );

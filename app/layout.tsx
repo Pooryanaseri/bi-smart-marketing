@@ -10,7 +10,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'هوش تجاری فروشگاه',
-  description: 'داشبورد هوش موجودی و سگمنت‌بندی مشتریان (RFM)',
+  description: 'ثبت فروش، تحلیل و پیشنهادهای سودآور برای فروشگاه',
   applicationName: 'هوش تجاری فروشگاه',
   appleWebApp: { capable: true, title: 'فروشگاه', statusBarStyle: 'default' },
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },

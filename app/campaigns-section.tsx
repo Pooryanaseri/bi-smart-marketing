@@ -18,7 +18,7 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notic
   notice?: string | null;
 }) {
   return (
-    <Details id="sec-1" title="کمپین‌ها و موتور اقدام" extra={<><span className={`badge ${messagingEnabled ? 'success' : 'danger'}`}>
+    <Details id="campaigns-h" title="کمپین‌ها و موتور اقدام" extra={<><span className={`badge ${messagingEnabled ? 'success' : 'danger'}`}>
           {messagingEnabled ? 'ارسال پیام فعال است' : 'ارسال پیام خاموش است (کلید قطع اضطراری)'}
         </span></>}>
       {notice && DISPATCH_NOTICE[notice] && (

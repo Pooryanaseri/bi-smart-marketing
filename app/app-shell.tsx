@@ -44,53 +44,58 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 }
 
 interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean }
+// The five things a store does every day, always in view.
+const MAIN: NavItem[] = [
+  { href: '/', label: 'امروز', icon: 'today' },
+  { href: '/sell', label: 'ثبت فروش', icon: 'cart' },
+  { href: '/products', label: 'کالاها', icon: 'tag' },
+  { href: '/customers', label: 'مشتریان', icon: 'users' },
+  { href: '/accounting', label: 'حسابداری', icon: 'book' },
+];
+// Everything else, under «گزارش‌ها و ابزارها» (closed until opened, or while one of its pages is open).
 // `advanced`: pages this kind of store rarely needs (the layout's `folded`, from the business profile, 0093);
 // folded away, still one click off
-const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
-  { title: 'نمای کلی', items: [
-    { href: '/', label: 'داشبورد', icon: 'home' },
-    { href: '/today', label: 'امروز چه کنم؟', icon: 'today' },
-    { href: '/sell', label: 'ثبت فروش', icon: 'cart' },
+const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
+  { title: 'گزارش‌ها', items: [
+    { href: '/report', label: 'گزارش فروشگاه', icon: 'kpi' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
     { href: '/kpi', label: 'شاخص‌ها', icon: 'kpi' },
+    { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
+    { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
   ] },
-  { title: 'مشتری و فروش', items: [
+  { title: 'فروش و مشتری', items: [
     { href: '/inquiries', label: 'استعلام‌ها', icon: 'inquiry' },
     { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
     { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
-    { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
+    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
   ] },
   { title: 'بازاریابی', items: [
-    { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
     { href: '/basket', label: 'سبد و باندل', icon: 'basket' },
     { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
     { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
   ] },
-  { title: 'کالا و قیمت', items: [
-    { href: '/products', label: 'کالاها', icon: 'tag' },
+  { title: 'قیمت', items: [
     { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
   ] },
-  { title: 'سایت', items: [
-    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
-  ] },
-  { title: 'مدیریت', items: [
-    { href: '/accounting', label: 'حسابداری', icon: 'book' },
-    { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerOnly: true },
+  { title: 'داده و مالیات', items: [
     { href: '/import', label: 'ورود داده', icon: 'upload' },
-    { href: '/settings', label: 'تنظیمات', icon: 'settings' },
-    { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
+    { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerOnly: true },
   ] },
   { title: 'پیشرفته', advanced: true, items: [
     { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },
   ] },
 ];
+const FOOT: NavItem[] = [
+  { href: '/settings', label: 'تنظیمات', icon: 'settings' },
+  { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
+];
 
-/** The menu for this store: folded pages move from their group into «پیشرفته»; a group left empty is not shown. */
-function navFor(folded: string[]) {
+/** The tools for this store: folded pages move from their group into «پیشرفته»; a group left empty is not shown. */
+function toolsFor(folded: string[]) {
   const fold = new Set(folded);
-  const moved = NAV.flatMap((g) => (g.advanced ? [] : g.items.filter((i) => fold.has(i.href))));
-  return NAV.map((g) => (g.advanced
+  const moved = TOOLS.flatMap((g) => (g.advanced ? [] : g.items.filter((i) => fold.has(i.href))));
+  return TOOLS.map((g) => (g.advanced
     ? { ...g, items: [...moved, ...g.items.filter((i) => !moved.includes(i))] }
     : { ...g, items: g.items.filter((i) => !fold.has(i.href)) }))
     .filter((g) => g.items.length > 0);
@@ -98,27 +103,32 @@ function navFor(folded: string[]) {
 
 const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
 
+function NavLink({ i, path }: { i: NavItem; path: string }) {
+  const active = isActive(path, i.href);
+  return (
+    <Link href={i.href} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+      <Icon name={i.icon} /><span>{i.label}</span>
+    </Link>
+  );
+}
+
 function Nav({ path, isOwner, folded, isOperator = false }: { path: string; isOwner: boolean; folded: string[]; isOperator?: boolean }) {
+  const mine = (items: NavItem[]) => items.filter((i) => !i.ownerOnly || isOwner);
+  const tools = toolsFor(folded).map((g) => ({ ...g, items: mine(g.items) })).filter((g) => g.items.length > 0);
+  const inTools = tools.some((g) => g.items.some((i) => isActive(path, i.href)));
   return (
     <nav aria-label="منوی اصلی" className="nav">
-      {navFor(folded).map((g) => {
-        const links = g.items.filter((i) => !i.ownerOnly || isOwner).map((i) => {
-          const active = isActive(path, i.href);
-          return (
-            <Link key={i.href} href={i.href} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
-              <Icon name={i.icon} /><span>{i.label}</span>
-            </Link>
-          );
-        });
-        return g.advanced ? (
-          <details key={g.title} className="nav-group nav-advanced" open={g.items.some((i) => isActive(path, i.href)) || undefined}>
-            <summary className="nav-title">{g.title}</summary>
-            {links}
-          </details>
-        ) : (
-          <div key={g.title} className="nav-group"><div className="nav-title">{g.title}</div>{links}</div>
-        );
-      })}
+      <div className="nav-group">{mine(MAIN).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
+      <details className="nav-group nav-tools" open={inTools || undefined}>
+        <summary className="nav-title">گزارش‌ها و ابزارها</summary>
+        {tools.map((g) => (
+          <div key={g.title} className="nav-subgroup">
+            <div className="nav-subtitle">{g.title}</div>
+            {g.items.map((i) => <NavLink key={i.href} i={i} path={path} />)}
+          </div>
+        ))}
+      </details>
+      <div className="nav-group">{mine(FOOT).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
       {isOperator && (
         <div className="nav-group"><div className="nav-title">سرویس</div>
           <Link href="/admin" className={`nav-link${isActive(path, '/admin') ? ' active' : ''}`}><Icon name="settings" /><span>مدیریت سرویس</span></Link>
@@ -175,12 +185,34 @@ function SetupCard({ steps }: { steps: SetupStep[] }) {
   );
 }
 
+/** Each cell of a `.table-stack` table gets its column's name (data-label), shown before it when the row becomes a card. */
+function labelStackTables() {
+  for (const t of document.querySelectorAll<HTMLTableElement>('table.table-stack')) {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+    for (const row of t.querySelectorAll('tbody > tr')) {
+      [...row.children].forEach((td, k) => { if (k > 0 && heads[k] && !td.hasAttribute('data-label')) td.setAttribute('data-label', heads[k]); });
+    }
+  }
+}
+
 export function AppShell({ storeName, isOwner, folded, askProfile, billing, setup, isOperator = false, notice, children }: {
   storeName: string; isOwner: boolean; folded: string[]; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
+  useEffect(() => { labelStackTables(); }, [path]);             // phone: wide tables read as cards (globals.css .table-stack)
+  useEffect(() => {                                             // a link to #section opens the folded group around it
+    const reveal = () => {
+      const el = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+      if (!el) return;
+      for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+      el.scrollIntoView({ block: 'start' });
+    };
+    reveal();
+    window.addEventListener('hashchange', reveal);
+    return () => window.removeEventListener('hashchange', reveal);
+  }, [path]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -197,7 +229,7 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
       </aside>
       <header className="appbar">
         <Brand storeName={storeName} />
-        <Link href="/today" className="btn btn-primary appbar-today"><Icon name="today" size={18} /><span>امروز</span></Link>
+        <Link href="/sell" className="btn btn-primary appbar-today"><Icon name="cart" size={18} /><span>ثبت فروش</span></Link>
         <button type="button" className="appbar-menu" aria-expanded={open} aria-controls="drawer" onClick={() => setOpen(true)}>
           <Icon name="menu" /><span className="sr-only">منو</span>
         </button>
@@ -215,7 +247,7 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
         {(billing || setup) && (
           <div className="shell-top">
             {billing && <BillingBanner b={billing} isOwner={isOwner} />}
-            {setup && (path === '/' || path === '/today') && <SetupCard steps={setup} />}
+            {setup && path === '/' && <SetupCard steps={setup} />}
           </div>
         )}
         {askProfile && path === '/' && (

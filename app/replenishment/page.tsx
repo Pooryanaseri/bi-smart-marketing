@@ -36,7 +36,7 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
           <h1>یادآوری خرید دوباره</h1>
           <div className="muted">{faDate(asOf)} · خریدهای دوباره هر کالا در دو سال گذشته · فقط فاکتورهای معتبر</div>
         </div>
-        <div className="topbar-actions"><Link href="/pricing" className="btn">قیمت و تخفیف</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions"><Link href="/pricing" className="btn">قیمت و تخفیف</Link></div>
       </header>
 
       <Findings id="find-h" empty="امروز مشتری‌ای در زمان خرید دوباره نیست.">
@@ -51,7 +51,7 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
       <Details id="cyc-h" title="کدام کالاها دوباره خریده می‌شوند؟" extra={<><span className="muted">{faInt(active.length)} کالا با دوره خرید دوباره · {faInt(due)} مشتری امروز در زمان یادآوری</span></>}>
         {err && <p className="notice danger-notice" role="alert">{err}</p>}
         {sp.ok === 'days' && <p className="notice" role="status">ثبت شد.</p>}
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>کالا</th><th className="num">خریدار</th><th className="num">خرید دوباره</th><th className="num">میانه فاصله</th>
             <th className="num">پراکندگی</th><th>نتیجه</th><th className="num">مشتری در زمان یادآوری</th>{owner && <th>دوره (روز)</th>}</tr></thead>
           <tbody>

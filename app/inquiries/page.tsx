@@ -61,7 +61,6 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           <h1>استعلام‌ها</h1>
           <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
         </div>
-        <div className="topbar-actions"><Link href="/today" className="btn">امروز</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
       <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
@@ -127,7 +126,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       {owner && pending.length > 0 && (
         <section className="section" aria-labelledby="consent-h">
           <div className="section-head"><h2 id="consent-h">اجازه پیامک در انتظار تأیید</h2><span className="muted">{faInt(pending.length)} مورد</span></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th /></tr></thead>
             <tbody>{pending.map((r) => (
               <tr key={r.id}>
@@ -154,7 +153,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       <section className="section" aria-labelledby="manual-h">
         <div className="section-head"><h2 id="manual-h">پیگیری دستی</h2>
           <span className="muted">بدون شماره یا بدون رضایت پیامک؛ ۱۴ روز اخیر</span></div>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>نتیجه</th><th /></tr></thead>
           <tbody>
             {manual.length === 0 && <tr><td colSpan={6} className="muted">موردی برای پیگیری دستی نیست.</td></tr>}
@@ -209,7 +208,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
             ({report.inquiries ? faPct(report.converted / report.inquiries) : '—'})؛ {faInt(report.with_contact)} استعلام شماره همراه داشت.
           </p>
           {report.by.length > 0 && (
-            <div className="table-wrap" style={{ marginBlockStart: 12 }}><table>
+            <div className="table-wrap" style={{ marginBlockStart: 12 }}><table className="table-stack">
               <thead><tr><th>گروه</th><th className="num">استعلام</th><th className="num">خرید</th><th className="num">نرخ (بازه ۹۵٪)</th></tr></thead>
               <tbody>{report.by.map((b) => (
                 <tr key={`${b.dimension}:${b.key}`}>
@@ -224,7 +223,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       </Details>
 
       <Details id="lost-h" title="تقاضای ازدست‌رفته و اعتراض به قیمت">
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>کالا</th><th className="num">استعلام</th><th className="num">ناموجود بود</th><th className="num">گران بود</th>
             <th className="num">قیمت اعلام‌شده (میانگین)</th><th className="num">قیمت فعلی</th></tr></thead>
           <tbody>
@@ -243,7 +242,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       </Details>
 
       <Details id="list-h" title="استعلام‌های اخیر">
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>وضعیت</th><th>نتیجه</th></tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={6} className="muted">هنوز استعلامی ثبت نشده است.</td></tr>}

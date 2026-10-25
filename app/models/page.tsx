@@ -31,7 +31,7 @@ function ModelCard({ m }: { m: ModelRow }) {
       <p>{decisionFa(m)}</p>
       <p className="muted">تقسیم زمانی: دو برش ماهانه آخر برای اعتبارسنجی · ردیف آموزش {faInt(Number(m.training.train_rows ?? 0))} · اعتبارسنجی {faInt(Number(m.training.validation_rows ?? 0))}</p>
       {v && (
-        <div className="table-wrap"><table>
+        <div className="table-wrap"><table className="table-stack">
           {money
             ? <thead><tr><th>روی داده اعتبارسنجی</th><th className="num">خطای مطلق (پایین‌تر بهتر)</th><th className="num">Spearman (ترتیب)</th><th className="num">سهم دهک برتر</th><th className="num">میانگین پیش‌بینی / واقعی</th><th className="num">تعداد</th></tr></thead>
             : <thead><tr><th>روی داده اعتبارسنجی</th><th className="num">AUC (بالاتر بهتر)</th><th className="num">Brier (پایین‌تر بهتر)</th><th className="num">Log loss</th><th className="num">تعداد</th></tr></thead>}
@@ -44,7 +44,7 @@ function ModelCard({ m }: { m: ModelRow }) {
       )}
       {m.metrics.calibration && m.metrics.calibration.length > 0 && (
         <details className="evidence"><summary>کالیبراسیون (پیش‌بینی در برابر واقعیت)</summary>
-          <div className="table-wrap"><table>
+          <div className="table-wrap"><table className="table-stack">
             <thead><tr><th>بازه پیش‌بینی</th><th className="num">میانگین پیش‌بینی</th><th className="num">میانگین واقعی</th><th className="num">تعداد</th></tr></thead>
             <tbody>{m.metrics.calibration.map((b) => (
               <tr key={b.from}><td>{show(b.from)} تا {show(b.to)}</td><td className="num">{show(b.predicted)}</td><td className="num">{show(b.observed)}</td><td className="num">{faInt(b.n)}</td></tr>
@@ -88,7 +88,7 @@ export default async function ModelsPage() {
           <h1>مدل‌های پیش‌بینی</h1>
           <div className="muted">ریزش، خرید ۳۰ روز آینده و ارزش ۱۸۰ روزه · قهرمان/چالشگر در برابر قاعده · بدون قهرمان، قاعده جایگزین است</div>
         </div>
-        <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link></div>
       </header>
       <Findings id="find-h" empty="">
         {MODEL_KEYS.map((k) => {
@@ -113,7 +113,7 @@ export default async function ModelsPage() {
       </Findings>
 
       <Details id="st-h" title="وضعیت فعلی" extra={<><span><Help term="auc" /> <Help term="psi" /></span></>}>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>مدل</th><th>وضعیت</th><th>منبع پیش‌بینی</th><th className="num">آخرین امتیازدهی</th><th className="num">رانش (PSI)</th><th>ارزیابی زنده</th></tr></thead>
           <tbody>{MODEL_KEYS.map((k) => {
             const champion = models.find((m) => m.model_key === k && m.status === 'champion');
@@ -137,10 +137,10 @@ export default async function ModelsPage() {
         <p className="muted">رانش ۰٫۲ یا بیشتر یعنی جمعیت امروز با جمعیت اعتبارسنجی مدل فرق دارد؛ آموزش دوباره و بازبینی لازم است.</p>
       </Details>
 
-      <Details id="up-h" title="مدل اثر پیام (Uplift)" extra={<><Help term="qini" />
-          <span className="muted">{uplift.champion ? <>مدل فعال <bdi dir="ltr">{uplift.champion.version}</bdi></> : 'بدون مدل فعال: کمپین‌ها با قاعده سگمنت هدف می‌گیرند'}</span></>}>
+      <Details id="up-h" title="مدل اثر پیام" extra={<><Help term="qini" />
+          <span className="muted">{uplift.champion ? <>مدل فعال <bdi dir="ltr">{uplift.champion.version}</bdi></> : 'بدون مدل فعال: کمپین‌ها با قاعده گروه هدف می‌گیرند'}</span></>}>
         {!uplift.champion && <Readiness r={modelReadiness(uplift.latest ? [{ ...uplift.latest }] : [], 'uplift')} />}
-        <p className="muted">به جای ارسال به همه یک سگمنت، پیش‌بینی می‌کند پیام رفتار کدام مشتری را واقعاً تغییر می‌دهد (احتمال خرید با پیام منهای بدون پیام). فقط وقتی فعال می‌شود که روی کمپین‌های اخیر بهتر از انتخاب تصادفی باشد (ضریب Qini با اطمینان بالای صفر)، و فقط برای کمپینی که حداقل اثر پیش‌بینی‌شده را بخواهد.</p>
+        <p className="muted">به جای ارسال به همه یک گروه، پیش‌بینی می‌کند پیام رفتار کدام مشتری را واقعاً تغییر می‌دهد (احتمال خرید با پیام منهای بدون پیام). فقط وقتی فعال می‌شود که روی کمپین‌های اخیر بهتر از انتخاب تصادفی باشد (ضریب Qini با اطمینان بالای صفر)، و فقط برای کمپینی که حداقل اثر پیش‌بینی‌شده را بخواهد.</p>
         {uplift.latest ? (
           <div className="card"><div className="card-body">
             <div>آخرین آموزش: {MODEL_STATUS_FA[uplift.latest.status] ?? uplift.latest.status} · {faDate(uplift.latest.trained_at)}</div>
@@ -161,7 +161,7 @@ export default async function ModelsPage() {
 
       {runs.length > 0 && (
         <Details id="rn-h" title="اجراهای اخیر">
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>مدل</th><th>نوع</th><th>روز تحلیل</th><th className="num">ردیف</th><th className="num">مدت</th><th className="num">PSI</th><th>زمان</th></tr></thead>
             <tbody>{runs.map((r, i) => (
               <tr key={i}><td>{MODEL_FA[r.model_key]?.title ?? r.model_key}</td><td>{RUN_FA[r.run_type] ?? r.run_type}</td><td>{faDate(r.as_of)}</td><td className="num">{faInt(r.rows)}</td>

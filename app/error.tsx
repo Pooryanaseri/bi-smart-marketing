@@ -12,7 +12,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
           <p>مشکلی پیش آمد و صفحه کامل ساخته نشد. داده‌های شما دست نخورده است. چند لحظه بعد دوباره تلاش کنید.</p>
           <div className="actions-row">
             <button type="button" className="btn btn-primary" onClick={reset}>تلاش دوباره</button>
-            <Link href="/" className="btn">داشبورد</Link>
+            <Link href="/" className="btn">صفحه اصلی</Link>
           </div>
           {error.digest && <p className="muted">کد پیگیری برای پشتیبانی: <bdi dir="ltr">{error.digest}</bdi></p>}
         </div>

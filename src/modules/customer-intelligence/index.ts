@@ -168,7 +168,7 @@ export const ERASE_NOTICE: Record<string, string> = {
 /** Persian labels + the suggested action from CLAUDE.md §5 (no discounts by default — GR-06). */
 export const SEGMENT_META: Record<Segment, { label: string; action: string; tone: string }> = {
   VIP: {
-    label: 'ویژه (VIP)',
+    label: 'مشتری ویژه',
     action: 'نگهداری و تجربه ویژه؛ تخفیف فقط با سود خالص افزایشی مثبت.',
     tone: 'primary',
   },
@@ -186,7 +186,7 @@ export const SEGMENT_META: Record<Segment, { label: string; action: string; tone
   },
   Others: {
     label: 'سایر',
-    action: 'با هیچ قاعده سگمنت پرامپت پروژه جور نیست؛ پایش بدون اقدام خاص.',
+    action: 'با هیچ قاعده گروه‌بندی جور نیست؛ پایش بدون اقدام خاص.',
     tone: 'info',
   },
 };
@@ -216,7 +216,21 @@ export function explainSegment(
     'At Risk': 'ارزش و دفعات متوسط تا بالا (۳ تا ۵) اما مدتی است خرید نکرده (R=۲ یا ۳)',
     Churned: 'ارزش بالا (M≥۴) ولی دیرتر از همه خرید کرده (R=۱)',
     New: 'خرید بسیار اخیر (R=۵) و فقط یک خرید در بازه',
-    Others: 'با هیچ قاعده سگمنت جور نیست',
+    Others: 'با هیچ قاعده گروه جور نیست',
   };
   return `${scores}: ${rule[r.segment]} (${fmt(r.recencyDays)} روز از آخرین خرید، ${fmt(r.frequency)} خرید در بازه).`;
+}
+
+/** Find a customer by name, code or phone (the customers page): at most 25, with their latest segment if any. */
+export interface CustomerHit { id: string; code: string; name: string | null; erased: boolean; segment: Segment | null; lastPurchase: string | null }
+export async function searchCustomers(db: PoolClient, q: string): Promise<CustomerHit[]> {
+  const { rows } = await db.query(`
+    SELECT cu.id, cu.code, nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') AS name, cu.erased_at IS NOT NULL AS erased,
+           m.segment, (SELECT max(i.purchased_at) FROM public.v_valid_invoices i WHERE i.customer_id = cu.id)::text AS last_purchase
+    FROM public.customers cu
+    LEFT JOIN LATERAL (SELECT x.segment FROM public.customer_metrics_daily x WHERE x.customer_id = cu.id ORDER BY x.as_of DESC LIMIT 1) m ON true
+    WHERE cu.code ILIKE '%' || $1 || '%' OR concat_ws(' ', cu.first_name, cu.last_name) ILIKE '%' || $1 || '%'
+       OR (app.normalize_phone($1) IS NOT NULL AND cu.phone_norm = app.normalize_phone($1))
+    ORDER BY cu.erased_at IS NOT NULL, name NULLS LAST, cu.code LIMIT 25`, [q]);
+  return rows.map((r) => ({ id: r.id, code: r.code, name: r.name, erased: r.erased, segment: r.segment, lastPurchase: r.last_purchase }));
 }

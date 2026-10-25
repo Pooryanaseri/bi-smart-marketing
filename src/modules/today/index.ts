@@ -13,6 +13,8 @@ export interface InboxItem {
   kind: InboxKind;
   id: string;
   title: string;
+  /** one plain sentence: what happens if the owner says yes (the card shows it; the numbers stay in `detail`) */
+  summary?: string;
   detail: string;
   expectedProfit: number | null;
   link: string;
@@ -28,9 +30,14 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   for (const c of camps) {
     // a VIP offer (0125) is judged on the whole offer, the VIPs who get it without a message included
     const est = c.risk?.vip_offer ?? c.risk?.incentive_estimate, power = c.risk?.power, vip = c.risk?.vip_offer;
+    const treated = n(c.risk?.audience?.treatment) ?? 0;
     items.push({
-      kind: 'campaign', id: c.id, title: `کمپین «${c.name}» منتظر تأیید است`, link: '/#campaigns-h', decidable: true,
+      kind: 'campaign', id: c.id, title: `کمپین «${c.name}» منتظر تأیید است`, link: '/report#campaigns-h', decidable: true,
       expectedProfit: n(est?.expected_delta_net_profit),
+      summary: (vip
+        ? `با تأیید، ${faInt(n(vip.messaged_customers))} مشتری ویژه پیامک می‌گیرند و همه ${faInt((n(vip.messaged_customers) ?? 0) + (n(vip.unmessaged_customers) ?? 0))} مشتری ویژه سر صندوق ${faInt(n(vip.discount_pct))}٪ تخفیف می‌گیرند.`
+        : `با تأیید، به ${faInt(treated)} مشتری پیام فرستاده می‌شود؛ چند مشتری عمداً پیام نمی‌گیرند تا اثر واقعی پیام سنجیده شود.`)
+        + (power?.verdict === 'underpowered' ? ' مشتریان کم‌اند، پس نتیجه سنجش قطعی نخواهد بود.' : ''),
       detail: [
         `آزمون ${faInt(c.risk?.audience?.treatment ?? null)} / کنترل ${faInt(c.risk?.audience?.control ?? null)} مشتری`,
         vip ? `تخفیف ${faInt(n(vip.discount_pct))}٪ برای ${faInt(n(vip.messaged_customers))} مشتری ویژه با پیامک و ${faInt(n(vip.unmessaged_customers))} مشتری ویژه بدون پیامک (سر صندوق)` : null,
@@ -45,30 +52,39 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
     WHERE s.status = 'pending_approval' AND (s.expires_at IS NULL OR s.expires_at > now()) ORDER BY s.expected_net_profit DESC NULLS LAST LIMIT 50`)).rows;
   for (const s of sugg) {
     items.push({ kind: 'suggestion', id: s.id, customerId: s.customer_id, title: `${s.title}${s.customer ? ` · ${s.customer}` : ''}`,
-      detail: s.description, expectedProfit: n(s.expected_net_profit), link: s.customer_id ? `/customers/${s.customer_id}` : '/', decidable: true });
+      summary: s.customer ? `با تأیید، این پیام برای ${s.customer} فرستاده می‌شود.` : 'با تأیید، این پیشنهاد اجرا می‌شود.',
+      detail: s.description, expectedProfit: n(s.expected_net_profit), link: s.customer_id ? `/customers/${s.customer_id}` : '/report#sugg-h', decidable: true });
   }
   const bundles = (await db.query(`SELECT b.id, pa.name AS a, pb.name AS b, b.discount_pct, b.evidence FROM public.bundle_offers b
     JOIN public.products pa ON pa.id = b.antecedent_product_id JOIN public.products pb ON pb.id = b.consequent_product_id
     WHERE b.status = 'proposed' ORDER BY b.created_at`)).rows;
   for (const b of bundles) {
     items.push({ kind: 'bundle', id: b.id, title: `باندل «${b.a} + ${b.b}» با ${faDec(b.discount_pct)}٪ تخفیف`, link: '/basket#offers-h', decidable: true,
+      summary: `با تأیید، کسی که «${b.a}» می‌خرد «${b.b}» را با ${faDec(b.discount_pct)}٪ تخفیف کنارش می‌گیرد.`,
       detail: 'پیشنهاد باندل؛ سود در سقف افزایش اثبات‌نشده بررسی شده است', expectedProfit: n(b.evidence?.delta_net_profit_per_a_order_at_cap) });
   }
   const corr = (await db.query(`SELECT id, kind, stratum, current_value, proposed_value FROM public.uplift_corrections WHERE status = 'proposed' ORDER BY created_at`)).rows;
   for (const k of corr) {
     items.push({ kind: 'correction', id: k.id, link: '/uplift#corr-h', decidable: true, expectedProfit: null,
-      title: k.kind === 'uplift_cap' ? 'اصلاح خودکار: پایین آوردن سقف اثر فرضی' : 'اصلاح خودکار: توقف یک هدف برای یک سگمنت',
+      title: k.kind === 'uplift_cap' ? 'اصلاح خودکار: پایین آوردن سقف اثر فرضی' : 'اصلاح خودکار: توقف یک هدف برای یک گروه',
+      summary: k.kind === 'uplift_cap'
+        ? 'پیام‌ها کمتر از فرض اثر داشته‌اند؛ با تأیید، برآورد سود محتاط‌تر می‌شود تا تخفیف بی‌سود داده نشود.'
+        : 'این نوع کمپین برای این گروه مشتری سود نداده؛ با تأیید، دیگر برایشان ساخته نمی‌شود.',
       detail: k.kind === 'uplift_cap' ? `از ${faDec(k.current_value)} به ${faDec(k.proposed_value)} واحد درصد` : `${k.stratum?.objective ?? ''} × ${k.stratum?.segment ?? ''}` });
   }
   for (const p of (await listCalibrations(db)).filter((x) => x.status === 'pending')) {
     const t = calibrationText(p);
     items.push({ kind: 'calibration', id: p.id, link: '/settings#calib-h', decidable: true, expectedProfit: null,
-      title: `تنظیم از روی داده: ${t.title}`, detail: `${t.change} · ${t.evidence}` });
+      title: `تنظیم از روی داده: ${t.title}`, detail: `${t.change} · ${t.evidence}`,
+      summary: p.kind === 'recency'
+        ? 'با تأیید، مرز «فعال»، «در خطر» و «ریزش‌کرده» با عادت خرید مشتریان خودتان جور می‌شود. پیامی فرستاده نمی‌شود.'
+        : 'با تأیید، «کالای راکد» با سرعت فروش کالاهای خودتان تعیین می‌شود. قیمتی عوض نمی‌شود.' });
   }
   const refs = (await db.query(`SELECT r.id, r.referee_id, r.fraud_score, r.fraud_reasons FROM public.referral_logs r WHERE r.status = 'review' ORDER BY r.created_at`)).rows;
   for (const r of refs) {
     items.push({ kind: 'referral', id: r.id, customerId: r.referee_id, link: `/customers/${r.referee_id}`, decidable: true, expectedProfit: null,
-      title: 'معرفی دوست نیاز به بررسی دارد', detail: `امتیاز تقلب ${faDec(r.fraud_score)}` });
+      title: 'معرفی دوست نیاز به بررسی دارد', detail: `امتیاز تقلب ${faDec(r.fraud_score)}`,
+      summary: 'این معرفی نشانه‌های تقلب دارد؛ با تأیید، پاداش معرفی داده می‌شود.' });
   }
 
   // the insight cycle (0112): findings of the nightly analyses that wait for the owner
@@ -76,12 +92,13 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
     const e = explain(i);
     items.push({ kind: 'insight', id: i.id, link: '/insights', decidable: true, expectedProfit: i.value_basis === 'per_month' ? i.expected_value : null,
       customerId: i.subject_type === 'customer' ? i.subject_id ?? undefined : undefined,
-      title: e.title, detail: `${e.analysis} اقدام: ${e.action} · ارزش: ${e.value}` });
+      title: e.title, detail: `${e.analysis} اقدام: ${e.action} · ارزش: ${e.value}`,
+      summary: `با تأیید: ${e.action}. ${e.analysis}` });
   }
 
   // alerts (no decision here; a link to where it is handled)
   const regate = (await db.query(`SELECT count(*)::int AS n FROM public.campaigns WHERE status = 'approved' AND decision_note = 'regate_non_incremental_profit'`)).rows[0].n;
-  if (regate) items.push({ kind: 'alert', id: 'regate', title: `${faInt(regate)} کمپین تأییدشده ارسال نشد`, link: '/#campaigns-h', decidable: false, expectedProfit: null,
+  if (regate) items.push({ kind: 'alert', id: 'regate', title: `${faInt(regate)} کمپین تأییدشده ارسال نشد`, link: '/report#campaigns-h', decidable: false, expectedProfit: null,
     detail: 'با داده‌های امروز سود خالص افزایشی مورد انتظار مشوق مثبت نیست؛ بررسی یا لغو کنید.' });
   const short = (await db.query(`SELECT count(*) FILTER (WHERE signal = 'expected_shortfall')::int AS n FROM public.forecast_restock_signals($1::date)`, [asOf])).rows[0].n;
   if (short) items.push({ kind: 'alert', id: 'restock', title: `${faInt(short)} کالا در ۴ هفته آینده کم می‌آید`, link: '/forecast', decidable: false, expectedProfit: null,

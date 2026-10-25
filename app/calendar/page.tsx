@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -53,7 +52,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <h1>تقویم مناسبت‌ها</h1>
           <div className="muted">یک سال آینده از {faDate(asOf)} · زمان پیشنهادی شروع از فروش واقعی سال گذشته</div>
         </div>
-        <div className="topbar-actions"><Link href="/today" className="btn">امروز چه کنم؟</Link><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
       {added != null && <p className="notice" role="status">{Number(added) ? `${faInt(Number(added))} مناسبت به تقویم اضافه شد.` : 'همه مناسبت‌های این سال از قبل در تقویم بودند.'}</p>}
@@ -75,7 +73,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
       <Details id="up-h" title="پیش رو" extra={<><span className="muted">{faInt(events.length)} رویداد</span></>}>
         {events.length === 0 ? <p className="notice">رویدادی در تقویم نیست. مناسبت‌های ایرانی را از فرم زیر اضافه کنید.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>رویداد</th><th>تاریخ</th><th className="num">مانده</th><th>چه زمانی شروع کنیم؟</th></tr></thead>
             <tbody>{events.map((e) => (
               <tr key={e.id}><td>{e.title} <span className="muted">· {TYPE_FA[e.type] ?? e.type}</span></td>

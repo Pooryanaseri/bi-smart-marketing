@@ -45,9 +45,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <header className="topbar">
         <div>
           <h1>تنظیمات</h1>
-          <div className="muted">نوع کسب‌وکار، زمان ارسال، استراحت مشتری و هزینه‌ها · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
+          <div className="muted">چهار تنظیم اصلی اینجاست؛ بقیه در گروه‌های پایین صفحه · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
         </div>
-        <div className="topbar-actions">{owner && <Link href="/team" className="btn">تیم</Link>}{owner && <Link href="/billing" className="btn">اشتراک</Link>}<Link href="/uplift" className="btn">اثر کمپین‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions">{owner && <Link href="/team" className="btn">تیم</Link>}{owner && <Link href="/billing" className="btn">اشتراک</Link>}<Link href="/uplift" className="btn">اثر کمپین‌ها</Link></div>
       </header>
 
       <section className="section" aria-labelledby="profile-h">
@@ -103,7 +103,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {profile && (
             <>
               <div className="table-wrap">
-                <table>
+                <table className="table-stack">
                   <caption className="muted">آستانه‌های فعلی و مقدار پیشنهادی برای «{INDUSTRIES[profile.industry_key]}، خرید دوباره {CYCLES[profile.purchase_cycle]}»
                     {profile.purchase_cycle === DEFAULT_CYCLE[profile.industry_key] ? ' (معمول این صنف)' : ''}</caption>
                   <thead><tr><th scope="col">تنظیم</th><th scope="col">الان</th><th scope="col">پیشنهاد این صنف</th></tr></thead>
@@ -128,56 +128,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div></div>
       </section>
 
-      <section className="section" aria-labelledby="infl-h">
-        <div className="section-head"><h2 id="infl-h">حذف اثر تورم در تحلیل مشتری</h2><span className="muted">{infl ? 'روشن' : 'خاموش'}</span></div>
-        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-          <form action={inflationAdjustAction} className="inline-form">
-            <label><input type="checkbox" name="on" defaultChecked={infl} disabled={!owner} /> خریدهای گذشته مشتری به قیمت امروز حساب شود</label>
-            {owner && <button type="submit" className="btn">ذخیره</button>}
-          </form>
-          <p className="muted" style={{ margin: 0 }}>
-            با تورم، خرید پارسال مشتری با همان سبد امروز کمتر به نظر می‌آید و امتیاز مبلغ (M) و ارزش عمر (CLV) به نفع مشتریان تازه کج می‌شود.
-            وقتی روشن است، مبلغ و سود هر فاکتور با شاخص قیمت خود فروشگاه به تومان امروز برده می‌شود (شاخص و رشد واقعی در
-            {' '}<Link href="/kpi#k-real">شاخص‌ها</Link>). بلافاصله در صفحه‌ها و از شب بعد در پیشنهادها اعمال می‌شود؛ خود فاکتورها و سود ثبت‌شده تغییر نمی‌کنند. هر تغییر در سابقه ممیزی ثبت می‌شود.
-          </p>
-        </div></div>
-      </section>
 
-      <section className="section" aria-labelledby="calib-h">
-        <div className="section-head"><h2 id="calib-h">پیشنهادهای تنظیم خودکار</h2>
-          <span className="muted">{calib.some((c) => c.status === 'pending') ? `${faInt(calib.filter((c) => c.status === 'pending').length)} پیشنهاد منتظر تصمیم` : 'پیشنهادی منتظر نیست'}</span></div>
-        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-          <p className="muted" style={{ margin: 0 }}>
-            هر شب سامانه از فروش خود شما می‌سنجد مشتریانتان واقعاً هر چند وقت برمی‌گردند و کالاهایتان چقدر بین دو فروش می‌مانند.
-            اگر نتیجه دست‌کم ۲۰٪ با تنظیم فعلی فرق کند و داده کافی باشد (دست‌کم ۱۰۰ نمونه)، اینجا پیشنهاد می‌شود. تا تأیید نکنید چیزی عوض نمی‌شود؛
-            پیشنهادی که رد کنید تا ۹۰ روز دوباره مطرح نمی‌شود.
-          </p>
-          {calib.length === 0 ? <p className="muted" style={{ margin: 0 }}>هنوز پیشنهادی ساخته نشده است (داده کافی نیست یا تنظیم فعلی با داده شما می‌خواند).</p> : (
-            <ul className="today-list">
-              {calib.map((c) => {
-                const t = calibrationText(c);
-                return (
-                  <li key={c.id} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
-                    <div><b>{t.title}</b> · <span className={`badge ${c.status === 'pending' ? 'info' : c.status === 'approved' ? 'success' : 'warning'}`}>
-                      {c.status === 'pending' ? 'منتظر تصمیم' : c.status === 'approved' ? 'تأیید و اعمال شد' : 'رد شد'}</span></div>
-                    <div>{t.change}</div>
-                    <div className="muted">{t.evidence} (سنجش {faDate(c.as_of)})</div>
-                    {c.decision_note && <div className="muted">دلیل: {c.decision_note}</div>}
-                    {c.status === 'pending' && owner && (
-                      <form action={decideCalibrationAction} className="inline-form">
-                        <input type="hidden" name="calibrationId" value={c.id} />
-                        <input name="note" placeholder="دلیل (برای رد لازم)" aria-label={`دلیل تصمیم: ${t.title}`} maxLength={500} />
-                        <button type="submit" name="decision" value="approve" className="btn btn-primary">تأیید و اعمال</button>
-                        <button type="submit" name="decision" value="reject" className="btn">رد</button>
-                      </form>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div></div>
-      </section>
 
       {!s ? <p className="notice">تنظیمات پیام‌رسانی برای این فروشگاه ساخته نشده است.</p> : (
         <>
@@ -200,7 +151,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <input id="phone" name="phone" inputMode="tel" dir="ltr" defaultValue={owner ? s.owner_notify_phone ?? '' : ''} disabled={!owner} placeholder="09121234567" />
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
-              <p className="muted" style={{ marginBlockEnd: 0 }}>پیامک فقط شمار موارد و پیوند صفحه «امروز چه کنم؟» را دارد و هیچ اطلاعاتی از مشتریان در آن نیست؛ روزی یک بار. تأیید از گوشی در همان صفحه انجام می‌شود.</p>
+              <p className="muted" style={{ marginBlockEnd: 0 }}>پیامک فقط شمار موارد و پیوند صفحه «امروز» را دارد و هیچ اطلاعاتی از مشتریان در آن نیست؛ روزی یک بار. تأیید از گوشی در همان صفحه انجام می‌شود.</p>
             </div></div>
           </section>
 
@@ -218,160 +169,138 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </div></div>
           </section>
 
-          <section className="section" aria-labelledby="cost-h">
-            <div className="section-head"><h2 id="cost-h">هزینه خدمت‌رسانی به مشتری</h2>
-              <span className="muted">{faInt([cost.ship_cost_per_order, cost.payment_fee_pct, cost.cod_fee_per_order, cost.return_cost_per_order, cost.holding_cost_pct_month].filter((x) => x != null).length)} از ۵ هزینه وارد شده</span></div>
-            <div className="card"><div className="card-body">
-              {costErr && <p className="notice danger-notice" role="alert">{costErr}</p>}
-              <form action={costSettingsAction} style={{ display: 'grid', gap: 12, maxInlineSize: 520 }}>
-                {([
-                  ['ship', 'هزینه ارسال هر سفارش که به پیک یا پست می‌پردازید (تومان)', cost.ship_cost_per_order],
-                  ['fee', 'کارمزد درگاه پرداخت (درصد از مبلغ پرداخت آنلاین)', cost.payment_fee_pct],
-                  ['cod', 'کارمزد هر سفارش پرداخت در محل (تومان)', cost.cod_fee_per_order],
-                  ['ret', 'هزینه هر سفارش مرجوعی: ارسال برگشت و رسیدگی (تومان)', cost.return_cost_per_order],
-                  ['hold', 'هزینه نگهداری موجودی در ماه: سرمایه خوابیده، انبار، کهنگی (درصد از بهای تمام‌شده)', cost.holding_cost_pct_month],
-                ] as const).map(([name, label, value]) => (
-                  <label key={name} style={{ display: 'grid', gap: 4 }}>{label}
-                    <input name={name} inputMode="decimal" defaultValue={value == null ? '' : String(value)} placeholder="وارد نشده" disabled={!owner} />
+
+
+          <details className="settings-group" id="g-messages">
+            <summary><strong>پیام‌ها</strong><span className="muted"> · پیوند و کلیک، رسیدن پیامک، نظرسنجی، بله، تولد، زمان ارسال و استراحت مشتری</span></summary>
+            <section className="section" aria-labelledby="link-h">
+              <div className="section-head"><h2 id="link-h">پیوند پیام‌ها و کلیک</h2>
+                <span className="muted">{s.click_url ? `${faInt(clicks.clicked)} کلیک از ${faInt(clicks.sent)} پیام ۳۰ روز اخیر` : 'پیام‌ها پیوند ندارند'}</span></div>
+              <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+                <form action={clickUrlAction} className="inline-form">
+                  <label htmlFor="clickUrl">مشتری با زدن پیوند پیام به کجا برود؟ (خالی = بدون پیوند)</label>
+                  <input id="clickUrl" name="clickUrl" dir="ltr" inputMode="url" defaultValue={s.click_url ?? ''} disabled={!owner}
+                    placeholder="https://instagram.com/yourshop" style={{ minInlineSize: 280 }} />
+                  {owner && <button type="submit" className="btn">ذخیره</button>}
+                </form>
+                <p className="muted" style={{ margin: 0 }}>
+                  سایت، صفحه اینستاگرام یا پیوند واتس‌اپ (مثلاً https://wa.me/989121234567). هر پیام یک پیوند کوتاه جداگانه می‌گیرد؛ با زدن آن
+                  کلیک همان پیام ثبت می‌شود و مشتری به همین نشانی می‌رود. چیزی از مشتری به آن نشانی فرستاده نمی‌شود. پیش‌نمایش‌گرهای پیام‌رسان‌ها و
+                  ربات‌ها کلیک حساب نمی‌شوند. کلیک زودتر از خرید نشان می‌دهد پیام دیده و جذاب بوده است و در «شاخص‌ها» (نرخ کلیک) و نتیجه کمپین‌ها می‌آید.
+                  پیوند حدود {faInt(30)} نویسه به پیامک اضافه می‌کند؛ پیش‌نمایش هر کمپین شمار بخش‌ها و هزینه را با آن نشان می‌دهد.
+                </p>
+              </div></div>
+            </section>
+
+            <section className="section" aria-labelledby="reach-h">
+              <div className="section-head"><h2 id="reach-h">رسیدن پیامک</h2>
+                <span className="muted">{faInt(reach.undeliverable)} شماره از {faInt(reach.consented)} شماره با رضایت پیامک نمی‌گیرد</span></div>
+              <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+                {reach.undeliverable > 0 && (
+                  <div className="chips">
+                    <span>تبلیغات بسته نزد اپراتور: {faInt(reach.blocked)}</span>
+                    <span>شماره نامعتبر: {faInt(reach.invalid_number)}</span>
+                    <span>سه پیام پشت‌سرهم تحویل نشد: {faInt(reach.repeated_failure)}</span>
+                  </div>
+                )}
+                <p className="muted" style={{ margin: 0 }}>
+                  پیامک تبلیغاتی به شماره‌ای که تبلیغات را نزد اپراتور بسته، یا شماره نامعتبر، نمی‌رسد ولی هزینه دارد و اثر کمپین را کم نشان می‌دهد.
+                  چنین شماره‌ای از گزارش تحویل سرویس پیامک (یا سه پیام پشت‌سرهم تحویل‌نشده) علامت می‌خورد و پیش از تقسیم آزمون و کنترل از هر دو گروه کنار می‌رود،
+                  پس سنجش اثر درست می‌ماند. با عوض شدن شماره، یا از صفحه همان مشتری، علامت برداشته می‌شود.
+                </p>
+                <p className="muted" style={{ margin: 0 }}>
+                  {optOutKeyword() ? `پیام‌ها کنار پیوند لغو، کلیدواژه «${optOutKeyword()}» خط تبلیغاتی را هم دارند.` : 'کلیدواژه لغو خط تبلیغاتی (مثلاً «لغو۱۱») روی سرور تنظیم نشده است؛ اگر سرویس پیامک شما لازم دارد، SMS_OPT_OUT_KEYWORD را تنظیم کنید.'}
+                  {' '}پیام‌های خود شما (خلاصه روزانه و هشدارها) اگر SMS_SERVICE_SENDER تنظیم شود از خط خدماتی می‌روند.
+                </p>
+              </div></div>
+            </section>
+
+            <section className="section" aria-labelledby="fb-h">
+              <div className="section-head"><h2 id="fb-h">نظرسنجی پس از خرید</h2><span className="muted">{s.feedback_enabled ? 'روشن' : 'خاموش'}</span></div>
+              <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+                <form action={feedbackSettingsAction} className="inline-form">
+                  <label><input type="checkbox" name="enabled" defaultChecked={s.feedback_enabled} disabled={!owner} /> چند روز پس از خرید، یک پرسش «چقدر راضی بودید؟» بفرست</label>
+                  <label htmlFor="afterDays">چند روز بعد</label>
+                  <input id="afterDays" name="afterDays" inputMode="numeric" defaultValue={String(s.feedback_after_days)} disabled={!owner} style={{ inlineSize: 60 }} />
+                  {owner && <button type="submit" className="btn">ذخیره</button>}
+                </form>
+                <p className="muted" style={{ margin: 0 }}>
+                  فقط به مشتری با رضایت پیامک، حداکثر هر ۹۰ روز یک بار، با همان کلید قطع، ساعت سکوت و سقف روزانه پیام‌ها. پیام یک پیوند کوتاه دارد:
+                  پنج گزینه و یک توضیح اختیاری، و دکمه لغو دریافت پیام. برای پاسخ هیچ هدیه‌ای داده نمی‌شود تا نظرها واقعی بمانند.
+                  نتیجه در <Link href="/kpi#k-fb">شاخص‌ها</Link> و نظرهای ناراضی در «امروز» می‌آید. هر پرسش یک پیامک (معمولاً دوبخشی) هزینه دارد.
+                </p>
+              </div></div>
+            </section>
+
+            <section className="section" aria-labelledby="bale-h">
+              <div className="section-head"><h2 id="bale-h">پیام از راه بله</h2>
+                <span className="muted">{baleEnabled() ? `${faInt(bale.linked)} مشتری وصل · ${faInt(bale.sent30)} پیام ۳۰ روز اخیر` : 'روی سرور خاموش است'}</span></div>
+              <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+                <form action={balePreferredAction} className="inline-form">
+                  <label><input type="checkbox" name="on" defaultChecked={s.bale_preferred} disabled={!owner} /> پیام کمپین را برای مشتری وصل به بله از بله بفرست (اگر نرسید، پیامک)</label>
+                  {owner && <button type="submit" className="btn">ذخیره</button>}
+                </form>
+                <p className="muted" style={{ margin: 0 }}>
+                  پیام بله هزینه بخش پیامک ندارد و محدود به خط تبلیغاتی نیست، ولی ربات فقط به کسی پیام می‌دهد که خودش آن را شروع کرده باشد.
+                  پیوند دعوت هر مشتری در صفحه همان مشتری است (مثلاً برای فرستادن یا چاپ QR کنار صندوق). با زدن «شروع»، رضایت بله ثبت می‌شود و با فرستادن «لغو» همان لحظه برداشته می‌شود.
+                  همان کمپین و همان متن و پیوند لغو فرستاده می‌شود، پس سنجش اثر عوض نمی‌شود؛ فقط به مشتریانی که رضایت پیامک هم دارند.
+                  {!baleEnabled() && ' برای روشن کردن، ربات بله و BALE_ENABLED و BALE_BOT_TOKEN روی سرور لازم است.'}
+                </p>
+              </div></div>
+            </section>
+
+            <section className="section" aria-labelledby="bday-h">
+              <div className="section-head"><h2 id="bday-h">تبریک تولد</h2>
+                <span className="muted">{s.birthday_enabled ? 'روشن' : 'خاموش'} · تاریخ تولد {faInt(bday.with_birthday)} از {faInt(bday.consented)} مشتری با رضایت پیامک ثبت شده</span></div>
+              <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+                <form action={birthdayAction} className="inline-form">
+                  <label><input type="checkbox" name="on" defaultChecked={s.birthday_enabled} disabled={!owner} /> روز تولد مشتری یک پیامک تبریک بفرست</label>
+                  <label htmlFor="bdayDiscount">تخفیف تولد (درصد؛ خالی = فقط تبریک)</label>
+                  <input id="bdayDiscount" name="discount" inputMode="decimal" defaultValue={s.birthday_discount_pct == null ? '' : String(s.birthday_discount_pct)} disabled={!owner} style={{ inlineSize: 70 }} />
+                  {owner && <button type="submit" className="btn">ذخیره</button>}
+                </form>
+                <p className="muted" style={{ margin: 0 }}>
+                  همیشه با پیامک (حتی برای مشتری وصل به بله). اگر تخفیف بگذارید، پیام تخفیف و مهلت واقعی ۷ روزه‌اش را می‌گوید؛ ولی مثل هر کمپین تخفیفی
+                  فقط وقتی فرستاده می‌شود که سود خالص افزایشی مورد انتظارش مثبت باشد، و تخفیف بزرگ منتظر تأیید شما می‌ماند. اگر سودده نباشد، همان روز
+                  دلیلش در پیشنهادها ثبت می‌شود. سالی یک بار، فقط به مشتری با رضایت پیامک که دست‌کم یک خرید دارد و در دوره استراحت پیام نیست.
+                  همه تبریک‌های یک روز یک کمپین با گروه کنترل ۲۰٪ می‌شوند تا اثرشان سنجیده شود، نه فرض.
+                </p>
+              </div></div>
+            </section>
+
+            <section className="section" aria-labelledby="delivery-h">
+              <div className="section-head"><h2 id="delivery-h">زمان ارسال و استراحت مشتری</h2></div>
+              <div className="card"><div className="card-body">
+                <form action={deliverySettingsAction} style={{ display: 'grid', gap: 12 }}>
+                  <label className="inline-form">
+                    <input type="checkbox" name="sendTime" defaultChecked={s.send_time_optimization} disabled={!owner} />
+                    ارسال در ساعت معمول خرید هر مشتری
                   </label>
-                ))}
-                {owner && <div><button type="submit" className="btn">ذخیره</button></div>}
-              </form>
-              <p className="muted" style={{ marginBlockEnd: 0 }}>
-                سود واقعی هر مشتری = سود خالص فاکتورها + هزینه ارسال دریافتی − هزینه ارسال پرداختی − کارمزدها − هزینه مرجوعی‌ها − هزینه پیام‌ها.
-                هزینه‌ای که وارد نشده صفر حساب می‌شود و در جزئیات هر مشتری «وارد نشده» نوشته می‌شود. CLV با همین سود واقعی حساب می‌شود
-                و مشتری تکراری که با این هزینه‌ها زیان‌ده است در کمپین‌های تخفیف، هدیه یا اعتبار خرید شرکت داده نمی‌شود.
-                کارمزد درگاه فقط برای فاکتورهایی حساب می‌شود که روش پرداختشان «آنلاین» ثبت شده است.
-                هزینه نگهداری موجودی در برنامه تخفیف پله‌ای کالاهای راکد (<Link href="/pricing">قیمت و تخفیف</Link>) به کار می‌رود.
-              </p>
-            </div></div>
-          </section>
+                  <p className="muted" style={{ margin: 0 }}>اگر مشتری دست‌کم ۳ خرید دارد، پیام در پرتکرارترین ساعت خریدش (حداکثر ۲۴ ساعت بعد، هرگز در ساعت سکوت) فرستاده می‌شود؛ وگرنه همان لحظه. گروه کنترل تغییری نمی‌کند، پس سنجش اثر درست می‌ماند.</p>
+                  <div className="inline-form">
+                    <label htmlFor="fatigueMax">استراحت پس از چند پیام بی‌پاسخ پشت‌سرهم (۰ = خاموش)</label>
+                    <input id="fatigueMax" name="fatigueMax" inputMode="numeric" defaultValue={String(s.fatigue_max_unanswered)} disabled={!owner} />
+                    <label htmlFor="cooldownDays">مدت استراحت (روز)</label>
+                    <input id="cooldownDays" name="cooldownDays" inputMode="numeric" defaultValue={String(s.fatigue_cooldown_days)} disabled={!owner} />
+                  </div>
+                  <p className="muted" style={{ margin: 0 }}>پیام «بی‌پاسخ» یعنی پیامی که تا ۷ روز بعدش خرید معتبری نبوده است. مشتری خسته تا پایان استراحت در هیچ کمپین و پیشنهادی قرار نمی‌گیرد؛ این کار جلوی لغو اشتراک و شکایت را می‌گیرد.</p>
+                  {owner ? <div><button type="submit" className="btn btn-primary">ذخیره</button></div> : <p className="muted">فقط مالک فروشگاه می‌تواند این تنظیمات را تغییر دهد.</p>}
+                </form>
+              </div></div>
+            </section>
+          </details>
 
-
-          <section className="section" aria-labelledby="link-h">
-            <div className="section-head"><h2 id="link-h">پیوند پیام‌ها و کلیک</h2>
-              <span className="muted">{s.click_url ? `${faInt(clicks.clicked)} کلیک از ${faInt(clicks.sent)} پیام ۳۰ روز اخیر` : 'پیام‌ها پیوند ندارند'}</span></div>
-            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-              <form action={clickUrlAction} className="inline-form">
-                <label htmlFor="clickUrl">مشتری با زدن پیوند پیام به کجا برود؟ (خالی = بدون پیوند)</label>
-                <input id="clickUrl" name="clickUrl" dir="ltr" inputMode="url" defaultValue={s.click_url ?? ''} disabled={!owner}
-                  placeholder="https://instagram.com/yourshop" style={{ minInlineSize: 280 }} />
-                {owner && <button type="submit" className="btn">ذخیره</button>}
-              </form>
-              <p className="muted" style={{ margin: 0 }}>
-                سایت، صفحه اینستاگرام یا پیوند واتس‌اپ (مثلاً https://wa.me/989121234567). هر پیام یک پیوند کوتاه جداگانه می‌گیرد؛ با زدن آن
-                کلیک همان پیام ثبت می‌شود و مشتری به همین نشانی می‌رود. چیزی از مشتری به آن نشانی فرستاده نمی‌شود. پیش‌نمایش‌گرهای پیام‌رسان‌ها و
-                ربات‌ها کلیک حساب نمی‌شوند. کلیک زودتر از خرید نشان می‌دهد پیام دیده و جذاب بوده است و در «شاخص‌ها» (نرخ کلیک) و نتیجه کمپین‌ها می‌آید.
-                پیوند حدود {faInt(30)} نویسه به پیامک اضافه می‌کند؛ پیش‌نمایش هر کمپین شمار بخش‌ها و هزینه را با آن نشان می‌دهد.
-              </p>
-            </div></div>
-          </section>
-
-          <section className="section" aria-labelledby="reach-h">
-            <div className="section-head"><h2 id="reach-h">رسیدن پیامک</h2>
-              <span className="muted">{faInt(reach.undeliverable)} شماره از {faInt(reach.consented)} شماره با رضایت پیامک نمی‌گیرد</span></div>
-            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-              {reach.undeliverable > 0 && (
-                <div className="chips">
-                  <span>تبلیغات بسته نزد اپراتور: {faInt(reach.blocked)}</span>
-                  <span>شماره نامعتبر: {faInt(reach.invalid_number)}</span>
-                  <span>سه پیام پشت‌سرهم تحویل نشد: {faInt(reach.repeated_failure)}</span>
-                </div>
-              )}
-              <p className="muted" style={{ margin: 0 }}>
-                پیامک تبلیغاتی به شماره‌ای که تبلیغات را نزد اپراتور بسته، یا شماره نامعتبر، نمی‌رسد ولی هزینه دارد و اثر کمپین را کم نشان می‌دهد.
-                چنین شماره‌ای از گزارش تحویل سرویس پیامک (یا سه پیام پشت‌سرهم تحویل‌نشده) علامت می‌خورد و پیش از تقسیم آزمون و کنترل از هر دو گروه کنار می‌رود،
-                پس سنجش اثر درست می‌ماند. با عوض شدن شماره، یا از صفحه همان مشتری، علامت برداشته می‌شود.
-              </p>
-              <p className="muted" style={{ margin: 0 }}>
-                {optOutKeyword() ? `پیام‌ها کنار پیوند لغو، کلیدواژه «${optOutKeyword()}» خط تبلیغاتی را هم دارند.` : 'کلیدواژه لغو خط تبلیغاتی (مثلاً «لغو۱۱») روی سرور تنظیم نشده است؛ اگر سرویس پیامک شما لازم دارد، SMS_OPT_OUT_KEYWORD را تنظیم کنید.'}
-                {' '}پیام‌های خود شما (خلاصه روزانه و هشدارها) اگر SMS_SERVICE_SENDER تنظیم شود از خط خدماتی می‌روند.
-              </p>
-            </div></div>
-          </section>
-
-          <section className="section" aria-labelledby="fb-h">
-            <div className="section-head"><h2 id="fb-h">نظرسنجی پس از خرید</h2><span className="muted">{s.feedback_enabled ? 'روشن' : 'خاموش'}</span></div>
-            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-              <form action={feedbackSettingsAction} className="inline-form">
-                <label><input type="checkbox" name="enabled" defaultChecked={s.feedback_enabled} disabled={!owner} /> چند روز پس از خرید، یک پرسش «چقدر راضی بودید؟» بفرست</label>
-                <label htmlFor="afterDays">چند روز بعد</label>
-                <input id="afterDays" name="afterDays" inputMode="numeric" defaultValue={String(s.feedback_after_days)} disabled={!owner} style={{ inlineSize: 60 }} />
-                {owner && <button type="submit" className="btn">ذخیره</button>}
-              </form>
-              <p className="muted" style={{ margin: 0 }}>
-                فقط به مشتری با رضایت پیامک، حداکثر هر ۹۰ روز یک بار، با همان کلید قطع، ساعت سکوت و سقف روزانه پیام‌ها. پیام یک پیوند کوتاه دارد:
-                پنج گزینه و یک توضیح اختیاری، و دکمه لغو دریافت پیام. برای پاسخ هیچ هدیه‌ای داده نمی‌شود تا نظرها واقعی بمانند.
-                نتیجه در <Link href="/kpi#k-fb">شاخص‌ها</Link> و نظرهای ناراضی در «امروز چه کنم؟» می‌آید. هر پرسش یک پیامک (معمولاً دوبخشی) هزینه دارد.
-              </p>
-            </div></div>
-          </section>
-
-          <section className="section" aria-labelledby="bale-h">
-            <div className="section-head"><h2 id="bale-h">پیام از راه بله</h2>
-              <span className="muted">{baleEnabled() ? `${faInt(bale.linked)} مشتری وصل · ${faInt(bale.sent30)} پیام ۳۰ روز اخیر` : 'روی سرور خاموش است'}</span></div>
-            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-              <form action={balePreferredAction} className="inline-form">
-                <label><input type="checkbox" name="on" defaultChecked={s.bale_preferred} disabled={!owner} /> پیام کمپین را برای مشتری وصل به بله از بله بفرست (اگر نرسید، پیامک)</label>
-                {owner && <button type="submit" className="btn">ذخیره</button>}
-              </form>
-              <p className="muted" style={{ margin: 0 }}>
-                پیام بله هزینه بخش پیامک ندارد و محدود به خط تبلیغاتی نیست، ولی ربات فقط به کسی پیام می‌دهد که خودش آن را شروع کرده باشد.
-                پیوند دعوت هر مشتری در صفحه همان مشتری است (مثلاً برای فرستادن یا چاپ QR کنار صندوق). با زدن «شروع»، رضایت بله ثبت می‌شود و با فرستادن «لغو» همان لحظه برداشته می‌شود.
-                همان کمپین و همان متن و پیوند لغو فرستاده می‌شود، پس سنجش اثر عوض نمی‌شود؛ فقط به مشتریانی که رضایت پیامک هم دارند.
-                {!baleEnabled() && ' برای روشن کردن، ربات بله و BALE_ENABLED و BALE_BOT_TOKEN روی سرور لازم است.'}
-              </p>
-            </div></div>
-          </section>
-
-          <section className="section" aria-labelledby="bday-h">
-            <div className="section-head"><h2 id="bday-h">تبریک تولد</h2>
-              <span className="muted">{s.birthday_enabled ? 'روشن' : 'خاموش'} · تاریخ تولد {faInt(bday.with_birthday)} از {faInt(bday.consented)} مشتری با رضایت پیامک ثبت شده</span></div>
-            <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-              <form action={birthdayAction} className="inline-form">
-                <label><input type="checkbox" name="on" defaultChecked={s.birthday_enabled} disabled={!owner} /> روز تولد مشتری یک پیامک تبریک بفرست</label>
-                <label htmlFor="bdayDiscount">تخفیف تولد (درصد؛ خالی = فقط تبریک)</label>
-                <input id="bdayDiscount" name="discount" inputMode="decimal" defaultValue={s.birthday_discount_pct == null ? '' : String(s.birthday_discount_pct)} disabled={!owner} style={{ inlineSize: 70 }} />
-                {owner && <button type="submit" className="btn">ذخیره</button>}
-              </form>
-              <p className="muted" style={{ margin: 0 }}>
-                همیشه با پیامک (حتی برای مشتری وصل به بله). اگر تخفیف بگذارید، پیام تخفیف و مهلت واقعی ۷ روزه‌اش را می‌گوید؛ ولی مثل هر کمپین تخفیفی
-                فقط وقتی فرستاده می‌شود که سود خالص افزایشی مورد انتظارش مثبت باشد، و تخفیف بزرگ منتظر تأیید شما می‌ماند. اگر سودده نباشد، همان روز
-                دلیلش در پیشنهادها ثبت می‌شود. سالی یک بار، فقط به مشتری با رضایت پیامک که دست‌کم یک خرید دارد و در دوره استراحت پیام نیست.
-                همه تبریک‌های یک روز یک کمپین با گروه کنترل ۲۰٪ می‌شوند تا اثرشان سنجیده شود، نه فرض.
-              </p>
-            </div></div>
-          </section>
-
-          <section className="section" aria-labelledby="delivery-h">
-            <div className="section-head"><h2 id="delivery-h">زمان ارسال و استراحت مشتری</h2></div>
-            <div className="card"><div className="card-body">
-              <form action={deliverySettingsAction} style={{ display: 'grid', gap: 12 }}>
-                <label className="inline-form">
-                  <input type="checkbox" name="sendTime" defaultChecked={s.send_time_optimization} disabled={!owner} />
-                  ارسال در ساعت معمول خرید هر مشتری
-                </label>
-                <p className="muted" style={{ margin: 0 }}>اگر مشتری دست‌کم ۳ خرید دارد، پیام در پرتکرارترین ساعت خریدش (حداکثر ۲۴ ساعت بعد، هرگز در ساعت سکوت) فرستاده می‌شود؛ وگرنه همان لحظه. گروه کنترل تغییری نمی‌کند، پس سنجش اثر درست می‌ماند.</p>
-                <div className="inline-form">
-                  <label htmlFor="fatigueMax">استراحت پس از چند پیام بی‌پاسخ پشت‌سرهم (۰ = خاموش)</label>
-                  <input id="fatigueMax" name="fatigueMax" inputMode="numeric" defaultValue={String(s.fatigue_max_unanswered)} disabled={!owner} />
-                  <label htmlFor="cooldownDays">مدت استراحت (روز)</label>
-                  <input id="cooldownDays" name="cooldownDays" inputMode="numeric" defaultValue={String(s.fatigue_cooldown_days)} disabled={!owner} />
-                </div>
-                <p className="muted" style={{ margin: 0 }}>پیام «بی‌پاسخ» یعنی پیامی که تا ۷ روز بعدش خرید معتبری نبوده است. مشتری خسته تا پایان استراحت در هیچ کمپین و پیشنهادی قرار نمی‌گیرد؛ این کار جلوی لغو اشتراک و شکایت را می‌گیرد.</p>
-                {owner ? <div><button type="submit" className="btn btn-primary">ذخیره</button></div> : <p className="muted">فقط مالک فروشگاه می‌تواند این تنظیمات را تغییر دهد.</p>}
-              </form>
-            </div></div>
-          </section>
 
           {owner && (
+          <details className="settings-group" id="g-shop">
+          <summary><strong>اتصال فروشگاه اینترنتی</strong><span className="muted"> · ووکامرس یا هر سامانه دیگر</span></summary>
           <section className="section" aria-labelledby="shop-h">
             <div className="section-head"><h2 id="shop-h">اتصال فروشگاه اینترنتی</h2>
               <span className="muted">{webhooksOn ? 'دریافت سفارش روی سرور فعال است' : 'دریافت سفارش روی سرور خاموش است'}</span></div>
             <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
               <p className="muted" style={{ margin: 0 }}>
                 سفارش‌های فروشگاه (ووکامرس یا هر سامانه‌ای که JSON امضاشده بفرستد) خودکار وارد می‌شوند؛ همان بررسی‌های ورود فایل روی آن‌ها انجام می‌شود.
-                مشتری جدید بدون رضایت پیامک ثبت می‌شود (لغو اشتراک از فروشگاه اعمال می‌شود). سفارش قدیمی‌تر هرگز روی نسخه تازه‌تر نمی‌نشیند. کالایی که کد آن (SKU) اینجا تعریف نشده باشد، سفارشش رد و در «ورود داده» گزارش می‌شود.
+                مشتری جدید بدون رضایت پیامک ثبت می‌شود (لغو اشتراک از فروشگاه اعمال می‌شود). سفارش قدیمی‌تر هرگز روی نسخه تازه‌تر نمی‌نشیند. کالایی که کدش اینجا تعریف نشده باشد، سفارشش رد و در «ورود داده» گزارش می‌شود.
               </p>
               {!webhooksOn && <p className="notice" style={{ margin: 0 }}>کلید اصلی و کلید روشن/خاموش سراسری روی سرور تنظیم نشده‌اند؛ تا آن زمان هیچ سفارشی پذیرفته نمی‌شود.</p>}
               {shops.length === 0 ? <p className="muted" style={{ margin: 0 }}>هنوز اتصالی ساخته نشده است.</p> : (
@@ -416,9 +345,95 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </form>
             </div></div>
           </section>
+          </details>
           )}
         </>
       )}
+
+      <details className="settings-group" id="g-analysis">
+        <summary><strong>تحلیل و هزینه‌ها</strong><span className="muted"> · تورم، تنظیم خودکار آستانه‌ها، هزینه خدمت‌رسانی{calib.some((c) => c.status === 'pending') ? ` · ${faInt(calib.filter((c) => c.status === 'pending').length)} پیشنهاد منتظر تصمیم` : ''}</span></summary>
+        <section className="section" aria-labelledby="infl-h">
+          <div className="section-head"><h2 id="infl-h">حذف اثر تورم در تحلیل مشتری</h2><span className="muted">{infl ? 'روشن' : 'خاموش'}</span></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+            <form action={inflationAdjustAction} className="inline-form">
+              <label><input type="checkbox" name="on" defaultChecked={infl} disabled={!owner} /> خریدهای گذشته مشتری به قیمت امروز حساب شود</label>
+              {owner && <button type="submit" className="btn">ذخیره</button>}
+            </form>
+            <p className="muted" style={{ margin: 0 }}>
+              با تورم، خرید پارسال مشتری با همان سبد امروز کمتر به نظر می‌آید و امتیاز مبلغ (M) و ارزش عمر مشتری به نفع مشتریان تازه کج می‌شود.
+              وقتی روشن است، مبلغ و سود هر فاکتور با شاخص قیمت خود فروشگاه به تومان امروز برده می‌شود (شاخص و رشد واقعی در
+              {' '}<Link href="/kpi#k-real">شاخص‌ها</Link>). بلافاصله در صفحه‌ها و از شب بعد در پیشنهادها اعمال می‌شود؛ خود فاکتورها و سود ثبت‌شده تغییر نمی‌کنند. هر تغییر در سابقه ممیزی ثبت می‌شود.
+            </p>
+          </div></div>
+        </section>
+
+        <section className="section" aria-labelledby="calib-h">
+          <div className="section-head"><h2 id="calib-h">پیشنهادهای تنظیم خودکار</h2>
+            <span className="muted">{calib.some((c) => c.status === 'pending') ? `${faInt(calib.filter((c) => c.status === 'pending').length)} پیشنهاد منتظر تصمیم` : 'پیشنهادی منتظر نیست'}</span></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+            <p className="muted" style={{ margin: 0 }}>
+              هر شب سامانه از فروش خود شما می‌سنجد مشتریانتان واقعاً هر چند وقت برمی‌گردند و کالاهایتان چقدر بین دو فروش می‌مانند.
+              اگر نتیجه دست‌کم ۲۰٪ با تنظیم فعلی فرق کند و داده کافی باشد (دست‌کم ۱۰۰ نمونه)، اینجا پیشنهاد می‌شود. تا تأیید نکنید چیزی عوض نمی‌شود؛
+              پیشنهادی که رد کنید تا ۹۰ روز دوباره مطرح نمی‌شود.
+            </p>
+            {calib.length === 0 ? <p className="muted" style={{ margin: 0 }}>هنوز پیشنهادی ساخته نشده است (داده کافی نیست یا تنظیم فعلی با داده شما می‌خواند).</p> : (
+              <ul className="today-list">
+                {calib.map((c) => {
+                  const t = calibrationText(c);
+                  return (
+                    <li key={c.id} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+                      <div><b>{t.title}</b> · <span className={`badge ${c.status === 'pending' ? 'info' : c.status === 'approved' ? 'success' : 'warning'}`}>
+                        {c.status === 'pending' ? 'منتظر تصمیم' : c.status === 'approved' ? 'تأیید و اعمال شد' : 'رد شد'}</span></div>
+                      <div>{t.change}</div>
+                      <div className="muted">{t.evidence} (سنجش {faDate(c.as_of)})</div>
+                      {c.decision_note && <div className="muted">دلیل: {c.decision_note}</div>}
+                      {c.status === 'pending' && owner && (
+                        <form action={decideCalibrationAction} className="inline-form">
+                          <input type="hidden" name="calibrationId" value={c.id} />
+                          <input name="note" placeholder="دلیل (برای رد لازم)" aria-label={`دلیل تصمیم: ${t.title}`} maxLength={500} />
+                          <button type="submit" name="decision" value="approve" className="btn btn-primary">تأیید و اعمال</button>
+                          <button type="submit" name="decision" value="reject" className="btn">رد</button>
+                        </form>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div></div>
+        </section>
+
+        {s && (
+        <section className="section" aria-labelledby="cost-h">
+          <div className="section-head"><h2 id="cost-h">هزینه خدمت‌رسانی به مشتری</h2>
+            <span className="muted">{faInt([cost.ship_cost_per_order, cost.payment_fee_pct, cost.cod_fee_per_order, cost.return_cost_per_order, cost.holding_cost_pct_month].filter((x) => x != null).length)} از ۵ هزینه وارد شده</span></div>
+          <div className="card"><div className="card-body">
+            {costErr && <p className="notice danger-notice" role="alert">{costErr}</p>}
+            <form action={costSettingsAction} style={{ display: 'grid', gap: 12, maxInlineSize: 520 }}>
+              {([
+                ['ship', 'هزینه ارسال هر سفارش که به پیک یا پست می‌پردازید (تومان)', cost.ship_cost_per_order],
+                ['fee', 'کارمزد درگاه پرداخت (درصد از مبلغ پرداخت آنلاین)', cost.payment_fee_pct],
+                ['cod', 'کارمزد هر سفارش پرداخت در محل (تومان)', cost.cod_fee_per_order],
+                ['ret', 'هزینه هر سفارش مرجوعی: ارسال برگشت و رسیدگی (تومان)', cost.return_cost_per_order],
+                ['hold', 'هزینه نگهداری موجودی در ماه: سرمایه خوابیده، انبار، کهنگی (درصد از بهای تمام‌شده)', cost.holding_cost_pct_month],
+              ] as const).map(([name, label, value]) => (
+                <label key={name} style={{ display: 'grid', gap: 4 }}>{label}
+                  <input name={name} inputMode="decimal" defaultValue={value == null ? '' : String(value)} placeholder="وارد نشده" disabled={!owner} />
+                </label>
+              ))}
+              {owner && <div><button type="submit" className="btn">ذخیره</button></div>}
+            </form>
+            <p className="muted" style={{ marginBlockEnd: 0 }}>
+              سود واقعی هر مشتری = سود خالص فاکتورها + هزینه ارسال دریافتی − هزینه ارسال پرداختی − کارمزدها − هزینه مرجوعی‌ها − هزینه پیام‌ها.
+              هزینه‌ای که وارد نشده صفر حساب می‌شود و در جزئیات هر مشتری «وارد نشده» نوشته می‌شود. ارزش عمر مشتری با همین سود واقعی حساب می‌شود
+              و مشتری تکراری که با این هزینه‌ها زیان‌ده است در کمپین‌های تخفیف، هدیه یا اعتبار خرید شرکت داده نمی‌شود.
+              کارمزد درگاه فقط برای فاکتورهایی حساب می‌شود که روش پرداختشان «آنلاین» ثبت شده است.
+              هزینه نگهداری موجودی در برنامه تخفیف پله‌ای کالاهای راکد (<Link href="/pricing">قیمت و تخفیف</Link>) به کار می‌رود.
+            </p>
+          </div></div>
+        </section>
+        )}
+      </details>
     </main>
   );
 }

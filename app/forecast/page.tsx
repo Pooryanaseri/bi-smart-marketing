@@ -51,7 +51,7 @@ function ForecastChart({ actual, forecast }: { actual: { week_start: string; val
 
 function BacktestTable({ rows, label }: { rows: BacktestRow[]; label: (b: BacktestRow) => string }) {
   return (
-    <div className="table-wrap"><table>
+    <div className="table-wrap"><table className="table-stack">
       <thead><tr><th>{'سری'}</th><th>روش</th><th className="num">خطای نسبی (WAPE)</th><th className="num">MASE</th><th className="num">سوگیری</th><th>انتخاب</th></tr></thead>
       <tbody>{rows.map((b, i) => (
         <tr key={i}><td>{label(b)}</td><td>{METHOD_FA[b.method] ?? b.method}</td>
@@ -99,7 +99,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
           <h1>پیش‌بینی فروش و فصل</h1>
           <div className="muted">{run ? `پیش‌بینی ${faDate(run.as_of)} · هفته شنبه تا جمعه · فقط فاکتورهای معتبر` : 'هنوز پیش‌بینی‌ای ساخته نشده است'}</div>
         </div>
-        <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link></div>
       </header>
 
       <Findings id="find-h" empty="پیش‌بینی هنوز به دقت کافی نرسیده و خریدی هم لازم نیست.">
@@ -123,7 +123,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
             <button type="submit" className="btn">حساب کن</button>
           </form>
           {d.buy.length > 0 && (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th scope="col">کالا</th><th scope="col">موجودی</th><th scope="col">فروش هفتگی</th><th scope="col">لازم</th><th scope="col">خرید جلوتر</th><th scope="col">پول لازم</th><th scope="col">صرفه‌جویی</th><th scope="col">در سقف</th></tr></thead>
               <tbody>{d.buy.map((l) => (
                 <tr key={l.product_id}>
@@ -166,7 +166,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
             <div className="card"><div className="card-body"><ForecastChart actual={d.actual} forecast={rev} /></div></div>
             {revChoice && <p className="muted">{choiceFa(revChoice, run.backtests.filter((b) => b.scope === 'seller' && b.metric === 'revenue'))} بازه ۸۰٪ از خطاهای همین روش در آزمون گذشته ساخته شده، نه از فرض. این پیش‌بینی برای برنامه‌ریزی است و در هیچ پیامی به مشتری ادعا نمی‌شود.</p>}
             <details className="evidence"><summary>جدول ۱۲ هفته</summary>
-              <div className="table-wrap"><table>
+              <div className="table-wrap"><table className="table-stack">
                 <thead><tr><th>هفته از</th><th className="num">درآمد</th><th className="num">بازه ۸۰٪</th><th className="num">سود خالص</th><th className="num">تعداد</th></tr></thead>
                 <tbody>{rev.map((f, i) => (
                   <tr key={f.week_start}><td>{faDate(f.week_start)}</td><td className="num">{faTomanCompact(f.yhat)}</td>
@@ -178,7 +178,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
           </Details>
 
           <Details id="r-h" title="موجودی در برابر تقاضای ۴ هفته آینده" extra={<><span className="muted">{d.restock.length === 0 ? 'بدون پیش‌بینی' : shortfalls.length ? `${faInt(shortfalls.length)} کالا نیاز به بررسی` : 'همه کالاهای پیش‌بینی‌شده پوشش دارند'}</span></>}>
-            <div className="card"><div className="table-wrap"><table>
+            <div className="card"><div className="table-wrap"><table className="table-stack">
               <thead><tr><th>کالا</th><th className="num">موجودی</th><th className="num">تقاضای پیش‌بینی‌شده</th><th className="num">حد بالای بازه</th><th>روش</th><th>وضعیت</th></tr></thead>
               <tbody>{d.restock.length === 0 && <tr><td colSpan={6} className="muted">داده کافی برای پیش‌بینی تقاضای هیچ کالایی نیست.</td></tr>}{d.restock.map((r) => (
                 <tr key={r.product_id}><td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi></td><td className="num">{faInt(r.on_hand)}</td>
@@ -186,11 +186,11 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
                   <td>{r.signal === 'covered' ? SIGNAL_FA.covered : <strong>{SIGNAL_FA[r.signal]}</strong>}</td></tr>
               ))}</tbody>
             </table></div></div>
-            <p className="muted">هشدار داشبورد است، نه پیام به مشتری. کالایی که داده کافی ندارد اینجا نیست.</p>
+            <p className="muted">هشدار داخل اپ است، نه پیام به مشتری. کالایی که داده کافی ندارد اینجا نیست.</p>
           </Details>
 
           <Details id="c-h" title="دسته‌ها: ۴ هفته آینده">
-            <div className="card"><div className="table-wrap"><table>
+            <div className="card"><div className="table-wrap"><table className="table-stack">
               <thead><tr><th>دسته</th><th className="num">درآمد</th><th className="num">تعداد</th><th>روش (درآمد)</th><th className="num">خطای آزمون</th></tr></thead>
               <tbody>{cats.length === 0 && <tr><td colSpan={5} className="muted">برای هیچ دسته‌ای پیش‌بینی ساخته نشده است.</td></tr>}{cats.map((id) => {
                 const f = (m: string) => run.forecasts.filter((x) => x.scope === 'category' && x.scope_id === id && x.metric === m);
@@ -213,7 +213,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
 
       {d.accuracy.length > 0 && (
         <Details id="a-h" title="دقت پیش‌بینی‌های گذشته (ارزیابی زنده)">
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>سری</th><th className="num">چند هفته جلوتر</th><th className="num">تعداد هفته</th><th className="num">WAPE</th><th className="num">سوگیری</th><th className="num">داخل بازه ۸۰٪</th></tr></thead>
             <tbody>{d.accuracy.filter((a) => a.scope === 'seller').map((a, i) => (
               <tr key={i}><td>{METRIC_FA[a.metric]}</td><td className="num">{faInt(a.horizon_weeks)}</td><td className="num">{faInt(a.weeks)}</td>
@@ -224,7 +224,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       )}
 
       <Details id="s-h" title="فصلی‌بودن دسته‌ها">
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>دسته</th>{['spring', 'summer', 'autumn', 'winter'].map((s) => <th key={s} className="num">{SEASON_FA[s]}</th>)}<th>فصل اعلام‌شده کالاها</th></tr></thead>
           <tbody>{seasonCats.length === 0 && <tr><td colSpan={6} className="muted">هنوز داده کافی برای فصلی‌بودن دسته‌ها نیست.</td></tr>}{seasonCats.map((id) => {
             const rs = d.seasons.filter((s) => s.category_id === id);
@@ -243,7 +243,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
 
       <Details id="e-h" title="رویدادهای تقویم">
         {d.events.length === 0 ? <p className="notice">رویدادی در تقویم نیست.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>رویداد</th><th>تاریخ</th><th>وضعیت</th><th className="num">اثر بر فروش روزانه</th><th>مبنا</th></tr></thead>
             <tbody>{d.events.map((e) => (
               <tr key={e.event_id}><td>{e.title}</td><td>{faDate(e.event_date)}{e.end_date ? ` تا ${faDate(e.end_date)}` : ''}</td>

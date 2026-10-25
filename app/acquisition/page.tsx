@@ -59,7 +59,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
               <Link key={d} href={`/acquisition?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
             ))}
           </nav>
-          <Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link>
+          <Link href="/kpi" className="btn">شاخص‌ها</Link>
         </div>
       </header>
 
@@ -90,9 +90,9 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
       </Findings>
 
       <Details id="ch-h" title="هر کانال چقدر می‌ارزد؟" extra={<><span className="muted">{faInt(total.news)} مشتری جدید · هزینه {faTomanCompact(total.spend)}{total.news > 0 && total.spend > 0 ? ` · CAC کل ${faTomanCompact(total.spend / total.news)}` : ''}</span></>}>
-        <div className="card"><div className="table-wrap"><table>
-          <thead><tr><th>کانال</th><th className="num">مشتری جدید</th><th className="num">هزینه</th><th className="num">هزینه جذب هر مشتری (CAC)</th>
-            <th className="num">ارزش عمر (CLV)</th><th className="num">CLV ÷ CAC</th><th className="num">برگشت هزینه تا امروز</th><th>نتیجه</th></tr></thead>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
+          <thead><tr><th>کانال</th><th className="num">مشتری جدید</th><th className="num">هزینه</th><th className="num">هزینه جذب هر مشتری</th>
+            <th className="num">ارزش عمر مشتری</th><th className="num">ارزش ÷ هزینه جذب</th><th className="num">برگشت هزینه تا امروز</th><th>نتیجه</th></tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={8} className="muted">در این بازه مشتری جدید یا هزینه جذبی ثبت نشده است.</td></tr>}
             {rows.map((r) => {
@@ -113,9 +113,9 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
           </tbody>
         </table></div></div>
         <p className="muted">
-          CAC = هزینه جذب ÷ مشتریان جدید. هزینه = مبلغ‌هایی که پایین ثبت می‌کنید (به نسبت روزهای مشترک با بازه) + پاداش‌های برنامه معرفی.
-          CLV ارزش عمر مشتری با سود واقعی پس از هزینه‌های خدمت‌رسانی است (<Link href="/settings#cost-h">تنظیم هزینه‌ها</Link>).
-          قاعده سرانگشتی: CLV ÷ CAC از ۳ به بالا سودآور، ۱ تا ۳ مرزی، زیر ۱ زیان‌ده. «برگشت هزینه» سهمی از CAC است که سود واقعی این مشتریان تا امروز جبران کرده.
+          هزینه جذب هر مشتری = هزینه جذب ÷ مشتریان جدید. هزینه = مبلغ‌هایی که پایین ثبت می‌کنید (به نسبت روزهای مشترک با بازه) + پاداش‌های برنامه معرفی.
+          ارزش عمر مشتری با سود واقعی پس از هزینه‌های خدمت‌رسانی است (<Link href="/settings#cost-h">تنظیم هزینه‌ها</Link>).
+          قاعده سرانگشتی: ارزش ÷ هزینه جذب از ۳ به بالا سودآور، ۱ تا ۳ مرزی، زیر ۱ زیان‌ده. «برگشت هزینه» سهمی از هزینه جذب است که سود واقعی این مشتریان تا امروز جبران کرده.
           {unknown > 0 && ` منبع ${faInt(unknown)} مشتری جدید نامعلوم است: ستون «کانال جذب» یا utm_source را در فایل ورود مشتری بگذارید، یا در صفحه هر مشتری اصلاح کنید؛ سفارش‌های ووکامرس منبع را خودشان می‌آورند.`}
         </p>
       </Details>
@@ -143,7 +143,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
             </form>
           ) : <p className="muted">فقط مالک فروشگاه هزینه جذب را ثبت می‌کند.</p>}
           <p className="muted">پاداش‌های معرفی خودکار حساب می‌شوند. ثبت دوباره همان کانال و ماه مبلغ قبلی را جایگزین می‌کند. هر تغییر در ثبت ممیزی است.</p>
-          <div className="table-wrap"><table>
+          <div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کانال</th><th>دوره</th><th className="num">مبلغ</th><th>یادداشت</th>{owner && <th />}</tr></thead>
             <tbody>
               {spend.length === 0 && <tr><td colSpan={owner ? 5 : 4} className="muted">هنوز هزینه‌ای ثبت نشده است.</td></tr>}

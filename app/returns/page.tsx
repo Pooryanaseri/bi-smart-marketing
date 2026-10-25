@@ -32,7 +32,7 @@ function labelOf(r: RateRow): string {
 /** hint: the store-side advice for a high group's top reason (products, categories ...; not for a customer) */
 function Table({ rows, first, link, hint = true }: { rows: RateRow[]; first: string; link?: (r: RateRow) => string; hint?: boolean }) {
   return (
-    <div className="card"><div className="table-wrap"><table>
+    <div className="card"><div className="table-wrap"><table className="table-stack">
       <thead><tr><th>{first}</th><th className="num">سفارش</th><th className="num">مرجوعی</th><th className="num">نرخ (بازه ۹۵٪)</th>
         <th>نتیجه</th><th className="num">هزینه مرجوعی‌ها</th><th>دلیل اصلی</th></tr></thead>
       <tbody>
@@ -88,7 +88,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
               <Link key={d} href={`/returns?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
             ))}
           </nav>
-          <Link href="/kpi" className="btn">شاخص‌ها</Link><Link href="/" className="btn">داشبورد</Link>
+          <Link href="/kpi" className="btn">شاخص‌ها</Link>
         </div>
       </header>
 

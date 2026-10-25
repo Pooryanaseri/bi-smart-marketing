@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function TeamPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  if (claims.seller_role !== 'owner') redirect('/today');
+  if (claims.seller_role !== 'owner') redirect('/');
   const local = authProvider() === 'local';
   const team = local ? await withTenant(claims, (db) => listTeam(db)) : [];
 
@@ -51,7 +51,7 @@ export default async function TeamPage() {
 
           <section className="section" aria-labelledby="list-h">
             <div className="section-head"><h2 id="list-h">اعضا</h2></div>
-            <div className="card"><div className="table-wrap"><table>
+            <div className="card"><div className="table-wrap"><table className="table-stack">
               <thead><tr><th scope="col">شماره یا ایمیل</th><th scope="col">نقش</th><th scope="col">وضعیت</th><th scope="col">از</th><th scope="col" /></tr></thead>
               <tbody>{team.map((m) => (
                 <tr key={m.user_id}>

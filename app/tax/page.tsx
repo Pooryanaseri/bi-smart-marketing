@@ -14,7 +14,7 @@ const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', '�
 export default async function TaxPage({ searchParams }: { searchParams: Promise<{ y?: string; m?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  if (claims.seller_role !== 'owner') redirect('/today');
+  if (claims.seller_role !== 'owner') redirect('/');
   const q = await searchParams;
   const r = monthRange(Number(q.y) || undefined, Number(q.m) || undefined);
   const { profile, lines, missing } = await withTenant(claims, async (db) => ({
@@ -76,7 +76,7 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
       {missing.length > 0 && (
         <section className="section" aria-labelledby="sstid-h">
           <div className="section-head"><h2 id="sstid-h">کالاهای بدون شناسه کالا/خدمت</h2><span className="muted">{faInt(missing.length)} کالا</span></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th scope="col">کالا</th><th scope="col">ردیف فروش در این ماه</th><th scope="col">شناسه ۱۳ رقمی و نرخ (اختیاری)</th></tr></thead>
             <tbody>{missing.map((p) => (
               <tr key={p.id}>

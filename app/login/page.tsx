@@ -30,7 +30,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="shell">
       <div className="card login">
         <div className="card-body">
-          <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود به داشبورد</h1>
+          <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود</h1>
           {!enabled ? (
             <p className="notice">ورود هنوز تنظیم نشده است: AUTH_PROVIDER=local (با پنل پیامک و/یا SMTP)، یا SUPABASE_URL و SUPABASE_ANON_KEY.</p>
           ) : (

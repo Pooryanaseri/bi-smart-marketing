@@ -57,7 +57,7 @@ export default async function PricingPage() {
           <h1>قیمت و تخفیف</h1>
           <div className="muted">{faDate(asOf)} · فروش ۳۶۵ روز گذشته · فقط فاکتورهای معتبر</div>
         </div>
-        <div className="topbar-actions"><Link href="/basket" className="btn">سبد خرید</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions"><Link href="/basket" className="btn">سبد خرید</Link></div>
       </header>
 
       <Findings id="find-h" empty="امروز کاری روی قیمت‌ها لازم نیست.">
@@ -88,13 +88,13 @@ export default async function PricingPage() {
           </p>
           {owner && (
             <form action={replacementCostAction} className="inline-form">
-              <label>کد کالا (SKU) <input name="sku" dir="ltr" required maxLength={64} style={{ inlineSize: 140 }} /></label>
+              <label>کد کالا <input name="sku" dir="ltr" required maxLength={64} style={{ inlineSize: 140 }} /></label>
               <label>قیمت خرید امروز هر عدد (تومان؛ خالی = پاک کردن) <input name="cost" inputMode="numeric" style={{ inlineSize: 140 }} /></label>
               <button type="submit" className="btn">ثبت</button>
             </form>
           )}
           {lag.length > 0 && (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th scope="col">کالا</th><th scope="col">قیمت فروش</th><th scope="col">بهای میانگین</th><th scope="col">قیمت خرید امروز</th>
                 <th scope="col">حاشیه با بهای میانگین</th><th scope="col">حاشیه با قیمت امروز</th><th scope="col">قیمت برای همان حاشیه</th></tr></thead>
               <tbody>{lag.map((l) => (
@@ -125,7 +125,7 @@ export default async function PricingPage() {
             </p>
           )}
           {losing.length === 0 ? <p className="muted" style={{ margin: 0 }}>{pnl.length ? 'همه کالاها پس از همه هزینه‌ها سود دارند.' : 'هنوز فروشی برای سنجش نیست.'}</p> : (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th scope="col">کالا</th><th scope="col">فروش</th><th scope="col">سود ثبت‌شده</th><th scope="col">مرجوعی</th><th scope="col">نگهداری</th><th scope="col">گرانی خرید امروز</th><th scope="col">سود پس از همه</th></tr></thead>
               <tbody>{losing.slice(0, 30).map((p) => (
                 <tr key={p.product_id}>
@@ -155,7 +155,7 @@ export default async function PricingPage() {
             نمی‌شود. قیمت هرگز خودکار عوض نمی‌شود.
           </p>
           {rises.length > 0 && (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th scope="col">کالا</th><th scope="col">قیمت فعلی</th><th scope="col">پیشنهاد</th><th scope="col">سود خالص هفتگی بیشتر</th><th scope="col">بدترین حالت</th><th scope="col">پایه</th></tr></thead>
               <tbody>{rises.map((r) => (
                 <tr key={r.product_id}>
@@ -175,7 +175,7 @@ export default async function PricingPage() {
       {owner && (
         <Details id="pchg-h" title="نتیجه تغییر قیمت‌ها" extra={<><span className="muted">۲۸ روز پیش و پس از هر تغییر، در برابر بقیه کالاها</span></>}>
           {changes.length === 0 ? <p className="notice">هنوز تغییر قیمتی که ۲۸ روز از آن گذشته باشد ثبت نشده است.</p> : (
-            <div className="card"><div className="table-wrap"><table>
+            <div className="card"><div className="table-wrap"><table className="table-stack">
               <thead><tr><th scope="col">کالا</th><th scope="col">تغییر</th><th scope="col">فروش روزانه (پیش ← پس)</th><th scope="col">اثر بر فروش جدا از روند فروشگاه</th><th scope="col">اثر بر سود روزانه</th><th scope="col">نتیجه</th></tr></thead>
               <tbody>{changes.map((c) => (
                 <tr key={`${c.product_id}-${c.changed_at}`}>
@@ -194,7 +194,7 @@ export default async function PricingPage() {
       )}
 
       <Details id="depth-h" title="چقدر تخفیف سود می‌دهد؟" extra={<><span className="muted">{faInt(pays)} کالا از {faInt(resp.length)} با تخفیف سود بیشتری می‌دهد</span></>}>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>کالا</th><th className="num">فروش هفتگی بی‌تخفیف</th><th>بر اساس</th><th className="num">تخفیف پیشنهادی</th>
             <th className="num">سود اضافه در هفته</th><th>نتیجه</th></tr></thead>
           <tbody>
@@ -228,7 +228,7 @@ export default async function PricingPage() {
       </Details>
 
       <Details id="md-h" title="کالاهای راکد: تخفیف پله‌ای" extra={<><span className="muted">هزینه نگهداری: {hold == null ? <Link href="/settings#cost-h">وارد نشده</Link> : `${faDec(hold)}٪ در ماه`}</span></>}>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>کالا</th><th className="num">موجودی</th><th>برنامه</th><th className="num">فروش مورد انتظار</th><th className="num">سود اضافه</th><th>نتیجه</th></tr></thead>
           <tbody>
             {plans.length === 0 && <tr><td colSpan={6} className="muted">کالای راکدی نیست.</td></tr>}
@@ -256,7 +256,7 @@ export default async function PricingPage() {
       </Details>
 
       <Details id="ship-h" title="آستانه ارسال رایگان" extra={<><span className="muted">{ship[0] ? `${faInt(ship[0].orders)} سفارش ۱۸۰ روز اخیر · ${faInt(ship[0].orders_paying_fee)} سفارش هزینه ارسال پرداخته · حاشیه ${faPct(ship[0].margin)}` : ''}</span></>}>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th className="num">رایگان از</th><th className="num">بالای آن</th><th className="num">ارسال ازدست‌رفته در ماه</th>
             <th className="num">نزدیک</th><th className="num">حداقل همراهی</th><th className="num">اگر نیمی همراهی کنند</th><th>نتیجه</th></tr></thead>
           <tbody>

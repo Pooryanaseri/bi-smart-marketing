@@ -38,7 +38,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           <h1>ورود داده</h1>
           <div className="muted">مشتریان، کالاها و فاکتورها از فایل CSV · هر ردیف بررسی و خطاها جدا گزارش می‌شوند</div>
         </div>
-        <Link href="/" className="btn">بازگشت به داشبورد</Link>
+        <Link href="/" className="btn">بازگشت به صفحه اصلی</Link>
       </header>
 
       {error && ERRORS[error] && <p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}
@@ -84,7 +84,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
 
       <section className="section" aria-labelledby="health-h">
         <div className="section-head"><h2 id="health-h">سلامت داده</h2><span className="muted">تحلیل‌ها فقط به اندازه داده‌ها درست‌اند</span></div>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>مورد</th><th>وضعیت</th><th>یعنی چه</th></tr></thead>
           <tbody>
             {([
@@ -116,7 +116,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           {data.batches.length === 0 ? (
             <div className="empty">هنوز داده‌ای وارد نشده است.</div>
           ) : (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th>زمان</th><th>نوع</th><th className="num">ردیف</th><th className="num">رد شده</th><th className="num">هشدار</th><th /></tr></thead>
               <tbody>
                 {data.batches.map((b) => (
@@ -147,7 +147,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 function IssueTable({ issues }: { issues: ImportIssue[] }) {
   return (
     <div className="card" style={{ marginBlockStart: 12 }}>
-      <div className="table-wrap"><table>
+      <div className="table-wrap"><table className="table-stack">
         <thead><tr><th className="num">ردیف</th><th>کلید</th><th>نوع</th><th>توضیح</th><th>مقدار</th></tr></thead>
         <tbody>
           {issues.map((i, n) => (

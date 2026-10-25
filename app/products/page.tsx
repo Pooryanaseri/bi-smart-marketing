@@ -46,15 +46,15 @@ function Quote({ q }: { q: NonNullable<VipOfferRow['quote']> }) {
 }
 
 /** A discount for every VIP customer (0125): the owner sets the size and approves; profit-gated on the whole offer. */
-function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: string; why?: string }; offers: VipOfferRow[]; store: string; products: ProductRow[] }) {
+function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: string; why?: string; dup?: string }; offers: VipOfferRow[]; store: string; products: ProductRow[] }) {
   const just = offers.find((o) => o.campaign_id === sp.c);
   return (
     <details id="vip-offer" className="card" style={{ marginBlockEnd: 16 }} open={sp.vip ? true : undefined}>
-      <summary className="card-body"><strong>تخفیف ویژه برای همه مشتریان VIP</strong>
+      <summary className="card-body"><strong>تخفیف ویژه برای همه مشتریان ویژه</strong>
         <span className="muted"> · درصد و مدت را شما تعیین و تأیید می‌کنید</span></summary>
       <div className="card-body" style={{ paddingBlockStart: 0, display: 'grid', gap: 12 }}>
         {sp.vip === 'pending' && just && (
-          <div className="notice" role="status">پیشنهاد آماده شد و منتظر تأیید شماست: <Link href="/today">تأیید در «امروز چه کنم؟»</Link>
+          <div className="notice" role="status">{sp.dup ? 'همین پیشنهاد قبلاً آماده شده بود و هنوز منتظر تأیید شماست' : 'پیشنهاد آماده شد و منتظر تأیید شماست'}: <Link href="/">تأیید در «امروز»</Link>
             {just.quote && <Quote q={just.quote} />}</div>
         )}
         {sp.vip === 'refused' && (
@@ -90,7 +90,7 @@ function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: str
           <button type="submit" className="btn btn-primary">محاسبه و آماده کردن برای تأیید</button>
         </form>
         {offers.length > 0 && (
-          <div className="table-wrap"><table>
+          <div className="table-wrap"><table className="table-stack">
             <thead><tr><th scope="col">پیشنهاد</th><th scope="col">وضعیت</th><th scope="col">تا</th><th scope="col">مشمول / کنترل</th><th scope="col">استفاده</th><th scope="col">تخفیف داده‌شده</th><th scope="col">سود هر مشتری: مشمول / کنترل</th></tr></thead>
             <tbody>{offers.map((o) => (
               <tr key={o.campaign_id}>
@@ -111,7 +111,7 @@ function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: str
 }
 
 /** Products (0123): the list with stock and recent sales; the owner adds and edits. Staff see it without costs. */
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string; saved?: string; arrivals?: string; why?: string; vip?: string; c?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string; saved?: string; arrivals?: string; why?: string; vip?: string; c?: string; dup?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
@@ -139,13 +139,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       {noCost > 0 && <p className="notice danger-notice">{faInt(noCost)} کالای فعال قیمت خرید ندارد؛ بدون آن سود و هیچ پیشنهاد تخفیفی حساب نمی‌شود.</p>}
 
       {sp.arrivals === 'pending' && (
-        <p className="notice" role="status">پیام کالاهای تازه آماده شد و منتظر تأیید مالک است. {owner ? <Link href="/today">تأیید و ارسال در «امروز چه کنم؟»</Link> : 'مالک فروشگاه در «امروز چه کنم؟» آن را می‌بیند.'}</p>
+        <p className="notice" role="status">{sp.dup ? 'همین پیام کالاهای تازه قبلاً آماده شده بود و هنوز منتظر تأیید مالک است.' : 'پیام کالاهای تازه آماده شد و منتظر تأیید مالک است.'} {owner ? <Link href="/">تأیید و ارسال در «امروز»</Link> : 'مالک فروشگاه در «امروز» آن را می‌بیند.'}</p>
       )}
       {sp.arrivals === 'refused' && <p className="notice danger-notice" role="alert">پیام آماده نشد: {REASON_LABEL[sp.why ?? ''] ?? 'متن یا مخاطبان مشکل دارند.'}</p>}
 
       {arrivals.products.length > 0 && (
         <details className="card" style={{ marginBlockEnd: 16 }} open={sp.arrivals ? true : undefined}>
-          <summary className="card-body"><strong>خبر کالاهای تازه به مشتریان ویژه (VIP)</strong>
+          <summary className="card-body"><strong>خبر کالاهای تازه به مشتریان ویژه</strong>
             <span className="muted"> · {faInt(arrivals.products.length)} کالای ۳۰ روز اخیر · {faInt(arrivals.vip_reachable)} مشتری ویژه با رضایت پیامک</span></summary>
           <form action={newArrivalsAction} className="card-body sell-form" style={{ paddingBlockStart: 0, maxInlineSize: 640 }}>
             <p className="muted" style={{ margin: 0 }}>
@@ -195,7 +195,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       </form>
 
       {rows.length === 0 ? <p className="notice">{q ? 'کالایی پیدا نشد.' : 'هنوز کالایی تعریف نشده است.'}</p> : (
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th scope="col">کالا</th><th scope="col">موجودی</th><th scope="col">قیمت فروش</th><th scope="col">فروش ۳۰ روز</th>{owner && <th scope="col">قیمت خرید</th>}<th scope="col">آخرین فروش</th></tr></thead>
           <tbody>{rows.map((p) => {
             const lowStock = p.is_active && p.reorder_point != null && p.on_hand <= p.reorder_point;

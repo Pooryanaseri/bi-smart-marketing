@@ -33,11 +33,12 @@ import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
 
-/** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
+/** Decisions taken on the home page («امروز») return there (allowlisted, never an arbitrary URL; /today is the old address). */
 function backToToday(formData: FormData) {
-  if (formData.get('back') === '/today') {
-    revalidatePath('/today');
-    redirect('/today');
+  const back = formData.get('back');
+  if (back === '/' || back === '/today') {
+    revalidatePath('/');
+    redirect('/');
   }
 }
 
@@ -64,8 +65,8 @@ async function dispatchCampaignAction_(formData: FormData) {
   const campaignId = String(formData.get('campaignId') ?? '');
   if (!UUID_RE.test(campaignId)) throw new Error('درخواست نامعتبر');
   const reason = await withTenant(claims, (db) => dispatchCampaign(db, campaignId));
-  revalidatePath('/');
-  redirect(`/?notice=${reason ?? 'queued'}`);
+  revalidatePath('/report');
+  redirect(`/report?notice=${reason ?? 'queued'}#campaigns-h`);
 }
 
 /** Owner erases a customer's personal data (irreversible). The database re-checks owner + reason. */
@@ -77,8 +78,8 @@ async function eraseCustomerAction_(formData: FormData) {
   if (!UUID_RE.test(customerId)) throw new Error('درخواست نامعتبر');
   if (reason.length < 5) throw new Error('برای حذف داده مشتری دلیل لازم است (دست‌کم ۵ نویسه).');
   const status = await withTenant(claims, (db) => eraseCustomer(db, customerId, reason));
-  revalidatePath('/');
-  redirect(`/?notice=${status}`);
+  revalidatePath('/customers');
+  redirect(`/customers?notice=${status}`);
 }
 
 /** Withdraw (any member) or grant with evidence (owner) one channel's consent. SQL re-checks both rules. */
@@ -293,7 +294,7 @@ async function replacementCostAction_(formData: FormData) {
   const sku = String(formData.get('sku') ?? '').trim();
   const raw = String(formData.get('cost') ?? '').trim();
   const cost = raw ? parseAmount(raw) : null;
-  if (!sku) throw new Error('کد کالا (SKU) را وارد کنید.');
+  if (!sku) throw new Error('کد کالا را وارد کنید.');
   if (cost !== null && !(Number.isFinite(cost) && cost >= 0)) throw new Error('قیمت خرید باید عدد نامنفی (تومان) باشد؛ برای پاک کردن خالی بگذارید.');
   await withTenant(claims, async (db) => {
     const id = await pricingProductBySku(db, sku);
@@ -952,8 +953,8 @@ async function newArrivalsAction_(formData: FormData) {
   if (ids.length === 0) throw new Error('دست‌کم یک کالای تازه را انتخاب کنید.');
   const r = await withTenant(claims, (db) => newArrivalsCampaign(db, ids, message));
   if (r.accepted === false) redirect(`/products?arrivals=refused&why=${encodeURIComponent(r.reason ?? '')}`);
-  revalidatePath('/today');
-  redirect('/products?arrivals=pending');
+  revalidatePath('/');
+  redirect(`/products?arrivals=pending${r.duplicate ? '&dup=1' : ''}`);
 }
 
 /** A discount for every VIP customer (0125): the owner sets it; the database refuses it unless it pays for itself. */
@@ -967,8 +968,8 @@ async function vipOfferAction_(formData: FormData) {
   const ids = formData.get('scope') === 'products' ? formData.getAll('productIds').map(String).filter((x) => UUID_RE.test(x)).slice(0, 50) : [];
   if (formData.get('scope') === 'products' && ids.length === 0) throw new Error('دست‌کم یک کالا انتخاب کنید، یا «همه کالاها» را بزنید.');
   const r = await withTenant(claims, (db) => vipOfferCreate(db, pct, ids, days, String(formData.get('message') ?? '').trim()));
-  revalidatePath('/today');
-  redirect(`/products?vip=${r.accepted === false ? 'refused' : 'pending'}&c=${r.campaign_id}${r.accepted === false && r.reason ? `&why=${encodeURIComponent(r.reason)}` : ''}#vip-offer`);
+  revalidatePath('/');
+  redirect(`/products?vip=${r.accepted === false ? 'refused' : 'pending'}&c=${r.campaign_id}${r.duplicate ? '&dup=1' : ''}${r.accepted === false && r.reason ? `&why=${encodeURIComponent(r.reason)}` : ''}#vip-offer`);
 }
 
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */

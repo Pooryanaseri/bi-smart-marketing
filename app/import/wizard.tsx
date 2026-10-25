@@ -52,7 +52,7 @@ export function ImportWizard({ issueLabel }: { issueLabel: Record<string, string
             ))}</ul>
           </details>
           {p.issues!.length > 0 && (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th className="num">ردیف</th><th>کلید</th><th>نوع</th><th>توضیح</th><th>مقدار</th></tr></thead>
               <tbody>{p.issues!.map((i, n) => (
                 <tr key={n}><td className="num">{faInt(i.rowNumber)}</td><td><bdi dir="ltr">{i.recordKey ?? '—'}</bdi></td>

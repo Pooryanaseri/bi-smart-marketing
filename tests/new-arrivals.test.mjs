@@ -43,3 +43,16 @@ test('the owner approves it; then it can be sent', async () => {
     assert.equal((await q1('SELECT status FROM public.campaigns WHERE id = $1', [r.campaign_id])).status, 'approved');
   });
 });
+
+test('the same new arrivals prepared twice: one card waits for the owner, not two (0128)', async () => {
+  await asClaims(db, tenant(A), async () => {
+    const ids = (await db.query('SELECT id FROM public.products WHERE is_active ORDER BY created_at DESC LIMIT 2')).rows.map((r) => r.id);
+    const a = (await q1('SELECT public.new_arrivals_campaign($1, $2) AS r', [ids, MSG])).r;
+    const b = (await q1('SELECT public.new_arrivals_campaign($1, $2) AS r', [[...ids].reverse(), MSG])).r;
+    assert.equal(b.campaign_id, a.campaign_id);
+    assert.equal(b.duplicate, true);
+    // different text is a different message
+    const c = (await q1('SELECT public.new_arrivals_campaign($1, $2) AS r', [ids, `${MSG} خوش آمدید.`])).r;
+    assert.notEqual(c.campaign_id, a.campaign_id);
+  });
+});

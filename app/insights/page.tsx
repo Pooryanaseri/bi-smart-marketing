@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -27,7 +26,6 @@ export default async function InsightsPage() {
           <h1>از داده تا ارزش</h1>
           <div className="muted">هر شب خودکار به‌روز می‌شود</div>
         </div>
-        <div className="topbar-actions"><Link href="/today" className="btn">امروز چه کنم؟</Link></div>
       </header>
 
       {status.stale && <p className="notice danger-notice">دو هفته است فاکتوری ثبت نشده؛ تا فاکتورها برسند، پیشنهادی ساخته نمی‌شود.</p>}
@@ -43,7 +41,7 @@ export default async function InsightsPage() {
       {recent.length > 0 && (
         <section className="section" aria-labelledby="done-h">
           <div className="section-head"><h2 id="done-h">انجام‌شده‌ها و نتیجه</h2></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th scope="col">اقدام</th><th scope="col">وضعیت</th><th scope="col">ارزش مورد انتظار</th><th scope="col">ارزش واقعی</th>{owner && <th scope="col" />}</tr></thead>
             <tbody>{recent.map((i) => {
               const e = explain(i);

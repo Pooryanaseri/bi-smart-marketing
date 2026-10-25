@@ -31,16 +31,16 @@ export function SuggestionsSection({ items, summary, outcomes, journey, canDecid
       )}
       <JourneyNote j={journey} />
       {items.length === 0 ? (
-        <div className="card"><div className="empty">پیشنهاد بازی نیست. محاسبه شبانه پیشنهادها را از سگمنت‌ها، موجودی و قواعد سبد خرید می‌سازد.</div></div>
+        <div className="card"><div className="empty">پیشنهاد بازی نیست. محاسبه شبانه پیشنهادها را از گروه‌ها، موجودی و قواعد سبد خرید می‌سازد.</div></div>
       ) : (
-        <div className="card"><div className="table-wrap"><table className="sugg-table">
+        <div className="card"><div className="table-wrap"><table className="sugg-table table-stack">
           <thead><tr><th>پیشنهاد</th><th>هدف</th><th>کانال و لحن</th><th className="num">سود خالص مورد انتظار</th><th>وضعیت</th><th>چرا؟</th></tr></thead>
           <tbody>{items.slice(0, VISIBLE).map((s) => <Row key={s.id} s={s} canDecide={canDecide} />)}</tbody>
         </table></div>
         {items.length > VISIBLE && (
           <details className="evidence" style={{ padding: '8px 12px' }}>
             <summary>نمایش {faInt(items.length - VISIBLE)} پیشنهاد دیگر</summary>
-            <div className="table-wrap"><table className="sugg-table">
+            <div className="table-wrap"><table className="sugg-table table-stack">
               <tbody>{items.slice(VISIBLE).map((s) => <Row key={s.id} s={s} canDecide={canDecide} />)}</tbody>
             </table></div>
           </details>
@@ -83,7 +83,7 @@ function Row({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
                   : s.productName}
               </td>
               <td className="wrap" style={{ fontSize: 13 }}>
-                {s.channel === 'dashboard' ? 'هشدار داشبورد' : s.channel === 'sms' ? 'پیامک' : '—'}{s.tone !== 'neutral' && ` · ${TONE_LABEL[s.tone]}`}
+                {s.channel === 'dashboard' ? 'هشدار در اپ' : s.channel === 'sms' ? 'پیامک' : '—'}{s.tone !== 'neutral' && ` · ${TONE_LABEL[s.tone]}`}
                 <div className="muted">{INCENTIVE_LABEL[s.incentive]}</div>
               </td>
               <td className="num">{s.engine === 'inventory' ? '—' : faTomanCompact(s.expectedNetProfit)}</td>
@@ -119,7 +119,7 @@ function Evidence({ s }: { s: Suggestion }) {
     <details className="evidence">
       <summary>شواهد</summary>
       <ul>
-        {'segment' in r && <li>سگمنت {SEGMENT_META[r.segment as Segment]?.label ?? String(r.segment)} (R{faInt(r.r_score as number)} F{faInt(r.f_score as number)} M{faInt(r.m_score as number)})</li>}
+        {'segment' in r && <li>گروه {SEGMENT_META[r.segment as Segment]?.label ?? String(r.segment)} (امتیاز از ۵ — تازگی خرید {faInt(r.r_score as number)}، دفعات {faInt(r.f_score as number)}، مبلغ {faInt(r.m_score as number)})</li>}
         {r.uplift && (
           <li>
             افزایش احتمال خرید: {faPct(Number(r.uplift.used_uplift_pp) / 100)}{' '}

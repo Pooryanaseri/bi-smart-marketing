@@ -72,7 +72,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>شاخص‌های کلیدی (KPI)</h1>
+          <h1>شاخص‌های کلیدی</h1>
           <div className="muted">
             {faInt(days)} روز تا {faDate(asOf)} · فقط فاکتورهای معتبر؛ سود پس از تخفیف و اعتبار خرید · فعالیت سیستم: {faInt(days)} روز اخیر
           </div>
@@ -86,7 +86,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             ))}
           </nav>
           <Link href="/acquisition" className="btn">جذب مشتری</Link>
-          <Link href="/" className="btn">داشبورد</Link>
+          
         </div>
       </header>
 
@@ -118,7 +118,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             <Finding key="fb" tone={fb.average! < 4 ? 'bad' : 'warn'} title="رضایت مشتریان"
               data={`${faInt(fb.answered)} پاسخ در ${faInt(fb.days)} روز اخیر · میانگین ${faDec(fb.average)} از ۵`}
               analysis={fb.low.length ? `${faInt(fb.low.length)} مشتری ناراضی بوده‌اند.` : 'میانگین رضایت کمتر از ۴ است.'}
-              action="با مشتری‌های ناراضی تماس بگیرید؛ نامشان در «امروز چه کنم؟» است" link="/today" />
+              action="با مشتری‌های ناراضی تماس بگیرید؛ نامشان در «امروز» است" link="/" />
           ),
         ]}
       </Findings>
@@ -133,7 +133,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
               با قیمت‌های امروز، فروش پارسال {faTomanCompact(growth.thenReal)} می‌شد، پس رشد واقعی <b>{faPct(growth.real)}</b> است.
             </p>
           )}
-          <div className="table-wrap"><table>
+          <div className="table-wrap"><table className="table-stack">
             <caption className="muted">فروش هر ۳۰ روز، اسمی و به قیمت امروز</caption>
             <thead><tr><th scope="col">۳۰ روز تا</th><th scope="col">فروش</th><th scope="col">به قیمت امروز</th><th scope="col">تغییر قیمت تا دوره بعد</th><th scope="col">کالای مقایسه‌شده</th></tr></thead>
             <tbody>{real.map((r) => (
@@ -143,7 +143,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
           </table></div>
           <p className="muted" style={{ margin: 0 }}>
             تغییر قیمت هر دوره میانه تغییر قیمت فهرست (پیش از تخفیف) کالاهایی است که هم در آن دوره و هم در دوره بعد فروخته شده‌اند؛
-            اگر کمتر از ۳ کالا مشترک باشد، تغییری فرض نمی‌شود («—»). فقط فاکتورهای معتبر. برای اینکه تحلیل مشتری (RFM و ارزش عمر) هم به قیمت امروز حساب شود،
+            اگر کمتر از ۳ کالا مشترک باشد، تغییری فرض نمی‌شود («—»). فقط فاکتورهای معتبر. برای اینکه تحلیل مشتری (گروه‌بندی مشتریان و ارزش عمر) هم به قیمت امروز حساب شود،
             در <Link href="/settings#infl-h">تنظیمات</Link> «حذف اثر تورم» را روشن کنید.
           </p>
         </div></div>
@@ -176,14 +176,14 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
                 <b>{faPct(idr.recent.rate ?? 0)}</b> فاکتورها ({faInt(idr.recent.identified)} از {faInt(idr.recent.invoices)}) مشتری مشخص دارند.
                 {idr.recent.invoices > idr.recent.identified && <> فروش {faTomanCompact(idr.recent.unidentified_sales)} بی‌نام بوده است: این خریداران در تحلیل مشتری، کمپین، باشگاه و یادآوری خرید دوباره نیستند.</>}
               </p>
-              <div className="table-wrap"><table>
+              <div className="table-wrap"><table className="table-stack">
                 <caption className="muted">به تفکیک دوره‌های ۳۰ روزه</caption>
                 <thead><tr><th scope="col">۳۰ روز تا</th><th scope="col">فاکتور</th><th scope="col">با مشتری</th><th scope="col">درصد</th></tr></thead>
                 <tbody>{idr.by_period.map((m) => (
                   <tr key={m.period_end}><td>{faDate(m.period_end)}</td><td>{faInt(m.invoices)}</td><td>{faInt(m.identified)}</td><td>{m.rate == null ? '—' : faPct(m.rate)}</td></tr>
                 ))}</tbody>
               </table></div>
-              <div className="table-wrap"><table>
+              <div className="table-wrap"><table className="table-stack">
                 <caption className="muted">به تفکیک ثبت‌کننده (۹۰ روز)</caption>
                 <thead><tr><th scope="col">ثبت‌کننده</th><th scope="col">فاکتور</th><th scope="col">با مشتری</th><th scope="col">درصد</th></tr></thead>
                 <tbody>{idr.by_recorder.map((r, i) => (

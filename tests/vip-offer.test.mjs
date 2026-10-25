@@ -55,6 +55,9 @@ test('approved by the owner: every eligible VIP gets it at the till, consent or 
     assert.ok(Number(r.quote.expected_delta_net_profit) > 0);
     // the parts are rounded on their own: they add up to the total within one toman
     assert.ok(Math.abs(Number(r.quote.expected_delta_net_profit) - Number(r.quote.delta_messaged) - Number(r.quote.delta_unmessaged)) <= 1);
+    // prepared again (a double tap): the same card, not a second one (0128)
+    const again = (await q1('SELECT public.vip_offer_create(1, NULL, 7, $1) AS r', [MSG])).r;
+    assert.deepEqual([again.campaign_id, again.duplicate], [r.campaign_id, true]);
     // nobody gets it before the owner approves
     const anyone = (await q1("SELECT customer_id FROM public.campaign_assignments WHERE campaign_id = $1 AND group_name = 'treatment' LIMIT 1", [r.campaign_id])).customer_id;
     assert.equal((await q1('SELECT count(*)::int AS n FROM public.customer_vip_offers($1)', [anyone])).n, 0);

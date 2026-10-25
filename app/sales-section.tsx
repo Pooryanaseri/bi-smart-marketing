@@ -5,19 +5,19 @@ import { SalesChart } from './sales-chart';
 
 
 /** Change vs the previous period: relative %, or percentage points for a value that is itself a ratio. */
-function Delta({ cur, prev, invert = false, points = false }: { cur: number | null; prev: number | null; invert?: boolean; points?: boolean }) {
+export function Delta({ cur, prev, invert = false, points = false, vs = 'دوره قبل' }: { cur: number | null; prev: number | null; invert?: boolean; points?: boolean; vs?: string }) {
   if (points) {
     if (cur === null || prev === null) return <span className="delta muted">بدون مبنای مقایسه</span>;
     const pp = (Number(cur) - Number(prev)) * 100;
     const cls = Math.abs(pp) < 0.05 ? '' : (invert ? pp < 0 : pp > 0) ? 'up' : 'down';
-    return <span className={`delta ${cls}`}>{pp > 0 ? '▲' : pp < 0 ? '▼' : '■'} {faDec(Math.abs(Math.round(pp * 10) / 10))} واحد درصد نسبت به دوره قبل</span>;
+    return <span className={`delta ${cls}`}>{pp > 0 ? '▲' : pp < 0 ? '▼' : '■'} {faDec(Math.abs(Math.round(pp * 10) / 10))} واحد درصد نسبت به {vs}</span>;
   }
   const d = change(cur, prev);
   if (d === null) return <span className="delta muted">بدون مبنای مقایسه</span>;
   const good = invert ? d < 0 : d > 0;
   return (
     <span className={`delta ${d === 0 ? '' : good ? 'up' : 'down'}`}>
-      {d > 0 ? '▲' : d < 0 ? '▼' : '■'} {faPct(Math.abs(d))} نسبت به دوره قبل
+      {d > 0 ? '▲' : d < 0 ? '▼' : '■'} {faPct(Math.abs(d))} نسبت به {vs}
     </span>
   );
 }
@@ -56,7 +56,7 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
         <div className="card"><div className="card-body">
           <h3 style={{ marginBlockStart: 0, fontSize: 15 }}>سودآورترین دسته‌ها</h3>
           {(s.top_categories ?? []).length === 0 ? <div className="empty">داده‌ای نیست.</div> : (
-            <div className="table-wrap"><table>
+            <div className="table-wrap"><table className="table-stack">
               <thead><tr><th>دسته</th><th className="num">سود خالص</th><th className="num">درآمد</th></tr></thead>
               <tbody>{(s.top_categories ?? []).map((t) => (
                 <tr key={t.category}><td>{t.category}</td><td className="num">{faTomanCompact(t.net_profit)}</td><td className="num">{faTomanCompact(t.revenue)}</td></tr>
@@ -86,7 +86,7 @@ function BenchmarkCard({ b }: { b: Benchmark }) {
   const pct = (v: number | null) => (v == null ? '—' : faPct(v));
   return (
     <>
-      <div className="table-wrap"><table>
+      <div className="table-wrap"><table className="table-stack">
         <thead><tr><th>گروه</th><th className="num">فروش روزانه</th><th className="num">میانگین سبد</th><th className="num">خرید دوباره</th><th className="num">سهم تخفیف</th></tr></thead>
         <tbody>
           <tr><td><strong>فروشگاه شما</strong></td><td className="num">{faTomanCompact(b.mine.daily_sales)}</td><td className="num">{faTomanCompact(b.mine.average_order_value)}</td>

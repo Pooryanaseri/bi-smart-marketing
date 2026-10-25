@@ -491,10 +491,10 @@ details.evidence[open] summary::before { transform: rotate(-90deg); }
 .actions-row { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px 8px; }
 
 /* folded-away parts: the menu's «پیشرفته» group and «پیشرفته» sections inside pages */
-.nav-advanced > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; border-radius: var(--radius-sm); }
-.nav-advanced > summary::-webkit-details-marker { display: none; }
-.nav-advanced > summary::after { content: '‹'; font-size: 14px; transition: transform .15s; }
-.nav-advanced[open] > summary::after { transform: rotate(-90deg); }
+.nav-tools > summary, .nav-advanced > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; border-radius: var(--radius-sm); }
+.nav-tools > summary::-webkit-details-marker, .nav-advanced > summary::-webkit-details-marker { display: none; }
+.nav-tools > summary::after, .nav-advanced > summary::after { content: '‹'; font-size: 14px; transition: transform .15s; }
+.nav-tools[open] > summary::after, .nav-advanced[open] > summary::after { transform: rotate(-90deg); }
 details.advanced { margin-block-start: 36px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); padding: 4px 16px; background: var(--surface-muted); }
 details.advanced > summary { cursor: pointer; padding: 10px 0; font-weight: 600; color: var(--text-2); }
 details.advanced[open] > summary { margin-block-end: 8px; }
@@ -558,3 +558,58 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .invoice-print.size-receipt .invoice-head h1 { font-size: 16px; }
 .invoice-print.size-receipt .invoice-items { font-size: 11px; }
 .invoice-print.size-receipt .invoice-sum { max-inline-size: none; }
+
+/* customers page: search results */
+.hit-list { list-style: none; margin: 0; padding: 4px 0; }
+.hit-list li { padding: 10px 16px; border-block-end: 1px solid var(--border); }
+.hit-list li:last-child { border-block-end: 0; }
+
+/* menu: «گزارش‌ها و ابزارها» holds the less frequent pages, in small groups */
+.nav-tools > summary { padding-block: 8px; font-size: 13px; }
+.nav-subgroup { display: grid; gap: 2px; margin-block-end: 6px; }
+.nav-subtitle { font-size: 11px; color: var(--text-2); opacity: .75; padding: 4px 12px 2px; }
+
+/* home («امروز»): the three numbers in one row, also on a phone */
+.home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) {
+  .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .home-kpis .kpi { padding: 10px 10px 8px; }
+  .home-kpis .kpi-value { font-size: 17px; }
+  .home-kpis .kpi-label { font-size: 12px; }
+  .home-kpis .delta, .home-kpis .kpi-note { font-size: 11px; }
+}
+/* a header button the phone top bar already shows */
+@media (max-width: 1023px) { .wide-only { display: none; } }
+
+/* decision cards: a plain sentence, the money, the numbers folded away; approve in one tap, reject with a reason */
+.today-summary { margin: 8px 0 4px; line-height: 1.8; }
+.today-profit { display: block; color: var(--success); margin-block-end: 4px; }
+.today-profit.loss { color: var(--danger); }
+.today-more > summary { cursor: pointer; color: var(--text-2); font-size: 13px; padding-block: 4px; }
+.today-more p { margin: 4px 0 0; font-size: 13px; }
+.today-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-block-start: 8px; }
+.reject-box > summary { list-style: none; }
+.reject-box > summary::-webkit-details-marker { display: none; }
+.reject-box[open] > summary { background: var(--surface-2, transparent); }
+.reject-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }
+.reject-reasons .inline-form { flex: 1 1 100%; }
+.reject-reasons input[name="note"] { min-inline-size: 0; flex: 1 1 160px; }
+
+/* phone: a wide table marked .table-stack reads as one card per row; each cell carries its column name */
+@media (max-width: 640px) {
+  table.table-stack { min-inline-size: 0 !important; table-layout: auto !important; }
+  .table-stack thead { display: none; }
+  .table-stack tbody, .table-stack tr, .table-stack td { display: block; inline-size: auto !important; }
+  .table-stack tr { padding: 10px 14px; border-block-end: 1px solid var(--border); }
+  .table-stack td { border: 0 !important; padding: 2px 0 !important; white-space: normal; min-inline-size: 0 !important; text-align: start !important; overflow-wrap: normal !important; }
+  .table-stack td:first-child { font-weight: 600; padding-block-end: 4px !important; }
+  .table-stack td[data-label]::before { content: attr(data-label) ': '; color: var(--text-2); font-size: 12px; font-weight: 400; }
+  /* short values side by side; long ones (.wrap: explanations, forms) on their own line */
+  .table-stack td:not(:first-child):not(.wrap) { display: inline-block; margin-inline-end: 14px; }
+}
+
+/* settings: the four basics in view, the rest in groups */
+.settings-group { margin-block: 12px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--surface); }
+.settings-group > summary { cursor: pointer; padding: 14px 16px; line-height: 1.8; }
+.settings-group[open] > summary { border-block-end: 1px solid var(--border); }
+.settings-group > .section { padding-inline: 12px; }

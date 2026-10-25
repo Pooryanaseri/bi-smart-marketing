@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -25,7 +24,6 @@ export default async function AdminPage() {
     <main className="shell">
       <header className="topbar">
         <div><h1>مدیریت سرویس</h1><div className="muted">قیمت اشتراک، تخفیف‌ها و وضعیت فروشگاه‌ها · هر تغییر ثبت می‌شود</div></div>
-        <div className="topbar-actions"><Link href="/" className="btn">داشبورد</Link></div>
       </header>
 
       <section className="section" aria-labelledby="stores-h">
@@ -49,7 +47,7 @@ export default async function AdminPage() {
 
       <section className="section" aria-labelledby="dur-h">
         <div className="section-head"><h2 id="dur-h">مدت‌ها و تخفیف هر مدت</h2></div>
-        <div className="card"><div className="table-wrap"><table>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th scope="col">مدت</th><th scope="col">قیمت بدون تخفیف</th><th scope="col">تخفیف (درصد) و فروش</th></tr></thead>
           <tbody>{s.durations.map((d) => (
             <tr key={d.months}>
@@ -87,7 +85,7 @@ export default async function AdminPage() {
           <p className="muted">کد هم‌نام قبلی با این فرم به‌روز می‌شود؛ برای خاموش کردن، همان کد را بدون تیک «فعال» ذخیره کنید. استفاده فقط با پرداخت موفق شمرده می‌شود.</p>
         </div></div>
         {s.coupons.length > 0 && (
-          <div className="card" style={{ marginBlockStart: 12 }}><div className="table-wrap"><table>
+          <div className="card" style={{ marginBlockStart: 12 }}><div className="table-wrap"><table className="table-stack">
             <thead><tr><th scope="col">کد</th><th scope="col">تخفیف</th><th scope="col">استفاده</th><th scope="col">تا</th><th scope="col">مدت‌ها</th><th scope="col">وضعیت</th></tr></thead>
             <tbody>{s.coupons.map((c) => (
               <tr key={c.code}>
@@ -106,7 +104,7 @@ export default async function AdminPage() {
       {s.payments.length > 0 && (
         <section className="section" aria-labelledby="pay-h">
           <div className="section-head"><h2 id="pay-h">پرداخت‌های اخیر</h2></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th scope="col">تاریخ</th><th scope="col">فروشگاه</th><th scope="col">مدت</th><th scope="col">قیمت پایه</th><th scope="col">پرداختی (تومان)</th><th scope="col">کد</th><th scope="col">وضعیت</th></tr></thead>
             <tbody>{s.payments.map((p, i) => (
               <tr key={i}>

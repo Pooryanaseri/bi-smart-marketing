@@ -136,7 +136,7 @@ function runJobs(jobsUrl) {
 async function httpLoad(base, owners, users, seconds) {
   const bases = base.split(',').map((b) => b.trim().replace(/\/$/, '')).filter(Boolean);
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET (the server\'s) is needed for --http');
-  const pages = ['/', '/today', '/insights', '/sell', '/kpi', '/pricing'];
+  const pages = ['/', '/report', '/insights', '/sell', '/kpi', '/pricing'];
   const now = Math.floor(Date.now() / 1000);
   const tokens = owners.map((o) => signHs256({ sub: o.owner, role: 'authenticated', aud: 'authenticated', iss: 'local-auth', seller_id: o.seller, seller_role: 'owner', iat: now, exp: now + 3600 }, process.env.JWT_SECRET));
   const times = {}, errors = {};

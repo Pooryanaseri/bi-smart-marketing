@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'ثبت فروش، تحلیل و پیشنهادهای سودآور برای فروشگاه شما',
     lang: 'fa',
     dir: 'rtl',
-    start_url: '/today',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     background_color: '#f4f7f6',
@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: 'ثبت فروش', url: '/sell', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
-      { name: 'امروز چه کنم؟', url: '/today', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+      { name: 'امروز', url: '/', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
     ],
   };
 }

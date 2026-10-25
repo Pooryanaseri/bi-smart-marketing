@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -20,7 +19,7 @@ const PENDING_FA: Record<string, string> = {
 export default async function StatusPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  if (claims.seller_role !== 'owner') redirect('/today');
+  if (claims.seller_role !== 'owner') redirect('/');
   const s = await withTenant(claims, (db) => getSystemStatus(db));
   const now = new Date();
   const verdict = overall(s, now);
@@ -37,7 +36,6 @@ export default async function StatusPage() {
           <h1>وضعیت سامانه</h1>
           <div className="muted">{faDateTime(now)}</div>
         </div>
-        <div className="topbar-actions"><Link href="/today" className="btn">امروز چه کنم؟</Link></div>
       </header>
 
       <section className={`card status-verdict status-${verdict.level}`} role="status">
@@ -64,7 +62,7 @@ export default async function StatusPage() {
           )),
           pending.length > 0 && (
             <Finding key="pending" title="تصمیم‌هایی منتظر شماست" data={pending.map(([k, n]) => `${faInt(n)} ${PENDING_FA[k] ?? k}`).join('، ')}
-              analysis="این موارد بدون تأیید شما اجرا نمی‌شوند." action="در «امروز چه کنم؟» تصمیم بگیرید" link="/today" />
+              analysis="این موارد بدون تأیید شما اجرا نمی‌شوند." action="در «امروز» تصمیم بگیرید" link="/" />
           ),
           Number(s.books.cheques_due) > 0 && (
             <Finding key="cheques" tone="warn" title="چک با سررسید نزدیک" data={`${faInt(s.books.cheques_due)} چک باز تا دو روز دیگر`}

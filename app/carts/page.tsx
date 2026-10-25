@@ -38,7 +38,7 @@ export default async function CartsPage({ searchParams }: { searchParams: Promis
               <Link key={d} href={`/carts?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
             ))}
           </nav>
-          <Link href="/settings" className="btn">اتصال فروشگاه</Link><Link href="/" className="btn">داشبورد</Link>
+          <Link href="/settings" className="btn">اتصال فروشگاه</Link>
         </div>
       </header>
 

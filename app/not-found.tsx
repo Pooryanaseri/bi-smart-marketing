@@ -8,7 +8,7 @@ export default function NotFound() {
         <div className="card-body">
           <h1>این صفحه پیدا نشد</h1>
           <p>نشانی اشتباه است، یا آنچه دنبالش هستید حذف شده یا در فروشگاه شما نیست.</p>
-          <div className="actions-row"><Link href="/" className="btn btn-primary">داشبورد</Link><Link href="/today" className="btn">امروز چه کنم؟</Link></div>
+          <div className="actions-row"><Link href="/" className="btn btn-primary">امروز</Link><Link href="/report" className="btn">گزارش فروشگاه</Link></div>
         </div>
       </div>
     </main>

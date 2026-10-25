@@ -39,7 +39,7 @@ export default async function CompetitorsPage() {
           <h1>قیمت رقبا</h1>
           <div className="muted">قیمت رقیب از صفحه سایت‌هایی که نام می‌برید یا ثبت دستی، و هشدار با پیشنهاد سودمحور · قیمت شما هرگز خودکار تغییر نمی‌کند</div>
         </div>
-        <div className="topbar-actions"><Link href="/basket" className="btn">سبد و باندل</Link><Link href="/" className="btn">داشبورد</Link></div>
+        <div className="topbar-actions"><Link href="/basket" className="btn">سبد و باندل</Link></div>
       </header>
 
       <Findings id="find-h" empty={d.alerts.length ? 'قیمت رقبا تغییری نکرده که کاری لازم باشد.' : 'هنوز قیمت رقیبی ثبت نشده است.'}>
@@ -53,7 +53,7 @@ export default async function CompetitorsPage() {
 
       <Details id="al-h" title="هشدارها" extra={<><span className="muted">{active.length ? `${faInt(active.length)} مورد` : 'هشداری نیست'}</span></>}>
         {d.alerts.length === 0 ? <p className="notice">هنوز قیمت رقیبی ثبت نشده است.</p> : (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کالا</th><th>رقیب</th><th className="num">قیمت ما</th><th className="num">قیمت رقیب</th><th className="num">فاصله</th>
               <th className="num">حاشیه اگر هم‌قیمت شویم</th><th>هشدار</th><th>پیشنهاد</th></tr></thead>
             <tbody>{d.alerts.map((a) => (
@@ -100,7 +100,7 @@ export default async function CompetitorsPage() {
       <Details id="tr-h" title="کالاهای ردیابی‌شده">
         {d.tracked.length === 0 && <p className="notice">هنوز کالایی برای ردیابی قیمت رقیب ثبت نشده است؛ از فرم زیر شروع کنید.</p>}
         {d.tracked.length > 0 && (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کالا</th><th>رقیب</th><th>منبع</th><th className="num">قیمت فعلی</th><th>وضعیت کالا نزد رقیب</th><th>آخرین بررسی</th><th>ثبت قیمت جدید</th></tr></thead>
             <tbody>{d.tracked.map((t) => (
               <tr key={t.id}><td>{t.product_name}</td><td>{t.competitor_name}{t.source_url ? <> · <a href={t.source_url} target="_blank" rel="noopener noreferrer nofollow">لینک</a></> : null}</td>
@@ -141,7 +141,7 @@ export default async function CompetitorsPage() {
           <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (کلید قطع اضطراری)</button></form></div>
         <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت. وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا) و از اپراتور پلتفرم بخواهید آن را به فروشگاه شما و میزبان API متصل کند، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید. Ghost Shopper پیاده نشده است.</p>
         {d.connectors.some((c) => c.adapter !== 'web_page') && (
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>منبع</th><th>وضعیت</th><th>آداپتور و نشانی</th><th>تأییدیه قانونی</th><th className="num">در صف</th><th>سلامت</th></tr></thead>
             <tbody>{d.connectors.filter((c) => c.adapter !== 'web_page').map((c) => (
               <tr key={c.source}><td><bdi dir="ltr">{c.source}</bdi></td><td>{c.enabled ? 'روشن' : 'خاموش'}</td>

@@ -29,7 +29,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {ok && (
         <p className="notice" role="status">
           فروش {ok} ثبت شد{q.t && /^\d+$/.test(q.t) ? `: ${faInt(Number(q.t))} تومان` : ''}.{q.new === '1' ? ' مشتری تازه هم ثبت شد.' : ''}
-          {q.vip && /^\d+$/.test(q.vip) ? ` تخفیف ویژه مشتریان VIP (تأییدشده مالک): ${faInt(Number(q.vip))} تومان خودکار کم شد.` : ''}
+          {q.vip && /^\d+$/.test(q.vip) ? ` تخفیف مشتریان ویژه (تأییدشده مالک): ${faInt(Number(q.vip))} تومان خودکار کم شد.` : ''}
           {q.inv && /^[0-9a-f-]{36}$/.test(q.inv) && <> <Link href={`/accounting/invoices/${q.inv}`}>چاپ فاکتور</Link></>}
         </p>
       )}

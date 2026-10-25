@@ -21,7 +21,7 @@ const STATUS_FA = { pending: 'نیمه‌کاره', paid: 'پرداخت‌شده
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ pay?: string; a?: string; coupon?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  if (claims.seller_role !== 'owner') redirect('/today');
+  if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;
   const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
   const { sub, plans, payments, quotes, couponOk } = await withTenant(claims, async (db) => {
@@ -104,7 +104,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       {payments.length > 0 && (
         <section className="section" aria-labelledby="hist-h">
           <div className="section-head"><h2 id="hist-h">پرداخت‌ها</h2></div>
-          <div className="card"><div className="table-wrap"><table>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th scope="col">تاریخ</th><th scope="col">مدت</th><th scope="col">مبلغ (تومان)</th><th scope="col">وضعیت</th><th scope="col">کد پیگیری</th></tr></thead>
             <tbody>{payments.map((p) => (
               <tr key={p.id}>

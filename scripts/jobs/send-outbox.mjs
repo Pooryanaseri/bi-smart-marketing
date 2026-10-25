@@ -127,6 +127,29 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
       counts.errors++;
       console.error(`✗ ${sellerId}: feedback claim failed (${e.message})`);
     }
+    // digital receipts (0130): queued from the last day's purchases, then sent like the questions; one short link
+    try {
+      await asTenant(client, sellerId, () => client.query('SELECT public.queue_receipts($1::timestamptz)', [now]));
+      const receipts = await asTenant(client, sellerId, async () =>
+        (await client.query('SELECT * FROM public.claim_receipt_batch($1, $2::timestamptz)', [limit, now])).rows);
+      for (const f of receipts) {
+        try {
+          const text = `${f.message}\n${baseUrl.replace(/\/$/, '')}/i/${f.code}`;
+          const result = f.phone ? await provider.send({ to: f.phone, text, idempotencyKey: f.idempotency_key })
+            : { ok: false, error: 'missing phone' };
+          const state = await asTenant(client, sellerId, async () => (await client.query(
+            'SELECT public.report_receipt_send($1, $2, $3, $4, $5, $6::timestamptz) AS s',
+            [f.request_id, result.ok, provider.name, result.providerMessageId ?? null, result.error ?? null, now])).rows[0].s);
+          counts.receipts = (counts.receipts ?? 0) + (state === 'sent' ? 1 : 0);
+        } catch (e) {
+          counts.errors++;
+          console.error(`✗ ${sellerId}: receipt ${f.request_id} not reported (${e.message}); lease will expire and retry`);
+        }
+      }
+    } catch (e) {
+      counts.errors++;
+      console.error(`✗ ${sellerId}: receipts failed (${e.message})`);
+    }
     summary[sellerId] = counts;
   }
   return summary;
@@ -149,7 +172,7 @@ async function main() {
     const bale = baleEnabled() ? baleProvider({ token: process.env.BALE_BOT_TOKEN }) : null;
     const summary = await runOutbox({ client, provider, now: nowArg, baseUrl, secret, bale });
     for (const [seller, c] of Object.entries(summary)) {
-      console.log(`${seller}: claimed ${c.claimed}, sent ${c.sent}, retry ${c.retry}, failed ${c.failed}, skipped ${c.skipped}, questions ${c.feedback ?? 0}, by Bale ${c.bale ?? 0}, errors ${c.errors} (${provider.name})`);
+      console.log(`${seller}: claimed ${c.claimed}, sent ${c.sent}, retry ${c.retry}, failed ${c.failed}, skipped ${c.skipped}, questions ${c.feedback ?? 0}, receipts ${c.receipts ?? 0}, by Bale ${c.bale ?? 0}, errors ${c.errors} (${provider.name})`);
     }
   } finally {
     await client.end();

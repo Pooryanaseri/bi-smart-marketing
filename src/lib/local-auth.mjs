@@ -75,6 +75,22 @@ export function loginEmail(code, store = 'هوش تجاری فروشگاه') {
 }
 
 /** The SMS (0120): short, one segment, the service line when there is one (SMS_SERVICE_SENDER). */
+/**
+ * A service SMS (a code, not marketing) to a +98 number through the service line. Never throws.
+ * The sandbox is refused in production (it would record real phones as sent).
+ */
+export async function sendServiceSms(to, text, purpose = 'service', env = process.env) {
+  if (env.NODE_ENV === 'production' && (!env.SMS_PROVIDER || env.SMS_PROVIDER === 'sandbox')) return { ok: false, error: `SMS_PROVIDER is not set for ${purpose} codes` };
+  try {
+    const p = providerFromEnv(env, { purpose: 'service' });
+    const r = await p.send({ to: `0${String(to).slice(3)}`, text, idempotencyKey: `${purpose}-${randomUUID()}` });
+    return r.ok ? { ok: true } : { ok: false, error: String(r.error ?? 'sms failed') };
+  } catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
+}
+
+/** The gift claim's code (0130): which store it is for, so a forwarded code is recognised. */
+export const giftSms = (code, store) => `کد دریافت هدیه ${store}: ${code}\nاعتبار: ۱۰ دقیقه. این کد را به کسی ندهید.`;
+
 export const loginSms = (code) => `کد ورود: ${code}\nاعتبار: ۱۰ دقیقه. این کد را به کسی ندهید.`;
 
 /**
@@ -82,14 +98,7 @@ export const loginSms = (code) => `کد ورود: ${code}\nاعتبار: ۱۰ د
  * production, it is written to a local outbox file (development). Never throws.
  */
 export async function sendLoginCode(to, code, env = process.env) {
-  if (String(to).startsWith('+98')) {
-    if (env.NODE_ENV === 'production' && (!env.SMS_PROVIDER || env.SMS_PROVIDER === 'sandbox')) return { ok: false, error: 'SMS_PROVIDER is not set for login codes' };
-    try {
-      const p = providerFromEnv(env, { purpose: 'service' });
-      const r = await p.send({ to: `0${String(to).slice(3)}`, text: loginSms(code), idempotencyKey: `login-${randomUUID()}` });
-      return r.ok ? { ok: true } : { ok: false, error: String(r.error ?? 'sms failed') };
-    } catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
-  }
+  if (String(to).startsWith('+98')) return sendServiceSms(to, loginSms(code), 'login', env);
   const { subject, text } = loginEmail(code);
   if (!env.SMTP_URL) {
     if (env.NODE_ENV === 'production') return { ok: false, error: 'SMTP_URL is not set' };

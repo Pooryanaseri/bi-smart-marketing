@@ -644,3 +644,22 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .money-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .money-amount { font-weight: 700; white-space: nowrap; }
 .money-back { margin: 14px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--success-soft, #ecfdf3); line-height: 1.8; }
+
+/* gift link and digital receipt (0130) */
+.gift-head { display: flex; gap: 12px; align-items: center; }
+.gift-badge { font-size: 34px; line-height: 1; }
+.success-notice { background: var(--success-soft, #e8f7ee); color: var(--success, #15803d); }
+.receipt-table { inline-size: 100%; border-collapse: collapse; font-size: 14px; }
+.receipt-table th, .receipt-table td { padding: 6px 4px; border-block-end: 1px solid var(--border); text-align: start; }
+.receipt-table td:last-child, .receipt-table th:last-child { text-align: end; white-space: nowrap; }
+.receipt-sum { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
+.receipt-sum dd { margin: 0; text-align: end; }
+.gift-share { display: grid; gap: 10px; padding: 14px; border-radius: var(--radius-md); border: 1px dashed var(--primary, #0f766e);
+  background: linear-gradient(160deg, var(--success-soft, #e8f7ee), var(--surface) 70%); }
+.share-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.story-text { white-space: pre-wrap; background: var(--surface-muted, #f8fafc); padding: 10px 12px; border-radius: var(--radius-md); margin: 0; font-size: 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+.form-grid label { display: grid; gap: 4px; }
+.just-made { outline: 2px solid var(--primary, #0f766e); }
+.consent-check { display: flex; gap: 8px; align-items: flex-start; }
+.consent-check input { flex: none; margin-block-start: 4px; }

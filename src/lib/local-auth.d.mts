@@ -15,3 +15,5 @@ export function normalizePhone(raw: unknown): string | null;
 export function loginIdentifier(raw: unknown): { kind: 'email' | 'phone'; value: string } | null;
 export function displayIdentifier(v: string): string;
 export function loginSms(code: string): string;
+export function sendServiceSms(to: string, text: string, purpose?: string, env?: Record<string, string | undefined>): Promise<{ ok: boolean; error?: string }>;
+export function giftSms(code: string, store: string): string;

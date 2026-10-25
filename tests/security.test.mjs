@@ -115,7 +115,12 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // the app's operator (0119): global price list, discount codes and a cross-store billing overview, behind
     // platform_operators (app.is_operator); billing_price reads the codes, which no app role may
     'app.is_operator()', 'app.billing_price(text,integer,text)', 'operator_billing_state()', 'operator_set_plan(text,text,bigint,boolean)',
-    'operator_set_duration(integer,numeric,boolean)', 'operator_save_coupon(text,numeric,integer,timestamp with time zone,integer[],boolean,text)'];
+    'operator_set_duration(integer,numeric,boolean)', 'operator_save_coupon(text,numeric,integer,timestamp with time zone,integer[],boolean,text)',
+    // the digital receipt and gift links (0130): by a random 10-character code only, app_public_actions only; the
+    // receipt shows one invoice and its friend link, the gift claim needs the HMAC of an SMS code (≤ 5 tries,
+    // 10 minutes, rate-limited per number, address and link) and credits only that store's profit-gated gift
+    'receipt_page(text)', 'opt_out_by_receipt(text)', 'gift_page(text)', 'gift_request_code(text,text,text,text)',
+    'claim_gift(text,text,text,text,text,boolean)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

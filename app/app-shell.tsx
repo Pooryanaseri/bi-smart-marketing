@@ -66,6 +66,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'فروش و مشتری', items: [
     { href: '/inquiries', label: 'استعلام‌ها', icon: 'inquiry' },
     { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
+    { href: '/gifts', label: 'هدیه و استوری', icon: 'users' },
     { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
     { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
   ] },

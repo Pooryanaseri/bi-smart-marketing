@@ -141,11 +141,13 @@ export function SaleForm({ products, customers, money }: { products: ProductOpt[
 interface PRow { product: string; qty: string; cost: string }
 
 /** Purchase from a supplier: the moving-average cost of each product is updated by the database. */
-export function PurchaseForm({ products, suppliers, money }: { products: ProductOpt[]; suppliers: Opt[]; money: MoneyOpt[] }) {
+export function PurchaseForm({ products, suppliers, money, preselect }: { products: ProductOpt[]; suppliers: Opt[]; money: MoneyOpt[]; preselect?: string }) {
   const [key] = useState(newKey);
   const byLabel = useMemo(() => new Map(products.map((p) => [productLabel(p), p])), [products]);
   const [supplier, setSupplier] = useState(suppliers[0]?.id ?? '');
-  const [rows, setRows] = useState<PRow[]>([{ product: '', qty: '1', cost: '' }]);
+  // a product just added for this purchase (products page form, 0123) starts in the first row
+  const first = products.find((p) => p.id === preselect);
+  const [rows, setRows] = useState<PRow[]>([{ product: first ? productLabel(first) : '', qty: '1', cost: first?.cost_price ? String(first.cost_price) : '' }]);
   const [ship, setShip] = useState(''); const [tax, setTax] = useState(''); const [ref, setRef] = useState('');
   const [pay, setPay] = useState<Record<string, string>>({});
   const [date, setDate] = useState(''); const [note, setNote] = useState('');

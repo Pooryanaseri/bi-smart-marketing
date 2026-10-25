@@ -67,6 +67,7 @@ const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
     { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
   ] },
   { title: 'کالا و قیمت', items: [
+    { href: '/products', label: 'کالاها', icon: 'tag' },
     { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
   ] },

@@ -35,7 +35,7 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: s
     const isOwner = claims.seller_role === 'owner';
     const setup: SetupStep[] = [
       { key: 'profile', done: r.profile != null, text: 'نوع کسب‌وکار را مشخص کنید (دو دقیقه)', href: '/settings#profile-h' },
-      { key: 'products', done: r.has_products, text: 'کالاها را اضافه کنید (یکی‌یکی یا از فایل)', href: '/sell' },
+      { key: 'products', done: r.has_products, text: 'کالاها را اضافه کنید (یکی‌یکی یا از فایل)', href: '/products' },
       { key: 'invoices', done: r.has_invoices, text: 'فروش‌ها را ثبت کنید: هر فروش از «ثبت فروش»، یا فروش‌های گذشته از فایل', href: '/sell' },
     ];
     return {

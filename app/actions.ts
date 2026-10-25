@@ -28,6 +28,7 @@ import { inviteMember, setMemberStatus } from '@/modules/team';
 import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
+import { saveProduct } from '@/modules/products';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
@@ -921,6 +922,27 @@ async function invoiceHeaderAction_(formData: FormData) {
   redirect(/^\/accounting\/invoices\/[0-9a-f-]{36}(\?size=(a4|a5|receipt))?$/.test(b) ? b : '/accounting');
 }
 
+/** The products page (0123): add or edit a product. Owner only (the database checks too). */
+async function productSaveAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه کالا و قیمت تعریف می‌کند.');
+  const id = String(formData.get('productId') ?? '');
+  if (id && !UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  const num = (k: string) => { const v = money(formData.get(k)); if (v !== null && !Number.isFinite(v)) throw new Error('عددها را درست وارد کنید.'); return v; };
+  const int = (v: number | null) => (v === null ? null : Math.trunc(v));
+  const p: Record<string, unknown> = {
+    name: String(formData.get('name') ?? '').trim(), sku: toLatinDigits(formData.get('sku')).slice(0, 40),
+    category: String(formData.get('category') ?? '').trim().slice(0, 80), sale_price: num('sale_price'), cost_price: num('cost_price'),
+    reorder_point: int(num('reorder_point')), target_stock: int(num('target_stock')), is_active: id ? formData.get('is_active') === 'on' : true,
+  };
+  if (!id) p.stock = int(num('stock'));
+  const saved = await withTenant(claims, (db) => saveProduct(db, id || null, p));
+  revalidatePath('/products');
+  const back = String(formData.get('back') ?? '');
+  if (back === 'purchase') redirect(`/accounting?tab=purchase&product=${saved}`);
+  redirect(`/products?saved=${saved}${formData.get('q') ? `&q=${encodeURIComponent(String(formData.get('q')))}` : ''}`);
+}
+
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -1026,3 +1048,4 @@ export async function operatorPlanAction(formData: FormData) { return guarded(()
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }
+export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }

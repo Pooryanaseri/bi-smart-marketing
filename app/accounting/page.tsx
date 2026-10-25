@@ -13,6 +13,7 @@ import {
   accountAction, cashCloseAction, recurringActiveAction, chequeAction, lockAction, moneyAction, reconcileStockAction, retryImportedAction, reverseEntryAction, settleChequeAction,
   stockCountAction, supplierAction, voidChequeAction, voidPurchaseAction, voidSaleAction,
 } from './actions';
+import { productSaveAction } from '../actions';
 import { OpeningForm, PurchaseForm, SaleForm } from './forms';
 import { Findings } from '../finding';
 import { insightCards } from '../insight-findings';
@@ -143,7 +144,23 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
       {tab === 'purchase' && 'products' in d && 'purchases' in d && (
         <section className="section" aria-labelledby="pu-h">
           <div className="section-head"><h2 id="pu-h">خرید از تأمین‌کننده</h2><span className="muted">کالا به انبار می‌رود و میانگین قیمت خرید به‌روز می‌شود</span></div>
-          <div className="card"><div className="card-body"><PurchaseForm key={sp.n ?? 'new'} products={products} suppliers={supplierOpts} money={money} /></div></div>
+          <div className="card"><div className="card-body"><PurchaseForm key={sp.n ?? sp.product ?? 'new'} products={products} suppliers={supplierOpts} money={money}
+            preselect={sp.product && /^[0-9a-f-]{36}$/i.test(sp.product) ? sp.product : undefined} /></div></div>
+          {owner && (
+            <details className="card">
+              <summary className="card-body"><strong>+ کالای تازه برای این خرید</strong> <span className="muted">(بعد از افزودن، در ردیف اول همین فرم می‌آید)</span></summary>
+              <form action={productSaveAction} className="card-body sell-form" style={{ paddingBlockStart: 0 }}>
+                <input type="hidden" name="back" value="purchase" />
+                <label>نام کالا<input name="name" required minLength={2} maxLength={120} /></label>
+                <label>کد کالا (اختیاری)<input name="sku" maxLength={40} dir="ltr" /></label>
+                <label>دسته (اختیاری)<input name="category" maxLength={80} /></label>
+                <label>قیمت فروش (تومان)<input name="sale_price" inputMode="numeric" required dir="ltr" /></label>
+                <label>قیمت خرید همین خرید (تومان)<input name="cost_price" inputMode="numeric" required dir="ltr" /></label>
+                <p className="muted" style={{ margin: 0 }}>موجودی را همین فاکتور خرید اضافه می‌کند؛ اینجا وارد نکنید.</p>
+                <button type="submit" className="btn">افزودن کالا</button>
+              </form>
+            </details>
+          )}
           <SupplierForm back="purchase" />
           <h3>خریدهای اخیر</h3>
           {owner ? <PurchasesTable purchases={d.purchases} /> : <p className="muted">فهرست و قیمت خریدها را فقط مالک می‌بیند.</p>}

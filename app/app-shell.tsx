@@ -75,6 +75,7 @@ const NAV: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   ] },
   { title: 'مدیریت', items: [
     { href: '/accounting', label: 'حسابداری', icon: 'book' },
+    { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerOnly: true },
     { href: '/import', label: 'ورود داده', icon: 'upload' },
     { href: '/settings', label: 'تنظیمات', icon: 'settings' },
     { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },

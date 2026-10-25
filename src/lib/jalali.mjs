@@ -129,3 +129,12 @@ export function lunarOccasionsForYear(jy) {
 export function allOccasionsForYear(jy) {
   return [...occasionsForYear(jy), ...lunarOccasionsForYear(jy)].sort((a, b) => (a.event_date < b.event_date ? -1 : a.event_date > b.event_date ? 1 : 0));
 }
+
+/** A Jalali month as ISO dates { y, m, from, to }; without a valid y/m, the current month in Tehran (pure but for "now"). */
+export function jalaliMonthRange(y, m, now = new Date()) {
+  const cur = isoToJalali(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(now));
+  const jy = y >= 1390 && y <= 1499 ? y : cur.jy;
+  const jm = m >= 1 && m <= 12 ? m : cur.jm;
+  const next = jm === 12 ? jalaliToIso(jy + 1, 1, 1) : jalaliToIso(jy, jm + 1, 1);
+  return { y: jy, m: jm, from: jalaliToIso(jy, jm, 1), to: new Date(Date.parse(`${next}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) };
+}

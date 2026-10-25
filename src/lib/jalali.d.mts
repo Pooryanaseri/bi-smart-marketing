@@ -5,3 +5,4 @@ export function occasionsForYear(jy: number): Occasion[];
 export function hijriOf(iso: string): { hm: number; hd: number };
 export function lunarOccasionsForYear(jy: number): Occasion[];
 export function allOccasionsForYear(jy: number): Occasion[];
+export function jalaliMonthRange(y?: number, m?: number, now?: Date): { y: number; m: number; from: string; to: string };

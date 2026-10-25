@@ -27,6 +27,7 @@ import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberStatus } from '@/modules/team';
 import { setAuthority, startPayment } from '@/modules/billing';
 import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
+import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
@@ -817,6 +818,48 @@ async function quickProductAction_(formData: FormData) {
   redirect(`/sell?product=${id}`);
 }
 
+/** Tax readiness (0118): the store's tax identity, a product's goods id, a buyer's tax id. Owner only (the database checks). */
+const digitsOnly = (v: unknown) => toLatinDigits(v).replace(/[\s-]/g, '');
+const back = (fd: FormData) => { const b = String(fd.get('back') ?? ''); return /^\/(tax|customers\/[0-9a-f-]{36})(\?[\w=&]*)?$/.test(b) ? b : '/tax'; };
+
+async function taxProfileAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اطلاعات مالیاتی را ثبت می‌کند.');
+  const e = digitsOnly(formData.get('economic_code')), n = digitsOnly(formData.get('national_id')), m = toLatinDigits(formData.get('memory_id')).toUpperCase();
+  const vat = money(formData.get('vat_rate'));
+  if (e && !/^\d{11,14}$/.test(e)) throw new Error('کد اقتصادی باید ۱۱ تا ۱۴ رقم باشد.');
+  if (n && !/^\d{10,11}$/.test(n)) throw new Error('شناسه یا کد ملی باید ۱۰ یا ۱۱ رقم باشد.');
+  if (m && !/^[A-Z0-9]{6}$/.test(m)) throw new Error('شناسه یکتای حافظه مالیاتی ۶ نویسه است.');
+  if (vat === null || !(vat >= 0 && vat <= 30)) throw new Error('نرخ مالیات بر ارزش افزوده باید بین ۰ و ۳۰ درصد باشد.');
+  await withTenant(claims, (db) => setTaxProfile(db, { economic_code: e || null, national_id: n || null, memory_id: m || null, vat_rate: vat }));
+  revalidatePath('/tax');
+  redirect(back(formData));
+}
+
+async function productTaxAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اطلاعات مالیاتی را ثبت می‌کند.');
+  const id = String(formData.get('productId') ?? ''), sstid = digitsOnly(formData.get('sstid'));
+  const vatRaw = String(formData.get('vat_rate') ?? '').trim(), vat = vatRaw === '' ? null : money(vatRaw);
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  if (sstid && !/^\d{13}$/.test(sstid)) throw new Error('شناسه کالا/خدمت ۱۳ رقم است.');
+  if (vat !== null && !(vat >= 0 && vat <= 30)) throw new Error('نرخ مالیات بر ارزش افزوده باید بین ۰ و ۳۰ درصد باشد.');
+  await withTenant(claims, (db) => setProductTax(db, id, sstid || null, vat));
+  revalidatePath('/tax');
+  redirect(back(formData));
+}
+
+async function customerTaxAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اطلاعات مالیاتی را ثبت می‌کند.');
+  const id = String(formData.get('customerId') ?? ''), t = digitsOnly(formData.get('tax_id'));
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  if (t && !/^\d{10,14}$/.test(t)) throw new Error('کد ملی (۱۰ رقم) یا کد اقتصادی (۱۱ تا ۱۴ رقم) را وارد کنید.');
+  await withTenant(claims, (db) => setCustomerTaxId(db, id, t || null));
+  revalidatePath(`/customers/${id}`);
+  redirect(`/customers/${id}`);
+}
+
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -914,3 +957,6 @@ export async function memberStatusAction(formData: FormData) { return guarded(()
 export async function billingStartAction(formData: FormData) { return guarded(() => billingStartAction_(formData)); }
 export async function quickSaleAction(formData: FormData) { return guarded(() => quickSaleAction_(formData)); }
 export async function quickProductAction(formData: FormData) { return guarded(() => quickProductAction_(formData)); }
+export async function taxProfileAction(formData: FormData) { return guarded(() => taxProfileAction_(formData)); }
+export async function productTaxAction(formData: FormData) { return guarded(() => productTaxAction_(formData)); }
+export async function customerTaxAction(formData: FormData) { return guarded(() => customerTaxAction_(formData)); }

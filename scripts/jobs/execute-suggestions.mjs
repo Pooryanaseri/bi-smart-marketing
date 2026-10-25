@@ -11,7 +11,7 @@
 // execute_suggestions runs as app_definer, RLS-scoped to the same seller.
 // Idempotent (GR-04): each suggestion joins at most one campaign (campaign_id); a re-run only dispatches what is still waiting. Up to 3 attempts per seller.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0b4';
@@ -42,10 +42,10 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       for (let attempt = 1; ; attempt++) {
         try {
-          const r = await runSeller(client, s.id, asOf);
+          const r = await runSeller(c, s.id, asOf);
           console.log(`✓ ${s.name}: ${r.campaigns_created} campaigns, ${r.campaigns_dispatched} dispatched, ${r.suggestions_settled} suggestions settled, ${r.waiting_for_wallet_or_discount_support} waiting for wallet/discount support`);
           break;
         } catch (e) {
@@ -53,7 +53,7 @@ async function main() {
           await new Promise((res) => setTimeout(res, 500 * 2 ** (attempt - 1)));
         }
       }
-    }
+    });
   } finally {
     await client.end();
   }

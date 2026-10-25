@@ -8,7 +8,7 @@
 // Each seller in its own transaction as app_worker with that seller's claim.
 // Idempotent: one prediction per (model, customer, day); a re-run scores nothing new.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0bb';
@@ -41,9 +41,9 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        for (const { key, score, evaluation } of await runSeller(client, s.id, asOf)) {
+        for (const { key, score, evaluation } of await runSeller(c, s.id, asOf)) {
           console.log(`✓ ${s.name} · ${key}: ${score.scored} scored by ${score.source}${score.model_version ? ` ${score.model_version}` : ''} in ${score.duration_ms} ms`
             + `${score.psi !== null && score.psi !== undefined ? `, PSI ${score.psi}${score.drift ? ' (DRIFT)' : ''}` : ''}; live check: ${evaluation.evaluated} evaluated (${asOf})`);
         }
@@ -51,7 +51,7 @@ async function main() {
         failed++;
         console.error(`✗ ${s.name}: ${e.message}`);
       }
-    }
+    });
   } finally {
     await client.end();
   }

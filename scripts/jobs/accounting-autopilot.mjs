@@ -9,7 +9,7 @@
 // Each seller in its own transaction as app_worker with that seller's claim. A failure is kept on the rule or the
 // posting for the owner (reports tab, morning SMS) and never stops the other sellers.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { isoToJalali, jalaliToIso } from '../../src/lib/jalali.mjs';
 
@@ -61,12 +61,12 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        const r = await runSeller(client, s.id, today);
+        const r = await runSeller(c, s.id, today);
         console.log(`✓ ${s.name}: ${r.posted} recurring booked, ${r.retried} imported sales booked on retry${r.errors ? `, ${r.errors} kept for the owner` : ''}`);
       } catch (e) { failed++; console.error(`✗ ${s.name}: ${e.message}`); }
-    }
+    });
   } finally {
     await client.end();
   }

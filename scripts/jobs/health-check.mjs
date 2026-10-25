@@ -9,7 +9,7 @@
 // Owner alerts (migration 0071): with OWNER_NOTIFICATIONS_ENABLED=true and APP_BASE_URL, a store whose status is red
 // gets one SMS to its owner per problem and day (claim_owner_alert decides; never in the store's quiet hours).
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { CHECKS } from '../../src/modules/status/status.mjs';
@@ -94,27 +94,27 @@ async function main() {
       const credit = await recordSmsCredit(client, providerFromEnv(process.env)).catch((e) => ({ ok: false, error: e.message }));
       if (credit) console.log(credit.ok ? `SMS credit: ${credit.creditToman} toman` : `SMS credit: not readable (${credit.error})`);
     }
-    for (const s of await activeSellers(client)) {
-      await client.query('BEGIN');
+    await forEachSeller(client, async (c, s) => {
+      await c.query('BEGIN');
       try {
-        await client.query('SET LOCAL ROLE app_worker');
-        await client.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: s.id })]);
-        const health = (await client.query('SELECT public.ops_health($1::timestamptz) AS h', [now])).rows[0].h;
-        await client.query('COMMIT');
+        await c.query('SET LOCAL ROLE app_worker');
+        await c.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: s.id })]);
+        const health = (await c.query('SELECT public.ops_health($1::timestamptz) AS h', [now])).rows[0].h;
+        await c.query('COMMIT');
         results.push({ id: s.id, name: s.name, health });
         const bad = health.checks.filter((c) => c.status !== 'ok').map((c) => `${c.check} ${c.status}`);
         console.log(`${health.status === 'ok' ? '✓' : health.status === 'warn' ? '!' : '✗'} ${s.name}: ${health.status}${bad.length ? ` (${bad.join(', ')})` : ''}`);
         if (provider && health.status === 'critical') {
-          const a = await alertOwner(client, s.id, now, { provider, baseUrl: process.env.APP_BASE_URL })
+          const a = await alertOwner(c, s.id, now, { provider, baseUrl: process.env.APP_BASE_URL })
             .catch((e) => ({ sent: false, checks: [], error: e.message }));
           if (a) console.log(`  owner SMS ${a.sent ? 'sent' : `failed (${a.error})`}: ${a.checks.join(', ')}`);
         }
       } catch (e) {
-        await client.query('ROLLBACK').catch(() => {});
+        await c.query('ROLLBACK').catch(() => {});
         results.push({ name: s.name, health: { status: 'critical', checks: [{ check: 'health_check_failed', value: e.message.slice(0, 120), status: 'critical' }] } });
         console.error(`✗ ${s.name}: health check failed: ${e.message}`);
       }
-    }
+    });
   } finally {
     await client.end();
   }

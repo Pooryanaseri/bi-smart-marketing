@@ -123,6 +123,15 @@
 4. **اپ worker:** از `deploy/worker/Dockerfile` و متغیرهای `deploy/worker/worker.env.example`، با سیاست «همیشه روشن / راه‌اندازی دوباره».
 5. **بررسی و پایش:** `npm run deploy:check` (با `AUTH_PROVIDER=local` تنظیمات ایمیل و وجود مالک را هم می‌سنجد) و پایش `/api/health`، مثل راه الف.
 
+## چند صد فروشگاه
+
+برای حدود ۴۰۰ فروشگاه، اندازه‌گیری و جزئیات در `docs/operations.md` بخش ۳ است. خلاصه:
+
+- **پایگاه داده:** سرور جدا (۴ هسته، ۱۶ گیگابایت، SSD) با تنظیمات `deploy/postgres/scale.conf`.
+- **وب:** دست‌کم ۲ نسخه، هر کدام `DB_POOL_MAX=5` تا `10`. `WEB_REPLICAS` را برابر تعداد نسخه‌ها بگذارید تا `deploy:check` اتصال‌ها را درست بشمارد.
+- **worker:** یک نسخه با `JOB_CONCURRENCY=4`.
+- **pooler:** اپ با pooler در حالت transaction (PgBouncer، یا Supavisor روی درگاه ۶۵۴۳) کار می‌کند. وقتی نیاز اتصال از `max_connections` بیشتر شد، از آن استفاده کنید.
+
 ## ثبت‌نام آزاد و اشتراک (اختیاری)
 
 برای اینکه فروشنده‌ها خودشان حساب بسازند و اشتراک بخرند. فقط با ورود ایمیلی خود اپ (`AUTH_PROVIDER=local`) کار می‌کند.

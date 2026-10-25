@@ -71,6 +71,20 @@ export function envChecks(env, { web = true, worker = true } = {}) {
   return out;
 }
 
+/**
+ * Connections at their busiest (pure, tested): every web copy's pool, and the worker (up to 4 ticks at once, each a job
+ * working on JOB_CONCURRENCY stores plus its own connection), within the server's limit less a few kept for admins
+ * and migrations. Many stores are the reason to raise JOB_CONCURRENCY; this says when the database cannot take it.
+ */
+export function connectionBudget(env, maxConnections, reserved = 3) {
+  const int = (v, d, lo, hi) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : d; };
+  const web = int(env.WEB_REPLICAS, 1, 1, 100) * int(env.DB_POOL_MAX, 5, 1, 1000);
+  const worker = 4 * (1 + int(env.JOB_CONCURRENCY, 4, 1, 16));
+  const need = web + worker;
+  const room = maxConnections - reserved - 5;
+  return { web, worker, need, room, ok: need <= room };
+}
+
 /** The database checks: logins without superpowers, migrations applied, login hook and RLS in place. */
 async function dbChecks(env) {
   const out = [];
@@ -105,6 +119,10 @@ async function dbChecks(env) {
         const hook = (await c.query("SELECT to_regprocedure('public.custom_access_token_hook(jsonb)') IS NOT NULL AS ok")).rows[0].ok;
         add(hook, 'قلاب ورود (custom_access_token_hook)', 'Supabase → Authentication → Hooks → Custom Access Token → public.custom_access_token_hook');
       }
+      const lim = (await c.query("SELECT current_setting('max_connections')::int AS max, current_setting('superuser_reserved_connections')::int AS res")).rows[0];
+      const b = connectionBudget(env, lim.max, lim.res);
+      add(b.ok, `اتصال‌های پایگاه داده: بیشترین نیاز ${b.need} (وب ${b.web}، worker ${b.worker}) از ${b.room} جای آزاد`,
+        'max_connections سرور را بالا ببرید، یا DB_POOL_MAX / WEB_REPLICAS / JOB_CONCURRENCY را کم کنید، یا جلوی پایگاه داده pooler (PgBouncer در حالت transaction) بگذارید (docs/operations.md)', false);
       const noRls = Number((await c.query(`SELECT count(*) AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE c.relkind = 'r' AND n.nspname = 'public' AND NOT c.relrowsecurity`)).rows[0].n);
       add(noRls === 0, `جداسازی فروشگاه‌ها (RLS) روی همه جدول‌ها${noRls ? `: ${noRls} جدول بدون RLS` : ''}`, 'npm run audit:rls و اجرای کامل مایگریشن‌ها');

@@ -14,25 +14,32 @@ declare global {
  * that can only SET ROLE to authenticated / app_public_actions. In production
  * RUNTIME_DATABASE_URL is required, and a privileged login is refused.
  */
+const envMs = (name: string, dflt: number) => {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v > 0 ? v : dflt;
+};
+
+/**
+ * Limits for one transaction (review of 2026-10-22): a runaway query or a transaction left open must not hold one of
+ * the few connections for ever. The slowest page statement on a 300k-invoice store takes a few seconds; a file import
+ * raises its own limit (importBatch). Local to the transaction, so a pooled connection carries nothing to the next user.
+ */
+const TX_LIMITS = `SELECT set_config('statement_timeout', $1, true), set_config('idle_in_transaction_session_timeout', $2, true)`;
+const txLimits = () => [`${envMs('DB_STATEMENT_TIMEOUT_MS', 60_000)}ms`, `${envMs('DB_IDLE_IN_TX_TIMEOUT_MS', 60_000)}ms`];
+
 function pool(): Pool {
   if (!globalThis.__biPool) {
     const prod = process.env.NODE_ENV === 'production';
     const connectionString = process.env.RUNTIME_DATABASE_URL || (prod ? undefined : process.env.DATABASE_URL);
     if (!connectionString) throw new Error(prod ? 'RUNTIME_DATABASE_URL is not set' : 'RUNTIME_DATABASE_URL / DATABASE_URL is not set');
-    // Limits (review of 2026-10-22): a runaway query or a transaction left open must not hold one of the few connections
-    // for ever, and a request must not wait for ever for a free one. The slowest page statement on a 300k-invoice store
-    // takes a few seconds; a file import raises its own limit (importBatch).
-    const ms = (name: string, dflt: number) => {
-      const v = Number(process.env[name]);
-      return Number.isFinite(v) && v > 0 ? v : dflt;
-    };
+    // A request must not wait for ever for a free connection. The per-statement limits are set inside each
+    // transaction (txLimits), not at connection start: a transaction-mode pooler (PgBouncer, Supavisor port 6543),
+    // which many stores on one database need, refuses or drops startup parameters.
     const p = new Pool({
       connectionString,
-      max: ms('DB_POOL_MAX', 5),
-      connectionTimeoutMillis: ms('DB_CONNECT_TIMEOUT_MS', 10_000),
+      max: envMs('DB_POOL_MAX', 5),
+      connectionTimeoutMillis: envMs('DB_CONNECT_TIMEOUT_MS', 10_000),
       idleTimeoutMillis: 30_000,
-      statement_timeout: ms('DB_STATEMENT_TIMEOUT_MS', 60_000),
-      idle_in_transaction_session_timeout: ms('DB_IDLE_IN_TX_TIMEOUT_MS', 60_000),
     });
     // a connection dropped while idle in the pool (database restart, idle timeout) is logged and replaced, never a crash
     p.on('error', (e) => console.error(`database pool: idle connection lost: ${e.message}`));
@@ -95,7 +102,7 @@ export async function withTenant<T>(claims: TenantClaims, fn: (db: PoolClient) =
   try {
     await client.query('BEGIN');
     await client.query('SET LOCAL ROLE authenticated');
-    await client.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
+    await client.query(`${TX_LIMITS}, set_config('request.jwt.claims', $3, true)`, [...txLimits(), JSON.stringify(claims)]);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -145,6 +152,7 @@ export async function withPublicActions<T>(fn: (db: PoolClient) => Promise<T>): 
   const client = await connect();
   try {
     await client.query('BEGIN');
+    await client.query(TX_LIMITS, txLimits());
     await client.query('SET LOCAL ROLE app_public_actions');
     const result = await fn(client);
     await client.query('COMMIT');

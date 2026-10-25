@@ -153,6 +153,8 @@ jobs:
 
       - name: API idempotency purge job
         run: npm run job:purge-idempotency
+      - name: History retention job (0126; a second run the same day purges nothing)
+        run: npm run job:purge-history && npm run job:purge-history | tee /tmp/ph2.log && grep -q 'nothing purged' /tmp/ph2.log && ! grep '^✓' /tmp/ph2.log | grep -qv 'nothing purged' && ! grep -q '✗' /tmp/ph2.log
 
       - name: Demo campaigns through the real workflow
         run: npm run demo:campaigns

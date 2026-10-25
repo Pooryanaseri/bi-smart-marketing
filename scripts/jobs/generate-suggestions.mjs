@@ -8,7 +8,7 @@
 // Idempotent per (type, target, day) (GR-04). Run after job:analytics and
 // job:affinity so it reads fresh segments and rules. Up to 3 attempts per seller.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0b3';
@@ -38,10 +38,10 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       for (let attempt = 1; ; attempt++) {
         try {
-          const r = await runSeller(client, s.id, asOf);
+          const r = await runSeller(c, s.id, asOf);
           console.log(`✓ ${s.name}: ${r.created} new suggestions, ${r.expired} expired (${asOf})`);
           break;
         } catch (e) {
@@ -49,7 +49,7 @@ async function main() {
           await new Promise((res) => setTimeout(res, 500 * 2 ** (attempt - 1)));
         }
       }
-    }
+    });
   } finally {
     await client.end();
   }

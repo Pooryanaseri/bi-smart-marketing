@@ -8,7 +8,7 @@
 // strata that measured significantly unprofitable. The owner decides (GR-07).
 // Each seller in its own transaction as app_worker with that seller's claim. Idempotent.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0bd';
@@ -21,20 +21,20 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
-      await client.query('BEGIN');
+    await forEachSeller(client, async (c, s) => {
+      await c.query('BEGIN');
       try {
-        await client.query('SET LOCAL ROLE app_worker');
-        await client.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: s.id })]);
-        const r = (await client.query('SELECT public.propose_corrections($1::date) AS r', [asOf])).rows[0].r;
-        await client.query('COMMIT');
+        await c.query('SET LOCAL ROLE app_worker');
+        await c.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: s.id })]);
+        const r = (await c.query('SELECT public.propose_corrections($1::date) AS r', [asOf])).rows[0].r;
+        await c.query('COMMIT');
         console.log(`✓ ${s.name}: ${r.cap_proposals} cap and ${r.suppression_proposals} suppression proposals (${asOf}); the owner decides`);
       } catch (e) {
-        await client.query('ROLLBACK').catch(() => {});
+        await c.query('ROLLBACK').catch(() => {});
         failed++;
         console.error(`✗ ${s.name}: ${e.message}`);
       }
-    }
+    });
   } finally {
     await client.end();
   }

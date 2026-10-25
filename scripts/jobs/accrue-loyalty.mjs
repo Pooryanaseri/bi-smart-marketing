@@ -9,7 +9,7 @@
 // accrue_loyalty runs as app_definer, RLS-scoped to the same seller.
 // Idempotent (GR-04): one earn per invoice, one reversal, one expiry per lot. Up to 3 attempts per seller.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0b8';
@@ -41,10 +41,10 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       for (let attempt = 1; ; attempt++) {
         try {
-          const r = await runSeller(client, s.id, asOf);
+          const r = await runSeller(c, s.id, asOf);
           console.log(`✓ ${s.name}: ${r.earned} earned, ${r.reversed} reversed, ${r.expired} expired, ${r.upgraded} upgraded, ${r.downgraded} downgraded, ${r.converted.converted} accounts converted to ${r.converted.credit} toman of credit (${asOf})`);
           break;
         } catch (e) {
@@ -52,7 +52,7 @@ async function main() {
           await new Promise((res) => setTimeout(res, 500 * 2 ** (attempt - 1)));
         }
       }
-    }
+    });
   } finally {
     await client.end();
   }

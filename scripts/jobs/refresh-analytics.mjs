@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0b2';
 const MAX_ATTEMPTS = 3;
@@ -51,11 +51,10 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    const sellers = await activeSellers(client);
-    for (const s of sellers) {
+    await forEachSeller(client, async (c, s) => {
       for (let attempt = 1; ; attempt++) {
         try {
-          const r = await refreshSeller(client, s.id, asOf, force);
+          const r = await refreshSeller(c, s.id, asOf, force);
           console.log(`✓ ${s.name}: ${r.customers} customers, ${r.products} products (${r.reused ? 'reused' : `computed in ${r.duration_ms} ms`}, key ${r.idempotency_key})`);
           break;
         } catch (e) {
@@ -69,7 +68,7 @@ async function main() {
           await new Promise((res) => setTimeout(res, wait));
         }
       }
-    }
+    });
   } finally {
     await client.end();
   }

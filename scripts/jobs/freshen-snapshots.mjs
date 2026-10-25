@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0b9';
@@ -36,15 +36,15 @@ async function main() {
   await client.connect();
   let failed = 0, rebuilt = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        const r = await freshen(client, s.id, asOf);
+        const r = await freshen(c, s.id, asOf);
         if (r.analytics || r.basket) { rebuilt++; console.log(`↻ ${s.name}: rebuilt ${[r.analytics && 'analytics', r.basket && 'basket'].filter(Boolean).join(' + ')}`); }
       } catch (e) {
         failed++;
         console.error(`✗ ${s.name}: ${e.message}; other stores continue`);
       }
-    }
+    });
   } finally { await client.end(); }
   console.log(`freshen-snapshots ${asOf}: ${rebuilt} store(s) rebuilt${failed ? `, ${failed} failed` : ''}`);
   if (failed) process.exit(1);

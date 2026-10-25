@@ -7,7 +7,7 @@
 // expire_wallet_credits runs as app_definer, RLS-scoped to the same seller.
 // Idempotent (GR-04): an expired lot has nothing left, so a re-run expires nothing. Up to 3 attempts per seller.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0b6';
 const MAX_ATTEMPTS = 3;
@@ -35,10 +35,10 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       for (let attempt = 1; ; attempt++) {
         try {
-          const r = await runSeller(client, s.id, now);
+          const r = await runSeller(c, s.id, now);
           console.log(`✓ ${s.name}: ${r.accounts} wallets, ${r.expired_amount} expired (${now})`);
           break;
         } catch (e) {
@@ -46,7 +46,7 @@ async function main() {
           await new Promise((res) => setTimeout(res, 500 * 2 ** (attempt - 1)));
         }
       }
-    }
+    });
   } finally {
     await client.end();
   }

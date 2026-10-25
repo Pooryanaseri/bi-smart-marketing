@@ -7,7 +7,7 @@
 // Idempotent: one digest per seller per day (claim_owner_digest); the provider gets the idempotency key.
 // The text has counts and a link only - no customer data.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 
@@ -61,13 +61,13 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        const r = await runSeller(client, s.id, day, { provider, baseUrl });
+        const r = await runSeller(c, s.id, day, { provider, baseUrl });
         console.log(`✓ ${s.name}: ${r.sent ? 'digest sent' : r.error ? `failed (${r.error})` : 'nothing to send'}`);
         if (r.error) failed++;
       } catch (e) { failed++; console.error(`✗ ${s.name}: ${e.message}`); }
-    }
+    });
   } finally {
     await client.end();
   }

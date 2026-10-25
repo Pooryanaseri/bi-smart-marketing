@@ -10,7 +10,7 @@
 // Each seller in its own transaction as app_worker with that seller's claim. Idempotent (GR-04): one open insight per
 // action and subject, one key per day. An analysis that fails is reported (exit 1) without stopping the others.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0d9';
@@ -39,9 +39,9 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        const r = await runSeller(client, s.id, asOf);
+        const r = await runSeller(c, s.id, asOf);
         console.log(`✓ ${s.name}: ${r.found} insights, ${r.held_for_data} held for too little data${r.stale_data ? ' (no valid invoice for 14 days)' : ''}, `
           + `${r.auto_executed} done automatically, ${r.waiting_for_owner} waiting for the owner, ${r.expired} expired, ${r.measured} measured (${asOf})`);
         for (const e of r.errors ?? []) { failed++; console.error(`✗ ${s.name}: ${e.feature} — ${e.error}`); }
@@ -49,7 +49,7 @@ async function main() {
         failed++;
         console.error(`✗ ${s.name}: ${e.message}`);
       }
-    }
+    });
   } finally {
     await client.end();
   }

@@ -7,7 +7,7 @@
 // Each seller in its own transaction as app_worker with that seller's claim. Idempotent: a rerun the same day adds
 // nothing (idempotency_key = birthday:<customer>:<year>). Up to 3 attempts per seller.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0d5';
@@ -37,11 +37,11 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       for (let attempt = 1; ; attempt++) {
         try {
           const t0 = Date.now();
-          const r = await runSeller(client, s.id, asOf);
+          const r = await runSeller(c, s.id, asOf);
           console.log(`✓ ${s.name}: ${r} birthday greetings queued (${asOf}, ${Date.now() - t0} ms)`);
           break;
         } catch (e) {
@@ -49,7 +49,7 @@ async function main() {
           await new Promise((res) => setTimeout(res, 500 * 2 ** (attempt - 1)));
         }
       }
-    }
+    });
   } finally {
     await client.end();
   }

@@ -13,7 +13,7 @@
 // Unpaid orders (WooCommerce pending / failed, generic `checkouts`) are recorded as abandoned checkouts (0086), only
 // for customers the store already knows.
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { mapShopEvent } from '../lib/shop-mapping.mjs';
 
@@ -91,13 +91,13 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        const t = await runSeller(client, s.id);
+        const t = await runSeller(c, s.id);
         console.log(`✓ ${s.name}: ${t.processed} imported, ${t.skipped} skipped, ${t.failed} failed, ${t.rejected_rows} rows rejected`);
         if (t.failed) failed++;
       } catch (e) { failed++; console.error(`✗ ${s.name}: ${e.message}`); }
-    }
+    });
   } finally {
     await client.end();
   }

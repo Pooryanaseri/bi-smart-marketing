@@ -11,7 +11,7 @@
 // (seller, as_of): a second run of the same day stores nothing.
 import { createHash } from 'node:crypto';
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 import { BACKTEST_HORIZON, BACKTEST_ORIGINS, forecastSeries, MA_WEEKS, MIN_NONZERO_WEEKS, MIN_WEEKS, SEASON_WEEKS } from '../../src/lib/ml/forecast.mjs';
@@ -94,16 +94,16 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        const r = await runSeller(client, s.id, asOf);
+        const r = await runSeller(c, s.id, asOf);
         console.log(r.duplicate ? `✓ ${s.name}: already forecast for ${asOf}`
           : `✓ ${s.name}: ${r.forecasts} forecasts, ${r.backtests} backtests (${r.version}); revenue: ${r.sellerMethod} — ${r.sellerReason}`);
       } catch (e) {
         failed++;
         console.error(`✗ ${s.name}: ${e.message}`);
       }
-    }
+    });
   } finally {
     await client.end();
   }

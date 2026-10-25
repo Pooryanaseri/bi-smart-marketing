@@ -33,7 +33,7 @@ import net from 'node:net';
 import { Readable } from 'node:stream';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { activeSellers, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
+import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { extractPagePrice, toToman } from '../../src/lib/page-price.mjs';
 
@@ -310,15 +310,15 @@ async function main() {
   await client.connect();
   let failed = 0;
   try {
-    for (const s of await activeSellers(client)) {
+    await forEachSeller(client, async (c, s) => {
       try {
-        const r = await runSeller(client, s.id);
+        const r = await runSeller(c, s.id);
         console.log(`✓ ${s.name}: ${r.queued} queued as due, ${r.claimed} claimed, ${r.done} done, ${r.failed} failed (retried with backoff)`);
       } catch (e) {
         failed++;
         console.error(`✗ ${s.name}: ${e.message}`);
       }
-    }
+    });
   } finally {
     await client.end();
   }

@@ -3,8 +3,10 @@
 //
 //   1. --stores N   build N synthetic stores (Persian sample data, fixed seed) through the real import path
 //                   (import_batch as each store's owner): products, customers, 12 months of invoices
+//                   size: --orders (a month, 300) --customers (1500) --products (150); --parallel K stores at once
 //   2. --jobs       run the whole nightly chain (npm run job:nightly's jobs) and time each job
-//   3. --http URL   K simulated users open the main pages for S seconds (local login tokens) and report latency
+//   3. --http URL   K simulated users open the main pages for S seconds (local login tokens) and report latency;
+//                   URL may list several copies of the web app, comma-separated (users are spread over them)
 //
 //   LOAD_DATABASE_URL=postgres://bi_dev:…@localhost/bi_load  npm run ops:load-test -- --stores 20 --jobs
 //   … npm run ops:load-test -- --http http://localhost:3000 --users 20 --seconds 60
@@ -76,39 +78,45 @@ export function storeRows(i, { months = 12, ordersPerMonth = 300, products = 150
   return { products: prod, customers: cust, invoices: inv };
 }
 
-async function buildStores(url, n, opts) {
-  const c = new pg.Client({ connectionString: url });
-  await c.connect();
+/** Build stores 0..n-1, `parallel` at a time (each worker its own connection; a store already built is topped up idempotently). */
+async function buildStores(url, n, opts, parallel = 1) {
   const out = [];
-  try {
-    for (let i = 0; i < n; i++) {
-      const t0 = Date.now();
-      const name = `فروشگاه آزمون بار ${i + 1}`;
-      let seller = (await c.query('SELECT id FROM public.sellers WHERE name = $1', [name])).rows[0]?.id;
-      const owner = `00000000-0000-4000-8000-${String(100000000000 + i).slice(-12)}`;
-      if (!seller) {
-        seller = (await c.query('INSERT INTO public.sellers (name) VALUES ($1) RETURNING id', [name])).rows[0].id;
-        await c.query("INSERT INTO public.seller_members (seller_id, user_id, role, status, is_default) VALUES ($1, $2, 'owner', 'active', true)", [seller, owner]);
-      }
-      const rows = storeRows(i, opts);
-      const claims = JSON.stringify({ sub: owner, role: 'authenticated', seller_id: seller, seller_role: 'owner' });
-      for (const [kind, list] of [['products', rows.products], ['customers', rows.customers], ['invoices', rows.invoices]]) {
-        for (let k = 0; k < list.length; k += 5000) {
-          await c.query('BEGIN');
-          await c.query('SET LOCAL ROLE authenticated');
-          await c.query("SELECT set_config('request.jwt.claims', $1, true)", [claims]);
-          const res = (await c.query('SELECT public.import_batch($1, $2, $3::jsonb) AS r', [kind, `load-${i}-${kind}-${k}`, JSON.stringify(list.slice(k, k + 5000))])).rows[0].r;
-          await c.query('COMMIT');
-          // a load test on rejected rows measures nothing: stop and say why
-          if (Number(res.rejected) > 0) throw new Error(`${kind}: ${res.rejected} of ${res.rows} rows rejected by the import`);
-        }
-      }
-      const inv = rows.invoices.length;
-      out.push({ store: i + 1, seller, owner, invoices: inv, seconds: (Date.now() - t0) / 1000 });
-      console.log(`✓ store ${i + 1}/${n}: ${inv} invoices in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(parallel, n)) }, async () => {
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      for (let i = next++; i < n; i = next++) out.push(await buildStore(c, i, n, opts));
+    } finally { await c.end(); }
+  }));
+  return out.sort((a, b) => a.store - b.store);
+}
+
+async function buildStore(c, i, n, opts) {
+  const t0 = Date.now();
+  const name = `فروشگاه آزمون بار ${i + 1}`;
+  let seller = (await c.query('SELECT id FROM public.sellers WHERE name = $1', [name])).rows[0]?.id;
+  const owner = `00000000-0000-4000-8000-${String(100000000000 + i).slice(-12)}`;
+  if (!seller) {
+    seller = (await c.query('INSERT INTO public.sellers (name) VALUES ($1) RETURNING id', [name])).rows[0].id;
+    await c.query("INSERT INTO public.seller_members (seller_id, user_id, role, status, is_default) VALUES ($1, $2, 'owner', 'active', true)", [seller, owner]);
+  }
+  const rows = storeRows(i, opts);
+  const claims = JSON.stringify({ sub: owner, role: 'authenticated', seller_id: seller, seller_role: 'owner' });
+  for (const [kind, list] of [['products', rows.products], ['customers', rows.customers], ['invoices', rows.invoices]]) {
+    for (let k = 0; k < list.length; k += 5000) {
+      await c.query('BEGIN');
+      await c.query('SET LOCAL ROLE authenticated');
+      await c.query("SELECT set_config('request.jwt.claims', $1, true)", [claims]);
+      const res = (await c.query('SELECT public.import_batch($1, $2, $3::jsonb) AS r', [kind, `load-${i}-${kind}-${k}`, JSON.stringify(list.slice(k, k + 5000))])).rows[0].r;
+      await c.query('COMMIT');
+      // a load test on rejected rows measures nothing: stop and say why
+      if (Number(res.rejected) > 0) throw new Error(`${kind}: ${res.rejected} of ${res.rows} rows rejected by the import`);
     }
-  } finally { await c.end(); }
-  return out;
+  }
+  const inv = rows.invoices.length;
+  console.log(`✓ store ${i + 1}/${n}: ${inv} invoices in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return { store: i + 1, seller, owner, invoices: inv, seconds: (Date.now() - t0) / 1000 };
 }
 
 function runJobs(jobsUrl) {
@@ -124,7 +132,9 @@ function runJobs(jobsUrl) {
   return out;
 }
 
+/** base: one app URL, or several separated by commas (copies of the web app; users are spread over them). */
 async function httpLoad(base, owners, users, seconds) {
+  const bases = base.split(',').map((b) => b.trim().replace(/\/$/, '')).filter(Boolean);
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET (the server\'s) is needed for --http');
   const pages = ['/', '/today', '/insights', '/sell', '/kpi', '/pricing'];
   const now = Math.floor(Date.now() / 1000);
@@ -137,7 +147,7 @@ async function httpLoad(base, owners, users, seconds) {
       const path = pages[k++ % pages.length];
       const t0 = performance.now();
       try {
-        const r = await fetch(base + path, { headers: { cookie: `bi_session=${tokens[u % tokens.length]}` }, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+        const r = await fetch(bases[u % bases.length] + path, { headers: { cookie: `bi_session=${tokens[u % tokens.length]}` }, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
         await r.arrayBuffer();
         if (r.status !== 200) errors[path] = (errors[path] ?? 0) + 1;
       } catch { errors[path] = (errors[path] ?? 0) + 1; }
@@ -175,8 +185,9 @@ async function main() {
     process.exit(2);
   }
   const n = Number(arg('--stores', 0));
-  const opts = { months: Number(arg('--months', 12)), ordersPerMonth: Number(arg('--orders', 300)) };
-  const stores = n > 0 ? await buildStores(url, n, opts) : [];
+  const opts = { months: Number(arg('--months', 12)), ordersPerMonth: Number(arg('--orders', 300)),
+    customers: Number(arg('--customers', 1500)), products: Number(arg('--products', 150)) };
+  const stores = n > 0 ? await buildStores(url, n, opts, Number(arg('--parallel', 1))) : [];
   let jobs = [];
   if (process.argv.includes('--jobs')) {
     const jobsUrl = process.env.LOAD_JOBS_DATABASE_URL?.trim();
@@ -190,7 +201,7 @@ async function main() {
       WHERE s.name LIKE 'فروشگاه آزمون بار %' AND m.role = 'owner' AND m.status = 'active'`)).rows;
     await c.end();
     if (!owners.length) { console.error('❌ no load-test stores yet: run with --stores first'); process.exit(2); }
-    http = await httpLoad(arg('--http').replace(/\/$/, ''), owners, Number(arg('--users', 10)), Number(arg('--seconds', 30)));
+    http = await httpLoad(arg('--http'), owners, Number(arg('--users', 10)), Number(arg('--seconds', 30)));
   }
   const md = report({ stores, jobs, http });
   console.log(`\n${md}`);

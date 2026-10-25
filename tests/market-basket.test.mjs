@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDataset, SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, tenant } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, tenant, ageSalesData } from './helpers.mjs';
 
 const SELLERS = { negarin: seedUuid('seller:negarin'), arian: seedUuid('seller:arian') };
 const DAY = 86_400_000;
@@ -93,6 +93,7 @@ test('refresh job is idempotent and writes only the caller tenant', async () => 
     // The job runs as app_worker (tenants cannot write the ledger, review F10).
     const refresh = () => asRole(db, 'app_worker', async () =>
       (await db.query("SELECT public.refresh_product_affinity_rules('2026-09-30') AS r")).rows[0].r);
+    await ageSalesData(db, A);
     const first = await refresh();
     const second = await refresh();
     assert.equal(first.reused, false);

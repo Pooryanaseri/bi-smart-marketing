@@ -83,8 +83,10 @@ jobs:
       - name: Nightly analytics snapshots
         run: npm run job:analytics -- --as-of=2026-10-01
 
-      - name: Analytics snapshots are idempotent (second run reuses)
-        run: npm run job:analytics -- --as-of=2026-10-01 | tee /tmp/an2.log && ! grep -q computed /tmp/an2.log
+      # 0122: a second run reuses the day's run once the data is older than the 15-minute safety margin; right after
+      # the seed it may compute again, under the same key (one run per store and day). Reuse: snapshot-freshness test.
+      - name: Analytics snapshots are idempotent (one run per store and day)
+        run: npm run job:analytics -- --as-of=2026-10-01 | tee /tmp/an2.log && grep -q 'key analytics:2026-10-01' /tmp/an2.log && ! grep -q '✗' /tmp/an2.log
 
       - name: Internal benchmark job (aggregates only; groups under 5 sellers stay hidden)
         run: npm run job:benchmark -- --as-of=2026-10-01
@@ -92,8 +94,8 @@ jobs:
       - name: Market Basket job (persist rules)
         run: npm run job:affinity -- --as-of=2026-10-01
 
-      - name: Market Basket job is idempotent (second run reuses)
-        run: npm run job:affinity -- --as-of=2026-10-01 | tee /tmp/job2.log && ! grep -q computed /tmp/job2.log
+      - name: Market Basket job is idempotent (one run per store and day)
+        run: npm run job:affinity -- --as-of=2026-10-01 | tee /tmp/job2.log && grep -q 'key market_basket:2026-10-01' /tmp/job2.log && ! grep -q '✗' /tmp/job2.log
 
       - name: Smart suggestions job (after analytics and basket rules)
         run: npm run job:suggestions -- --as-of=2026-10-01

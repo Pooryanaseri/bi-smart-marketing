@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, ownerOf, tenant, ageSalesData } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -61,6 +61,7 @@ test('snapshot equals the live computation, row for row', async () => {
 
 test('idempotent per (seller, day); force recomputes', async () => {
   await asClaims(db, { sub: '00000000-0000-0000-0000-00000000a0b2', role: 'authenticated', seller_id: A }, async () => {
+    await ageSalesData(db, A);
     const first = await refresh('2026-09-15');
     const second = await refresh('2026-09-15');
     assert.equal(first.reused, false);

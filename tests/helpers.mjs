@@ -94,3 +94,19 @@ export async function ignorePriceSensitivity(db, sellerId) {
   await db.query(`INSERT INTO public.analytics_settings (seller_id, price_sensitivity_min_orders) VALUES ($1, 50)
     ON CONFLICT (seller_id) DO UPDATE SET price_sensitivity_min_orders = 50`, [sellerId]);
 }
+
+/**
+ * Snapshots are reused only while no sale changed in the 15 minutes before them (0122). Right after the seed (CI)
+ * every invoice is "new"; tests about reuse move this store's change times an hour back, inside their own
+ * rolled-back transaction (triggers off for that update only: it changes no business data).
+ */
+export async function ageSalesData(db, sellerId, back = 'authenticated') {
+  await asRole(db, 'none', async () => {
+    await db.query("SET LOCAL session_replication_role = replica");
+    for (const t of ['invoices', 'products', 'analytics_settings']) {
+      await db.query(`UPDATE public.${t} SET updated_at = updated_at - interval '1 hour' WHERE seller_id = $1 AND updated_at > now() - interval '1 hour'`, [sellerId]);
+    }
+    await db.query("UPDATE public.invoices SET created_at = created_at - interval '1 hour' WHERE seller_id = $1 AND created_at > now() - interval '1 hour'", [sellerId]);
+    await db.query("SET LOCAL session_replication_role = origin");
+  }, back);
+}

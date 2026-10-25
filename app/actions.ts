@@ -804,7 +804,7 @@ async function quickSaleAction_(formData: FormData) {
     items, note: String(p.note ?? '').slice(0, 200),
   })).catch((e) => { throw quickSaleError(e); });
   revalidatePath('/sell');
-  redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
+  redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
 }
 
 async function quickProductAction_(formData: FormData) {
@@ -906,6 +906,19 @@ async function operatorCouponAction_(formData: FormData) {
   await withTenant(claims, (db) => operatorSaveCoupon(db, { code, percent, max, validUntil, months, active: formData.get('active') === 'on', note: String(formData.get('note') ?? '').slice(0, 200) }));
   revalidatePath('/admin');
   redirect('/admin');
+}
+
+/** The printed invoice's header (0121): address, postal code, phone. Owner only (the database checks). */
+async function invoiceHeaderAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه سربرگ فاکتور را تعیین می‌کند.');
+  const postal = toLatinDigits(formData.get('postal_code')).replace(/[\s-]/g, '');
+  const phone = toLatinDigits(formData.get('phone'));
+  if (postal && !/^\d{10}$/.test(postal)) throw new Error('کد پستی ۱۰ رقم است.');
+  if (phone && !/^[0-9+ -]{5,20}$/.test(phone)) throw new Error('شماره تلفن درست نیست.');
+  await withTenant(claims, (db) => db.query('SELECT public.set_invoice_header($1, $2, $3)', [String(formData.get('address') ?? '').slice(0, 300), postal, phone]));
+  const b = String(formData.get('back') ?? '');
+  redirect(/^\/accounting\/invoices\/[0-9a-f-]{36}(\?size=(a4|a5|receipt))?$/.test(b) ? b : '/accounting');
 }
 
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
@@ -1012,3 +1025,4 @@ export async function customerTaxAction(formData: FormData) { return guarded(() 
 export async function operatorPlanAction(formData: FormData) { return guarded(() => operatorPlanAction_(formData)); }
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
+export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }

@@ -11,6 +11,7 @@ export const JOBS = {
   'train-models': { fa: 'آموزش مدل‌های پیش‌بینی', when: 'جمعه‌ها ۰۳:۰۰', attempts: 2, lateAfterMin: 8 * 1440 },
   'train-uplift': { fa: 'سنجش اثر کمپین‌ها برای هدف‌گیری', when: 'جمعه‌ها ۰۵:۰۰', attempts: 2, lateAfterMin: 8 * 1440 },
   'purge-runs': { fa: 'پاک‌سازی گزارش اجراهای قدیمی', when: 'هر روز ۰۵:۳۰', attempts: 2, lateAfterMin: 26 * 60 },
+  'freshen-snapshots': { fa: 'به‌روز نگه داشتن خلاصه‌های امروز', when: 'هر ساعت', attempts: 1, lateAfterMin: 180 },
   'health-check': { fa: 'پایش سلامت و هشدار', when: 'هر ساعت', attempts: 1, lateAfterMin: 180 },
 };
 

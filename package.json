@@ -29,6 +29,7 @@
     "job:outbox": "node --env-file-if-exists=.env.local scripts/jobs/send-outbox.mjs",
     "job:analytics": "node --env-file-if-exists=.env.local scripts/jobs/refresh-analytics.mjs",
     "job:benchmark": "node --env-file-if-exists=.env.local scripts/jobs/refresh-benchmark.mjs",
+    "job:freshen": "node --env-file-if-exists=.env.local scripts/jobs/freshen-snapshots.mjs",
     "job:suggestions": "node --env-file-if-exists=.env.local scripts/jobs/generate-suggestions.mjs",
     "job:execute-suggestions": "node --env-file-if-exists=.env.local scripts/jobs/execute-suggestions.mjs",
     "job:insights": "node --env-file-if-exists=.env.local scripts/jobs/refresh-insights.mjs",

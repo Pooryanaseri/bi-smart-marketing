@@ -57,3 +57,21 @@ test('a Jalali month becomes its ISO range', () => {
   assert.deepEqual(monthRange(1405, 7), { y: 1405, m: 7, from: '2026-09-23', to: '2026-10-22' });
   assert.deepEqual(monthRange(1404, 12), { y: 1404, m: 12, from: '2026-02-20', to: '2026-03-20' });
 });
+
+test('invoice header (0121): the owner sets it, every member of the store reads it, nobody else', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query("SELECT public.set_invoice_header('تهران، خیابان آزمون، پلاک ۱', '1234567890', '021-88001122')");
+    const h = (await q1('SELECT public.invoice_header() AS h')).h;
+    assert.deepEqual([h.address, h.postal_code, h.phone], ['تهران، خیابان آزمون، پلاک ۱', '1234567890', '021-88001122']);
+    assert.ok(h.name);
+    await expectSqlError(db, "SELECT public.set_invoice_header('x', '12', NULL)", [], '23514');
+  });
+  await asClaims(db, tenant(A), async () => {
+    await expectSqlError(db, "SELECT public.set_invoice_header('x', NULL, NULL)", [], '42501');
+    assert.ok((await q1('SELECT public.invoice_header() AS h')).h.name);
+  });
+  const B = seedUuid('seller:arian');
+  await asClaims(db, tenant(B), async () => {
+    assert.equal((await q1('SELECT public.invoice_header() AS h')).h.address ?? null, null);
+  });
+});

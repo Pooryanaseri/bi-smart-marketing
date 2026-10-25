@@ -828,6 +828,15 @@ tests/                 node:test روی پایگاه داده واقعی
   - `local_signup_request_v2` حساب را با شماره پیدا می‌کند یا می‌سازد. ایمیل فقط وقتی اضافه می‌شود که مال کس دیگری نباشد.
   - دعوت عضو تیم و `users:add` هم شماره را می‌پذیرند.
 
+### چاپ فاکتور و تازه ماندن عکس‌های شبانه (مایگریشن‌های 0121 و 0122)
+- **چاپ فاکتور فروش** (`/accounting/invoices/<id>`، و پیوند «چاپ فاکتور» بعد از هر ثبت فروش):
+  - سه اندازه: A5، A4 و فیش ۸۰ میلی‌متری. هر کدام برای چاپ یا PDF، با `@page` خودش.
+  - سربرگ فروشگاه: نشانی، کد پستی و تلفن (`set_invoice_header`، فقط مالک)، با کد اقتصادی و شناسه ملی از 0118.
+  - کد ملی یا اقتصادی خریدار هم چاپ می‌شود.
+  - `invoice_header()` را همه اعضای همان فروشگاه می‌خوانند، چون کارمند هم فاکتور چاپ می‌کند.
+- **عکس شبانه کهنه:** `refresh_analytics_snapshots` و `refresh_product_affinity_rules` اجرای قبلی را فقط تا وقتی که `app.sales_snapshot_current` برقرار است دوباره به کار می‌برند.
+  - کار ساعتی `freshen-snapshots` (worker، `npm run job:freshen`) عکس روزی را که فروشش بعد از اجرای شبانه عوض شده از نو می‌سازد.
+
 ### هویت و نقش‌ها
 `seller_members` کاربر را به فروشنده با نقش `owner` یا `staff` وصل می‌کند. تابع `public.custom_access_token_hook` (قرارداد Custom Access Token Hook سوپابیس) هنگام صدور توکن `seller_id` و `seller_role` را از همین جدول می‌گذارد؛ مقدار ارسالی کلاینت دور ریخته می‌شود. فعال‌سازی در سوپابیس: Authentication → Hooks → Custom Access Token → `public.custom_access_token_hook`.
 به جای سیاست `USING (true)` که مستندات سوپابیس پیشنهاد می‌کند (و `CLAUDE.md` ممنوع کرده)، hook از نوع `SECURITY DEFINER` است و فقط `supabase_auth_admin` اجازه اجرایش را دارد.

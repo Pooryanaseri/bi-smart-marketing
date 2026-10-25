@@ -45,6 +45,8 @@ export const TIMETABLE = [
   { job: 'train-uplift', weekly: { dow: 5, at: '05:00' }, steps: ['train-uplift'], attempts: 2, timeout: 120, backoff: 60 },
   { job: 'purge-runs', daily: '05:30', builtin: 'purge', attempts: 2, timeout: 5, backoff: 30 },
   // last: it reports on what the jobs before it in the same tick just did
+  // 0122: rebuilds today's snapshots of a store whose sales changed after the night (reuses them otherwise)
+  { job: 'freshen-snapshots', every: 60, steps: ['freshen-snapshots'], attempts: 1, timeout: 30 },
   { job: 'health-check', every: 60, steps: ['health-check'], attempts: 1, timeout: 10, okExit: [0, 3] },
 ];
 

@@ -44,9 +44,9 @@ export const KPI_LABEL: Record<string, string> = {
   churn_rate: 'نرخ ریزش', vip_retention: 'نگهداشت مشتریان ویژه', avg_interpurchase_days: 'میانگین فاصله خرید', avg_clv: 'میانگین ارزش عمر مشتری',
   satisfaction: 'امتیاز رضایت', unsubscribe_rate: 'نرخ لغو اشتراک',
   revenue: 'درآمد', aov: 'میانگین ارزش سفارش', basket_size: 'اندازه سبد', cross_sell_rate: 'نرخ خرید چنددسته‌ای',
-  campaign_conversion_rate: 'نرخ تبدیل کمپین', campaign_incremental_revenue: 'فروش افزایشی کمپین', upsell_rate: 'نرخ Upsell',
+  campaign_conversion_rate: 'نرخ تبدیل کمپین', campaign_incremental_revenue: 'فروش افزایشی کمپین', upsell_rate: 'خرید کالای گران‌تر',
   bundle_take_up: 'پذیرش باندل',
-  gross_margin: 'حاشیه ناخالص', net_profit: 'سود خالص', profit_per_customer: 'سود به‌ازای مشتری', campaign_roi: 'ROI کمپین',
+  gross_margin: 'حاشیه ناخالص', net_profit: 'سود خالص', profit_per_customer: 'سود به‌ازای مشتری', campaign_roi: 'بازگشت هزینه کمپین',
   discount_cost: 'هزینه تخفیف', wallet_cost: 'هزینه اعتبار خرید', communication_cost: 'هزینه ارتباطات', cac: 'هزینه جذب هر مشتری', referral_roi: 'بازده معرفی دوستان',
   dead_stock_value: 'ارزش کالای راکد', dead_stock_change: 'تغییر ارزش کالای راکد', inventory_turnover: 'گردش موجودی',
   avg_velocity: 'میانگین سرعت فروش', stockout_rate: 'نرخ اتمام موجودی', at_risk_stock_value: 'موجودی در معرض ریسک',
@@ -62,9 +62,13 @@ export const KPI_LABEL: Record<string, string> = {
 
 const REASON_FA: Record<string, string> = {
   'no data in the period': 'در این دوره داده‌ای برای محاسبه نیست',
-  'upsell offers are not tracked yet': 'پیشنهاد Upsell هنوز ثبت نمی‌شود',
+  'upsell offers are not tracked yet': 'پیشنهاد کالای گران‌تر هنوز ثبت نمی‌شود',
   'bundles are not executed yet (dead-stock bundles are owner decisions)': 'باندل هنوز اجرا نمی‌شود (تصمیم مالک است)',
   'no acquisition spend is recorded': 'هزینه جذب مشتری ثبت نمی‌شود',
+  'no acquisition spend is recorded for the period': 'در این دوره هزینه‌ای برای جذب مشتری ثبت نکرده‌اید (صفحه «جذب مشتری»)',
+  'no approved bundle with orders yet': 'هنوز باندل تأییدشده‌ای فروش نداشته است',
+  'no new customers in the period': 'در این دوره مشتری تازه‌ای نبوده است',
+  'no seller in the session': 'فروشگاهی برای این نشست مشخص نیست',
   'referrals arrive in phase 3': 'رفرال در فاز ۳ اضافه می‌شود',
   'no nightly snapshot for the start of the period': 'عکس شبانه ابتدای دوره موجود نیست',
   'needs a history of restock decisions': 'به سابقه تصمیم‌های تأمین نیاز دارد',
@@ -73,9 +77,10 @@ const REASON_FA: Record<string, string> = {
   'no scoring run yet': 'مدل هنوز اجرا نشده است',
   'no champion model scored yet (rule fallback has no baseline)': 'هنوز مدل قهرمان امتیاز نداده است (قاعده جایگزین مبنای رانش ندارد)',
   'not instrumented yet': 'هنوز اندازه‌گیری نمی‌شود',
-  'API responses are not counted yet': 'پاسخ‌های API هنوز شمرده نمی‌شوند',
+  'API responses are not counted yet': 'پاسخ‌های اتصال‌ها هنوز شمرده نمی‌شوند',
 };
-export const reasonFa = (r?: string) => (r ? REASON_FA[r] ?? r : '');
+// an English reason this list does not know yet is never shown as is: the owner gets a plain sentence instead
+export const reasonFa = (r?: string) => (r ? REASON_FA[r] ?? (/[a-z]/i.test(r) ? 'هنوز داده کافی برای این عدد نیست' : r) : '');
 
 /** KPIs where a lower value is better (no colour is implied; used only for wording). */
 export const LOWER_IS_BETTER = new Set(['churn_rate', 'unsubscribe_rate', 'discount_cost', 'wallet_cost', 'communication_cost',

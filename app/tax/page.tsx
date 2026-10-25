@@ -65,7 +65,7 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
           {incomplete > 0
             ? <p className="notice danger-notice" style={{ margin: 0 }}>{faInt(incomplete)} فاکتور اطلاعات ناقص دارد: شناسه کالا/خدمت ۱۳ رقمی برای کالاهای پایین ثبت نشده است.</p>
             : invoices > 0 && <p className="notice" style={{ margin: 0 }}>همه ردیف‌ها شناسه کالا و نرخ مالیات دارند.</p>}
-          {invoices > 0 && <p style={{ margin: 0 }}><a className="btn" href={`/api/tax/export?from=${r.from}&to=${r.to}`}>دریافت فایل برای حسابدار (CSV)</a></p>}
+          {invoices > 0 && <p style={{ margin: 0 }}><a className="btn" href={`/api/tax/export?from=${r.from}&to=${r.to}`}>دریافت فایل اکسل برای حسابدار</a></p>}
           <p className="muted" style={{ margin: 0 }}>
             مالیات هر فاکتور همان است که هنگام فروش ثبت شده (ستون «مالیات ثبت‌شده»)؛ این صفحه مالیاتی حساب یا اضافه نمی‌کند.
             کد ملی یا اقتصادی خریدار را از صفحه هر مشتری ثبت کنید.

@@ -20,6 +20,8 @@ import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
 import { getDataQuality } from '@/modules/ingestion';
 import { getBenchmark, getSalesSummary } from '@/modules/profitability';
 import { SalesSection } from '../sales-section';
+import { PlainSummary } from '../plain-summary';
+import { explainSales } from '@/lib/explain.mjs';
 import { getJourney, getOpenSuggestions, getOutcomeSummary, getSuggestionSummary } from '@/modules/suggestions';
 import { SuggestionsSection } from '../suggestions-section';
 
@@ -69,6 +71,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   const stale = source.kind === 'snapshot' && source.asOf < asOf;
 
   const inv = summarizeInventory(inventory);
+  const month = explainSales(data.sales.current, data.sales.previous, { period: `${faInt(data.sales.days)} روز`, vs: `${faInt(data.sales.days)} روز قبل از آن` });
   const segs = data.rfmResult.segments;
   const segCount = (s: Segment) => segs.find((x) => x.segment === s)?.customers ?? 0;
   const atRiskValue = segs.find((x) => x.segment === 'At Risk')?.monetary ?? 0;
@@ -105,6 +108,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       </Findings>
       {data.insights.filter((i) => i.automation !== 'info').length > 3 && <p className="muted"><Link href="/insights">همه یافته‌ها</Link></p>}
 
+      <PlainSummary title={`${faInt(data.sales.days)} روز اخیر به زبان ساده`} {...month} />
       <SalesSection s={data.sales} bench={data.benchmark} />
 
       <SuggestionsSection items={data.suggestions} summary={data.suggestionSummary} outcomes={data.suggestionOutcomes} journey={data.journey} canDecide={claims.seller_role === 'owner'} />

@@ -67,6 +67,17 @@ export default async function CartsPage({ searchParams }: { searchParams: Promis
             با یادآوری: {faInt(r.reminded_recovered)} از {faInt(r.reminded)} خرید کردند ({rate(r.reminded_recovered, r.reminded)}) ·
             گروه کنترل (بدون پیام): {faInt(r.held_out_recovered)} از {faInt(r.held_out)} ({rate(r.held_out_recovered, r.held_out)})
           </p>
+          {(() => {
+            // the difference in words; with few carts on either side it is not yet a result
+            const rr = r.reminded > 0 ? r.reminded_recovered / r.reminded : null, rh = r.held_out > 0 ? r.held_out_recovered / r.held_out : null;
+            if (rr === null || rh === null || r.reminded < 20 || r.held_out < 10) {
+              return <p className="verdict" style={{ fontSize: 14 }}>هنوز سبد کافی نیست تا بگوییم یادآوری اثر دارد یا نه (دست‌کم ۲۰ سبد با یادآوری و ۱۰ بدون آن لازم است).</p>;
+            }
+            const pp = Math.round((rr - rh) * 100);
+            return <p className={`verdict ${pp > 0 ? 'verdict-good' : 'verdict-bad'}`} style={{ fontSize: 14 }}>
+              {pp > 0 ? `یادآوری اثر دارد: از هر ۱۰۰ سبد، ${faInt(pp)} سبد بیشتر از حالت بی‌پیام به خرید رسید.` : 'یادآوری اثری نشان نداده است: بدون پیام هم همان‌قدر یا بیشتر خرید کرده‌اند.'}
+            </p>;
+          })()}
           <p className="muted">
             فقط تفاوت این دو اثر یادآوری است؛ بخشی از مشتریان بدون پیام هم برمی‌گردند. سنجش با آزمون معناداری در «اثر کمپین‌ها» (هدف: سبد نیمه‌کاره) است.
           </p>

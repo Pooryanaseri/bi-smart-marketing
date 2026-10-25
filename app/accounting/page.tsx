@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
+import { PlainSummary } from '../plain-summary';
+import { explainBooks } from '@/lib/explain.mjs';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -27,6 +29,8 @@ const TABS = [
   ['docs', 'اسناد'], ['reports', 'گزارش‌ها'], ['setup', 'تنظیمات دفاتر'],
 ] as const;
 const OWNER_TABS = new Set(['reports', 'setup']);
+/** the chart of accounts' «کسری و اضافی انبار» (0060): a negative amount is a stock count surplus */
+const STOCK_ADJUST_CODE = '5102';
 const KIND_FA: Record<string, string> = {
   sale: 'فروش', purchase: 'خرید', expense: 'هزینه', receipt: 'دریافت', payment: 'پرداخت', transfer: 'انتقال', cheque: 'چک',
   opening: 'افتتاحیه', stock_adjustment: 'شمارش انبار', cash_close: 'بستن صندوق', capital: 'آورده', owner_draw: 'برداشت', reversal: 'برگشت',
@@ -338,6 +342,12 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
               <button className="btn" type="submit">نمایش</button>
             </form>
           </div>
+          {(() => {
+            // the period in words, and any line a non-accountant would misread (a stock count surplus makes «هزینه‌ها» negative)
+            const b = explainBooks({ revenue: d.pl.total_income, cogs: d.pl.cost_of_sales, expenses: d.pl.total_expenses, net: d.pl.net_profit,
+              adjustments: d.pl.expenses.find((x) => x.code === STOCK_ADJUST_CODE)?.amount ?? 0 });
+            return <PlainSummary title={`${faDate(from)} تا ${faDate(to)} به زبان ساده`} tone={b.tone} headline={b.headline} reasons={b.notes} />;
+          })()}
           <div className="kpi-grid">
             <div className="kpi"><div className="kpi-label">فروش و درآمد</div><div className="kpi-value">{faInt(d.pl.total_income)}</div></div>
             <div className="kpi"><div className="kpi-label">بهای تمام‌شده کالای فروش‌رفته</div><div className="kpi-value">{faInt(d.pl.cost_of_sales)}</div></div>
@@ -425,9 +435,9 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           </table></div></div>
           <h3>خروجی برای حسابدار</h3>
           <div className="inline-form">
-            <a className="btn" href={`/api/accounting/export?kind=journal&from=${from}&to=${to}`}>دفتر روزنامه (CSV)</a>
-            <a className="btn" href={`/api/accounting/export?kind=trial&to=${to}`}>تراز آزمایشی (CSV)</a>
-            <a className="btn" href="/api/accounting/export?kind=parties">طلب و بدهی (CSV)</a>
+            <a className="btn" href={`/api/accounting/export?kind=journal&from=${from}&to=${to}`}>دفتر روزنامه (فایل اکسل)</a>
+            <a className="btn" href={`/api/accounting/export?kind=trial&to=${to}`}>تراز آزمایشی (فایل اکسل)</a>
+            <a className="btn" href="/api/accounting/export?kind=parties">طلب و بدهی (فایل اکسل)</a>
           </div>
           <p className="muted">این گزارش‌ها برای مدیریت و تحویل به حسابدار است؛ اظهارنامه مالیاتی و سامانه مؤدیان در این نسخه نیستند.</p>
         </section>

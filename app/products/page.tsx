@@ -34,6 +34,15 @@ const OFFER_STATUS: Record<string, string> = {
 };
 const toman = (n: number | null | undefined) => (n == null ? '—' : `${faInt(Math.round(n))} تومان`);
 
+/** An offer's result in one sentence: did customers who got it bring more net profit than the control group? */
+function offerVerdict(o: VipOfferRow): string {
+  if (!o.starts_at) return o.status === 'pending_approval' ? 'منتظر تأیید شما' : 'اجرا نشد';
+  if (o.ends_at && new Date(o.ends_at) > new Date()) return `در جریان؛ نتیجه پس از ${faDate(o.ends_at)}`;
+  if (o.control < 10 || o.np_per_offered == null || o.np_per_control == null) return 'گروه کنترل کوچک است؛ نتیجه قطعی نیست';
+  const d = o.np_per_offered - o.np_per_control;
+  return d > 0 ? `سود آورد: هر مشتری مشمول ${toman(d)} سود بیشتر از گروه کنترل داد` : `سود نیاورد: هر مشتری مشمول ${toman(-d)} سود کمتر از گروه کنترل داد؛ تکرارش نکنید`;
+}
+
 /** The estimate behind a VIP offer: both sides, the total, and the % at which it pays for itself (GR-06, GR-09). */
 function Quote({ q }: { q: NonNullable<VipOfferRow['quote']> }) {
   return (
@@ -91,7 +100,7 @@ function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: str
         </form>
         {offers.length > 0 && (
           <div className="table-wrap"><table className="table-stack">
-            <thead><tr><th scope="col">پیشنهاد</th><th scope="col">وضعیت</th><th scope="col">تا</th><th scope="col">مشمول / کنترل</th><th scope="col">استفاده</th><th scope="col">تخفیف داده‌شده</th><th scope="col">سود هر مشتری: مشمول / کنترل</th></tr></thead>
+            <thead><tr><th scope="col">پیشنهاد</th><th scope="col">وضعیت</th><th scope="col">تا</th><th scope="col">مشمول / کنترل</th><th scope="col">استفاده</th><th scope="col">تخفیف داده‌شده</th><th scope="col">سود هر مشتری: مشمول / کنترل</th><th scope="col">نتیجه</th></tr></thead>
             <tbody>{offers.map((o) => (
               <tr key={o.campaign_id}>
                 <td className="wrap">{o.name}</td>
@@ -101,6 +110,7 @@ function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: str
                 <td>{faInt(o.redemptions)}</td>
                 <td>{toman(o.discount_given)}</td>
                 <td>{o.starts_at ? `${toman(o.np_per_offered)} / ${toman(o.np_per_control)}` : '—'}</td>
+                <td className="wrap">{offerVerdict(o)}</td>
               </tr>
             ))}</tbody>
           </table></div>

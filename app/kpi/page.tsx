@@ -5,7 +5,8 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { Details, Finding, Findings } from '../finding';
-import { getFeedbackSummary, getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
+import { getFeedbackSummary, getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, LOWER_IS_BETTER, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
+import { judge, type Tone } from '@/lib/explain.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,11 +31,26 @@ function show(v: KpiValue, name = ''): string {
   }
 }
 
-function Tile({ sec, name, v }: { sec: KpiSection; name: string; v: KpiValue }) {
+// groups measured on the period's invoices, so the same numbers exist for the period before; the others
+// (stock, system and campaign activity) are measured as of now and have no fair "before"
+const COMPARED: KpiSection[] = ['profit', 'sales', 'customer'];
+// fewer days between purchases and a cheaper new customer are better too
+const LOWER_TOO = new Set(['avg_interpurchase_days', 'cac']);
+const label = (sec: KpiSection, name: string) => KPI_LABEL[`${sec}.${name}`] ?? KPI_LABEL[name] ?? name;
+
+/** The number against the period before it, in words, coloured by whether that is good for the store. */
+function verdict(name: string, v: KpiValue, prev: KpiValue | undefined, vs: string): { tone: Tone; text: string } | null {
+  if (!prev || !v.available || !prev.available || v.value === null || prev.value === null) return null;
+  if (!['toman', 'ratio', 'days', 'items', 'count', 'score_0_100', undefined, null, ''].includes(v.unit as string) && v.unit !== 'units_per_day') return null;
+  return judge(v.value, prev.value, { lowerIsBetter: LOWER_IS_BETTER.has(name) || LOWER_TOO.has(name), kind: v.unit === 'ratio' && name !== 'campaign_roi' ? 'ratio' : 'amount', vs });
+}
+
+function Tile({ sec, name, v, cmp }: { sec: KpiSection; name: string; v: KpiValue; cmp?: { tone: Tone; text: string } | null }) {
   return (
-    <div className={`kpi kpi-tile${v.available ? '' : ' unavailable'}`}>
-      <div className="kpi-label">{KPI_LABEL[`${sec}.${name}`] ?? KPI_LABEL[name] ?? name}</div>
+    <div className={`kpi kpi-tile${v.available ? '' : ' unavailable'}${cmp ? ` judged-${cmp.tone}` : ''}`}>
+      <div className="kpi-label">{label(sec, name)}</div>
       <div className="kpi-value">{show(v, name)}</div>
+      {cmp && <div className={`verdict verdict-${cmp.tone}`}>{cmp.tone === 'good' ? '▲ ' : cmp.tone === 'bad' ? '▼ ' : ''}{cmp.text}</div>}
       {v.available ? (
         <details className="evidence">
           <summary>چطور محاسبه شد</summary>
@@ -58,9 +74,23 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const { days: d } = await searchParams;
   const days = PERIODS.includes(Number(d)) ? Number(d) : 30;
   const asOf = analyticsAsOf();
-  const { k, idr, real, fb } = await withTenant(claims, async (db) => ({
-    k: await getKpiSummary(db, asOf, days), idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf), fb: await getFeedbackSummary(db),
+  const prevAsOf = new Date(Date.parse(`${asOf}T12:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
+  const { k, kp, idr, real, fb } = await withTenant(claims, async (db) => ({
+    k: await getKpiSummary(db, asOf, days), kp: await getKpiSummary(db, prevAsOf, days),
+    idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf), fb: await getFeedbackSummary(db),
   }));
+  const vs = `${faInt(days)} روز قبل از آن`;
+  // per group: each number judged, then the group's verdict in one line (how many better, how many worse, the biggest)
+  const judged = Object.fromEntries(SECTIONS.map((sec) => [sec, Object.fromEntries(Object.entries(k[sec]).map(([name, v]) =>
+    [name, COMPARED.includes(sec) ? verdict(name, v, kp[sec]?.[name], vs) : null]))])) as Record<KpiSection, Record<string, { tone: Tone; text: string } | null>>;
+  const groupLine = (sec: KpiSection) => {
+    if (!COMPARED.includes(sec)) return 'وضعیت امروز؛ مقایسه با گذشته ندارد';
+    const list = Object.entries(judged[sec]).filter(([, j]) => j && (j.tone === 'good' || j.tone === 'bad')) as [string, { tone: Tone; text: string }][];
+    const good = list.filter(([, j]) => j.tone === 'good'), bad = list.filter(([, j]) => j.tone === 'bad');
+    if (!list.length) return `تقریباً مثل ${vs}`;
+    const parts = [good.length ? `${faInt(good.length)} مورد بهتر شد` : '', bad.length ? `${faInt(bad.length)} مورد بدتر شد (${bad.slice(0, 2).map(([n]) => label(sec, n)).join('، ')})` : ''].filter(Boolean);
+    return parts.join(' · ');
+  };
   const growth = realGrowth(real);
   const hero = k.profit.net_profit;
   // a real-growth claim only on a price index measured in most of the year's periods
@@ -93,6 +123,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       <section className="section kpi-hero" aria-label="سود خالص دوره">
         <div className="kpi-label">سود خالص {faInt(days)} روز</div>
         <div className="hero-figure">{show(hero)}</div>
+        {(() => { const j = verdict('net_profit', hero, kp.profit.net_profit, vs); return j && <div className={`verdict verdict-${j.tone}`}>{j.tone === 'good' ? '▲ ' : j.tone === 'bad' ? '▼ ' : ''}{j.text}</div>; })()}
         <div className="kpi-note">
           حاشیه ناخالص {show(k.profit.gross_margin)} · سود به‌ازای مشتری {show(k.profit.profit_per_customer)} · درآمد {show(k.sales.revenue)}
         </div>
@@ -202,10 +233,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       </Details>
 
       {SECTIONS.map((sec) => (
-        <Details key={sec} id={`k-${sec}`} title={SECTION_META[sec].label} extra={SECTION_META[sec].note}>
+        <Details key={sec} id={`k-${sec}`} title={SECTION_META[sec].label} extra={<><b className="group-verdict">{groupLine(sec)}</b> · {SECTION_META[sec].note}</>}>
           <div className="kpi-grid">
             {Object.entries(k[sec]).sort(([, a], [, b]) => Number(b.available) - Number(a.available))
-              .map(([name, v]) => <Tile key={name} sec={sec} name={name} v={v} />)}
+              .map(([name, v]) => <Tile key={name} sec={sec} name={name} v={v} cmp={judged[sec][name]} />)}
           </div>
         </Details>
       ))}

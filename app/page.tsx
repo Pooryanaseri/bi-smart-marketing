@@ -9,6 +9,8 @@ import { getInbox } from '@/modules/today';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
 import { Inbox } from './inbox';
 import { Delta } from './sales-section';
+import { greeting, PlainSummary } from './plain-summary';
+import { explainSales } from '@/lib/explain.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,13 +33,14 @@ export default async function HomePage() {
   if (data.sellerName === '—') return <AccessInactive />;
   const c = data.week.current, p = data.week.previous;
   const waiting = data.items.filter((i) => i.decidable).length;
+  const week = explainSales(c, p, { period: 'هفته', vs: 'هفته قبل' });
 
   return (
     <main className="shell">
       <header className="topbar">
         <div>
           <h1>امروز</h1>
-          <div className="muted">{data.sellerName} · {faDate(asOf)}</div>
+          <div className="muted">{greeting()}، {data.sellerName} · {faDate(asOf)}</div>
         </div>
         <div className="topbar-actions">
           <Link href="/sell" className="btn btn-primary wide-only">ثبت فروش</Link>
@@ -64,6 +67,8 @@ export default async function HomePage() {
           <div className="kpi-note">{waiting ? 'پایین همین صفحه' : 'کاری منتظر نیست'}</div>
         </div>
       </section>
+
+      <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link} />
 
       <Inbox items={data.items} owner={owner} />
     </main>

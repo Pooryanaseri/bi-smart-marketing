@@ -53,7 +53,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               {data.hits.map((h) => (
                 <li key={h.id}>
                   <Link href={`/customers/${h.id}`}><strong>{h.erased ? 'مشتری ناشناس‌شده' : (h.name ?? h.code)}</strong></Link>
-                  <span className="muted"> · {h.code}{h.segment ? ` · ${SEGMENT_META[h.segment].label}` : ''}{h.lastPurchase ? ` · آخرین خرید ${faDate(h.lastPurchase)}` : ' · بدون خرید'}</span>
+                  <span className="muted"> · {h.erased ? 'داده شخصی حذف شده' : h.code}{h.segment ? ` · ${SEGMENT_META[h.segment].label}` : ''}{h.lastPurchase ? ` · آخرین خرید ${faDate(h.lastPurchase)}` : ' · بدون خرید'}</span>
                 </li>
               ))}
             </ul>
@@ -119,7 +119,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                       <tr key={c.customerId}>
                         <td>
                           <div><Link href={`/customers/${c.customerId}`}>{c.erased ? 'مشتری ناشناس‌شده' : (c.fullName ?? c.code)}</Link></div>
-                          <div className="muted">{c.code}{c.erased ? ' · داده شخصی حذف شده' : c.contactable ? '' : ' · بدون رضایت پیام'}</div>
+                          <div className="muted">{c.erased ? 'داده شخصی حذف شده' : `${c.code}${c.contactable ? '' : ' · بدون رضایت پیام'}`}</div>
                         </td>
                         <td>
                           <span className={`badge ${SEGMENT_META[c.segment].tone}`}>{SEGMENT_META[c.segment].label}</span>

@@ -26,3 +26,29 @@ export async function newArrivalsCampaign(db: PoolClient, productIds: string[], 
   return (await db.query('SELECT public.new_arrivals_campaign($1, $2) AS r', [productIds, message])).rows[0].r as
     { campaign_id: string; accepted?: boolean; reason?: string; status: string };
 }
+
+/** A discount for every VIP customer (0125): set and approved by the owner, given at the till whether or not the
+ *  customer accepted SMS; offered only when the whole offer's expected incremental net profit is positive (GR-06). */
+export interface VipOfferQuote {
+  messaged_customers: number; unmessaged_customers: number; discount_pct: number; message_cost: number;
+  delta_messaged: number; delta_unmessaged: number; expected_delta_net_profit: number; break_even_pct: number | null;
+  uplift: { used_uplift_pp: number; source: string };
+}
+export interface VipOfferRow {
+  campaign_id: string; name: string; status: string; pct: number; starts_at: string | null; ends_at: string | null;
+  offered: number; control: number; redemptions: number; discount_given: number; np_per_offered: number | null; np_per_control: number | null;
+  quote: VipOfferQuote | null;
+}
+export async function vipOfferCreate(db: PoolClient, pct: number, productIds: string[], days: number, message: string) {
+  return (await db.query('SELECT public.vip_offer_create($1, $2, $3, $4) AS r', [pct, productIds.length ? productIds : null, days, message])).rows[0].r as
+    { campaign_id: string; accepted?: boolean; reason?: string; status?: string; quote: VipOfferQuote };
+}
+export async function vipOfferResults(db: PoolClient): Promise<VipOfferRow[]> {
+  return (await db.query(`SELECT campaign_id, name, status, pct::float8 AS pct, starts_at, ends_at, offered, control, redemptions,
+      discount_given::float8 AS discount_given, np_per_offered::float8 AS np_per_offered, np_per_control::float8 AS np_per_control, quote
+    FROM public.vip_offer_results()`)).rows;
+}
+export async function customerVipOffers(db: PoolClient, customerId: string) {
+  return (await db.query('SELECT campaign_id, pct::float8 AS pct, ends_at, products FROM public.customer_vip_offers($1)', [customerId])).rows as
+    { campaign_id: string; pct: number; ends_at: string; products: string[] | null }[];
+}

@@ -28,7 +28,7 @@ import { inviteMember, setMemberStatus } from '@/modules/team';
 import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
-import { newArrivalsCampaign, saveProduct } from '@/modules/products';
+import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
@@ -805,7 +805,7 @@ async function quickSaleAction_(formData: FormData) {
     items, note: String(p.note ?? '').slice(0, 200),
   })).catch((e) => { throw quickSaleError(e); });
   revalidatePath('/sell');
-  redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
+  redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${Number(r.vip_discount) > 0 ? `&vip=${Math.round(Number(r.vip_discount))}` : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
 }
 
 async function quickProductAction_(formData: FormData) {
@@ -956,6 +956,21 @@ async function newArrivalsAction_(formData: FormData) {
   redirect('/products?arrivals=pending');
 }
 
+/** A discount for every VIP customer (0125): the owner sets it; the database refuses it unless it pays for itself. */
+async function vipOfferAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه تخفیف تعیین می‌کند.');
+  const pct = Number(toLatinDigits(formData.get('pct')).replace('٫', '.'));
+  const days = Math.trunc(Number(toLatinDigits(formData.get('days'))));
+  if (!Number.isFinite(pct) || pct <= 0) throw new Error('درصد تخفیف را با عدد وارد کنید.');
+  if (!Number.isFinite(days)) throw new Error('مدت پیشنهاد را با عدد وارد کنید.');
+  const ids = formData.get('scope') === 'products' ? formData.getAll('productIds').map(String).filter((x) => UUID_RE.test(x)).slice(0, 50) : [];
+  if (formData.get('scope') === 'products' && ids.length === 0) throw new Error('دست‌کم یک کالا انتخاب کنید، یا «همه کالاها» را بزنید.');
+  const r = await withTenant(claims, (db) => vipOfferCreate(db, pct, ids, days, String(formData.get('message') ?? '').trim()));
+  revalidatePath('/today');
+  redirect(`/products?vip=${r.accepted === false ? 'refused' : 'pending'}&c=${r.campaign_id}${r.accepted === false && r.reason ? `&why=${encodeURIComponent(r.reason)}` : ''}#vip-offer`);
+}
+
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -1063,3 +1078,4 @@ export async function operatorCouponAction(formData: FormData) { return guarded(
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }
 export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }
 export async function newArrivalsAction(formData: FormData) { return guarded(() => newArrivalsAction_(formData)); }
+export async function vipOfferAction(formData: FormData) { return guarded(() => vipOfferAction_(formData)); }

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { customerVipOffers } from '@/modules/products';
 import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -76,10 +77,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         GROUP BY i.id, rr.reason, rr.note ORDER BY i.purchased_at DESC LIMIT 100`, [id])).rows;
     const recs = (await db.query('SELECT * FROM public.personal_recommendations($1, $2::date, 5)', [id, asOf])).rows;
     const recEval = (await db.query('SELECT metrics, validated FROM public.recommendation_evaluations ORDER BY as_of DESC LIMIT 1')).rows[0] ?? null;
-    return { c, rfm, feedback, price, invoices, recs, recEval, suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
+    return { c, rfm, feedback, price, invoices, recs, recEval, vipOffers: await customerVipOffers(db, id), suggestions: await getCustomerSuggestions(db, id), wallet: await getWallet(db, id), loyalty: await getLoyaltyAccount(db, id), referral: await getReferralView(db, id, asOf), predictions: await getPredictions(db, id) };
   });
   if (!data) notFound();
-  const { c, rfm, feedback, price, invoices, suggestions, wallet, loyalty, referral, recs, recEval } = data;
+  const { c, rfm, feedback, price, invoices, suggestions, wallet, loyalty, referral, recs, recEval, vipOffers } = data;
   const predictions = MODEL_KEYS.flatMap((k) => (data.predictions[k] ? [data.predictions[k]] : []));
   const seg = rfm?.segment as Segment | undefined;
   const owner = claims.seller_role === 'owner';
@@ -104,6 +105,13 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         </div>
         <Link href="/" className="btn">بازگشت به داشبورد</Link>
       </header>
+
+      {vipOffers.map((o) => (
+        <p key={o.campaign_id} className="notice" role="status">
+          تخفیف ویژه VIP (تأییدشده مالک): {faInt(o.pct)}٪ روی {o.products ? o.products.join('، ') : 'همه کالاها'} تا {faDate(o.ends_at)}.
+          در «ثبت فروش» خودکار کم می‌شود؛ در فاکتور کامل، مبلغ تخفیف را خودتان وارد کنید.
+        </p>
+      ))}
 
       {!c.erased && rfm && seg && (
         <Findings id="find-h" title="این مشتری" empty="">

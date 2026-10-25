@@ -11,7 +11,7 @@ import { QuickSaleForm } from './form';
 export const dynamic = 'force-dynamic';
 
 /** A sale from the phone (0117), for stores that sell in the shop or on Instagram without shop software. */
-export default async function SellPage({ searchParams }: { searchParams: Promise<{ ok?: string; t?: string; new?: string; product?: string; consent?: string; inv?: string }> }) {
+export default async function SellPage({ searchParams }: { searchParams: Promise<{ ok?: string; t?: string; new?: string; product?: string; consent?: string; inv?: string; vip?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
@@ -29,6 +29,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {ok && (
         <p className="notice" role="status">
           فروش {ok} ثبت شد{q.t && /^\d+$/.test(q.t) ? `: ${faInt(Number(q.t))} تومان` : ''}.{q.new === '1' ? ' مشتری تازه هم ثبت شد.' : ''}
+          {q.vip && /^\d+$/.test(q.vip) ? ` تخفیف ویژه مشتریان VIP (تأییدشده مالک): ${faInt(Number(q.vip))} تومان خودکار کم شد.` : ''}
           {q.inv && /^[0-9a-f-]{36}$/.test(q.inv) && <> <Link href={`/accounting/invoices/${q.inv}`}>چاپ فاکتور</Link></>}
         </p>
       )}

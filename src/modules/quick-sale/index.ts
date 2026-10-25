@@ -12,7 +12,7 @@ export async function listSellProducts(db: PoolClient): Promise<SellProduct[]> {
     WHERE p.is_active ORDER BY coalesce(s.n, 0) DESC, p.name LIMIT 500`)).rows;
 }
 
-export interface QuickSaleResult { invoice_id: string; order_number: string; total: number; due: number; customer_id: string | null; new_customer: boolean; consent_needs_owner: boolean; reused: boolean }
+export interface QuickSaleResult { invoice_id: string; order_number: string; total: number; due: number; customer_id: string | null; new_customer: boolean; consent_needs_owner: boolean; reused: boolean; vip_discount: number }
 
 export async function quickSale(db: PoolClient, p: Record<string, unknown>): Promise<QuickSaleResult> {
   return (await db.query('SELECT public.quick_sale($1) AS r', [JSON.stringify(p)])).rows[0].r;

@@ -3,10 +3,10 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
-import { faDate, faInt } from '@/lib/format';
-import { listCategories, listProducts, newArrivalsPreview, type ProductRow } from '@/modules/products';
+import { faDate, faDec, faInt } from '@/lib/format';
+import { listCategories, listProducts, newArrivalsPreview, vipOfferResults, type ProductRow, type VipOfferRow } from '@/modules/products';
 import { REASON_LABEL } from '@/modules/action-engine';
-import { newArrivalsAction, productSaveAction } from '../actions';
+import { newArrivalsAction, productSaveAction, vipOfferAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,17 +29,99 @@ function Fields({ p, categories, adding }: { p?: ProductRow; categories: string;
   );
 }
 
+const OFFER_STATUS: Record<string, string> = {
+  pending_approval: 'منتظر تأیید شما', approved: 'فعال', running: 'فعال', completed: 'پایان‌یافته', measured: 'سنجیده‌شده', cancelled: 'ارائه نشد', rejected: 'رد شد',
+};
+const toman = (n: number | null | undefined) => (n == null ? '—' : `${faInt(Math.round(n))} تومان`);
+
+/** The estimate behind a VIP offer: both sides, the total, and the % at which it pays for itself (GR-06, GR-09). */
+function Quote({ q }: { q: NonNullable<VipOfferRow['quote']> }) {
+  return (
+    <ul className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>
+      <li>{faInt(q.messaged_customers)} مشتری ویژه پیامک می‌گیرند: اثر پیش‌بینی‌شده روی سود {toman(q.delta_messaged)} (با هزینه پیامک {toman(q.message_cost)}؛ اثر فرضی پیام {faInt(q.uplift.used_uplift_pp)} واحد درصد{q.uplift.source.startsWith('measured') ? '، سنجیده‌شده' : '، هنوز سنجیده نشده'}).</li>
+      <li>{faInt(q.unmessaged_customers)} مشتری ویژه بدون رضایت پیامک، فقط سر صندوق تخفیف می‌گیرند: از آن‌جا که پیامی نمی‌گیرند، خریدشان بیشتر نمی‌شود و تخفیف فقط هزینه است: {toman(q.delta_unmessaged)}.</li>
+      <li><strong>جمع: {toman(q.expected_delta_net_profit)}</strong>{q.break_even_pct != null ? ` · با این داده‌ها تخفیف تا حدود ${faDec(q.break_even_pct)}٪ سودآور است.` : ' · با این داده‌ها هیچ درصدی سودآور نیست.'}</li>
+    </ul>
+  );
+}
+
+/** A discount for every VIP customer (0125): the owner sets the size and approves; profit-gated on the whole offer. */
+function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: string; why?: string }; offers: VipOfferRow[]; store: string; products: ProductRow[] }) {
+  const just = offers.find((o) => o.campaign_id === sp.c);
+  return (
+    <details id="vip-offer" className="card" style={{ marginBlockEnd: 16 }} open={sp.vip ? true : undefined}>
+      <summary className="card-body"><strong>تخفیف ویژه برای همه مشتریان VIP</strong>
+        <span className="muted"> · درصد و مدت را شما تعیین و تأیید می‌کنید</span></summary>
+      <div className="card-body" style={{ paddingBlockStart: 0, display: 'grid', gap: 12 }}>
+        {sp.vip === 'pending' && just && (
+          <div className="notice" role="status">پیشنهاد آماده شد و منتظر تأیید شماست: <Link href="/today">تأیید در «امروز چه کنم؟»</Link>
+            {just.quote && <Quote q={just.quote} />}</div>
+        )}
+        {sp.vip === 'refused' && (
+          <div className="notice danger-notice" role="alert">
+            این تخفیف ارائه نشد: {sp.why === 'non_incremental_profit' || !sp.why ? 'طبق پیش‌بینی، هزینه تخفیف بیشتر از سود اضافه‌ای است که می‌آورد (قاعده: تخفیف فقط با سود خالص افزایشی مثبت).' : (REASON_LABEL[sp.why] ?? 'متن یا مخاطبان مشکل دارند.')}
+            {just?.quote && <Quote q={just.quote} />}
+          </div>
+        )}
+        <p className="muted" style={{ margin: 0 }}>
+          همه مشتریان ویژه، چه رضایت پیامک داده باشند چه نه، سر صندوق تخفیف می‌گیرند. در «ثبت فروش» تخفیف خودکار روی کالاهای مشمول کم می‌شود؛
+          در فاکتور کامل، صفحه مشتری درصد را نشان می‌دهد. به کسانی که رضایت داده‌اند پیامک هم فرستاده می‌شود.
+          ۲۰٪ مشتریان ویژه (گروه کنترل) تخفیف نمی‌گیرند تا معلوم شود تخفیف واقعاً چقدر سود آورده است.
+          پیش از تأیید، سود و زیان پیش‌بینی‌شده نشان داده می‌شود؛ تخفیفی که سود خالص اضافه نیاورد ارائه نمی‌شود.
+        </p>
+        <form action={vipOfferAction} className="sell-form" style={{ maxInlineSize: 640 }}>
+          <label>درصد تخفیف<input name="pct" inputMode="decimal" required dir="ltr" defaultValue="5" /></label>
+          <label>مدت (روز، ۱ تا ۳۰)<input name="days" inputMode="numeric" required dir="ltr" defaultValue="7" /></label>
+          <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+            <legend>روی کدام کالاها؟</legend>
+            <label className="sell-check"><input type="radio" name="scope" value="all" defaultChecked /> <span>همه کالاها</span></label>
+            <label className="sell-check"><input type="radio" name="scope" value="products" /> <span>فقط این کالاها:</span></label>
+            <div style={{ maxBlockSize: 220, overflowY: 'auto', display: 'grid', gap: 4, paddingInlineStart: 24 }}>
+              {products.map((p) => (
+                <label key={p.id} className="sell-check"><input type="checkbox" name="productIds" value={p.id} /> <span>{p.name} <span className="muted">· {faInt(p.sale_price)} تومان</span></span></label>
+              ))}
+            </div>
+          </fieldset>
+          <label>متن پیامک برای کسانی که رضایت داده‌اند (قابل ویرایش)
+            <textarea name="message" rows={3} maxLength={600} required
+              defaultValue={`مشتری ویژه گرامی، به پاس همراهی شما، ${store} برایتان تخفیف ویژه در نظر گرفته است. هنگام خرید شماره همراهتان را بگویید.`} />
+            <span className="muted">درصد و مدت را خودتان در متن بنویسید اگر خواستید؛ ادعای «فقط امروز» یا «تعداد محدود» بدون مبنای واقعی پذیرفته نمی‌شود.</span>
+          </label>
+          <button type="submit" className="btn btn-primary">محاسبه و آماده کردن برای تأیید</button>
+        </form>
+        {offers.length > 0 && (
+          <div className="table-wrap"><table>
+            <thead><tr><th scope="col">پیشنهاد</th><th scope="col">وضعیت</th><th scope="col">تا</th><th scope="col">مشمول / کنترل</th><th scope="col">استفاده</th><th scope="col">تخفیف داده‌شده</th><th scope="col">سود هر مشتری: مشمول / کنترل</th></tr></thead>
+            <tbody>{offers.map((o) => (
+              <tr key={o.campaign_id}>
+                <td className="wrap">{o.name}</td>
+                <td>{OFFER_STATUS[o.status] ?? o.status}</td>
+                <td>{o.ends_at && o.starts_at ? faDate(o.ends_at) : '—'}</td>
+                <td>{faInt(o.offered)} / {faInt(o.control)}</td>
+                <td>{faInt(o.redemptions)}</td>
+                <td>{toman(o.discount_given)}</td>
+                <td>{o.starts_at ? `${toman(o.np_per_offered)} / ${toman(o.np_per_control)}` : '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div>
+    </details>
+  );
+}
+
 /** Products (0123): the list with stock and recent sales; the owner adds and edits. Staff see it without costs. */
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string; saved?: string; arrivals?: string; why?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string; saved?: string; arrivals?: string; why?: string; vip?: string; c?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 80) || null;
   const all = sp.all === '1';
-  const { rows, categories, arrivals, store } = await withTenant(claims, async (db) => ({
+  const { rows, categories, arrivals, store, offers } = await withTenant(claims, async (db) => ({
     rows: await listProducts(db, q, all), categories: await listCategories(db), arrivals: await newArrivalsPreview(db),
     store: (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name as string,
+    offers: owner ? await vipOfferResults(db) : [] as VipOfferRow[],
   }));
   // what is in stock is what can be bought: those are ticked and named in the text (up to 3)
   const picked = arrivals.products.filter((p) => p.on_hand > 0).slice(0, 3);
@@ -90,6 +172,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           </form>
         </details>
       )}
+
+      {owner && <VipOffer sp={sp} offers={offers} store={store} products={rows.filter((p) => p.is_active && p.on_hand > 0).slice(0, 200)} />}
 
       <datalist id="cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
 

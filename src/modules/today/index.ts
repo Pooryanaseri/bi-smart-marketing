@@ -26,12 +26,14 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   const items: InboxItem[] = [];
   const camps = (await db.query(`SELECT id, name, risk FROM public.campaigns WHERE status = 'pending_approval' ORDER BY submitted_at`)).rows;
   for (const c of camps) {
-    const est = c.risk?.incentive_estimate, power = c.risk?.power;
+    // a VIP offer (0125) is judged on the whole offer, the VIPs who get it without a message included
+    const est = c.risk?.vip_offer ?? c.risk?.incentive_estimate, power = c.risk?.power, vip = c.risk?.vip_offer;
     items.push({
       kind: 'campaign', id: c.id, title: `کمپین «${c.name}» منتظر تأیید است`, link: '/#campaigns-h', decidable: true,
       expectedProfit: n(est?.expected_delta_net_profit),
       detail: [
         `آزمون ${faInt(c.risk?.audience?.treatment ?? null)} / کنترل ${faInt(c.risk?.audience?.control ?? null)} مشتری`,
+        vip ? `تخفیف ${faInt(n(vip.discount_pct))}٪ برای ${faInt(n(vip.messaged_customers))} مشتری ویژه با پیامک و ${faInt(n(vip.unmessaged_customers))} مشتری ویژه بدون پیامک (سر صندوق)` : null,
         (c.risk?.approval_triggers ?? []).length ? `دلیل تأیید انسانی: ${(c.risk.approval_triggers as string[]).map((t) => TRIGGER_LABEL[t] ?? t).join('، ')}` : null,
         power?.verdict === 'underpowered' ? `حجم نمونه کم است (کوچک‌ترین اثر قابل‌دیدن ${faDec(power.mde_pp)} واحد درصد)` : null,
       ].filter(Boolean).join(' · '),

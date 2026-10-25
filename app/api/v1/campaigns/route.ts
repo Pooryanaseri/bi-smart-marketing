@@ -1,6 +1,6 @@
 import { api, ApiError, num, str, withStatus } from '@/lib/api';
 
-const OBJECTIVES = new Set(['winback', 'retention', 'cross_sell', 'clearance', 'onboarding', 'replenishment', 'cart_recovery', 'inquiry_conversion']);
+const OBJECTIVES = new Set(['winback', 'retention', 'cross_sell', 'clearance', 'onboarding', 'replenishment', 'cart_recovery', 'inquiry_conversion', 'new_arrivals']);
 
 // Messages go by SMS only: no email sender exists, so an email campaign would fail at send time.
 const smsOnly = (channel: string | null) => {

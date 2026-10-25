@@ -28,7 +28,7 @@ import { inviteMember, setMemberStatus } from '@/modules/team';
 import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
-import { saveProduct } from '@/modules/products';
+import { newArrivalsCampaign, saveProduct } from '@/modules/products';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
@@ -943,6 +943,19 @@ async function productSaveAction_(formData: FormData) {
   redirect(`/products?saved=${saved}${formData.get('q') ? `&q=${encodeURIComponent(String(formData.get('q')))}` : ''}`);
 }
 
+/** New arrivals for VIP customers first (0124): prepared by owner or staff, sent only after the owner approves. */
+async function newArrivalsAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const ids = formData.getAll('productIds').map(String).filter((x) => UUID_RE.test(x)).slice(0, 10);
+  const message = String(formData.get('message') ?? '').trim();
+  if (ids.length === 0) throw new Error('دست‌کم یک کالای تازه را انتخاب کنید.');
+  const r = await withTenant(claims, (db) => newArrivalsCampaign(db, ids, message));
+  if (r.accepted === false) redirect(`/products?arrivals=refused&why=${encodeURIComponent(r.reason ?? '')}`);
+  revalidatePath('/today');
+  redirect('/products?arrivals=pending');
+}
+
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -1049,3 +1062,4 @@ export async function operatorDurationAction(formData: FormData) { return guarde
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }
 export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }
+export async function newArrivalsAction(formData: FormData) { return guarded(() => newArrivalsAction_(formData)); }

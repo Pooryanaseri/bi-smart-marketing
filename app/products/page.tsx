@@ -4,8 +4,9 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
-import { listCategories, listProducts, type ProductRow } from '@/modules/products';
-import { productSaveAction } from '../actions';
+import { listCategories, listProducts, newArrivalsPreview, type ProductRow } from '@/modules/products';
+import { REASON_LABEL } from '@/modules/action-engine';
+import { newArrivalsAction, productSaveAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,14 +30,19 @@ function Fields({ p, categories, adding }: { p?: ProductRow; categories: string;
 }
 
 /** Products (0123): the list with stock and recent sales; the owner adds and edits. Staff see it without costs. */
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string; saved?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string; saved?: string; arrivals?: string; why?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 80) || null;
   const all = sp.all === '1';
-  const { rows, categories } = await withTenant(claims, async (db) => ({ rows: await listProducts(db, q, all), categories: await listCategories(db) }));
+  const { rows, categories, arrivals, store } = await withTenant(claims, async (db) => ({
+    rows: await listProducts(db, q, all), categories: await listCategories(db), arrivals: await newArrivalsPreview(db),
+    store: (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name as string,
+  }));
+  // what is in stock is what can be bought: those are ticked and named in the text (up to 3)
+  const picked = arrivals.products.filter((p) => p.on_hand > 0).slice(0, 3);
   const low = rows.filter((p) => p.is_active && p.reorder_point != null && p.on_hand <= p.reorder_point).length;
   const noCost = owner ? rows.filter((p) => p.is_active && !(Number(p.cost_price) > 0)).length : 0;
 
@@ -49,6 +55,41 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
       {sp.saved && <p className="notice" role="status">کالا ذخیره شد.</p>}
       {noCost > 0 && <p className="notice danger-notice">{faInt(noCost)} کالای فعال قیمت خرید ندارد؛ بدون آن سود و هیچ پیشنهاد تخفیفی حساب نمی‌شود.</p>}
+
+      {sp.arrivals === 'pending' && (
+        <p className="notice" role="status">پیام کالاهای تازه آماده شد و منتظر تأیید مالک است. {owner ? <Link href="/today">تأیید و ارسال در «امروز چه کنم؟»</Link> : 'مالک فروشگاه در «امروز چه کنم؟» آن را می‌بیند.'}</p>
+      )}
+      {sp.arrivals === 'refused' && <p className="notice danger-notice" role="alert">پیام آماده نشد: {REASON_LABEL[sp.why ?? ''] ?? 'متن یا مخاطبان مشکل دارند.'}</p>}
+
+      {arrivals.products.length > 0 && (
+        <details className="card" style={{ marginBlockEnd: 16 }} open={sp.arrivals ? true : undefined}>
+          <summary className="card-body"><strong>خبر کالاهای تازه به مشتریان ویژه (VIP)</strong>
+            <span className="muted"> · {faInt(arrivals.products.length)} کالای ۳۰ روز اخیر · {faInt(arrivals.vip_reachable)} مشتری ویژه با رضایت پیامک</span></summary>
+          <form action={newArrivalsAction} className="card-body sell-form" style={{ paddingBlockStart: 0, maxInlineSize: 640 }}>
+            <p className="muted" style={{ margin: 0 }}>
+              مشتریان ویژه پیش از دیگران از کالاهای تازه خبردار می‌شوند. پیام فقط بعد از تأیید مالک فرستاده می‌شود؛ فقط به کسانی که رضایت پیامک داده‌اند؛
+              با رعایت سقف پیام روزانه و ساعت سکوت؛ و ۲۰٪ مشتریان ویژه (گروه کنترل) پیام نمی‌گیرند تا اثر واقعی آن روی فروش سنجیده شود.
+              ادعای «محدود» یا «فقط امروز» بدون مبنای واقعی پذیرفته نمی‌شود.
+            </p>
+            <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+              <legend>کدام کالاها؟ (حداکثر ۱۰)</legend>
+              {arrivals.products.map((p) => (
+                <label key={p.id} className="sell-check">
+                  <input type="checkbox" name="productIds" value={p.id} defaultChecked={picked.some((x) => x.id === p.id)} />
+                  <span>{p.name} <span className="muted">· موجودی {faInt(p.on_hand)} · {faDate(p.created_at)}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            <label>متن پیام (قابل ویرایش)
+              <textarea name="message" rows={4} maxLength={600} required
+                defaultValue={`مشتری ویژه گرامی، کالاهای تازه ${store} رسید: ${(picked.length ? picked : arrivals.products.slice(0, 1)).map((p) => p.name).join('، ')}. پیش از دیگران به شما خبر می‌دهیم.`} />
+              <span className="muted">اگر کالاها را عوض کردید، نامشان را در متن هم درست کنید.</span>
+            </label>
+            {arrivals.vip_reachable === 0 && <p className="notice" style={{ margin: 0 }}>هنوز مشتری ویژه‌ای با رضایت پیامک نیست؛ پیام آماده می‌شود ولی کسی آن را نمی‌گیرد.</p>}
+            <button type="submit" className="btn btn-primary">آماده کردن پیام برای تأیید مالک</button>
+          </form>
+        </details>
+      )}
 
       <datalist id="cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
 

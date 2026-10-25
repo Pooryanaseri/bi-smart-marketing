@@ -16,3 +16,13 @@ export async function listCategories(db: PoolClient): Promise<string[]> {
 export async function saveProduct(db: PoolClient, id: string | null, p: Record<string, unknown>): Promise<string> {
   return (await db.query('SELECT public.product_save($1, $2) AS id', [id, JSON.stringify(p)])).rows[0].id;
 }
+
+/** New arrivals for VIP customers first (0124): the products of the last 30 days, and the VIPs who can get an SMS. */
+export interface ArrivalsPreview { products: { id: string; name: string; created_at: string; on_hand: number }[]; vip: number; vip_reachable: number }
+export async function newArrivalsPreview(db: PoolClient): Promise<ArrivalsPreview> {
+  return (await db.query('SELECT public.new_arrivals_preview() AS p')).rows[0].p;
+}
+export async function newArrivalsCampaign(db: PoolClient, productIds: string[], message: string) {
+  return (await db.query('SELECT public.new_arrivals_campaign($1, $2) AS r', [productIds, message])).rows[0].r as
+    { campaign_id: string; accepted?: boolean; reason?: string; status: string };
+}

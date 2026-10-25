@@ -202,7 +202,7 @@ export const STATUS_META: Record<CampaignStatus, { label: string; tone: string }
 
 export const OBJECTIVE_LABEL: Record<string, string> = {
   winback: 'بازگرداندن مشتری', cross_sell: 'فروش مکمل', clearance: 'تخلیه موجودی',
-  retention: 'نگهداشت', onboarding: 'خوشامد', replenishment: 'یادآوری خرید دوباره', cart_recovery: 'یادآوری سبد خرید', inquiry_conversion: 'پیگیری استعلام',
+  retention: 'نگهداشت', onboarding: 'خوشامد', replenishment: 'یادآوری خرید دوباره', cart_recovery: 'یادآوری سبد خرید', inquiry_conversion: 'پیگیری استعلام', new_arrivals: 'کالای تازه برای مشتریان ویژه',
 };
 
 export const CHANNEL_LABEL: Record<string, string> = { sms: 'پیامک', email: 'ایمیل', push: 'اعلان' };
@@ -234,4 +234,5 @@ export const TRIGGER_LABEL: Record<string, string> = {
   bulk_audience: 'ارسال انبوه', sensitive_content: 'محتوای حساس',
   unproven_uplift: 'اثر تخفیف هنوز با کمپین سنجیده‌شده اثبات نشده',
   deadline_claim: 'متن پیام مهلت دارد (به رویداد تقویم وصل است)',
+  owner_review: 'کالای تازه برای مشتریان ویژه: همیشه با تأیید مالک',
 };

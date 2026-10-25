@@ -234,5 +234,5 @@ export const TRIGGER_LABEL: Record<string, string> = {
   bulk_audience: 'ارسال انبوه', sensitive_content: 'محتوای حساس',
   unproven_uplift: 'اثر تخفیف هنوز با کمپین سنجیده‌شده اثبات نشده',
   deadline_claim: 'متن پیام مهلت دارد (به رویداد تقویم وصل است)',
-  owner_review: 'کالای تازه برای مشتریان ویژه: همیشه با تأیید مالک',
+  owner_review: 'همیشه با تأیید مالک (کالای تازه برای مشتریان ویژه، پیام بازگشت از «پول خوابیده»)',
 };

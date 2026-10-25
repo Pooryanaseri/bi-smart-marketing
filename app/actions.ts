@@ -29,6 +29,7 @@ import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority,
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
+import { prepareWinback } from '@/modules/money';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
@@ -972,6 +973,18 @@ async function vipOfferAction_(formData: FormData) {
   redirect(`/products?vip=${r.accepted === false ? 'refused' : 'pending'}&c=${r.campaign_id}${r.duplicate ? '&dup=1' : ''}${r.accepted === false && r.reason ? `&why=${encodeURIComponent(r.reason)}` : ''}#vip-offer`);
 }
 
+/** «برگردانش» on «پول خوابیده»: a win-back campaign for the customers drifting away, waiting for the owner's approval. */
+async function winbackAction_() {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const r = await withTenant(claims, async (db) => {
+    const store = (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? 'فروشگاه';
+    return prepareWinback(db, store);
+  });
+  revalidatePath('/');
+  redirect(`/?done=${r.duplicate ? 'winback_waiting' : 'winback_ready'}#dec-h`);
+}
+
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -1080,3 +1093,4 @@ export async function invoiceHeaderAction(formData: FormData) { return guarded((
 export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }
 export async function newArrivalsAction(formData: FormData) { return guarded(() => newArrivalsAction_(formData)); }
 export async function vipOfferAction(formData: FormData) { return guarded(() => vipOfferAction_(formData)); }
+export async function winbackAction() { return guarded(() => winbackAction_()); }

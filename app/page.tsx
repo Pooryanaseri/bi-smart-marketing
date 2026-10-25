@@ -6,6 +6,8 @@ import { faDate, faInt, faTomanCompact } from '@/lib/format';
 import { getDataQuality } from '@/modules/ingestion';
 import { getSalesSummary } from '@/modules/profitability';
 import { getInbox } from '@/modules/today';
+import { getMoneyOnTable } from '@/modules/money';
+import { MoneyCard } from './money-card';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
 import { Inbox } from './inbox';
 import { Delta } from './sales-section';
@@ -18,16 +20,23 @@ export const dynamic = 'force-dynamic';
  * Home («امروز»): what the owner needs every day, on one page — this week's sales and net profit, then every decision
  * and alert. Everything the dashboard showed is in the store report (/report); customers in /customers.
  */
-export default async function HomePage() {
+const DONE: Record<string, string> = {
+  winback_ready: 'پیام بازگشت آماده شد و پایین همین صفحه منتظر تأیید شماست. تا تأیید نکنید چیزی فرستاده نمی‌شود.',
+  winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
+};
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) return <SignedOut />;
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
+  const { done } = await searchParams;
   const data = await withTenant(claims, async (db) => ({
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getSalesSummary(db, asOf, 7),
     items: await getInbox(db, asOf),
     quality: await getDataQuality(db),
+    money: await getMoneyOnTable(db, asOf, owner),
   }));
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -48,6 +57,7 @@ export default async function HomePage() {
         </div>
       </header>
 
+      {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <QualityNotice q={data.quality} />
 
       <section className="kpis home-kpis" aria-label="این هفته">
@@ -67,6 +77,8 @@ export default async function HomePage() {
           <div className="kpi-note">{waiting ? 'پایین همین صفحه' : 'کاری منتظر نیست'}</div>
         </div>
       </section>
+
+      <MoneyCard m={data.money} />
 
       <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link} />
 

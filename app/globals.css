@@ -634,3 +634,13 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .kpi-tile.judged-good { box-shadow: inset 0 3px 0 var(--success); }
 .kpi-tile.judged-bad { box-shadow: inset 0 3px 0 var(--danger); }
 .group-verdict { font-weight: 600; color: var(--text); }
+
+/* «پول خوابیده»: the big number first */
+.money-card { margin-block: 16px; background: linear-gradient(160deg, var(--warning-soft, #fff7e6), var(--surface) 60%); border-color: var(--warning, #d97706); }
+.money-head h2 { margin: 0; font-size: 15px; color: var(--text-2); }
+.money-total { font-family: var(--font-display); font-size: 34px; font-weight: 800; color: var(--warning, #b45309); line-height: 1.4; }
+.money-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.money-list li { border-block-start: 1px solid var(--border); padding-block-start: 10px; }
+.money-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.money-amount { font-weight: 700; white-space: nowrap; }
+.money-back { margin: 14px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--success-soft, #ecfdf3); line-height: 1.8; }

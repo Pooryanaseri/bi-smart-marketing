@@ -20,6 +20,7 @@
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
     "db:login-roles": "node --env-file-if-exists=.env.local scripts/db-login-roles.mjs",
     "users:add": "node --env-file-if-exists=.env.local scripts/users-add.mjs",
+    "operator:add": "node --env-file-if-exists=.env.local scripts/operator-add.mjs",
     "pilot:report": "node --env-file-if-exists=.env.local scripts/pilot-report.mjs",
     "ops:load-test": "node --env-file-if-exists=.env.local scripts/load-test.mjs",
     "ops:restore-check": "node --env-file-if-exists=.env.local scripts/restore-check.mjs",

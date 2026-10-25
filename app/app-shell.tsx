@@ -97,7 +97,7 @@ function navFor(folded: string[]) {
 
 const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
 
-function Nav({ path, isOwner, folded }: { path: string; isOwner: boolean; folded: string[] }) {
+function Nav({ path, isOwner, folded, isOperator = false }: { path: string; isOwner: boolean; folded: string[]; isOperator?: boolean }) {
   return (
     <nav aria-label="منوی اصلی" className="nav">
       {navFor(folded).map((g) => {
@@ -118,6 +118,11 @@ function Nav({ path, isOwner, folded }: { path: string; isOwner: boolean; folded
           <div key={g.title} className="nav-group"><div className="nav-title">{g.title}</div>{links}</div>
         );
       })}
+      {isOperator && (
+        <div className="nav-group"><div className="nav-title">سرویس</div>
+          <Link href="/admin" className={`nav-link${isActive(path, '/admin') ? ' active' : ''}`}><Icon name="settings" /><span>مدیریت سرویس</span></Link>
+        </div>
+      )}
       <form action="/api/logout" method="post" className="nav-logout">
         <button type="submit" className="nav-link"><Icon name="logout" /><span>خروج</span></button>
       </form>
@@ -169,8 +174,8 @@ function SetupCard({ steps }: { steps: SetupStep[] }) {
   );
 }
 
-export function AppShell({ storeName, isOwner, folded, askProfile, billing, setup, notice, children }: {
-  storeName: string; isOwner: boolean; folded: string[]; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; notice?: ReactNode; children: ReactNode;
+export function AppShell({ storeName, isOwner, folded, askProfile, billing, setup, isOperator = false, notice, children }: {
+  storeName: string; isOwner: boolean; folded: string[]; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
@@ -187,7 +192,7 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
     <div className="app">
       <aside className="sidebar">
         <Brand storeName={storeName} />
-        <Nav path={path} isOwner={isOwner} folded={folded} />
+        <Nav path={path} isOwner={isOwner} folded={folded} isOperator={isOperator} />
       </aside>
       <header className="appbar">
         <Brand storeName={storeName} />
@@ -202,7 +207,7 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
         </div>
-        <Nav path={path} isOwner={isOwner} folded={folded} />
+        <Nav path={path} isOwner={isOwner} folded={folded} isOperator={isOperator} />
       </div>
       <div className="app-main">
         {notice}

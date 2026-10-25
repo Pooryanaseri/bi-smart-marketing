@@ -543,3 +543,9 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .sell-submit { min-block-size: 52px; font-size: 17px; }
 .sell-new { margin-block-start: 20px; max-inline-size: 560px; }
 .sell-new summary { cursor: pointer; }
+
+/* subscription lengths (0119) */
+.billing-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.billing-option { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 14px; display: grid; gap: 6px; justify-items: start; }
+.billing-months { font-weight: 700; }
+.billing-price { font-size: 20px; font-weight: 800; }

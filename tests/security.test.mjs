@@ -108,10 +108,14 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // the owner's team (0115): the claimed owner of the claimed store only; reads local_users, which no app role may
     'team_members()', 'team_invite(text,text)', 'team_set_status(uuid,text)',
     // signup (0116): before any claim, app_public_actions only, the same limits as the login
-    'local_signup_request(text,text,text,text,text)',
+    'local_signup_request(text,text,text,text,text)', 'local_signup_request_v2(text,text,text,text,text,text)',
     // the gateway's return (0116): no session; the payment is found by the gateway's ticket and confirmed only after
     // the server verified that amount with the gateway; app_public_actions only
-    'billing_payment_by_authority(text)', 'billing_confirm(text,text,boolean)'];
+    'billing_payment_by_authority(text)', 'billing_confirm(text,text,boolean)',
+    // the app's operator (0119): global price list, discount codes and a cross-store billing overview, behind
+    // platform_operators (app.is_operator); billing_price reads the codes, which no app role may
+    'app.is_operator()', 'app.billing_price(text,integer,text)', 'operator_billing_state()', 'operator_set_plan(text,text,bigint,boolean)',
+    'operator_set_duration(integer,numeric,boolean)', 'operator_save_coupon(text,numeric,integer,timestamp with time zone,integer[],boolean,text)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

@@ -91,17 +91,18 @@ test('billing: price from the plan, one attempt per key, owner only, paid only t
     const owner = ownerClaims(v);
     const start = (key, months = 3) => as('authenticated', owner, () => q1('SELECT public.billing_start($1, $2, $3, $4) AS r', ['standard', months, 'sandbox', key]));
     // not on sale until the operator prices it
-    await as('authenticated', owner, () => expectSqlError(db, 'SELECT public.billing_start($1, $2, $3, $4)', ['standard', 1, 'sandbox', 'key-00001'], '22023'));
+    await db.query("UPDATE public.billing_plans SET active = false WHERE key = 'standard'");
+    await as('authenticated', owner, () => expectSqlError(db, 'SELECT public.billing_start($1, $2, $3, $4)', ['standard', 3, 'sandbox', 'key-00001'], '22023'));
     await db.query("UPDATE public.billing_plans SET monthly_toman = 490000, active = true WHERE key = 'standard'");
     const a = (await start('key-00001')).r;
     assert.equal(Number(a.amount_rial), 490000 * 3 * 10);
     assert.equal((await start('key-00001')).r.id, a.id);                       // a double click
     await as('authenticated', owner, () => expectSqlError(db, 'SELECT public.billing_start($1, $2, $3, $4)', ['standard', 2, 'sandbox', 'key-00002'], '22023'));
     await as('authenticated', { ...owner, seller_role: undefined, sub: '00000000-0000-0000-0000-0000000000aa' },
-      () => expectSqlError(db, 'SELECT public.billing_start($1, $2, $3, $4)', ['standard', 1, 'sandbox', 'key-00003'], '42501'));
+      () => expectSqlError(db, 'SELECT public.billing_start($1, $2, $3, $4)', ['standard', 3, 'sandbox', 'key-00003'], '42501'));
     await as('authenticated', owner, () => q1('SELECT public.billing_set_authority($1, $2)', [a.id, 'sandbox_aaaaaaaaaaaa']));
     // the gateway said no: failed, nothing extended
-    const b = (await start('key-00004', 1)).r;
+    const b = (await start('key-00004', 6)).r;
     await as('authenticated', owner, () => q1('SELECT public.billing_set_authority($1, $2)', [b.id, 'sandbox_bbbbbbbbbbbb']));
     assert.equal((await pub('SELECT public.billing_confirm($1, $2, $3) AS r', ['sandbox_bbbbbbbbbbbb', null, false])).r.status, 'failed');
     assert.equal((await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [owner.seller_id])).paid_until, null);
@@ -138,5 +139,48 @@ test('after the trial: 7 days of grace, then the worker skips the store; operato
     assert.equal(await listed(), false);
     const seeded = (await q1("SELECT id FROM public.sellers WHERE id NOT IN (SELECT seller_id FROM public.subscriptions) LIMIT 1")).id;
     assert.equal((await q1('SELECT app.subscription_state($1) AS s', [seeded])).s.state, 'unmanaged');
+  });
+});
+
+test('pricing (0119): the operator sets the price, a discount per length and codes; the store pays what billing_quote shows', async () => {
+  await txn(async () => {
+    const v = await signUp('price@test.ir', 'عطر‌فروشی');
+    const owner = ownerClaims(v);
+    const opUser = (await q1("INSERT INTO public.local_users (email) VALUES ('op@test.ir') RETURNING id")).id;
+    await db.query("INSERT INTO public.seller_members (seller_id, user_id, role, status) VALUES ($1, $2, 'owner', 'active')", [owner.seller_id, opUser]);
+    const op = { ...owner, sub: opUser };
+    // a store owner is not the operator
+    await as('authenticated', owner, () => expectSqlError(db, "SELECT public.operator_set_plan('standard', 'x', 100, true)", [], '42501'));
+    await as('authenticated', owner, () => expectSqlError(db, 'SELECT public.operator_billing_state()', [], '42501'));
+    await db.query('INSERT INTO public.platform_operators (user_id) VALUES ($1)', [opUser]);
+    await as('authenticated', op, async () => {
+      await db.query("SELECT public.operator_set_plan('standard', 'اشتراک کامل', 500000, true)");
+      await db.query('SELECT public.operator_set_duration(12, 20, true)');
+      await db.query('SELECT public.operator_set_duration(3, 0, false)');
+      await db.query("SELECT public.operator_save_coupon('WELCOME10', 10, 1, NULL, '{6,12}', true, 'آزمون')");
+      await expectSqlError(db, "SELECT public.operator_save_coupon('x', 10, NULL, NULL, '{}', true, '')", [], '23514');
+      await expectSqlError(db, 'SELECT public.operator_set_duration(1, 0, true)', [], '22023');
+    });
+    assert.equal((await q1("SELECT count(*)::int AS n FROM public.operator_audit WHERE user_id = $1", [opUser])).n, 4);
+    const quote = (m, code = null) => as('authenticated', owner, async () => (await q1('SELECT public.billing_quote($1, $2, $3) AS q', ['standard', m, code])).q);
+    // 12 months: 500,000 x 12 = 6,000,000 toman; 20% off; then 10% with the code
+    assert.deepEqual([Number((await quote(12)).list_rial), Number((await quote(12)).amount_rial)], [60_000_000, 48_000_000]);
+    assert.equal(Number((await quote(12, 'welcome10')).amount_rial), 43_200_000);
+    assert.equal((await quote(3)).reason, 'months');                         // off sale
+    assert.equal((await quote(6, 'NOPE1234')).reason, 'coupon');
+    // a code counts once paid; its cap of 1 then closes it
+    const p = await as('authenticated', owner, async () => (await q1("SELECT public.billing_start('standard', 12, 'sandbox', 'key-c0001', 'WELCOME10') AS r")).r);
+    assert.equal(Number(p.amount_rial), 43_200_000);
+    const row = await q1('SELECT list_amount_rial, duration_discount_pct::int AS d, coupon_code, coupon_percent::int AS c FROM public.billing_payments WHERE id = $1', [p.id]);
+    assert.deepEqual([Number(row.list_amount_rial), row.d, row.coupon_code, row.c], [60_000_000, 20, 'WELCOME10', 10]);
+    assert.equal((await q1("SELECT redeemed FROM public.billing_coupons WHERE code = 'WELCOME10'")).redeemed, 0);
+    await as('authenticated', owner, () => q1('SELECT public.billing_set_authority($1, $2)', [p.id, 'sandbox_cccccccccccc']));
+    await pub('SELECT public.billing_confirm($1, $2, $3)', ['sandbox_cccccccccccc', 'REF-9', true]);
+    assert.equal((await q1("SELECT redeemed FROM public.billing_coupons WHERE code = 'WELCOME10'")).redeemed, 1);
+    assert.equal((await quote(12, 'WELCOME10')).reason, 'coupon');
+    await as('authenticated', owner, () => expectSqlError(db, "SELECT public.billing_start('standard', 12, 'sandbox', 'key-c0002', 'WELCOME10')", [], '22023'));
+    const st = await as('authenticated', op, async () => (await q1('SELECT public.operator_billing_state() AS s')).s);
+    assert.equal(st.payments[0].coupon_code, 'WELCOME10');
+    assert.ok(Number(st.paid_30d_rial) >= 43_200_000);
   });
 });

@@ -33,9 +33,12 @@ export function envChecks(env, { web = true, worker = true } = {}) {
     if (env.AUTH_PROVIDER === 'local') {
       // the local email login (0115): our own codes and sessions, the email through the host's SMTP
       secret('JWT_SECRET', 'امضای نشست‌های ورود ایمیلی');
-      add(isUrl(env.SMTP_URL, ['smtps:', 'smtp:']), 'SMTP_URL (فرستادن کد ورود)',
-        'از میزبان ایمیل بگیرید: smtps://USER:PASS@mail.example.ir:465 (یا smtp://…:587 با STARTTLS)');
-      add(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.MAIL_FROM ?? ''), 'MAIL_FROM (فرستنده ایمیل کد)', 'مثلاً no-reply@example.ir، از دامنه‌ای که SMTP اجازه‌اش را دارد');
+      // the code goes by SMS to a mobile number and by email to an email (0120): at least one way must work
+      const sms = has(env.SMS_PROVIDER) && env.SMS_PROVIDER !== 'sandbox';
+      const mail = isUrl(env.SMTP_URL, ['smtps:', 'smtp:']) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.MAIL_FROM ?? '');
+      add(sms || mail, 'راهی برای فرستادن کد ورود (پنل پیامک یا SMTP)', 'SMS_PROVIDER واقعی (کاوه‌نگار یا http)، و/یا SMTP_URL و MAIL_FROM');
+      add(sms, 'کد ورود با پیامک (ورود با شماره همراه)', 'SMS_PROVIDER و کلید پنل را در وب هم بگذارید؛ ترجیحاً خط خدماتی SMS_SERVICE_SENDER', false);
+      add(mail, 'کد ورود با ایمیل (ورود با ایمیل)', 'SMTP_URL (smtps://USER:PASS@mail.example.ir:465) و MAIL_FROM', false);
     } else {
       add(isUrl(env.SUPABASE_URL, ['https:']) && has(env.SUPABASE_ANON_KEY), 'SUPABASE_URL و SUPABASE_ANON_KEY (ورود با کد ایمیلی)',
         'Supabase → Project Settings → API؛ یا روی میزبان ایرانی AUTH_PROVIDER=local (docs/deploy.md راه ج)');

@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { guarded } from '@/lib/flash';
 import { cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
-import { authProvider } from '@/lib/local-auth.mjs';
+import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
 import { requestLocalCode, requestSignup, signupEnabled, verifyLocalCode } from '@/lib/local-session';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
@@ -18,35 +18,41 @@ function config() {
   return cfg;
 }
 
-/** Signup (0116): store name + email -> the same code step as the login; the store exists once the code is proven. */
+/** Signup (0116, 0120): store name + mobile and/or email -> the same code step as the login; the store exists once the code is proven. */
 async function signupAction_(formData: FormData) {
   if (!signupEnabled()) redirect('/login');
-  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const rawPhone = String(formData.get('phone') ?? '').trim(), rawEmail = String(formData.get('email') ?? '').trim();
+  const phone = rawPhone ? loginIdentifier(rawPhone) : null, email = rawEmail ? loginIdentifier(rawEmail) : null;
   const store = String(formData.get('store') ?? '').trim().replace(/\s+/g, ' ');
-  if (!EMAIL_RE.test(email)) redirect('/signup?error=email');
+  if (!rawPhone && !rawEmail) redirect('/signup?error=contact');
+  if (rawPhone && phone?.kind !== 'phone') redirect('/signup?error=phone');
+  if (rawEmail && email?.kind !== 'email') redirect('/signup?error=email');
   if (store.length < 2 || store.length > 80) redirect('/signup?error=store');
   if (formData.get('terms') !== 'yes') redirect('/signup?error=terms');
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
-  const r = await requestSignup(email, store, ip);
+  const { r, to } = await requestSignup(phone?.value ?? null, email?.value ?? null, store, ip);
   if (r === 'rate') redirect('/signup?error=rate');
   if (r === 'unavailable') redirect('/signup?error=unavailable');
-  (await cookies()).set(LOGIN_EMAIL_COOKIE, email, cookieOptions(15 * 60));
+  (await cookies()).set(LOGIN_EMAIL_COOKIE, to, cookieOptions(15 * 60));
   redirect('/login?step=code');
 }
 
-/** Step 1: email -> one-time code. The same answer for known and unknown emails. */
+/** Step 1: email or mobile (local login, 0120) -> one-time code. The same answer for known and unknown ones. */
 async function requestCodeAction_(formData: FormData) {
-  const email = String(formData.get('email') ?? '').trim().toLowerCase();
-  if (!EMAIL_RE.test(email)) redirect('/login?error=email');
+  const raw = String(formData.get('email') ?? '');
   if (authProvider() === 'local') {
+    const id = loginIdentifier(raw);
+    if (!id) redirect('/login?error=identifier');
     // the first address in x-forwarded-for is the client's (the host's proxy adds it); only for the rate limit, hashed
     const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
-    const r = await requestLocalCode(email, ip);
+    const r = await requestLocalCode(id.value, ip);
     if (r === 'rate') redirect('/login?error=rate');
     if (r === 'unavailable') redirect('/login?error=unavailable');
-    (await cookies()).set(LOGIN_EMAIL_COOKIE, email, cookieOptions(15 * 60));
+    (await cookies()).set(LOGIN_EMAIL_COOKIE, id.value, cookieOptions(15 * 60));
     redirect('/login?step=code');
   }
+  const email = raw.trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) redirect('/login?error=email');
   const r = await sendCode(config(), email);
   if (r.rateLimited) redirect('/login?error=rate');
   if (!r.ok) redirect('/login?error=unavailable');

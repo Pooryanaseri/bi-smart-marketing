@@ -20,14 +20,14 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null } | null> {
+async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean } | null> {
   const claims = await getSessionClaims();
   if (!claims) return null;
   try {
     // the menu follows the kind of store (0093): pages it rarely needs fold into «پیشرفته»
     // the subscription (0116) and, for a store that signed up, the first steps until they are done
     const r = await withTenant(claims, async (db) => (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
-        app.subscription_state(s.id) AS sub,
+        app.subscription_state(s.id) AS sub, app.is_operator() AS operator,
         EXISTS (SELECT 1 FROM public.products) AS has_products,
         EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices
       FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0]);
@@ -42,6 +42,7 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: s
       storeName: r.name, isOwner, folded: foldedPages(r.profile).map((f) => f.href), hasProfile: r.profile != null,
       billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
+      isOperator: r.operator === true,
     };
   } catch {
     return null;                                             // the page itself reports a database problem
@@ -60,7 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

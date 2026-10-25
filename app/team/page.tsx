@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate } from '@/lib/format';
-import { authProvider } from '@/lib/local-auth.mjs';
+import { authProvider, displayIdentifier } from '@/lib/local-auth.mjs';
 import { listTeam, ROLE_FA } from '@/modules/team';
 import { inviteMemberAction, memberStatusAction } from '../actions';
 
@@ -35,11 +35,11 @@ export default async function TeamPage() {
             <div className="section-head"><h2 id="add-h">افزودن عضو</h2></div>
             <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
               <p className="muted" style={{ margin: 0 }}>
-                ایمیل را وارد کنید. آن شخص در صفحه ورود همین ایمیل را می‌زند و با کدی که به ایمیلش می‌رسد وارد می‌شود. رمز عبوری در کار نیست.
+                شماره همراه یا ایمیل را وارد کنید. آن شخص در صفحه ورود همان را می‌زند و با کدی که پیامک یا ایمیل می‌شود وارد می‌شود. رمز عبوری در کار نیست.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
               </p>
               <form action={inviteMemberAction} className="inline-form">
-                <input type="email" name="email" required maxLength={254} placeholder="name@example.ir" aria-label="ایمیل" dir="ltr" />
+                <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
                 <select name="role" defaultValue="staff" aria-label="نقش">
                   <option value="staff">کارمند</option>
                   <option value="owner">مالک</option>
@@ -52,10 +52,10 @@ export default async function TeamPage() {
           <section className="section" aria-labelledby="list-h">
             <div className="section-head"><h2 id="list-h">اعضا</h2></div>
             <div className="card"><div className="table-wrap"><table>
-              <thead><tr><th scope="col">ایمیل</th><th scope="col">نقش</th><th scope="col">وضعیت</th><th scope="col">از</th><th scope="col" /></tr></thead>
+              <thead><tr><th scope="col">شماره یا ایمیل</th><th scope="col">نقش</th><th scope="col">وضعیت</th><th scope="col">از</th><th scope="col" /></tr></thead>
               <tbody>{team.map((m) => (
                 <tr key={m.user_id}>
-                  <td>{m.email ? <bdi dir="ltr">{m.email}</bdi> : <span className="muted">ایمیل ورود ثبت نشده (با «افزودن» ایمیلش را بدهید)</span>}{m.is_me && <span className="muted"> (شما)</span>}</td>
+                  <td>{m.email ? <bdi dir="ltr">{displayIdentifier(m.email)}</bdi> : <span className="muted">شماره یا ایمیل ورود ثبت نشده (با «افزودن» بدهید)</span>}{m.is_me && <span className="muted"> (شما)</span>}</td>
                   <td>{ROLE_FA[m.role] ?? m.role}</td>
                   <td>{m.status === 'active' ? 'فعال' : 'بدون دسترسی'}</td>
                   <td>{faDate(m.created_at)}</td>

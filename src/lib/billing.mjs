@@ -5,8 +5,8 @@
 //   BILLING_GATEWAY=sandbox   (development: the "payment" succeeds at once)
 import { randomBytes } from 'node:crypto';
 
-/** Months on sale and their Persian labels (the database accepts the same three). */
-export const MONTHS = [1, 3, 12];
+/** Subscription lengths on sale (the database accepts the same three, 0119). */
+export const MONTHS = [3, 6, 12];
 
 /** Which gateway, or null (billing off). The sandbox is refused in production. */
 export function gatewayName(env = process.env) {

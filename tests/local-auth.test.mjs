@@ -105,14 +105,18 @@ test('helpers: provider choice, 6-digit codes, keyed hashes, tokens only with a 
 });
 
 test('users:add arguments and deploy-check for the local login', () => {
-  assert.deepEqual(parseArgs(['--email', 'Owner@Shop.ir', '--new-seller', 'فروشگاه']), { email: 'owner@shop.ir', role: 'owner', seller: undefined, newSeller: 'فروشگاه' });
+  assert.deepEqual(parseArgs(['--email', 'Owner@Shop.ir', '--new-seller', 'فروشگاه']), { email: 'owner@shop.ir', phone: undefined, role: 'owner', seller: undefined, newSeller: 'فروشگاه' });
+  assert.equal(parseArgs(['--phone', '۰۹۱۲۱۲۳۴۵۶۷', '--new-seller', 'ف']).phone, '+989121234567');
+  assert.match(parseArgs(['--phone', '123', '--new-seller', 'ف']).error, /mobile/);
   assert.match(parseArgs(['--email', 'a@b.ir']).error, /exactly one/);
   assert.match(parseArgs(['--email', 'a@b.ir', '--seller', 'x']).error, /uuid/);
   assert.match(parseArgs(['--email', 'a@b.ir', '--seller', A, '--role', 'admin']).error, /role/);
   const texts = (env) => envChecks(env, { worker: false }).filter((c) => !c.ok).map((c) => c.text.split(' ')[0]);
   const base = { APP_BASE_URL: 'https://app.shop.ir', OPT_OUT_SECRET: 'o'.repeat(32), RUNTIME_DATABASE_URL: 'postgres://app_runtime@h/db' };
-  assert.deepEqual(texts({ ...base, AUTH_PROVIDER: 'local' }), ['JWT_SECRET', 'SMTP_URL', 'MAIL_FROM']);
-  assert.deepEqual(texts({ ...base, AUTH_PROVIDER: 'local', JWT_SECRET: 'j'.repeat(32), SMTP_URL: 'smtps://u:p@mail.shop.ir', MAIL_FROM: 'no-reply@shop.ir' }), []);
+  const req = (env) => envChecks(env, { worker: false }).filter((c) => !c.ok && c.required).map((c) => c.text.split(' ')[0]);
+  assert.deepEqual(req({ ...base, AUTH_PROVIDER: 'local' }), ['JWT_SECRET', 'راهی']);
+  assert.deepEqual(req({ ...base, AUTH_PROVIDER: 'local', JWT_SECRET: 'j'.repeat(32), SMTP_URL: 'smtps://u:p@mail.shop.ir', MAIL_FROM: 'no-reply@shop.ir' }), []);
+  assert.deepEqual(req({ ...base, AUTH_PROVIDER: 'local', JWT_SECRET: 'j'.repeat(32), SMS_PROVIDER: 'kavenegar' }), []);
   assert.deepEqual(texts(base), ['SUPABASE_URL']);
 });
 
@@ -220,4 +224,56 @@ test('team: owner only, cannot remove or demote themself, a removed member is lo
     await expectSqlError(db, 'SELECT * FROM public.team_members()', [], '42501');
     await expectSqlError(db, "SELECT public.team_invite('z@test.ir', 'owner')", [], '42501');
   });
+});
+
+test('phone login (0120): identifiers, the SMS code, and the database by number', async () => {
+  const { loginIdentifier, normalizePhone, sendLoginCode, displayIdentifier } = await import('../src/lib/local-auth.mjs');
+  assert.deepEqual(loginIdentifier(' ۰۹۱۲ ۱۲۳ ۴۵۶۷ '), { kind: 'phone', value: '+989121234567' });
+  assert.deepEqual(loginIdentifier('Ali@Shop.IR'), { kind: 'email', value: 'ali@shop.ir' });
+  assert.equal(loginIdentifier('12345'), null);
+  assert.equal(normalizePhone('00989121234567'), '+989121234567');
+  assert.equal(displayIdentifier('+989121234567'), '0912 123 4567');
+  // the code by SMS through the provider (sandbox file here); refused in production without a real provider
+  const { mkdtempSync, readFileSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const path = await import('node:path');
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'sms-')), 'out.jsonl');
+  assert.deepEqual(await sendLoginCode('+989121234567', '123456', { SMS_PROVIDER: 'sandbox', SANDBOX_OUTBOX_FILE: file }), { ok: true });
+  const sent = JSON.parse(readFileSync(file, 'utf8').trim());
+  assert.equal(sent.to, '09121234567');
+  assert.match(sent.text, /123456/);
+  assert.equal((await sendLoginCode('+989121234567', '1', { NODE_ENV: 'production', SMS_PROVIDER: 'sandbox' })).ok, false);
+
+  await asPublic(async () => {
+    // signup by phone and email: one account with both; the code is for the phone
+    const s1 = await pub('SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL) AS s', [H('k:p1'), '09125550001', 'both@test.ir', 'لوازم خانگی', H('c1')]);
+    assert.equal(s1.s, 'send');
+    const u = await q1("SELECT id, email, phone FROM public.local_users WHERE phone = '+989125550001'");
+    assert.equal(u.email, 'both@test.ir');
+    const v = (await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['+989125550001', H('c1'), H('r1')])).r;
+    assert.equal(v.ok, true);
+    assert.equal(v.new_store, true);
+    // later: log in by the email or by the number, same person
+    await pub('SELECT public.local_auth_request_code($1, $2, $3, NULL)', [H('k:e1'), 'BOTH@test.ir', H('c2')]);
+    assert.equal((await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['both@test.ir', H('c2'), H('r2')])).r.user_id, u.id);
+    await pub('SELECT public.local_auth_request_code($1, $2, $3, NULL)', [H('k:p2'), '0912 555 0001', H('c3')]);
+    assert.equal((await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['09125550001', H('c3'), H('r3')])).r.user_id, u.id);
+    // an email someone else has is not taken over by a phone signup
+    await pub('SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL)', [H('k:p3'), '09125550002', 'both@test.ir', 'فروشگاه دوم', H('c4')]);
+    assert.equal((await q1("SELECT email FROM public.local_users WHERE phone = '+989125550002'")).email, null);
+    await db.query('SET LOCAL ROLE app_public_actions');
+    await expectSqlError(db, 'SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL)', [H('k:x'), '', '', 'ف ف', H('c')], '22023');
+    await expectSqlError(db, 'SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL)', [H('k:x'), '0912', '', 'ف ف', H('c')], '22023');
+    await db.query('RESET ROLE');
+  });
+});
+
+test('team invite by mobile number (0120)', async () => {
+  await db.query('BEGIN');
+  try {
+    const me = await localUser('owner-phone@test.ir', 'owner');
+    await db.query('SET LOCAL ROLE authenticated');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: me, role: 'authenticated', seller_id: A, seller_role: 'owner' })]);
+    const id = (await q1("SELECT public.team_invite('۰۹۱۲۵۵۵۰۰۰۹', 'staff') AS id")).id;
+    assert.ok((await db.query("SELECT 1 FROM public.team_members() WHERE user_id = $1 AND email = '+989125550009'", [id])).rowCount);
+    await expectSqlError(db, "SELECT public.team_invite('123', 'staff')", [], '22023');
+  } finally { await db.query('ROLLBACK'); }
 });

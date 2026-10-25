@@ -5,7 +5,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import { daysLeft, gatewayName, MONTHS } from '@/lib/billing.mjs';
-import { getSubscription, listPayments, listPlans, STATE_FA } from '@/modules/billing';
+import { getSubscription, listPayments, listPlans, quote, STATE_FA, type Quote } from '@/modules/billing';
 import { billingStartAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -18,14 +18,28 @@ const PAY_FA: Record<string, { text: string; bad?: boolean }> = {
 const STATUS_FA = { pending: 'نیمه‌کاره', paid: 'پرداخت‌شده', failed: 'ناموفق' } as const;
 
 /** The subscription (0116): where the store stands, and paying for 1, 3 or 12 months. Owner only. */
-export default async function BillingPage({ searchParams }: { searchParams: Promise<{ pay?: string; a?: string }> }) {
+export default async function BillingPage({ searchParams }: { searchParams: Promise<{ pay?: string; a?: string; coupon?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   if (claims.seller_role !== 'owner') redirect('/today');
-  const { pay, a } = await searchParams;
-  const { sub, plans, payments } = await withTenant(claims, async (db) => ({
-    sub: await getSubscription(db), plans: await listPlans(db), payments: await listPayments(db),
-  }));
+  const { pay, a, coupon: rawCoupon } = await searchParams;
+  const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
+  const { sub, plans, payments, quotes, couponOk } = await withTenant(claims, async (db) => {
+    const plans = await listPlans(db);
+    const quotes: Record<string, Quote[]> = {};
+    let couponOk: boolean | null = coupon ? false : null;
+    for (const p of plans) {
+      quotes[p.key] = [];
+      for (const m of MONTHS) {
+        // a code that does not apply to this length: its price without the code
+        let q = await quote(db, p.key, m, coupon);
+        if (coupon && q.ok) couponOk = true;
+        if (coupon && !q.ok && q.reason === 'coupon') q = await quote(db, p.key, m, null);
+        if (q.ok) quotes[p.key].push({ ...q, months: m } as Quote & { months: number });
+      }
+    }
+    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk };
+  });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
   const left = daysLeft(sub.ends_at);
 
@@ -55,22 +69,33 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       {sub.state !== 'unmanaged' && (
         <section className="section" aria-labelledby="pay-h">
           <div className="section-head"><h2 id="pay-h">پرداخت</h2></div>
-          {plans.length === 0 ? <p className="notice">قیمت اشتراک هنوز تعیین نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
+          {plans.length === 0 || Object.values(quotes).every((q) => q.length === 0) ? <p className="notice">قیمت اشتراک هنوز تعیین نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
             : !online ? <p className="notice">پرداخت آنلاین هنوز راه‌اندازی نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
             : plans.map((p) => (
               <div key={p.key} className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
                 <strong>{p.name_fa}: ماهی {faInt(p.monthly_toman)} تومان</strong>
-                <div className="inline-form">
-                  {MONTHS.map((m) => (
-                    <form key={m} action={billingStartAction}>
+                <form method="get" className="inline-form" aria-label="کد تخفیف">
+                  <input name="coupon" defaultValue={coupon ?? ''} placeholder="کد تخفیف (اگر دارید)" maxLength={20} dir="ltr" style={{ inlineSize: 200, flex: 'none' }} aria-label="کد تخفیف" />
+                  <button type="submit" className="btn">اعمال</button>
+                  {coupon && couponOk === false && <span className="badge danger">کد معتبر نیست</span>}
+                  {coupon && couponOk && <span className="badge success">کد {coupon} اعمال شد</span>}
+                </form>
+                <div className="billing-options">
+                  {(quotes[p.key] as (Quote & { months: number })[]).map((q) => (
+                    <form key={q.months} action={billingStartAction} className="billing-option">
                       <input type="hidden" name="plan" value={p.key} />
-                      <input type="hidden" name="months" value={m} />
+                      <input type="hidden" name="months" value={q.months} />
                       <input type="hidden" name="key" value={randomUUID()} />
-                      <button type="submit" className={`btn${m === 1 ? ' btn-primary' : ''}`}>{faInt(m)} ماه: {faInt(p.monthly_toman * m)} تومان</button>
+                      {q.coupon && <input type="hidden" name="coupon" value={q.coupon} />}
+                      <div className="billing-months">{faInt(q.months)} ماه</div>
+                      {q.amount_rial! < q.list_rial! && <div className="muted"><s>{faInt(q.list_rial! / 10)}</s> تومان</div>}
+                      <div className="billing-price">{faInt(q.amount_rial! / 10)} تومان</div>
+                      <div className="muted">{[q.duration_pct ? `${faInt(q.duration_pct)}٪ تخفیف مدت` : '', q.coupon_pct ? `${faInt(q.coupon_pct)}٪ کد تخفیف` : ''].filter(Boolean).join(' + ') || 'بدون تخفیف'}</div>
+                      <button type="submit" className={`btn${q.months === 12 ? ' btn-primary' : ''}`}>پرداخت</button>
                     </form>
                   ))}
                 </div>
-                <p className="muted" style={{ margin: 0 }}>پرداخت با درگاه بانکی. مبلغ را سرور از روی قیمت بالا حساب می‌کند.</p>
+                <p className="muted" style={{ margin: 0 }}>پرداخت با درگاه بانکی (زرین‌پال). مبلغ را سرور از روی قیمت و تخفیف‌ها حساب می‌کند. تمدید خودکار نیست.</p>
               </div></div>
             ))}
         </section>

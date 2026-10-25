@@ -1,10 +1,11 @@
 // Email one-time-code login without Supabase (AUTH_PROVIDER=local, migration 0115). Pure helpers and the email;
 // the database calls are in src/lib/local-session.ts. Secrets: JWT_SECRET (signs access tokens, keys the HMACs), SMTP_URL.
-import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { signHs256 } from './session-tokens.mjs';
 import { sendMail } from './smtp.mjs';
+import { providerFromEnv } from '../../scripts/lib/sms-providers.mjs';
 
 export const LOCAL_ISSUER = 'local-auth';
 export const ACCESS_TTL_S = 3600;
@@ -22,6 +23,31 @@ const secretOf = (env) => {
   return s;
 };
 const hmac = (secret, v) => createHmac('sha256', secret).update(v).digest('hex');
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+const latin = (v) => String(v ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+
+/** A mobile number as the database stores it (app.normalize_phone): +989xxxxxxxxx, or null. */
+export function normalizePhone(raw) {
+  const d = latin(raw).replace(/[^0-9+]/g, '');
+  if (/^\+989\d{9}$/.test(d)) return d;
+  if (/^00989\d{9}$/.test(d)) return `+${d.slice(2)}`;
+  if (/^989\d{9}$/.test(d)) return `+${d}`;
+  if (/^09\d{9}$/.test(d)) return `+98${d.slice(1)}`;
+  if (/^9\d{9}$/.test(d)) return `+98${d}`;
+  return null;
+}
+
+/** What someone typed to log in (0120): an email or a mobile number, normalized; null when it is neither. */
+export function loginIdentifier(raw) {
+  const s = latin(raw).trim();
+  if (s.includes('@')) return EMAIL_RE.test(s.toLowerCase()) ? { kind: 'email', value: s.toLowerCase() } : null;
+  const p = normalizePhone(s);
+  return p ? { kind: 'phone', value: p } : null;
+}
+
+/** How a number is shown back to its owner: 0912 345 6789. */
+export const displayIdentifier = (v) => (String(v).startsWith('+98') ? `0${v.slice(3, 6)} ${v.slice(6, 9)} ${v.slice(9)}` : v);
 
 /** A 6-digit code from the system's secure random source. */
 export const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -48,10 +74,22 @@ export function loginEmail(code, store = 'هوش تجاری فروشگاه') {
   };
 }
 
+/** The SMS (0120): short, one segment, the service line when there is one (SMS_SERVICE_SENDER). */
+export const loginSms = (code) => `کد ورود: ${code}\nاعتبار: ۱۰ دقیقه. این کد را به کسی ندهید.`;
+
 /**
- * Sends the code. Without SMTP_URL outside production, the email is written to .outbox/mail.jsonl (development).
+ * Sends the code: by SMS to a mobile number (+98…), else by email. Without SMTP_URL / SMS_PROVIDER outside
+ * production, it is written to a local outbox file (development). Never throws.
  */
 export async function sendLoginCode(to, code, env = process.env) {
+  if (String(to).startsWith('+98')) {
+    if (env.NODE_ENV === 'production' && (!env.SMS_PROVIDER || env.SMS_PROVIDER === 'sandbox')) return { ok: false, error: 'SMS_PROVIDER is not set for login codes' };
+    try {
+      const p = providerFromEnv(env, { purpose: 'service' });
+      const r = await p.send({ to: `0${String(to).slice(3)}`, text: loginSms(code), idempotencyKey: `login-${randomUUID()}` });
+      return r.ok ? { ok: true } : { ok: false, error: String(r.error ?? 'sms failed') };
+    } catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
+  }
   const { subject, text } = loginEmail(code);
   if (!env.SMTP_URL) {
     if (env.NODE_ENV === 'production') return { ok: false, error: 'SMTP_URL is not set' };

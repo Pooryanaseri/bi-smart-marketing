@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic';
 
 const ERRORS: Record<string, string> = {
   email: 'نشانی ایمیل درست نیست.',
+  phone: 'شماره همراه درست نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).',
+  contact: 'شماره همراه یا ایمیل (یا هر دو) را وارد کنید.',
   store: 'نام فروشگاه باید ۲ تا ۸۰ نویسه باشد.',
   terms: 'برای ساختن حساب، شرایط استفاده و حریم خصوصی را بخوانید و بپذیرید.',
   rate: 'تعداد تلاش‌ها زیاد بود. کمی بعد دوباره امتحان کنید.',
@@ -29,8 +31,11 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
           <form action={signupAction} className="login-form">
             <label htmlFor="store">نام فروشگاه</label>
             <input id="store" name="store" className="input" required minLength={2} maxLength={80} autoComplete="organization" autoFocus />
-            <label htmlFor="email">ایمیل شما (مالک)</label>
-            <input id="email" name="email" type="email" className="input" autoComplete="email" required dir="ltr" />
+            <label htmlFor="phone">شماره همراه شما (مالک)</label>
+            <input id="phone" name="phone" type="tel" inputMode="tel" className="input" autoComplete="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" dir="ltr" />
+            <label htmlFor="email">ایمیل (اختیاری اگر شماره را داده‌اید)</label>
+            <input id="email" name="email" type="email" className="input" autoComplete="email" dir="ltr" />
+            <p className="muted" style={{ margin: 0 }}>کد ورود به شماره همراه پیامک می‌شود؛ اگر فقط ایمیل بدهید، به ایمیل. بعداً با هر کدام وارد می‌شوید.</p>
             <label style={{ display: 'flex', gap: 8, alignItems: 'start' }}>
               <input type="checkbox" name="terms" value="yes" required />
               <span><Link href="/terms" target="_blank">شرایط استفاده</Link> و <Link href="/privacy" target="_blank">حریم خصوصی</Link> را خوانده‌ام و می‌پذیرم.</span>

@@ -22,10 +22,46 @@ export async function listPayments(db: PoolClient): Promise<Payment[]> {
   return (await db.query(`SELECT id, months, amount_rial::float8 AS amount_rial, status, ref_id, created_at, paid_at
     FROM public.billing_payments ORDER BY created_at DESC LIMIT 20`)).rows;
 }
-export async function startPayment(db: PoolClient, plan: string, months: number, gateway: string, key: string) {
-  return (await db.query('SELECT public.billing_start($1, $2, $3, $4) AS r', [plan, months, gateway, key])).rows[0].r as
+export async function startPayment(db: PoolClient, plan: string, months: number, gateway: string, key: string, coupon: string | null = null) {
+  return (await db.query('SELECT public.billing_start($1, $2, $3, $4, $5) AS r', [plan, months, gateway, key, coupon])).rows[0].r as
     { id: string; amount_rial: number; status: string; authority: string | null; months: number };
 }
 export async function setAuthority(db: PoolClient, id: string, authority: string | null) {
   await db.query('SELECT public.billing_set_authority($1, $2)', [id, authority]);
+}
+
+/** Lengths on sale and their discount (0119). */
+export interface Duration { months: number; discount_pct: number }
+export async function listDurations(db: PoolClient): Promise<Duration[]> {
+  return (await db.query('SELECT months, discount_pct::float8 AS discount_pct FROM public.billing_durations ORDER BY months')).rows;
+}
+/** What the store would pay: the same computation as billing_start. */
+export interface Quote { ok: boolean; reason?: 'plan' | 'months' | 'coupon'; list_rial?: number; amount_rial?: number; duration_pct?: number; coupon_pct?: number | null; coupon?: string | null }
+export async function quote(db: PoolClient, plan: string, months: number, coupon: string | null): Promise<Quote> {
+  const q = (await db.query('SELECT public.billing_quote($1, $2, $3) AS q', [plan, months, coupon])).rows[0].q;
+  return { ...q, list_rial: Number(q.list_rial ?? 0), amount_rial: Number(q.amount_rial ?? 0), duration_pct: Number(q.duration_pct ?? 0), coupon_pct: q.coupon_pct == null ? null : Number(q.coupon_pct) };
+}
+
+// ---- the app's operator (0119): prices, durations, discount codes ------------------------------------------
+export interface OperatorState {
+  plans: { key: string; name_fa: string; monthly_toman: number | null; active: boolean }[];
+  durations: { months: number; discount_pct: number; active: boolean }[];
+  coupons: { code: string; percent_off: number; max_redemptions: number | null; redeemed: number; valid_until: string | null; months: number[] | null; active: boolean; note: string | null }[];
+  stores: Record<string, number>; paid_30d_rial: number;
+  payments: { created_at: string; store: string; months: number; list_amount_rial: number | null; amount_rial: number; coupon_code: string | null; status: string; ref_id: string | null }[];
+}
+export async function amOperator(db: PoolClient): Promise<boolean> {
+  return (await db.query('SELECT public.am_operator() AS o')).rows[0].o === true;
+}
+export async function operatorState(db: PoolClient): Promise<OperatorState> {
+  return (await db.query('SELECT public.operator_billing_state() AS s')).rows[0].s;
+}
+export async function operatorSetPlan(db: PoolClient, key: string, name: string, monthly: number | null, active: boolean) {
+  await db.query('SELECT public.operator_set_plan($1, $2, $3, $4)', [key, name, monthly, active]);
+}
+export async function operatorSetDuration(db: PoolClient, months: number, discount: number, active: boolean) {
+  await db.query('SELECT public.operator_set_duration($1, $2, $3)', [months, discount, active]);
+}
+export async function operatorSaveCoupon(db: PoolClient, c: { code: string; percent: number; max: number | null; validUntil: string | null; months: number[]; active: boolean; note: string }) {
+  await db.query('SELECT public.operator_save_coupon($1, $2, $3, $4, $5, $6, $7)', [c.code, c.percent, c.max, c.validUntil, c.months, c.active, c.note]);
 }

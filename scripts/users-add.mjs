@@ -4,11 +4,13 @@
 //
 //   npm run users:add -- --email owner@example.ir --new-seller "فروشگاه نمونه"          # a new store and its owner
 //   npm run users:add -- --email a@example.ir --seller <seller uuid> --role staff       # into an existing store
+//   npm run users:add -- --phone 09121234567 --new-seller "فروشگاه نمونه"              # by mobile (SMS codes, 0120)
 //
 // Runs with the admin DATABASE_URL (like migrate). Idempotent: running it again changes nothing but the role.
 import pg from 'pg';
 import { databaseUrl } from './lib/db-guard.mjs';
 import { isMain } from './lib/is-main.mjs';
+import { normalizePhone } from '../src/lib/local-auth.mjs';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,15 +18,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** The arguments (pure, tested): { email, role, seller | newSeller } or { error }. */
 export function parseArgs(argv) {
   const get = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-  const email = get('--email')?.trim().toLowerCase();
+  const email = get('--email')?.trim().toLowerCase() || undefined;
+  const rawPhone = get('--phone');
+  const phone = rawPhone ? normalizePhone(rawPhone) : undefined;
   const role = get('--role') ?? 'owner';
   const seller = get('--seller');
   const newSeller = get('--new-seller')?.trim();
-  if (!email || !EMAIL_RE.test(email)) return { error: '--email <address> is required' };
+  if (!email && !rawPhone) return { error: '--email <address> or --phone <mobile> is required' };
+  if (email && !EMAIL_RE.test(email)) return { error: '--email is not an email address' };
+  if (rawPhone && !phone) return { error: '--phone is not a mobile number (09xxxxxxxxx)' };
   if (role !== 'owner' && role !== 'staff') return { error: '--role must be owner or staff' };
   if (!!seller === !!newSeller) return { error: 'give exactly one of --seller <uuid> or --new-seller "name"' };
   if (seller && !UUID_RE.test(seller)) return { error: '--seller must be a uuid' };
-  return { email, role, seller, newSeller };
+  return { email, phone: phone ?? undefined, role, seller, newSeller };
 }
 
 async function main() {
@@ -40,14 +46,16 @@ async function main() {
     } else if (!(await c.query('SELECT 1 FROM public.sellers WHERE id = $1', [seller])).rowCount) {
       throw new Error(`no store with id ${seller}`);
     }
-    await c.query('INSERT INTO public.local_users (email) VALUES ($1) ON CONFLICT (email) DO NOTHING', [a.email]);
-    const user = (await c.query('SELECT id FROM public.local_users WHERE email = $1', [a.email])).rows[0].id;
+    // by phone when given (the email is added if nobody has it), else by email
+    let user = a.phone ? (await c.query('SELECT id FROM public.local_users WHERE phone = $1', [a.phone])).rows[0]?.id
+                       : (await c.query('SELECT id FROM public.local_users WHERE email = $1', [a.email])).rows[0]?.id;
+    if (!user) user = (await c.query('INSERT INTO public.local_users (email, phone) VALUES ($1, $2) RETURNING id', [a.phone && a.email && (await c.query('SELECT 1 FROM public.local_users WHERE email = $1', [a.email])).rowCount ? null : a.email ?? null, a.phone ?? null])).rows[0].id;
     await c.query(`INSERT INTO public.seller_members (seller_id, user_id, role, status, is_default)
       VALUES ($1, $2, $3, 'active', NOT EXISTS (SELECT 1 FROM public.seller_members x WHERE x.user_id = $2 AND x.status = 'active' AND x.is_default))
       ON CONFLICT (seller_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active'`, [seller, user, a.role]);
     await c.query('COMMIT');
-    console.log(`✓ ${a.email} (${a.role}) → store ${seller}`);
-    console.log('  log in at /login with this email; the code arrives by email (SMTP_URL)');
+    console.log(`✓ ${a.phone ?? a.email} (${a.role}) → store ${seller}`);
+    console.log(`  log in at /login with ${a.phone ? 'this number; the code arrives by SMS (SMS_PROVIDER)' : 'this email; the code arrives by email (SMTP_URL)'}`);
   } catch (e) {
     await c.query('ROLLBACK').catch(() => {});
     throw e;

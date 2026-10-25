@@ -25,10 +25,12 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberStatus } from '@/modules/team';
-import { setAuthority, startPayment } from '@/modules/billing';
+import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
+import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
+import { loginIdentifier } from '@/lib/local-auth.mjs';
 
 /** Decisions taken on the "Today" page return there (allowlisted, never an arbitrary URL). */
 function backToToday(formData: FormData) {
@@ -860,6 +862,52 @@ async function customerTaxAction_(formData: FormData) {
   redirect(`/customers/${id}`);
 }
 
+/** The app's operator (0119): prices, durations and discount codes. The database checks platform_operators. */
+async function operatorPlanAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const monthly = money(formData.get('monthly_toman'));
+  const name = String(formData.get('name') ?? '').trim();
+  if (!name || name.length > 60) throw new Error('نام اشتراک را وارد کنید.');
+  if (monthly !== null && !(Number.isInteger(monthly) && monthly > 0)) throw new Error('قیمت ماهانه را به تومان و با عدد وارد کنید.');
+  await withTenant(claims, (db) => operatorSetPlan(db, 'standard', name, monthly, formData.get('active') === 'on'));
+  revalidatePath('/admin');
+  redirect('/admin');
+}
+
+async function operatorDurationAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const months = Number(formData.get('months'));
+  const pct = money(formData.get('discount_pct')) ?? 0;
+  if (!MONTHS.includes(months) || !(pct >= 0 && pct <= 90)) throw new Error('تخفیف مدت باید بین ۰ و ۹۰ درصد باشد.');
+  await withTenant(claims, (db) => operatorSetDuration(db, months, pct, formData.get('active') === 'on'));
+  revalidatePath('/admin');
+  redirect('/admin');
+}
+
+async function operatorCouponAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const code = toLatinDigits(formData.get('code')).toUpperCase();
+  const percent = money(formData.get('percent'));
+  const max = money(formData.get('max'));
+  const until = toLatinDigits(formData.get('valid_until'));
+  const months = MONTHS.filter((m) => formData.getAll('months').includes(String(m)));
+  if (!/^[A-Z0-9]{4,20}$/.test(code)) throw new Error('کد تخفیف ۴ تا ۲۰ حرف انگلیسی یا رقم است.');
+  if (percent === null || !(percent > 0 && percent <= 90)) throw new Error('درصد تخفیف باید بیشتر از ۰ و حداکثر ۹۰ باشد.');
+  if (max !== null && !(Number.isInteger(max) && max > 0)) throw new Error('سقف استفاده یک عدد مثبت است.');
+  let validUntil: string | null = null;
+  if (until) {
+    const m = until.match(/^(1[34]\d{2})[/.-](\d{1,2})[/.-](\d{1,2})$/);
+    if (!m) throw new Error('تاریخ پایان را مثل ۱۴۰۵/۰۹/۳۰ وارد کنید.');
+    validUntil = `${jalaliToIso(Number(m[1]), Number(m[2]), Number(m[3]))}T23:59:59+03:30`;
+  }
+  await withTenant(claims, (db) => operatorSaveCoupon(db, { code, percent, max, validUntil, months, active: formData.get('active') === 'on', note: String(formData.get('note') ?? '').slice(0, 200) }));
+  revalidatePath('/admin');
+  redirect('/admin');
+}
+
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -870,8 +918,9 @@ async function billingStartAction_(formData: FormData) {
   const months = Number(formData.get('months'));
   const plan = String(formData.get('plan') ?? '');
   const key = String(formData.get('key') ?? '');
-  if (!MONTHS.includes(months) || !/^[a-z][a-z0-9_]{1,30}$/.test(plan) || !UUID_RE.test(key)) throw new Error('درخواست نامعتبر');
-  const p = await withTenant(claims, (db) => startPayment(db, plan, months, gw.name, key));
+  const coupon = String(formData.get('coupon') ?? '').trim().toUpperCase() || null;
+  if (!MONTHS.includes(months) || !/^[a-z][a-z0-9_]{1,30}$/.test(plan) || !UUID_RE.test(key) || (coupon && !/^[A-Z0-9]{4,20}$/.test(coupon))) throw new Error('درخواست نامعتبر');
+  const p = await withTenant(claims, (db) => startPayment(db, plan, months, gw.name, key, coupon));
   if (p.status !== 'pending' || p.authority) redirect('/billing');            // the same click twice: already on its way
   const r = await gw.request(Number(p.amount_rial), `اشتراک ${months} ماهه`, `${base}/billing/callback`);
   await withTenant(claims, (db) => setAuthority(db, p.id, r.ok ? r.authority : null));
@@ -883,11 +932,11 @@ async function billingStartAction_(formData: FormData) {
 async function inviteMemberAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اعضای تیم را مدیریت می‌کند.');
-  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const id = loginIdentifier(formData.get('email'));
   const role = String(formData.get('role') ?? '');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new Error('نشانی ایمیل درست نیست.');
+  if (!id || id.value.length > 254) throw new Error('ایمیل یا شماره همراه درست نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).');
   if (role !== 'owner' && role !== 'staff') throw new Error('نقش باید «مالک» یا «کارمند» باشد.');
-  await withTenant(claims, (db) => inviteMember(db, email, role));
+  await withTenant(claims, (db) => inviteMember(db, id.value, role));
   revalidatePath('/team');
   redirect('/team');
 }
@@ -960,3 +1009,6 @@ export async function quickProductAction(formData: FormData) { return guarded(()
 export async function taxProfileAction(formData: FormData) { return guarded(() => taxProfileAction_(formData)); }
 export async function productTaxAction(formData: FormData) { return guarded(() => productTaxAction_(formData)); }
 export async function customerTaxAction(formData: FormData) { return guarded(() => customerTaxAction_(formData)); }
+export async function operatorPlanAction(formData: FormData) { return guarded(() => operatorPlanAction_(formData)); }
+export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
+export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }

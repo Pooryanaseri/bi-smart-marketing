@@ -8,7 +8,7 @@ import { accessTokenFor, codeHmac, emailKey, ipKey, newCode, newRefreshToken, RE
  */
 export type CodeResult = 'sent' | 'rate' | 'unavailable';
 
-/** Step 1. Unknown or disabled emails get 'sent' too: the page never tells whether an account exists. */
+/** Step 1 (an email or a +98 number, normalized). Unknown or disabled ones get 'sent' too: the page never tells whether an account exists. */
 export async function requestLocalCode(email: string, ip: string | null): Promise<CodeResult> {
   const code = newCode();
   const status: string = await withPublicActions(async (db) => (await db.query(
@@ -49,16 +49,17 @@ export async function logoutLocal(token: string): Promise<void> {
   await withPublicActions((db) => db.query('SELECT public.local_auth_logout($1)', [tokenHash(token)]));
 }
 
-/** Signup (0116): the store is created when the code is proven. A member who signs up again just gets a login code. */
-export async function requestSignup(email: string, storeName: string, ip: string | null): Promise<CodeResult> {
+/** Signup (0116, 0120): by phone and/or email; the code goes to the phone when there is one. Returns where it went. */
+export async function requestSignup(phone: string | null, email: string | null, storeName: string, ip: string | null): Promise<{ r: CodeResult; to: string }> {
+  const to = phone ?? email!;
   const code = newCode();
   const status: string = await withPublicActions(async (db) => (await db.query(
-    'SELECT public.local_signup_request($1, $2, $3, $4, $5) AS s', [emailKey(email), email, storeName, codeHmac(email, code), ipKey(ip)])).rows[0].s);
-  if (status === 'rate') return 'rate';
-  if (status !== 'send') return 'sent';
-  const r = await sendLoginCode(email, code);
-  if (!r.ok) console.error(`signup email failed: ${r.error}`);
-  return r.ok ? 'sent' : 'unavailable';
+    'SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, $6) AS s', [emailKey(to), phone, email, storeName, codeHmac(to, code), ipKey(ip)])).rows[0].s);
+  if (status === 'rate') return { r: 'rate', to };
+  if (status !== 'send') return { r: 'sent', to };
+  const r = await sendLoginCode(to, code);
+  if (!r.ok) console.error(`signup code failed: ${r.error}`);
+  return { r: r.ok ? 'sent' : 'unavailable', to };
 }
 
 export const signupEnabled = () => process.env.AUTH_PROVIDER === 'local' && process.env.SIGNUP_ENABLED === 'true';

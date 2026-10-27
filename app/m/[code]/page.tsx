@@ -3,6 +3,7 @@ import { withPublicActions } from '@/lib/db';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { ShareButtons } from '../../i/[code]/share-buttons';
+import { MadeWith } from '../../made-with';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,6 +76,7 @@ export default async function MyPage({ params, searchParams }: { params: Promise
           )}
         </div>
       </div>
+      {CODE.test(code) && <MadeWith kind="m" code={code} />}
     </main>
   );
 }

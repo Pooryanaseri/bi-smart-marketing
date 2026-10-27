@@ -24,7 +24,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;
   const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
-  const { sub, plans, payments, quotes, couponOk } = await withTenant(claims, async (db) => {
+  const { sub, plans, payments, quotes, couponOk, invite } = await withTenant(claims, async (db) => {
     const plans = await listPlans(db);
     const quotes: Record<string, Quote[]> = {};
     let couponOk: boolean | null = coupon ? false : null;
@@ -38,7 +38,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         if (q.ok) quotes[p.key].push({ ...q, months: m } as Quote & { months: number });
       }
     }
-    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk };
+    // 0138: the store's own invitation link and what it brought
+    const invite = (await db.query('SELECT public.store_referral_status() AS r')).rows[0]?.r as { ref_code: string; joined: number; rewarded: number } | null;
+    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite };
   });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
   const left = daysLeft(sub.ends_at);
@@ -98,6 +100,22 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 <p className="muted" style={{ margin: 0 }}>پرداخت با درگاه بانکی (زرین‌پال). مبلغ را سرور از روی قیمت و تخفیف‌ها حساب می‌کند. تمدید خودکار نیست.</p>
               </div></div>
             ))}
+        </section>
+      )}
+
+      {invite && (
+        <section className="section" aria-labelledby="invite-h">
+          <div className="section-head"><h2 id="invite-h">فروشگاه بیاورید، یک ماه هدیه بگیرید</h2></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            <p style={{ margin: 0 }}>
+              این پیوند را برای یک فروشگاه دیگر بفرستید. وقتی آن فروشگاه ثبت‌نام کرد و اولین اشتراکش را پرداخت، به هر دو فروشگاه یک ماه رایگان اضافه می‌شود.
+              پیوند «ساخته‌شده با …» پایین صفحه‌های عمومی شما (فاکتور دیجیتال، هدیه، پیش‌فروش) هم همین کار را می‌کند.
+            </p>
+            <p className="story-text" dir="ltr" style={{ textAlign: 'start' }}>{`${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/join?k=s&c=${invite.ref_code}`}</p>
+            <p className="muted" style={{ margin: 0 }}>
+              {invite.joined === 0 ? 'هنوز فروشگاهی از راه شما نیامده است.' : `${faInt(invite.joined)} فروشگاه از راه شما آمد؛ ${faInt(invite.rewarded)} نفرشان پرداخت کردند و ${faInt(invite.rewarded)} ماه هدیه گرفتید.`}
+            </p>
+          </div></div>
         </section>
       )}
 

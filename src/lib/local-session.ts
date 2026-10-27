@@ -20,7 +20,7 @@ export async function requestLocalCode(email: string, ip: string | null): Promis
   return r.ok ? 'sent' : 'unavailable';
 }
 
-export interface LocalSession { accessToken: string; refreshToken: string; expiresIn: number }
+export interface LocalSession { accessToken: string; refreshToken: string; expiresIn: number; newStore?: boolean }
 
 /** Step 2: the code → a session; null for a wrong or expired code, 'no_store' without an active membership. */
 export async function verifyLocalCode(email: string, code: string): Promise<LocalSession | null | 'no_store'> {
@@ -30,7 +30,7 @@ export async function verifyLocalCode(email: string, code: string): Promise<Loca
   if (!r?.ok) return null;
   const access = accessTokenFor(r.user_id, r.claims);
   if (!access) { await logoutLocal(refresh); return 'no_store'; }
-  return { accessToken: access, refreshToken: refresh, expiresIn: 3600 };
+  return { accessToken: access, refreshToken: refresh, expiresIn: 3600, newStore: r.new_store === true };
 }
 
 /** Rotates the refresh token; the membership is read again (a removed member is out). 'busy': a parallel request just did. */

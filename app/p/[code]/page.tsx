@@ -4,6 +4,7 @@ import { withPublicActions } from '@/lib/db';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { ipKey, normalizePhone } from '@/lib/local-auth.mjs';
+import { MadeWith } from '../../made-with';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +70,7 @@ export default async function PreorderPage({ params, searchParams }: { params: P
           )}
         </div>
       </div>
+      {CODE.test(code) && <MadeWith kind="p" code={code} />}
     </main>
   );
 }

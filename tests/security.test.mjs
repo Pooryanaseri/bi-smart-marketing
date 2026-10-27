@@ -126,7 +126,11 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'preorder_page(text)', 'reserve_preorder(text,text,text,integer,boolean,text)',
     // the customer's own page (0137): by its random code only, app_public_actions only; that customer's wallet, points,
     // last purchases and friend link, and their own SMS opt-out
-    'customer_page(text)', 'opt_out_by_page(text)'];
+    'customer_page(text)', 'opt_out_by_page(text)',
+    // stores bring stores (0138): the new store's owner names the page or code they came from; resolving it reads
+    // that one code in another store's table (only its seller id is used); the reward trigger adds one month to the
+    // two subscriptions on the referred store's first payment, once
+    'record_store_referral(text,text)', 'app.reward_store_referral()'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

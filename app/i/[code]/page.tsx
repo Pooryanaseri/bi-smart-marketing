@@ -3,6 +3,7 @@ import { withPublicActions } from '@/lib/db';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { ShareButtons } from './share-buttons';
+import { MadeWith } from '../../made-with';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,6 +90,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
           )}
         </div>
       </div>
+      {CODE.test(code) && <MadeWith kind="i" code={code} />}
     </main>
   );
 }

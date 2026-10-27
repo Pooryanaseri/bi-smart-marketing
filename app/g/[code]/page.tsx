@@ -1,9 +1,10 @@
 import { cookies } from 'next/headers';
-import { GIFT_COOKIE, giftPage } from '@/lib/gift';
+import { GIFT_COOKIE, GIFT_LINK, giftPage } from '@/lib/gift';
 import { displayIdentifier } from '@/lib/local-auth.mjs';
 import { toman } from '@/lib/explain.mjs';
 import { faInt } from '@/lib/format';
 import { claimGiftAction, requestGiftCodeAction, restartGiftAction } from './actions';
+import { MadeWith } from '../../made-with';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,6 +107,7 @@ export default async function GiftPage({ params, searchParams }: {
           )}
         </div>
       </div>
+      {GIFT_LINK.test(code) && <MadeWith kind="g" code={code} />}
     </main>
   );
 }

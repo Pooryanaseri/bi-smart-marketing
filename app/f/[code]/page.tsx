@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { withPublicActions } from '@/lib/db';
+import { MadeWith } from '../../made-with';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,6 +77,7 @@ export default async function FeedbackPage({ params, searchParams }: { params: P
           )}
         </div>
       </div>
+      {CODE.test(code) && <MadeWith kind="f" code={code} />}
     </main>
   );
 }

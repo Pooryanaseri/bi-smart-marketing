@@ -1,0 +1,14 @@
+import { signupEnabled } from '@/lib/local-session';
+
+/**
+ * The footer of every public page (migration 0138): the store's customers see what the store uses, and a store that
+ * signs up from here brings a free month to both stores after its first payment. Shown only while signup is open.
+ */
+export function MadeWith({ kind, code }: { kind: 'g' | 'i' | 'p' | 'm' | 'f'; code: string }) {
+  if (!signupEnabled()) return null;
+  return (
+    <p className="made-with">
+      <a href={`/join?k=${kind}&c=${encodeURIComponent(code)}`}>ساخته‌شده با «هوش تجاری فروشگاه» · برای فروشگاه شما هم، ۱۴ روز رایگان</a>
+    </p>
+  );
+}

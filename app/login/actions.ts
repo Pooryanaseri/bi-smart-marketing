@@ -3,6 +3,7 @@
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { guarded } from '@/lib/flash';
+import { withTenant } from '@/lib/db';
 import { cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
@@ -75,6 +76,16 @@ async function verifyCodeAction_(formData: FormData) {
     jar.set(SESSION_COOKIE, s.accessToken, cookieOptions(s.expiresIn));
     jar.set(REFRESH_COOKIE, s.refreshToken, cookieOptions(REFRESH_MAX_AGE_S));
     jar.delete(LOGIN_EMAIL_COOKIE);
+    // a store that came from another store's page or invitation (0138); never blocks the login
+    const ref = jar.get('bi_ref')?.value;
+    if (s.newStore && ref && /^[sgipmf]:[0-9A-Za-z]{10}$/.test(ref)) {
+      const claims = await verifySessionToken(s.accessToken);
+      if (claims) {
+        await withTenant(claims, (db) => db.query('SELECT public.record_store_referral($1, $2)', ref.split(':')))
+          .catch((e) => console.error(`store referral not recorded: ${e?.message}`));
+      }
+      jar.delete('bi_ref');
+    }
     redirect('/');
   }
   const cfg = config();

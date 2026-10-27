@@ -663,3 +663,12 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .just-made { outline: 2px solid var(--primary, #0f766e); }
 .consent-check { display: flex; gap: 8px; align-items: flex-start; }
 .consent-check input { flex: none; margin-block-start: 4px; }
+/* «۵ تماس امروز» (0131) */
+.calls-card { margin-block: 16px; }
+.calls-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.calls-list > li { display: grid; gap: 6px; padding-block-end: 12px; border-block-end: 1px solid var(--border); }
+.calls-list > li:last-child { border-block-end: 0; padding-block-end: 0; }
+.calls-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.calls-outcomes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.calls-outcomes .btn { padding-block: 4px; font-size: 13px; }
+.calls-more { display: inline-flex; gap: 6px; align-items: center; } .calls-more[open] { flex-wrap: wrap; } .calls-more summary { cursor: pointer; font-size: 13px; color: var(--text-secondary, #475569); }

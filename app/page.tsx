@@ -8,6 +8,8 @@ import { getSalesSummary } from '@/modules/profitability';
 import { getInbox } from '@/modules/today';
 import { getMoneyOnTable } from '@/modules/money';
 import { MoneyCard } from './money-card';
+import { CallsCard } from './calls-card';
+import { getCalls } from '@/modules/calls';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
 import { Inbox } from './inbox';
 import { Delta } from './sales-section';
@@ -37,6 +39,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     items: await getInbox(db, asOf),
     quality: await getDataQuality(db),
     money: await getMoneyOnTable(db, asOf, owner),
+    calls: await getCalls(db, asOf),
   }));
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -79,6 +82,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </section>
 
       <MoneyCard m={data.money} />
+
+      <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} />
 
       <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link} />
 

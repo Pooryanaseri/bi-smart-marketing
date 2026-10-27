@@ -30,6 +30,7 @@ import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
+import { OUTCOMES as CALL_OUTCOMES, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
@@ -974,6 +975,17 @@ async function vipOfferAction_(formData: FormData) {
 }
 
 /** «برگردانش» on «پول خوابیده»: a win-back campaign for the customers drifting away, waiting for the owner's approval. */
+/** «۵ تماس امروز» (0131): what came of a call, one tap; staff call too. */
+async function callAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const outcome = String(formData.get('outcome') ?? '') as CallOutcome;
+  if (!CALL_OUTCOMES.includes(outcome)) throw new Error('نتیجه تماس نامعتبر است.');
+  await withTenant(claims, (db) => recordCall(db, String(formData.get('customer') ?? ''), outcome, analyticsAsOf()));
+  revalidatePath('/');
+  redirect('/#calls-h');
+}
+
 async function winbackAction_() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1094,3 +1106,4 @@ export async function productSaveAction(formData: FormData) { return guarded(() 
 export async function newArrivalsAction(formData: FormData) { return guarded(() => newArrivalsAction_(formData)); }
 export async function vipOfferAction(formData: FormData) { return guarded(() => vipOfferAction_(formData)); }
 export async function winbackAction() { return guarded(() => winbackAction_()); }
+export async function callAction(formData: FormData) { return guarded(() => callAction_(formData)); }

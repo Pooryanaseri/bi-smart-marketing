@@ -672,3 +672,11 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .calls-outcomes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .calls-outcomes .btn { padding-block: 4px; font-size: 13px; }
 .calls-more { display: inline-flex; gap: 6px; align-items: center; } .calls-more[open] { flex-wrap: wrap; } .calls-more summary { cursor: pointer; font-size: 13px; color: var(--text-secondary, #475569); }
+/* «سؤال طلایی صندوق» (0132) */
+.till-tip { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: var(--radius-md);
+  background: var(--warning-soft); color: var(--text-primary, #0f172a); font-size: 14px; }
+.till-tip .btn { flex: none; }
+/* «هدف امروز» (0133) */
+.target-card { margin-block: 16px; }
+.target-bar { block-size: 10px; border-radius: 999px; background: var(--surface-muted); overflow: hidden; }
+.target-bar span { display: block; block-size: 100%; background: var(--primary, #0f766e); border-radius: 999px; }

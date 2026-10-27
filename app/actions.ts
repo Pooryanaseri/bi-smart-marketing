@@ -27,9 +27,10 @@ import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberStatus } from '@/modules/team';
 import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
-import { quickProduct, quickSale, quickSaleError } from '@/modules/quick-sale';
+import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
+import { setFixedCosts } from '@/modules/target';
 import { OUTCOMES as CALL_OUTCOMES, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
@@ -807,6 +808,13 @@ async function quickSaleAction_(formData: FormData) {
     channel: String(p.channel ?? ''), pay: String(p.pay ?? 'cash'), consent_sms: p.consent_sms === true, discount_amount: money(p.discount_amount) ?? 0,
     items, note: String(p.note ?? '').slice(0, 200),
   })).catch((e) => { throw quickSaleError(e); });
+  // the till's add-on question (0132): which were shown; whether taken is read from the invoice. Never fails the sale.
+  const shown = (Array.isArray(p.addons_shown) ? p.addons_shown : []).slice(0, 20)
+    .filter((x: Record<string, unknown>) => UUID_RE.test(String(x?.antecedent)) && UUID_RE.test(String(x?.product)))
+    .map((x: Record<string, unknown>) => ({ antecedent: String(x.antecedent), product: String(x.product) }));
+  if (shown.length) {
+    await withTenant(claims, (db) => recordTillAddons(db, r.invoice_id, shown)).catch((e) => console.error(`till add-ons not recorded: ${e?.message}`));
+  }
   revalidatePath('/sell');
   redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${Number(r.vip_discount) > 0 ? `&vip=${Math.round(Number(r.vip_discount))}` : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
 }
@@ -986,6 +994,18 @@ async function callAction_(formData: FormData) {
   redirect('/#calls-h');
 }
 
+/** «هدف امروز» (0133): the owner's monthly fixed costs; empty goes back to the books' figure. */
+async function fixedCostsAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه‌های ثابت را ثبت می‌کند.');
+  const raw = String(formData.get('amount') ?? '').trim();
+  const amount = raw === '' ? null : parseAmount(raw);
+  if (amount !== null && !Number.isFinite(amount)) throw new Error('مبلغ را به تومان و با عدد وارد کنید.');
+  await withTenant(claims, (db) => setFixedCosts(db, amount));
+  revalidatePath('/');
+  redirect('/#target-h');
+}
+
 async function winbackAction_() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1107,3 +1127,4 @@ export async function newArrivalsAction(formData: FormData) { return guarded(() 
 export async function vipOfferAction(formData: FormData) { return guarded(() => vipOfferAction_(formData)); }
 export async function winbackAction() { return guarded(() => winbackAction_()); }
 export async function callAction(formData: FormData) { return guarded(() => callAction_(formData)); }
+export async function fixedCostsAction(formData: FormData) { return guarded(() => fixedCostsAction_(formData)); }

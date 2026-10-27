@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { quickSaleAction } from '../actions';
 
 // One sale in a few taps from the phone (0117). The idempotency key is made once per form: a double tap records once.
 export interface SellOpt { id: string; name: string; sale_price: number }
+export interface AddonOpt { antecedent_id: string; product_id: string; name: string; price: number; confidence: number; sample_size: number; unit_profit: number }
 
 const fmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
 const fa = (n: number) => fmt.format(Math.round(n));
@@ -24,7 +25,7 @@ function Submit({ total }: { total: number }) {
   return <button className="btn btn-primary sell-submit" type="submit" disabled={pending || total <= 0}>{pending ? 'در حال ثبت…' : `ثبت فروش: ${fa(total)} تومان`}</button>;
 }
 
-export function QuickSaleForm({ products, preselect, defaultChannel }: { products: SellOpt[]; preselect?: string; defaultChannel: string }) {
+export function QuickSaleForm({ products, addons = [], preselect, defaultChannel }: { products: SellOpt[]; addons?: AddonOpt[]; preselect?: string; defaultChannel: string }) {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const first = preselect && byId.has(preselect) ? preselect : '';
   const [key] = useState(newKey);
@@ -32,11 +33,21 @@ export function QuickSaleForm({ products, preselect, defaultChannel }: { product
   const [phone, setPhone] = useState(''); const [name, setName] = useState('');
   const [channel, setChannel] = useState(defaultChannel); const [pay, setPay] = useState('cash');
   const [consent, setConsent] = useState(false); const [discount, setDiscount] = useState('');
+  // «سؤال طلایی صندوق» (0132): the one add-on with the best expected profit for what is on the sale, not already on it
+  const addonBy = useMemo(() => new Map(addons.map((a) => [a.antecedent_id, a])), [addons]);
+  const inSale = new Set(rows.map((r) => r.product).filter(Boolean));
+  const tip = rows.map((r) => addonBy.get(r.product)).filter((a): a is AddonOpt => Boolean(a) && !inSale.has(a!.product_id) && byId.has(a!.product_id))
+    .sort((x, y) => y.confidence * y.unit_profit - x.confidence * x.unit_profit)[0];
+  const [shown, setShown] = useState<{ antecedent: string; product: string }[]>([]);
+  useEffect(() => {
+    if (tip) setShown((s) => (s.some((x) => x.antecedent === tip.antecedent_id && x.product === tip.product_id) ? s : [...s, { antecedent: tip.antecedent_id, product: tip.product_id }]));
+  }, [tip]);
   const total = Math.max(0, rows.reduce((s, r) => s + (r.product ? num(r.qty) * num(r.price) : 0), 0) - num(discount));
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const payload = JSON.stringify({
     idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
     items: rows.filter((r) => r.product).map((r) => ({ product_id: r.product, quantity: r.qty, unit_price: r.price })),
+    addons_shown: shown,
   });
 
   return (
@@ -56,6 +67,17 @@ export function QuickSaleForm({ products, preselect, defaultChannel }: { product
             {rows.length > 1 && <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="حذف این ردیف">حذف</button>}
           </div>
         ))}
+        {tip && (
+          <div className="till-tip" role="note">
+            <span>
+              💡 {fa(tip.confidence * 100)}٪ کسانی که «{byId.get(tip.antecedent_id)?.name}» خریدند، «{tip.name}» هم برداشتند. بپرسید؛
+              هر عدد {fa(tip.unit_profit)} تومان سود دارد.
+            </span>
+            <button type="button" className="btn btn-primary" onClick={() => setRows((rs) => [...rs.filter((r) => r.product), { product: tip.product_id, qty: '1', price: String(tip.price) }])}>
+              + افزودن
+            </button>
+          </div>
+        )}
         <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, { product: '', qty: '1', price: '' }])}>+ کالای دیگر</button>
         <label>تخفیف کل فاکتور (تومان، اختیاری)<input inputMode="numeric" value={discount} onChange={(e) => setDiscount(e.target.value)} dir="ltr" /></label>
       </fieldset>

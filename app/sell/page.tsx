@@ -4,7 +4,8 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faInt } from '@/lib/format';
-import { listSellProducts } from '@/modules/quick-sale';
+import { listSellProducts, listTillAddons, tillAddonResults } from '@/modules/quick-sale';
+import { toman } from '@/lib/explain.mjs';
 import { quickProductAction } from '../actions';
 import { QuickSaleForm } from './form';
 
@@ -16,7 +17,9 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const q = await searchParams;
-  const products = await withTenant(claims, (db) => listSellProducts(db));
+  const { products, addons, results } = await withTenant(claims, async (db) => ({
+    products: await listSellProducts(db), addons: await listTillAddons(db), results: await tillAddonResults(db),
+  }));
   const ok = q.ok && /^[A-Z]-\d{6}$/.test(q.ok) ? q.ok : null;
 
   return (
@@ -42,7 +45,14 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {products.length === 0 ? (
         <p className="notice">هنوز کالایی تعریف نشده است. {owner ? 'اولین کالا را از پایین اضافه کنید، یا فهرست را از ' : 'از مالک بخواهید کالاها را اضافه کند ('}<Link href="/import">ورود داده</Link>{owner ? ' وارد کنید.' : ').'}</p>
       ) : (
-        <QuickSaleForm key={ok ?? 'new'} products={products} preselect={q.product} defaultChannel="offline" />
+        <QuickSaleForm key={ok ?? 'new'} products={products} addons={addons} preselect={q.product} defaultChannel="offline" />
+      )}
+
+      {results.shown > 0 && (
+        <p className="muted" style={{ marginBlock: 12 }}>
+          سؤال طلایی صندوق، ۳۰ روز اخیر: {faInt(results.shown)} بار پیشنهاد شد و {faInt(results.accepted)} بار مشتری برداشت
+          {results.accepted > 0 ? `؛ سود خالص این اقلام ${toman(results.net_profit)}` : ''}.
+        </p>
       )}
 
       {owner && (

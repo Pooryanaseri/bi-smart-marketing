@@ -10,6 +10,8 @@ import { getMoneyOnTable } from '@/modules/money';
 import { MoneyCard } from './money-card';
 import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
+import { getDailyTarget } from '@/modules/target';
+import { TargetCard } from './target-card';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
 import { Inbox } from './inbox';
 import { Delta } from './sales-section';
@@ -40,6 +42,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     quality: await getDataQuality(db),
     money: await getMoneyOnTable(db, asOf, owner),
     calls: await getCalls(db, asOf),
+    target: await getDailyTarget(db, asOf),
   }));
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -80,6 +83,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="kpi-note">{waiting ? 'پایین همین صفحه' : 'کاری منتظر نیست'}</div>
         </div>
       </section>
+
+      <TargetCard t={data.target} owner={owner} />
 
       <MoneyCard m={data.money} />
 

@@ -12,6 +12,23 @@ export async function listSellProducts(db: PoolClient): Promise<SellProduct[]> {
     WHERE p.is_active ORDER BY coalesce(s.n, 0) DESC, p.name LIMIT 500`)).rows;
 }
 
+/**
+ * «سؤال طلایی صندوق» (0132): for each product, the item its buyers most often also take (best expected profit),
+ * from the latest basket analysis; and which of the shown ones the sale took (read from the invoice).
+ */
+export interface TillAddon { antecedent_id: string; product_id: string; name: string; price: number; confidence: number; sample_size: number; unit_profit: number }
+export async function listTillAddons(db: PoolClient): Promise<TillAddon[]> {
+  return (await db.query('SELECT * FROM public.till_addon_rules()')).rows.map((r) => ({
+    ...r, price: Number(r.price), confidence: Number(r.confidence), unit_profit: Number(r.unit_profit) }));
+}
+export async function recordTillAddons(db: PoolClient, invoiceId: string, shown: { antecedent: string; product: string }[]) {
+  await db.query('SELECT public.record_till_addons($1, $2)', [invoiceId, JSON.stringify(shown.slice(0, 20))]);
+}
+export async function tillAddonResults(db: PoolClient): Promise<{ shown: number; accepted: number; net_profit: number }> {
+  const r = (await db.query('SELECT public.till_addon_results(30) AS r')).rows[0].r;
+  return { shown: r.shown, accepted: r.accepted, net_profit: Number(r.net_profit) };
+}
+
 export interface QuickSaleResult { invoice_id: string; order_number: string; total: number; due: number; customer_id: string | null; new_customer: boolean; consent_needs_owner: boolean; reused: boolean; vip_discount: number }
 
 export async function quickSale(db: PoolClient, p: Record<string, unknown>): Promise<QuickSaleResult> {

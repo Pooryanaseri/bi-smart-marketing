@@ -424,8 +424,9 @@ async function ownerNotifyAction_(formData: FormData) {
   const raw = String(formData.get('phone') ?? '').trim()
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[\s-]/g, '');
   if (raw && !/^\+?[0-9]{10,15}$/.test(raw)) throw new Error('شماره همراه نامعتبر است.');
-  if (enabled && !raw) throw new Error('برای روشن کردن اعلان، شماره همراه لازم است.');
-  await withTenant(claims, (db) => setOwnerNotify(db, enabled, raw || null));
+  const baleLinked = formData.get('baleLinked') === '1';
+  if (enabled && !raw && !baleLinked) throw new Error('برای روشن کردن اعلان، شماره همراه یا اتصال بله لازم است.');
+  await withTenant(claims, (db) => setOwnerNotify(db, enabled, raw || null, formData.get('brief') === 'on'));
   revalidatePath('/settings');
   redirect('/settings#notify-h');
 }

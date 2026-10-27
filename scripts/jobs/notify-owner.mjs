@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Morning job: one SMS digest to each seller's owner when decisions wait for them (migration 0051).
+// Morning job: one digest to each seller's owner when decisions wait for them (migration 0051), and with the
+// morning brief (0136) every day: yesterday's sales and profit and today's calls. Bale when the owner linked it, else SMS.
 //
 //   OWNER_NOTIFICATIONS_ENABLED=true node scripts/jobs/notify-owner.mjs [--day=YYYY-MM-DD]
 //
@@ -10,6 +11,7 @@ import pg from 'pg';
 import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
+import { baleEnabled, baleProvider } from '../../src/lib/bale.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c7';
 const FA = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
@@ -17,16 +19,30 @@ const LABELS = [['campaigns', 'کمپین'], ['suggestions', 'پیشنهاد'], 
   ['held_back', 'کمپین ارسال‌نشده'], ['insights', 'تصمیم از تحلیل‌ها'], ['cheques_due', 'چک با سررسید نزدیک'], ['acc_problems', 'ثبت ناموفق در حسابداری']];
 const ACCOUNTING = ['cheques_due', 'acc_problems'];
 
-/** The digest text (pure, tested). */
+const money = (v) => {
+  const n = Math.round(Number(v) || 0);
+  if (n >= 1e6) return `${FA((Math.round(n / 1e5) / 10).toString()).replace('.', '٫')} میلیون تومان`;
+  if (n >= 1e4) return `${FA(Math.round(n / 1e3))} هزار تومان`;
+  return `${FA(n)} تومان`;
+};
+
+/** The digest text (pure, tested); with the morning brief (0136), yesterday's sales and today's calls come first. */
 export function digestText(summary, baseUrl) {
   const parts = LABELS.filter(([k]) => Number(summary[k]) > 0).map(([k, fa]) => `${FA(summary[k])} ${fa}`);
   const total = LABELS.reduce((a, [k]) => a + Number(summary[k] ?? 0), 0);
   const base = String(baseUrl).replace(/\/$/, '');
   const books = ACCOUNTING.some((k) => Number(summary[k]) > 0) ? `\nحسابداری: ${base}/accounting?tab=${Number(summary.cheques_due) > 0 ? 'cheques' : 'reports'}` : '';
-  return `${FA(total)} مورد منتظر تصمیم شماست: ${parts.join('، ')}.\nبررسی: ${base}/today${books}`;
+  const b = summary.brief;
+  const brief = b ? [
+    'صبح بخیر!',
+    Number(b.orders) > 0 ? `دیروز ${FA(b.orders)} فاکتور، ${money(b.revenue)} فروش و ${money(b.net_profit)} سود خالص.` : 'دیروز فروشی ثبت نشد.',
+    ...(Number(b.calls) > 0 ? [`امروز ${FA(b.calls)} مشتری همیشگی برای تماس منتظرند.`] : []),
+  ].join('\n') : '';
+  const decisions = total > 0 ? `${FA(total)} مورد منتظر تصمیم شماست: ${parts.join('، ')}.` : '';
+  return [brief, decisions].filter(Boolean).join('\n') + `\nبررسی: ${base}/${b ? '' : 'today'}${books}`;
 }
 
-export async function runSeller(client, sellerId, day, { provider, baseUrl }) {
+export async function runSeller(client, sellerId, day, { provider, baseUrl, bale = null }) {
   const inTx = async (fn) => {
     await client.query('BEGIN');
     try {
@@ -40,9 +56,12 @@ export async function runSeller(client, sellerId, day, { provider, baseUrl }) {
   const claim = await inTx(async () => (await client.query('SELECT * FROM public.claim_owner_digest($1::date)', [day])).rows[0]);
   if (!claim) return { sent: false };
   const text = digestText(claim.summary, baseUrl);
-  const r = await provider.send({ to: claim.phone, text, idempotencyKey: `${sellerId}:${claim.idempotency_key}` });
+  // 0136: the owner's Bale chat first when linked (and Bale is on); SMS if Bale fails or there is no chat
+  let r = { ok: false, error: 'no channel' }, used = provider;
+  if (claim.bale_chat_id && bale) { r = await bale.send({ chatId: claim.bale_chat_id, text }); used = bale; }
+  if (!r.ok && claim.phone) { r = await provider.send({ to: claim.phone, text, idempotencyKey: `${sellerId}:${claim.idempotency_key}` }); used = provider; }
   await inTx(() => client.query('SELECT public.record_owner_notification($1, $2, $3, $4, $5, $6)',
-    [claim.notification_id, text, r.ok, provider.name, r.providerMessageId ?? null, r.error ?? null]));
+    [claim.notification_id, text, r.ok, used.name, r.providerMessageId ?? null, r.error ?? null]));
   return { sent: r.ok, error: r.error };
 }
 
@@ -57,13 +76,14 @@ async function main() {
   const baseUrl = process.env.APP_BASE_URL;
   if (!baseUrl) throw new Error('APP_BASE_URL is required (the link in the SMS)');
   const provider = providerFromEnv(process.env, { purpose: 'service' });
+  const bale = baleEnabled() ? baleProvider({ token: process.env.BALE_BOT_TOKEN }) : null;
   const client = new pg.Client({ connectionString: jobsDatabaseUrl() });
   await client.connect();
   let failed = 0;
   try {
     await forEachSeller(client, async (c, s) => {
       try {
-        const r = await runSeller(c, s.id, day, { provider, baseUrl });
+        const r = await runSeller(c, s.id, day, { provider, baseUrl, bale });
         console.log(`✓ ${s.name}: ${r.sent ? 'digest sent' : r.error ? `failed (${r.error})` : 'nothing to send'}`);
         if (r.error) failed++;
       } catch (e) { failed++; console.error(`✗ ${s.name}: ${e.message}`); }

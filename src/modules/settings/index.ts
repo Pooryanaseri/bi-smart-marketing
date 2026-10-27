@@ -16,6 +16,9 @@ export interface MarketingSettings {
   monthly_marketing_budget: number | null;
   owner_notify_enabled: boolean;
   owner_notify_phone: string | null;
+  owner_brief_enabled: boolean;
+  owner_bale_code: string;
+  owner_bale_linked: boolean;
   /** where a message's short link lands (0095); null = no link */
   click_url: string | null;
   /** one question after a purchase (0100) */
@@ -30,8 +33,9 @@ export interface MarketingSettings {
 }
 
 /** Daily SMS digest to the owner (migration 0051). The phone is the owner's own number. */
-export async function setOwnerNotify(db: PoolClient, enabled: boolean, phone: string | null) {
-  const { rowCount } = await db.query('UPDATE public.messaging_settings SET owner_notify_enabled = $1, owner_notify_phone = $2', [enabled, phone]);
+export async function setOwnerNotify(db: PoolClient, enabled: boolean, phone: string | null, brief = false) {
+  // 0136: the morning brief (yesterday's sales, today's calls) rides on the same digest
+  const { rowCount } = await db.query('UPDATE public.messaging_settings SET owner_notify_enabled = $1, owner_notify_phone = $2, owner_brief_enabled = $3', [enabled, phone, brief]);
   if (!rowCount) throw new Error('تنظیمات پیام‌رسانی این فروشگاه یافت نشد یا اجازه تغییر ندارید.');
 }
 
@@ -51,7 +55,7 @@ export async function getMarketingSettings(db: PoolClient): Promise<MarketingSet
   return (await db.query(`SELECT messaging_enabled, daily_message_cap, quiet_hours_start::text, quiet_hours_end::text,
       send_time_optimization, fatigue_max_unanswered, fatigue_cooldown_days, global_holdout_pct::float8 AS global_holdout_pct,
       global_holdout_since::text, monthly_marketing_budget::float8 AS monthly_marketing_budget,
-      owner_notify_enabled, owner_notify_phone, click_url, feedback_enabled, feedback_after_days, bale_preferred, birthday_enabled, birthday_discount_pct::float8 AS birthday_discount_pct FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
+      owner_notify_enabled, owner_notify_phone, owner_brief_enabled, owner_bale_code, owner_bale_chat_id IS NOT NULL AS owner_bale_linked, click_url, feedback_enabled, feedback_after_days, bale_preferred, birthday_enabled, birthday_discount_pct::float8 AS birthday_discount_pct FROM public.messaging_settings LIMIT 1`)).rows[0] ?? null;
 }
 
 /**

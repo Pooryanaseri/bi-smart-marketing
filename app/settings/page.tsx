@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
 import { optOutKeyword } from '@/lib/sms.mjs';
-import { baleEnabled } from '@/lib/bale.mjs';
+import { baleEnabled, baleInviteLink } from '@/lib/bale.mjs';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
 import { calibrationText, getActualAov, getBaleLinked, getBirthdayCoverage, getClickStats, getInflationAdjust, getSmsReachability, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
 import { balePreferredAction, birthdayAction, budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
@@ -39,6 +39,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const master = process.env.SHOP_WEBHOOK_MASTER_KEY;
   const webhooksOn = process.env.SHOP_WEBHOOKS_ENABLED === 'true' && !!master && master.length >= 32;
   const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
+  // 0136: the owner's own Bale link for the digest and the morning brief (only when the store's bot is on)
+  const baleOwnerLink = s && baleEnabled() ? baleInviteLink(s.owner_bale_code) : null;
 
   return (
     <main className="shell">
@@ -147,11 +149,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="card"><div className="card-body">
               <form action={ownerNotifyAction} className="inline-form">
                 <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، و همان موقع اگر مشکلی در سامانه پیش آمد، پیامک بده</label>
+                <label><input type="checkbox" name="brief" defaultChecked={s.owner_brief_enabled} disabled={!owner} /> خلاصه صبح: هر روز فروش و سود دیروز و تماس‌های امروز را هم بفرست</label>
+                <input type="hidden" name="baleLinked" value={s.owner_bale_linked ? '1' : '0'} />
                 <label htmlFor="phone">شماره همراه مالک</label>
                 <input id="phone" name="phone" inputMode="tel" dir="ltr" defaultValue={owner ? s.owner_notify_phone ?? '' : ''} disabled={!owner} placeholder="09121234567" />
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
               <p className="muted" style={{ marginBlockEnd: 0 }}>پیامک فقط شمار موارد و پیوند صفحه «امروز» را دارد و هیچ اطلاعاتی از مشتریان در آن نیست؛ روزی یک بار. تأیید از گوشی در همان صفحه انجام می‌شود.</p>
+              {owner && (s.owner_bale_linked
+                ? <p className="muted" style={{ marginBlockEnd: 0 }}>✅ بله وصل است: اعلان‌ها و خلاصه صبح در بله می‌رسد (اگر نرسد، پیامک). برای قطع، در بله «لغو» بفرستید.</p>
+                : baleOwnerLink && <p style={{ marginBlockEnd: 0 }}><a className="btn" href={baleOwnerLink} target="_blank" rel="noopener noreferrer">دریافت در بله</a> <span className="muted">پیوند را باز کنید و «شروع» را بزنید.</span></p>)}
             </div></div>
           </section>
 

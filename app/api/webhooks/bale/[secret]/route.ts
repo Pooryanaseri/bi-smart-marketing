@@ -24,7 +24,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ sec
       'SELECT public.bale_link($1, $2) AS r', [u.code, u.chatId])).rows[0].r);
     reply = r.status === 'linked'
       ? `پیام‌های ${r.store} از این پس اینجا به شما می‌رسد. هر وقت نخواستید، «لغو» بفرستید.`
-      : 'این پیوند معتبر نیست. لطفاً پیوند تازه را از فروشگاه بگیرید.';
+      : r.status === 'owner_linked'   // 0136: the owner's own chat, for the digest and the morning brief
+        ? `اعلان‌ها و خلاصه صبح ${r.store} از این پس اینجا می‌رسد. برای قطع، «لغو» بفرستید.`
+        : 'این پیوند معتبر نیست. لطفاً پیوند تازه را از فروشگاه بگیرید.';
   } else {
     const n = await withPublicActions(async (db) => (await db.query<{ n: number }>('SELECT public.bale_unlink($1) AS n', [u.chatId])).rows[0].n);
     reply = n ? 'انجام شد. دیگر از اینجا پیامی برایتان فرستاده نمی‌شود.' : 'پیامی از اینجا برای شما فعال نبود.';

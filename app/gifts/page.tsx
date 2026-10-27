@@ -1,13 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
-import { getGifts, linkVerdict, storyText, type Gate } from '@/modules/gifts';
+import { getGifts, getPartners, linkVerdict, partnerText, storyText, type Gate } from '@/modules/gifts';
 import { PlainSummary } from '../plain-summary';
 import { ShareButtons } from '../i/[code]/share-buttons';
-import { linkActiveAction, receiptAction, storyLinkAction } from './actions';
+import { linkActiveAction, partnerAction, payoutAction, receiptAction, storyLinkAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,8 +29,8 @@ export default async function GiftsPage({ searchParams }: { searchParams: Promis
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;
-  const { v, store } = await withTenant(claims, async (db) => ({
-    v: await getGifts(db, 90),
+  const { v, store, partners } = await withTenant(claims, async (db) => ({
+    v: await getGifts(db, 90), partners: await getPartners(db),
     store: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '',
   }));
   const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
@@ -142,6 +143,64 @@ export default async function GiftsPage({ searchParams }: { searchParams: Promis
             </article>
           );
         })}
+      </section>
+
+      <section className="card" aria-labelledby="partners-h" style={{ marginBlockStart: 16 }}>
+        <div className="card-body" style={{ display: 'grid', gap: 10 }}>
+          <div className="section-head"><h2 id="partners-h">همکار فروش</h2><span className="muted">فقط برای نتیجه پول می‌دهید</span></div>
+          <p style={{ margin: 0 }}>
+            به یک پیج، بلاگر یا مغازه همسایه پیوند اختصاصی بدهید. هر کس با پیوند او بیاید هدیه خرید اول می‌گیرد، و همکار درصدی از <strong>سود خالص</strong> خریدهای
+            همان مشتریان (نه از فروش) را می‌گیرد؛ پس هیچ‌وقت بیشتر از سودی که آن خرید گذاشته هزینه نمی‌کنید.
+          </p>
+          {owner ? (
+            <form action={partnerAction} className="form-grid">
+              <label>نام همکار (مثلاً «پیج مد سارا»)<input name="name" required minLength={2} maxLength={80} /></label>
+              <label>شماره همکار (اختیاری)<input name="phone" inputMode="tel" dir="ltr" /></label>
+              <label>سهم همکار از سود خالص (٪)<input name="pct" inputMode="numeric" defaultValue="10" required /></label>
+              <label>هدیه مشتری (تومان)<input name="amount" inputMode="numeric" defaultValue={String(v.suggested)} required /></label>
+              <label>اعتبار هدیه (روز)<input name="days" inputMode="numeric" defaultValue="14" required /></label>
+              <label>تا چند روز پس از آمدن مشتری سهم حساب شود<input name="cdays" inputMode="numeric" defaultValue="90" required /></label>
+              <button type="submit" className="btn btn-primary">ساخت پیوند همکار</button>
+            </form>
+          ) : <p className="muted" style={{ margin: 0 }}>فقط مالک فروشگاه همکار تعریف می‌کند.</p>}
+          {partners.map((p) => {
+            const url = `${base}/g/${p.code}`;
+            const owed = Math.max(p.commission - p.paid, 0);
+            return (
+              <article key={p.id} className={`card${sp.made === p.code ? ' just-made' : ''}`}>
+                <div className="card-body" style={{ display: 'grid', gap: 8 }}>
+                  <div className="section-head"><h3 style={{ margin: 0 }}>{p.name}</h3>
+                    <span className="muted">{faInt(p.pct)}٪ سود · {faInt(p.commission_days)} روز · هدیه {toman(p.amount)}{p.active ? '' : ' · متوقف'}</span></div>
+                  <p style={{ margin: 0 }}>
+                    {p.people === 0 ? 'هنوز کسی با این پیوند نیامده است.'
+                      : `${faInt(p.people)} نفر آمدند و ${faInt(p.buyers)} نفرشان خرید کردند؛ سود خالص خریدهایشان ${toman(p.net_profit)}. سهم همکار ${toman(p.commission)}، پرداخت‌شده ${toman(p.paid)}، مانده ${toman(owed)}.`}
+                  </p>
+                  {p.active && <>
+                    <div className="muted">متن و پیوند برای همکار (برایش بفرستید):</div>
+                    <p className="story-text">{partnerText(store, toman(p.amount), p.days, url)}</p>
+                    <ShareButtons url={url} text={partnerText(store, toman(p.amount), p.days, '').trim()} />
+                  </>}
+                  {owner && owed > 0 && (
+                    <form action={payoutAction} className="inline-form">
+                      <input type="hidden" name="id" value={p.id} />
+                      <input type="hidden" name="key" value={randomUUID()} />
+                      <label>پرداخت به همکار (تومان)<input name="amount" inputMode="numeric" defaultValue={String(owed)} style={{ inlineSize: 120 }} /></label>
+                      <input name="note" placeholder="توضیح (اختیاری)" maxLength={200} />
+                      <button type="submit" className="btn">ثبت پرداخت</button>
+                    </form>
+                  )}
+                  {owner && (
+                    <form action={linkActiveAction}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <input type="hidden" name="active" value={String(!p.active)} />
+                      <button type="submit" className="btn">{p.active ? 'توقف این پیوند' : 'فعال کردن دوباره'}</button>
+                    </form>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </section>
     </main>
   );

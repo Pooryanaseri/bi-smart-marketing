@@ -69,3 +69,24 @@ export function linkVerdict(l: { claims: number; buyers: number; net_profit: num
   if (l.buyers === 0) return `${who}. ${l.claims >= 10 ? 'هنوز خریدی نشده؛ متن یا مبلغ هدیه را عوض کنید.' : 'هنوز زود است؛ معمولاً خرید چند روز بعد می‌آید.'}`;
   return `${who}؛ سود خالص خریدهایشان ${money(l.net_profit)} بود (هدیه مصرف‌شده، ${money(l.gift_used)}، از آن کم شده است).`;
 }
+
+/** «همکار فروش» (migration 0134): partners' links, what their customers left and what the partner is owed. */
+export interface PartnerRow {
+  id: string; code: string; name: string; phone: string | null; pct: number; commission_days: number; amount: number; days: number; active: boolean;
+  created_at: string; people: number; buyers: number; revenue: number; net_profit: number; commission: number; paid: number;
+}
+export async function getPartners(db: PoolClient): Promise<PartnerRow[]> {
+  const rows = (await db.query('SELECT public.partner_report() AS r')).rows[0].r as PartnerRow[];
+  return rows.map((p) => ({ ...p, pct: n(p.pct), amount: n(p.amount), revenue: n(p.revenue), net_profit: n(p.net_profit), commission: n(p.commission), paid: n(p.paid) }));
+}
+export async function createPartnerLink(db: PoolClient, name: string, phone: string | null, pct: number, amount: number, days: number, commissionDays: number):
+    Promise<{ created: boolean; code?: string; gate: Gate }> {
+  return (await db.query('SELECT public.create_partner_link($1, $2, $3, $4, $5, $6) AS r', [name, phone, pct, amount, days, commissionDays])).rows[0].r;
+}
+export async function recordPartnerPayout(db: PoolClient, linkId: string, amount: number, note: string | null, key: string) {
+  await db.query('SELECT public.record_partner_payout($1, $2, $3, $4)', [linkId, amount, note, key]);
+}
+/** What the partner posts: the gift is real and gated; no deadline (GR-05). */
+export function partnerText(store: string, amount: string, days: number, url: string): string {
+  return `با این پیوند ${amount} هدیه برای اولین خرید از ${store} می‌گیرید (تا ${days.toLocaleString('fa-IR')} روز):\n${url}`;
+}

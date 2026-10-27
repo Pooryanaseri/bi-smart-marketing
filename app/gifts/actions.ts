@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
-import { createStoryLink, setGiftLinkActive, setReceiptEnabled } from '@/modules/gifts';
+import { createPartnerLink, createStoryLink, recordPartnerPayout, setGiftLinkActive, setReceiptEnabled } from '@/modules/gifts';
 import { parseAmount } from '@/modules/wallet';
 
 async function owner() {
@@ -42,6 +42,32 @@ async function linkActiveAction_(formData: FormData) {
   redirect('/gifts#links-h');
 }
 
+async function partnerAction_(formData: FormData) {
+  const claims = await owner();
+  const name = String(formData.get('name') ?? '').trim();
+  const phone = String(formData.get('phone') ?? '').trim() || null;
+  const pct = parseAmount(String(formData.get('pct') ?? '').trim());
+  const amount = parseAmount(String(formData.get('amount') ?? '').trim());
+  const days = parseAmount(String(formData.get('days') ?? '').trim());
+  const cdays = parseAmount(String(formData.get('cdays') ?? '90').trim());
+  if (![pct, amount, days, cdays].every(Number.isFinite)) throw new Error('عددها را درست وارد کنید.');
+  const r = await withTenant(claims, (db) => createPartnerLink(db, name, phone, pct, amount, days, cdays));
+  revalidatePath('/gifts');
+  redirect(r.created ? `/gifts?made=${r.code}#partners-h` : `/gifts?refused=${r.gate.reason ?? 'gate'}&amount=${amount}#partners-h`);
+}
+
+async function payoutAction_(formData: FormData) {
+  const claims = await owner();
+  const amount = parseAmount(String(formData.get('amount') ?? '').trim());
+  const key = String(formData.get('key') ?? '');
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('مبلغ پرداخت را به تومان وارد کنید.');
+  await withTenant(claims, (db) => recordPartnerPayout(db, String(formData.get('id') ?? ''), amount, String(formData.get('note') ?? '').trim() || null, `payout:${key}`));
+  revalidatePath('/gifts');
+  redirect('/gifts#partners-h');
+}
+
+export async function partnerAction(formData: FormData) { return guarded(() => partnerAction_(formData)); }
+export async function payoutAction(formData: FormData) { return guarded(() => payoutAction_(formData)); }
 export async function receiptAction(formData: FormData) { return guarded(() => receiptAction_(formData)); }
 export async function storyLinkAction(formData: FormData) { return guarded(() => storyLinkAction_(formData)); }
 export async function linkActiveAction(formData: FormData) { return guarded(() => linkActiveAction_(formData)); }

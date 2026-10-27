@@ -120,7 +120,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // receipt shows one invoice and its friend link, the gift claim needs the HMAC of an SMS code (≤ 5 tries,
     // 10 minutes, rate-limited per number, address and link) and credits only that store's profit-gated gift
     'receipt_page(text)', 'opt_out_by_receipt(text)', 'gift_page(text)', 'gift_request_code(text,text,text,text)',
-    'claim_gift(text,text,text,text,text,boolean)'];
+    'claim_gift(text,text,text,text,text,boolean)',
+    // pre-order (0135): by its code only, app_public_actions only; shows one item and its real counts, and keeps one
+    // reservation per number (no customer record, no payment), 10 an hour per address
+    'preorder_page(text)', 'reserve_preorder(text,text,text,integer,boolean,text)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

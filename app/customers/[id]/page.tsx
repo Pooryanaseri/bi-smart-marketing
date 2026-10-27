@@ -57,7 +57,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       `SELECT id, code, nullif(btrim(concat_ws(' ', first_name, last_name)), '') AS name, city, region,
               consent_sms, consent_email, archived_for_marketing AS archived,
               erased_at IS NOT NULL AS erased, created_at, acquisition_channel, acquisition_source, acquisition_campaign,
-              referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason, bale_link_code, consent_bale, bale_linked_at, cash_only, tax_id
+              referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason, bale_link_code, consent_bale, bale_linked_at, cash_only, tax_id, page_code
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
     const rfm = (await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
@@ -185,6 +185,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               )}
             </div>
           )}
+          <p className="muted" style={{ marginBlockStart: 8 }}>
+            صفحه شخصی مشتری (کیف پول، امتیاز، خریدها؛ فقط برای خود او بفرستید):{' '}
+            <bdi dir="ltr"><code>{`${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/m/${c.page_code}`}</code></bdi>
+          </p>
           {baleEnabled() && (
             <p className="muted" style={{ marginBlockStart: 8 }}>
               بله: {c.consent_bale ? `وصل است (از ${faDate(c.bale_linked_at)})` : 'وصل نیست'}

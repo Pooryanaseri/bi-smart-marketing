@@ -15,6 +15,7 @@ interface Receipt {
   items: { name: string; quantity: number; unit_price: number; line_total: number }[];
   subtotal: number; discount: number; shipping: number; tax: number; total: number; wallet: number;
   gift: { amount: number; days: number; link: string } | null;
+  page: string | null;
 }
 
 async function optOut(formData: FormData) {
@@ -73,6 +74,8 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
                     text={`از ${r.store} خرید کردم و راضی بودم. با این پیوند ${toman(r.gift.amount)} هدیه برای خرید اولت می‌گیری:`} />
                 </section>
               )}
+
+              {r.page && <p style={{ margin: 0 }}><a className="btn" href={`/m/${r.page}`}>صفحه من: کیف پول، امتیاز و خریدها</a></p>}
 
               {state === 'opted_out' || !r.subscribed
                 ? <p className="muted" style={{ margin: 0 }}>پیامک تبلیغاتی این فروشگاه برای شما خاموش است.</p>

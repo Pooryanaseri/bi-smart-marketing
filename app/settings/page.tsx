@@ -229,11 +229,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <label><input type="checkbox" name="enabled" defaultChecked={s.feedback_enabled} disabled={!owner} /> چند روز پس از خرید، یک پرسش «چقدر راضی بودید؟» بفرست</label>
                   <label htmlFor="afterDays">چند روز بعد</label>
                   <input id="afterDays" name="afterDays" inputMode="numeric" defaultValue={String(s.feedback_after_days)} disabled={!owner} style={{ inlineSize: 60 }} />
+                  <label htmlFor="reviewUrl">پیوند صفحه نظر عمومی فروشگاه (نشان، گوگل‌مپ، …؛ اختیاری)</label>
+                  <input id="reviewUrl" name="reviewUrl" dir="ltr" inputMode="url" defaultValue={s.review_url ?? ''} disabled={!owner} placeholder="https://" />
                   {owner && <button type="submit" className="btn">ذخیره</button>}
                 </form>
                 <p className="muted" style={{ margin: 0 }}>
                   فقط به مشتری با رضایت پیامک، حداکثر هر ۹۰ روز یک بار، با همان کلید قطع، ساعت سکوت و سقف روزانه پیام‌ها. پیام یک پیوند کوتاه دارد:
                   پنج گزینه و یک توضیح اختیاری، و دکمه لغو دریافت پیام. برای پاسخ هیچ هدیه‌ای داده نمی‌شود تا نظرها واقعی بمانند.
+                  با پیوند صفحه نظر عمومی، فقط از کسی که «خیلی راضی» بوده دعوت می‌شود همان را آنجا هم بنویسد (بدون هدیه).
                   نتیجه در <Link href="/kpi#k-fb">شاخص‌ها</Link> و نظرهای ناراضی در «امروز» می‌آید. هر پرسش یک پیامک (معمولاً دوبخشی) هزینه دارد.
                 </p>
               </div></div>

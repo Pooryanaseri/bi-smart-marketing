@@ -31,7 +31,7 @@ export default async function FeedbackPage({ params, searchParams }: { params: P
   const { code } = await params;
   const { state } = await searchParams;
   const page = CODE.test(code)
-    ? await withPublicActions(async (db) => (await db.query<{ p: { store: string; answered: boolean; open: boolean } | null }>(
+    ? await withPublicActions(async (db) => (await db.query<{ p: { store: string; answered: boolean; open: boolean; score: number | null; review_url: string | null } | null }>(
         'SELECT public.feedback_page($1) AS p', [code])).rows[0].p)
     : null;
   return (
@@ -41,6 +41,12 @@ export default async function FeedbackPage({ params, searchParams }: { params: P
           {!page ? <p className="notice">این پیوند معتبر نیست یا ناقص کپی شده است.</p> : (
             <>
               <h1 style={{ margin: 0, fontSize: 20 }}>از خرید شما از {page.store} چقدر راضی بودید؟</h1>
+              {(state === 'thanks' || (state !== 'opted_out' && page.answered)) && page.score === 5 && page.review_url && (
+                <p style={{ margin: 0 }}>
+                  خوشحالیم که راضی بودید. اگر دوست داشتید، همین را در صفحه عمومی {page.store} هم بنویسید تا دیگران پیدایش کنند (اختیاری):{' '}
+                  <a className="btn" href={page.review_url} target="_blank" rel="noopener noreferrer">نوشتن نظر عمومی</a>
+                </p>
+              )}
               {state === 'thanks' || (state !== 'opted_out' && page.answered) ? <p className="notice">نظر شما ثبت شد. سپاسگزاریم.</p>
                 : state === 'opted_out' ? <p className="notice">انجام شد. از این فروشگاه دیگر پیامک تبلیغاتی دریافت نمی‌کنید.</p>
                 : !page.open ? <p className="notice">مهلت پاسخ به این پرسش تمام شده است.</p>

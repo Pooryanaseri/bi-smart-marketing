@@ -327,7 +327,9 @@ async function feedbackSettingsAction_(formData: FormData) {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نظرسنجی را روشن یا خاموش می‌کند.');
   const days = parseAmount(String(formData.get('afterDays') ?? '').trim());
   if (!Number.isInteger(days) || days < 1 || days > 14) throw new Error('فاصله پرسش از خرید باید ۱ تا ۱۴ روز باشد.');
-  await withTenant(claims, (db) => setFeedbackSettings(db, formData.get('enabled') === 'on', days));
+  const review = String(formData.get('reviewUrl') ?? '').trim();
+  if (review && !/^https:\/\/\S{4,}$/.test(review)) throw new Error('پیوند صفحه نظر باید با https:// شروع شود.');
+  await withTenant(claims, (db) => setFeedbackSettings(db, formData.get('enabled') === 'on', days, review || null));
   revalidatePath('/settings');
   redirect('/settings#fb-h');
 }

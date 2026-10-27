@@ -25,7 +25,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberStatus } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
+import { claimGuarantee, operatorSaveCoupon, operatorSetDuration, operatorSetGuarantee, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -892,6 +892,30 @@ async function operatorPlanAction_(formData: FormData) {
   redirect('/admin');
 }
 
+/** The operator's guarantee terms for the plan (0139); empty days = no guarantee. */
+async function operatorGuaranteeAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const rawDays = String(formData.get('days') ?? '').trim();
+  const days = rawDays === '' ? null : money(rawDays);
+  const minActions = money(formData.get('min_actions')), multiple = money(formData.get('multiple'));
+  if ((days !== null && !Number.isInteger(days)) || minActions === null || !Number.isInteger(minActions) || multiple === null || !Number.isFinite(multiple)) {
+    throw new Error('عددهای ضمانت را درست وارد کنید.');
+  }
+  await withTenant(claims, (db) => operatorSetGuarantee(db, 'standard', days, minActions, multiple));
+  revalidatePath('/admin');
+  redirect('/admin#guarantee-h');
+}
+
+/** Owner: take the free months the guarantee gives (0139); the database decides whether it applies. */
+async function guaranteeAction_() {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه ضمانت را درخواست می‌کند.');
+  await withTenant(claims, (db) => claimGuarantee(db));
+  revalidatePath('/billing');
+  redirect('/billing#guarantee-h');
+}
+
 async function operatorDurationAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1124,6 +1148,8 @@ export async function taxProfileAction(formData: FormData) { return guarded(() =
 export async function productTaxAction(formData: FormData) { return guarded(() => productTaxAction_(formData)); }
 export async function customerTaxAction(formData: FormData) { return guarded(() => customerTaxAction_(formData)); }
 export async function operatorPlanAction(formData: FormData) { return guarded(() => operatorPlanAction_(formData)); }
+export async function operatorGuaranteeAction(formData: FormData) { return guarded(() => operatorGuaranteeAction_(formData)); }
+export async function guaranteeAction() { return guarded(() => guaranteeAction_()); }
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }

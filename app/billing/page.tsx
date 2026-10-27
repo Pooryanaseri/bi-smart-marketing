@@ -5,8 +5,8 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import { daysLeft, gatewayName, MONTHS } from '@/lib/billing.mjs';
-import { getSubscription, listPayments, listPlans, quote, STATE_FA, type Quote } from '@/modules/billing';
-import { billingStartAction } from '../actions';
+import { getGuarantee, getSubscription, getValueReport, listPayments, listPlans, quote, STATE_FA, type GuaranteeStatus, type Quote } from '@/modules/billing';
+import { billingStartAction, guaranteeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;
   const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
-  const { sub, plans, payments, quotes, couponOk, invite } = await withTenant(claims, async (db) => {
+  const { sub, plans, payments, quotes, couponOk, invite, value, guarantee } = await withTenant(claims, async (db) => {
     const plans = await listPlans(db);
     const quotes: Record<string, Quote[]> = {};
     let couponOk: boolean | null = coupon ? false : null;
@@ -40,7 +40,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     }
     // 0138: the store's own invitation link and what it brought
     const invite = (await db.query('SELECT public.store_referral_status() AS r')).rows[0]?.r as { ref_code: string; joined: number; rewarded: number } | null;
-    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite };
+    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite,
+      value: await getValueReport(db), guarantee: await getGuarantee(db) };
   });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
   const left = daysLeft(sub.ends_at);
@@ -103,6 +104,20 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
+      <section className="section" aria-labelledby="guarantee-h">
+        <div className="section-head"><h2 id="guarantee-h">اپ خرجش را درآورد؟</h2></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+          <p style={{ margin: 0 }}>
+            ۳۰ روز اخیر: {value.measured_30 > 0 ? <>سود اضافه اقدام‌های تأییدشده <strong>{faInt(value.profit_30)} تومان</strong></> : 'هنوز اقدامی سنجیده نشده'}؛
+            ۹۰ روز اخیر: {faInt(value.profit_90)} تومان. اشتراک ماهانه: {value.price_month != null ? `${faInt(value.price_month)} تومان` : '—'}.
+          </p>
+          <GuaranteeText g={guarantee} />
+          {guarantee.state === 'eligible' && (
+            <form action={guaranteeAction}><button type="submit" className="btn btn-primary">گرفتن {faInt(guarantee.months ?? 0)} ماه رایگان</button></form>
+          )}
+        </div></div>
+      </section>
+
       {invite && (
         <section className="section" aria-labelledby="invite-h">
           <div className="section-head"><h2 id="invite-h">فروشگاه بیاورید، یک ماه هدیه بگیرید</h2></div>
@@ -135,4 +150,20 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       )}
     </main>
   );
+}
+
+/** The guarantee in words (0139): its terms as the operator set them, and where this store stands. */
+function GuaranteeText({ g }: { g: GuaranteeStatus }) {
+  const terms = g.days ? `اگر در ${faInt(g.days)} روزِ پس از اولین پرداخت، با دست‌کم ${faInt(g.min_actions ?? 0)} اقدام تأییدشده، سود اضافه‌ای که اپ آورد کمتر از ${g.multiple && g.multiple !== 1 ? `${faInt(g.multiple)} برابر ` : ''}مبلغی باشد که در این مدت پرداخته‌اید، به همان تعداد ماه اشتراک رایگان می‌گیرید.` : '';
+  const line: Record<GuaranteeStatus['state'], string> = {
+    off: 'برای این اشتراک ضمانت بازگشت تعریف نشده است.',
+    not_paid: `ضمانت بازگشت: ${terms} از اولین پرداخت شروع می‌شود.`,
+    running: `ضمانت بازگشت فعال است تا ${g.window_end ? new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium' }).format(new Date(g.window_end)) : ''}: ${terms} تا الان: سود اضافه ${faInt(g.value ?? 0)} تومان از ${faInt(g.needed ?? 0)} تومان؛ ${faInt(g.actions ?? 0)} اقدام تأییدشده.`,
+    met: `دوره ضمانت تمام شد و اپ ${faInt(g.value ?? 0)} تومان سود اضافه آورد؛ بیشتر از ${faInt(g.needed ?? 0)} تومانی که پرداختید.`,
+    eligible: `دوره ضمانت تمام شد: سود اضافه ${faInt(g.value ?? 0)} تومان بود و کمتر از ${faInt(g.needed ?? 0)} تومان. طبق ضمانت، ${faInt(g.months ?? 0)} ماه رایگان به اشتراک شما اضافه می‌شود.`,
+    too_few_actions: `دوره ضمانت تمام شد، اما فقط ${faInt(g.actions ?? 0)} اقدام تأیید شد (حداقل ${faInt(g.min_actions ?? 0)}). ضمانت برای فروشگاهی است که از پیشنهادهای اپ استفاده کرده باشد.`,
+    claimed: `ضمانت استفاده شد: ${faInt(g.claimed_months ?? 0)} ماه رایگان به اشتراک شما اضافه شد.`,
+    expired: 'مهلت درخواست ضمانت (۳۰ روز پس از پایان دوره) گذشته است.',
+  };
+  return <p className="muted" style={{ margin: 0 }}>{line[g.state]}</p>;
 }

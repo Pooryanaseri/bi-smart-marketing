@@ -28,6 +28,7 @@ test('a referral is recorded once, from a store code or a public page; the first
   await db.query('BEGIN');
   try {
     const refCode = (await q1('SELECT ref_code FROM public.sellers WHERE id = $1', [A])).ref_code;
+    const joined0 = (await as('authenticated', ownerOf(A), () => q1('SELECT public.store_referral_status() AS r'))).r;
     const owner = await signUp('newshop@test.ir', 'فروشگاه تازه');
     const call = (k, c) => as('authenticated', owner, () => q1('SELECT public.record_store_referral($1, $2) AS s', [k, c])).then((r) => r.s);
     assert.equal(await call('s', 'ZZZZZZZZZZ'), 'unknown');
@@ -37,8 +38,8 @@ test('a referral is recorded once, from a store code or a public page; the first
     assert.equal(await call('s', refCode), 'recorded');
     assert.equal(await call('s', refCode), 'already');
     const st = await as('authenticated', ownerOf(A), () => q1('SELECT public.store_referral_status() AS r')).then((r) => r.r);
-    assert.equal(st.joined, 1);
-    assert.equal(st.rewarded, 0);
+    assert.equal(st.joined, joined0.joined + 1);
+    assert.equal(st.rewarded, joined0.rewarded);
 
     const before = await q1('SELECT coalesce((SELECT greatest(now(), trial_ends_at, coalesce(paid_until, now())) FROM public.subscriptions WHERE seller_id = $1), now()) AS t', [A]);
     await db.query("UPDATE public.billing_plans SET monthly_toman = 490000, active = true WHERE key = 'standard'");

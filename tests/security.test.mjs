@@ -130,7 +130,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // stores bring stores (0138): the new store's owner names the page or code they came from; resolving it reads
     // that one code in another store's table (only its seller id is used); the reward trigger adds one month to the
     // two subscriptions on the referred store's first payment, once
-    'record_store_referral(text,text)', 'app.reward_store_referral()'];
+    'record_store_referral(text,text)', 'app.reward_store_referral()',
+    // the operator's guarantee terms per plan (0139), like the price: behind app.is_operator, audited
+    'operator_set_guarantee(text,integer,integer,numeric)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

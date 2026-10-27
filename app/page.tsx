@@ -12,6 +12,8 @@ import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
 import { getDailyTarget } from '@/modules/target';
 import { TargetCard } from './target-card';
+import { ValueCard } from './value-card';
+import { getGuarantee, getValueReport } from '@/modules/billing';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
 import { Inbox } from './inbox';
 import { Delta } from './sales-section';
@@ -43,6 +45,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     money: await getMoneyOnTable(db, asOf, owner),
     calls: await getCalls(db, asOf),
     target: await getDailyTarget(db, asOf),
+    value: owner ? { v: await getValueReport(db), g: await getGuarantee(db) } : null,
   }));
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -87,6 +90,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <TargetCard t={data.target} owner={owner} />
 
       <MoneyCard m={data.money} />
+
+      {data.value && <ValueCard v={data.value.v} g={data.value.g} />}
 
       <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} />
 

@@ -5,7 +5,7 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { MONTHS } from '@/lib/billing.mjs';
 import { amOperator, operatorState, STATE_FA } from '@/modules/billing';
-import { operatorCouponAction, operatorDurationAction, operatorPlanAction } from '../actions';
+import { operatorCouponAction, operatorDurationAction, operatorGuaranteeAction, operatorPlanAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +41,20 @@ export default async function AdminPage() {
             <label>قیمت ماهانه (تومان)<input name="monthly_toman" defaultValue={plan?.monthly_toman ?? ''} inputMode="numeric" dir="ltr" /></label>
             <label className="sell-check"><input type="checkbox" name="active" defaultChecked={plan?.active ?? false} /> <span>در فروش باشد</span></label>
             <button type="submit" className="btn btn-primary">ذخیره قیمت</button>
+          </form>
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="guarantee-h">
+        <div className="section-head"><h2 id="guarantee-h">ضمانت بازگشت</h2>
+          <span className={`badge ${plan?.guarantee_days ? 'success' : 'warning'}`}>{plan?.guarantee_days ? `${faInt(plan.guarantee_days)} روز` : 'خاموش'}</span></div>
+        <div className="card"><div className="card-body">
+          <form action={operatorGuaranteeAction} className="sell-form">
+            <label>دوره ضمانت پس از اولین پرداخت (روز؛ خالی = بدون ضمانت)<input name="days" defaultValue={plan?.guarantee_days ?? ''} inputMode="numeric" dir="ltr" placeholder="90" /></label>
+            <label>حداقل اقدام تأییدشده در این دوره (تا فروشگاه واقعاً از اپ استفاده کرده باشد)<input name="min_actions" defaultValue={plan?.guarantee_min_actions ?? 3} inputMode="numeric" dir="ltr" required /></label>
+            <label>سود اضافه باید چند برابر مبلغ پرداختی باشد (۱ = برابر)<input name="multiple" defaultValue={plan?.guarantee_multiple ?? 1} inputMode="decimal" dir="ltr" required /></label>
+            <p className="muted" style={{ margin: 0 }}>اگر سود اضافه‌ای که اپ با گروه کنترل سنجید کمتر از این بود، فروشگاه به همان تعداد ماهی که پرداخته، ماه رایگان می‌گیرد؛ یک بار، تا ۳۰ روز پس از دوره.</p>
+            <button type="submit" className="btn btn-primary">ذخیره ضمانت</button>
           </form>
         </div></div>
       </section>

@@ -7,6 +7,7 @@ import { faDateTime, faInt } from '@/lib/format';
 const daysAgo = (t: string | null) => (t ? Math.floor((Date.now() - Date.parse(t)) / 86_400_000) : null);
 import { getBatchIssues, getDataFreshness, getDataQuality, getRecentBatches, ISSUE_LABEL, KIND_LABEL, type ImportIssue } from '@/modules/ingestion';
 import { ImportWizard } from './wizard';
+import { SalesFileWizard } from './sales-wizard';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,20 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       </header>
 
       {error && ERRORS[error] && <p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}
+
+      {isOwner && (
+        <section className="section" aria-labelledby="salesfile-h">
+          <div className="section-head"><h2 id="salesfile-h">فایل فروش از نرم‌افزار حسابداری</h2><span className="muted">ساده‌ترین راه شروع</span></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            <p style={{ margin: 0 }}>
+              گزارش «فروش کالا به تفکیک فاکتور» یا هر فهرست فروش را از نرم‌افزار حسابداری‌تان (حسابفا، سپیدار، هلو، محک، همکاران…) یا اکسل خودتان بگیرید
+              و همین‌جا بدهید. ستون‌ها از نامشان پیدا می‌شوند، تاریخ شمسی و ارقام فارسی خوانده می‌شود و کالاها، مشتریان و فاکتورها یک‌جا ساخته می‌شوند.
+              سطرهای جمع و برگشت از فروش کنار گذاشته و شمرده می‌شوند.
+            </p>
+            <SalesFileWizard />
+          </div></div>
+        </section>
+      )}
 
       <section className="section">
         <div className="card"><div className="card-body">

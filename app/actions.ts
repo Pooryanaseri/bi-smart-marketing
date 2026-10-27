@@ -200,6 +200,8 @@ async function proposeBundleAction_(formData: FormData) {
   if (!UUID_RE.test(a) || !UUID_RE.test(b) || !KEY_RE.test(key) || !Number.isFinite(pct) || pct < 0 || pct > 100) throw new Error('درخواست نامعتبر');
   await withTenant(claims, (db) => proposeBundle(db, analyticsAsOf(), a, b, pct, `ui-bundle:${key}`));
   revalidatePath('/basket');
+  // from «پیشنهاد و محتوای هفته» (L3) the owner stays on that page
+  if (formData.get('back') === '/content') redirect('/content?proposed=1#offer-h');
   redirect('/basket#offers-h');
 }
 

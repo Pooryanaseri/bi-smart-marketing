@@ -71,6 +71,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
     { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
   ] },
   { title: 'بازاریابی', items: [
+    { href: '/content', label: 'پیشنهاد و محتوای هفته', icon: 'calendar' },
     { href: '/basket', label: 'سبد و باندل', icon: 'basket' },
     { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
     { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },

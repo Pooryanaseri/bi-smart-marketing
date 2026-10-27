@@ -31,6 +31,7 @@ export function SignedOut() {
             <p className="notice">ورود آزمایشی غیرفعال است. برای توسعه محلی DEV_LOGIN_ENABLED=true را تنظیم کنید.</p>
           )}
           {authConfigFromEnv() && <Link href="/login" className="btn btn-primary">ورود با ایمیل</Link>}
+          <p className="muted" style={{ marginBlockEnd: 0 }}>هنوز حساب ندارید؟ <Link href="/scan">اسکن رایگان فروشتان (بدون ثبت‌نام)</Link></p>
         </div>
       </div>
     </main>

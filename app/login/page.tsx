@@ -60,7 +60,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                     <input id="email" name="email" type={local ? 'text' : 'email'} className="input" autoComplete={local ? 'username' : 'email'} required autoFocus dir="ltr" />
                     <button className="btn btn-primary" type="submit">فرستادن کد</button>
                   </form>
-                  {signupEnabled() && <p className="muted">فروشگاهتان هنوز حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link></p>}
+                  {signupEnabled() && <p className="muted">فروشگاهتان هنوز حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link> · <Link href="/scan">اول اسکن رایگان فروشتان</Link></p>}
                 </>
               )}
             </>

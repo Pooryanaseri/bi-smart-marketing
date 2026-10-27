@@ -1,0 +1,24 @@
+import { signupEnabled } from '@/lib/local-session';
+import { ScanForm } from './scan-form';
+
+export const dynamic = 'force-dynamic';
+
+/** «اسکن رایگان» (before signup): the store's own sales file, read in memory, answered with what it is losing. */
+export default function ScanPage() {
+  return (
+    <main className="shell">
+      <div className="card scan-page">
+        <div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 22 }}>اسکن رایگان فروش شما در ۵ دقیقه</h1>
+            <p className="muted" style={{ margin: '6px 0 0' }}>
+              گزارش فروش را از نرم‌افزار حسابداری (حسابفا، سپیدار، هلو، محک…) یا اکسل خودتان بگیرید و همین‌جا بدهید. ببینید کدام مشتریان همیشگی دارند می‌روند،
+              کدام کالاها مانده‌اند و چه کالاهایی با هم فروش می‌روند. بدون ثبت‌نام.
+            </p>
+          </div>
+          <ScanForm signup={signupEnabled()} />
+        </div>
+      </div>
+    </main>
+  );
+}

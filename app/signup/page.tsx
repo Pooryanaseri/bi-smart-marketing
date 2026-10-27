@@ -42,7 +42,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
             </label>
             <button className="btn btn-primary" type="submit">فرستادن کد</button>
           </form>
-          <p className="muted">حساب دارید؟ <Link href="/login">ورود</Link></p>
+          <p className="muted">حساب دارید؟ <Link href="/login">ورود</Link> · مطمئن نیستید؟ <Link href="/scan">اول فروشتان را رایگان اسکن کنید</Link></p>
         </div>
       </div>
     </main>

@@ -4,6 +4,7 @@ import { getBundleCandidates } from '@/modules/recommender/bundles';
 import { storyText } from '@/modules/gifts';
 import { toman } from '@/lib/explain.mjs';
 import { faDate } from '@/lib/format';
+import { heatmap } from '@/lib/heatmap.mjs';
 
 /**
  * «پیشنهاد و محتوای هفته» (L3): up to three irresistible offers built from the store's own basket analysis (GR-06
@@ -61,4 +62,19 @@ export async function getContent(db: PoolClient, asOf: string, store: string, gu
     favourite: fav ?? null,
   });
   return { offers, plan };
+}
+
+/** «کپشن کالا»: the active products to pick from, and for the picked one the real facts its caption is built from. */
+export async function getCaptionInput(db: PoolClient, asOf: string, productId: string | null) {
+  const products = (await db.query<{ id: string; name: string }>('SELECT id, name FROM public.products WHERE is_active ORDER BY name LIMIT 500')).rows;
+  if (!productId || !products.some((x) => x.id === productId)) return { products, product: null, slot: null };
+  const product = (await db.query(`SELECT p.name, p.sale_price::float8 AS price, pc.name AS category,
+      (SELECT count(DISTINCT i.id)::int FROM public.invoice_items it
+         JOIN public.v_valid_invoices i ON i.seller_id = it.seller_id AND i.id = it.invoice_id AND i.status = 'completed'
+        WHERE it.product_id = p.id AND i.purchased_at >= app.day_start($2::date - 29) AND i.purchased_at < app.day_start($2::date + 1)) AS "buyers30",
+      (SELECT sum(e.quantity)::int FROM public.inventory_events e WHERE e.seller_id = p.seller_id AND e.product_id = p.id) AS "onHand"
+    FROM public.products p LEFT JOIN public.product_categories pc ON pc.seller_id = p.seller_id AND pc.id = p.category_id
+   WHERE p.id = $1`, [productId, asOf])).rows[0];
+  const h = heatmap((await db.query('SELECT public.sales_heatmap($1::date, 90) AS h', [asOf])).rows[0].h);
+  return { products, product, slot: h.best[0] && h.best[0].profit > 0 ? { day: h.best[0].day, hour: h.best[0].hour } : null };
 }

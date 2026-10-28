@@ -6,14 +6,15 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faInt } from '@/lib/format';
-import { getContent } from '@/modules/content';
+import { getCaptionInput, getContent } from '@/modules/content';
+import { buildCaption, TONES } from '@/lib/caption.mjs';
 import { proposeBundleAction } from '../actions';
 import { ShareButtons } from '../i/[code]/share-buttons';
 
 export const dynamic = 'force-dynamic';
 
 /** «پیشنهاد و محتوای هفته» (L3): offers that leave more profit, and what to post each day, from the store's own data. */
-export default async function ContentPage({ searchParams }: { searchParams: Promise<{ g?: string; proposed?: string }> }) {
+export default async function ContentPage({ searchParams }: { searchParams: Promise<{ g?: string; proposed?: string; cp?: string; tone?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const sp = await searchParams;
@@ -21,10 +22,13 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const guarantee = Number.isInteger(g) && g >= 1 && g <= 30 ? g : null;
   const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
   const asOf = analyticsAsOf();
-  const { store, v } = await withTenant(claims, async (db) => {
+  const cp = sp.cp && /^[0-9a-f-]{36}$/i.test(sp.cp) ? sp.cp : null;
+  const tone = sp.tone && sp.tone in TONES ? sp.tone : 'friendly';
+  const { store, v, ci } = await withTenant(claims, async (db) => {
     const store = (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '';
-    return { store, v: await getContent(db, asOf, store, guarantee, base) };
+    return { store, v: await getContent(db, asOf, store, guarantee, base), ci: await getCaptionInput(db, asOf, cp) };
   });
+  const cap = ci.product ? buildCaption(ci.product, { store, tone, slot: ci.slot }) : null;
 
   return (
     <main className="shell">
@@ -75,6 +79,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
 
       <section aria-labelledby="week-h" style={{ display: 'grid', gap: 12, marginBlockStart: 24 }}>
         <div className="section-head"><h2 id="week-h" style={{ margin: 0 }}>🗓️ برنامه محتوای این هفته</h2></div>
+        <p className="muted" style={{ margin: 0 }}>برای یک کالای دلخواه، پایین همین صفحه «کپشن کالا» را ببینید.</p>
         {v.plan.length === 0 && <p className="muted">هنوز داده کافی برای متن آماده نیست. با ثبت فروش، کالای تازه یا <Link href="/calendar">مناسبت</Link>، این بخش پر می‌شود.</p>}
         {v.plan.map((p) => (
           <article key={p.day} className="card">
@@ -85,6 +90,33 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
             </div>
           </article>
         ))}
+      </section>
+
+      <section aria-labelledby="cap-h" style={{ display: 'grid', gap: 12, marginBlockStart: 24 }}>
+        <div className="section-head"><h2 id="cap-h" style={{ margin: 0 }}>✍️ کپشن کالا</h2></div>
+        <form method="get" action="/content#cap-h" className="inline-form">
+          <select name="cp" defaultValue={cp ?? ''} aria-label="کالا" required>
+            <option value="">— کالا —</option>
+            {ci.products.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          <select name="tone" defaultValue={tone} aria-label="لحن">
+            {Object.entries(TONES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <button type="submit" className="btn btn-primary">بنویس</button>
+        </form>
+        {cap && (
+          <article className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            {cap.caption ? (
+              <>
+                <p className="story-text">{cap.caption}{'\n\n'}{cap.hashtags.join(' ')}</p>
+                <ShareButtons url="" text={`${cap.caption}\n\n${cap.hashtags.join(' ')}`} />
+                {cap.when && <div><strong>کی بگذارید:</strong> {cap.when.text} <span className="muted">· {cap.when.why}</span></div>}
+              </>
+            ) : <p style={{ margin: 0 }}>این کالا الان موجودی ندارد؛ برای کالای ناموجود پست نگذارید.</p>}
+            <ul className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>{cap.facts.map((f) => <li key={f}>{f}</li>)}</ul>
+            <div className="muted">فقط عددهای واقعی فروشگاه؛ بدون «فقط امروز» یا کمبود ساختگی. موجودی فقط وقتی گفته می‌شود که واقعاً کم است.</div>
+          </div></article>
+        )}
       </section>
     </main>
   );

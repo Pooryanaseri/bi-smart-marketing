@@ -35,6 +35,7 @@ import { getGoalPlan, setProfitGoal } from '@/modules/goals';
 import { getDayPlan } from '@/modules/dayplan';
 import { setProductNames } from '@/modules/tourist';
 import { setWholesaleSettings } from '@/modules/wholesale';
+import { setStorefront } from '@/modules/storefront';
 import { OUTCOMES as CALL_OUTCOMES, getCalls, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
@@ -1124,6 +1125,17 @@ async function wholesaleSettingsAction_(formData: FormData) {
   redirect('/wholesale#list-h');
 }
 
+/** «ویترین آنلاین» (0153), owner only: on/off and the Bale username (optional). */
+async function storefrontAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه ویترین را روشن یا خاموش می‌کند.');
+  const bale = String(formData.get('bale') ?? '').trim().replace(/^@/, '');
+  if (bale && !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(bale)) redirect('/inquiries?err=bale#shop-h');
+  await withTenant(claims, (db) => setStorefront(db, formData.get('enabled') === 'on', bale));
+  revalidatePath('/inquiries');
+  redirect('/inquiries?ok=storefront#shop-h');
+}
+
 async function winbackAction_() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1265,3 +1277,4 @@ export async function profitGoalAction(formData: FormData) { return guarded(() =
 export async function dayPlanAction() { return guarded(() => dayPlanAction_()); }
 export async function productNamesAction(formData: FormData) { return guarded(() => productNamesAction_(formData)); }
 export async function wholesaleSettingsAction(formData: FormData) { return guarded(() => wholesaleSettingsAction_(formData)); }
+export async function storefrontAction(formData: FormData) { return guarded(() => storefrontAction_(formData)); }

@@ -9,7 +9,9 @@ import {
   ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, needsManualFollowUp, OUTCOME_FA, OUTCOMES, productChoices, recentInquiries,
   STATUS_FA, type InquiryRow,
 } from '@/modules/inquiries';
-import { inquiryAction, inquiryConsentAction, inquiryOfferAction, inquiryUpdateAction } from '../actions';
+import { inquiryAction, inquiryConsentAction, inquiryOfferAction, inquiryUpdateAction, storefrontAction } from '../actions';
+import { getStorefront } from '@/modules/storefront';
+import { ShareButtons } from '../i/[code]/share-buttons';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,12 +21,14 @@ const ERR: Record<string, string> = {
   channel: 'کانال استعلام را انتخاب کنید.', outcome: 'نتیجه را از فهرست انتخاب کنید.', product: 'بنویسید درباره کدام کالا پرسید.',
   price: 'قیمت اعلام‌شده باید عدد باشد.', phone: 'شماره همراه درست نیست (مثلاً ۰۹۱۲۳۴۵۶۷۸۹).',
   handle: 'نام کاربری اینستاگرام فقط حروف انگلیسی، عدد، نقطه و زیرخط است.', name: 'نام حداکثر ۸۰ نویسه است.', input: 'ورودی درست نیست.',
+  bale: 'نام کاربری بله: حروف انگلیسی، عدد و زیرخط، ۵ تا ۳۲ نویسه، با حرف شروع شود.',
   offer_days: 'فاصله باید بین ۱ تا ۶۰ روز باشد.', offer_pct: 'درصد تخفیف باید بین ۱ تا ۵۰ باشد (برای روشن کردن پیشنهاد لازم است).',
 };
 const OK: Record<string, string> = {
   saved: 'ثبت شد.',
   pending: 'ثبت شد. اجازه پیامک پس از تأیید مالک فعال می‌شود.',
   offer: 'تنظیم پیشنهاد تخفیف ثبت شد.',
+  storefront: 'تنظیم ویترین ثبت شد.',
 };
 
 function Who({ r }: { r: InquiryRow }) {
@@ -44,9 +48,11 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const asOf = analyticsAsOf();
-  const { choices, rows, report, offer } = await withTenant(claims, async (db) => ({
+  const { choices, rows, report, offer, shop } = await withTenant(claims, async (db) => ({
     choices: await productChoices(db), rows: await recentInquiries(db), report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
+    shop: await getStorefront(db),
   }));
+  const shopUrl = shop.code ? `${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/s/${shop.code}` : null;
   const pending = rows.filter((r) => r.consent_request === 'pending');
   const manual = rows.filter((r) => needsManualFollowUp(r));
   const err = ERR[sp.err ?? ''] ?? null;
@@ -81,6 +87,27 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           )),
         ]}
       </Findings>
+
+      <section className="section" aria-labelledby="shop-h">
+        <div className="section-head"><h2 id="shop-h">🛍️ ویترین آنلاین</h2>
+          {shop.enabled && <span className="muted">۳۰ روز: {faInt(shop.requests30)} درخواست، {faInt(shop.converted30)} خرید</span>}</div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+          <p style={{ margin: 0 }}>یک صفحه از کالاهای فعال با قیمت و «موجود / ناموجود» (بدون تعداد) برای بیو اینستاگرام یا بله. هر «می‌خواهم» یک استعلام همین صفحه می‌شود: پیگیری، خبر رسیدن کالای ناموجود و سنجش خرید، مثل بقیه استعلام‌ها.</p>
+          {shop.enabled && shopUrl && (
+            <>
+              <div>پیوند ویترین: <a href={shopUrl} dir="ltr" target="_blank" rel="noopener noreferrer">{shopUrl}</a></div>
+              <ShareButtons url={shopUrl} text="کالاها و قیمت‌های ما:" />
+            </>
+          )}
+          {owner ? (
+            <form action={storefrontAction} className="inline-form">
+              <label className="sell-check"><input type="checkbox" name="enabled" defaultChecked={shop.enabled} /> <span>ویترین روشن باشد</span></label>
+              <label>نام کاربری بله (اختیاری)<input name="bale" dir="ltr" defaultValue={shop.bale ?? ''} placeholder="my_shop" style={{ inlineSize: 140 }} /></label>
+              <button type="submit" className="btn btn-primary">ذخیره</button>
+            </form>
+          ) : !shop.enabled && <p className="muted" style={{ margin: 0 }}>ویترین را مالک فروشگاه روشن می‌کند.</p>}
+        </div></div>
+      </section>
 
       <section className="section" aria-labelledby="new-h">
         <div className="section-head"><h2 id="new-h">ثبت استعلام</h2></div>

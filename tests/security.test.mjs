@@ -124,6 +124,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // pre-order (0135): by its code only, app_public_actions only; shows one item and its real counts, and keeps one
     // reservation per number (no customer record, no payment), 10 an hour per address
     'preorder_page(text)', 'reserve_preorder(text,text,text,integer,boolean,text)',
+    // the storefront (0153): by its code only while the owner keeps it on, app_public_actions only; shows active
+    // products with price and in/out of stock (no counts), and turns «می‌خواهم» into one inquiry of that store
+    // (a prospect by number; the SMS tick only a request the owner confirms), 10 an hour per address
+    'storefront_page(text)', 'storefront_request(text,uuid,text,text,boolean,text)',
     // the customer's own page (0137): by its random code only, app_public_actions only; that customer's wallet, points,
     // last purchases and friend link, and their own SMS opt-out
     'customer_page(text)', 'opt_out_by_page(text)',

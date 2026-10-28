@@ -84,6 +84,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'قیمت', items: [
     { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
+    { href: '/wholesale', label: 'قیمت عمده', icon: 'tag' },
   ] },
   { title: 'داده و مالیات', items: [
     { href: '/import', label: 'ورود داده', icon: 'upload' },

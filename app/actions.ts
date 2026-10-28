@@ -34,6 +34,7 @@ import { setFixedCosts } from '@/modules/target';
 import { getGoalPlan, setProfitGoal } from '@/modules/goals';
 import { getDayPlan } from '@/modules/dayplan';
 import { setProductNames } from '@/modules/tourist';
+import { setWholesaleSettings } from '@/modules/wholesale';
 import { OUTCOMES as CALL_OUTCOMES, getCalls, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
@@ -1099,6 +1100,30 @@ async function productNamesAction_(formData: FormData) {
   redirect('/tourist#names-h');
 }
 
+/** Wholesale tiers (0149), owner only: the floor margin and up to 5 rows of units + discount; empty rows are skipped. */
+async function wholesaleSettingsAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه قیمت عمده را تعیین می‌کند.');
+  const num = (v: unknown) => { const s = toLatinDigits(v).replace(/[,،٬\s]/g, '').replace('٫', '.'); return s === '' ? null : /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN; };
+  const margin = num(formData.get('margin'));
+  const tiers: { min_units: number; discount_pct: number }[] = [];
+  for (let k = 0; k < 5; k++) {
+    const u = num(formData.get(`u${k}`)), d = num(formData.get(`d${k}`));
+    if (u === null && d === null) continue;
+    if (u === null || d === null || Number.isNaN(u) || Number.isNaN(d)) redirect('/wholesale?err=tier#set-h');
+    tiers.push({ min_units: u, discount_pct: d });
+  }
+  if (margin === null || Number.isNaN(margin) || tiers.length === 0) redirect('/wholesale?err=tier#set-h');
+  try {
+    await withTenant(claims, (db) => setWholesaleSettings(db, { min_margin_pct: margin, tiers }));
+  } catch (e) {
+    if ((e as { code?: string }).code === '22023') redirect('/wholesale?err=tier#set-h');
+    throw e;
+  }
+  revalidatePath('/wholesale');
+  redirect('/wholesale#list-h');
+}
+
 async function winbackAction_() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1239,3 +1264,4 @@ export async function fixedCostsAction(formData: FormData) { return guarded(() =
 export async function profitGoalAction(formData: FormData) { return guarded(() => profitGoalAction_(formData)); }
 export async function dayPlanAction() { return guarded(() => dayPlanAction_()); }
 export async function productNamesAction(formData: FormData) { return guarded(() => productNamesAction_(formData)); }
+export async function wholesaleSettingsAction(formData: FormData) { return guarded(() => wholesaleSettingsAction_(formData)); }

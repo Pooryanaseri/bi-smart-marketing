@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Morning job: one digest to each seller's owner when decisions wait for them (migration 0051), and with the
-// morning brief (0136) every day: yesterday's sales and profit and today's calls. Bale when the owner linked it, else SMS.
+// morning brief (0136) every day: yesterday's sales and profit and today's calls (Saturdays also the week behind, 0152).
+// Bale when the owner linked it, else SMS.
 //
 //   OWNER_NOTIFICATIONS_ENABLED=true node scripts/jobs/notify-owner.mjs [--day=YYYY-MM-DD]
 //
@@ -12,6 +13,7 @@ import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { isMain } from '../lib/is-main.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { baleEnabled, baleProvider } from '../../src/lib/bale.mjs';
+import { whyWeek } from '../../src/lib/whyweek.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c7';
 const FA = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
@@ -26,8 +28,11 @@ const money = (v) => {
   return `${FA(n)} تومان`;
 };
 
-/** The digest text (pure, tested); with the morning brief (0136), yesterday's sales and today's calls come first. */
-export function digestText(summary, baseUrl) {
+/**
+ * The digest text (pure, tested); with the morning brief (0136), yesterday's sales and today's calls come first, and on
+ * Saturdays the week behind (0152): its net profit against a usual week and the biggest cause.
+ */
+export function digestText(summary, baseUrl, weekLine = null) {
   const parts = LABELS.filter(([k]) => Number(summary[k]) > 0).map(([k, fa]) => `${FA(summary[k])} ${fa}`);
   const total = LABELS.reduce((a, [k]) => a + Number(summary[k] ?? 0), 0);
   const base = String(baseUrl).replace(/\/$/, '');
@@ -37,6 +42,7 @@ export function digestText(summary, baseUrl) {
     'صبح بخیر!',
     Number(b.orders) > 0 ? `دیروز ${FA(b.orders)} فاکتور، ${money(b.revenue)} فروش و ${money(b.net_profit)} سود خالص.` : 'دیروز فروشی ثبت نشد.',
     ...(Number(b.calls) > 0 ? [`امروز ${FA(b.calls)} مشتری همیشگی برای تماس منتظرند.`] : []),
+    ...(weekLine ? [weekLine] : []),
   ].join('\n') : '';
   const decisions = total > 0 ? `${FA(total)} مورد منتظر تصمیم شماست: ${parts.join('، ')}.` : '';
   return [brief, decisions].filter(Boolean).join('\n') + `\nبررسی: ${base}/${b ? '' : 'today'}${books}`;
@@ -55,7 +61,14 @@ export async function runSeller(client, sellerId, day, { provider, baseUrl, bale
   };
   const claim = await inTx(async () => (await client.query('SELECT * FROM public.claim_owner_digest($1::date)', [day])).rows[0]);
   if (!claim) return { sent: false };
-  const text = digestText(claim.summary, baseUrl);
+  // Saturday (the Persian week's first day): the week that ended yesterday, in one line
+  const isSaturday = new Date(`${day}T12:00:00Z`).getUTCDay() === 6;
+  let weekLine = null;
+  if (isSaturday && claim.summary?.brief) {
+    const d = await inTx(async () => (await client.query("SELECT public.week_drivers($1::date - 1) AS d", [day])).rows[0].d);
+    weekLine = whyWeek(d).line;
+  }
+  const text = digestText(claim.summary, baseUrl, weekLine);
   // 0136: the owner's Bale chat first when linked (and Bale is on); SMS if Bale fails or there is no chat
   let r = { ok: false, error: 'no channel' }, used = provider;
   if (claim.bale_chat_id && bale) { r = await bale.send({ chatId: claim.bale_chat_id, text }); used = bale; }

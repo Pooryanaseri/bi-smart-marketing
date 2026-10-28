@@ -9,6 +9,7 @@ import { basisText, goalSteps, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalL
 import { getGoalPlan, jalaliName } from '@/modules/goals';
 import { getCalls } from '@/modules/calls';
 import { getScoreboard } from '@/modules/team';
+import { whyWeek, money as wMoney, type WeekDrivers } from '@/lib/whyweek.mjs';
 import { WHATIF_LEVERS, whatIf, type WhatIfBase, type WhatIfKey, type WhatIfTerm } from '@/lib/whatif.mjs';
 import { profitGoalAction } from '../actions';
 
@@ -26,11 +27,12 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : 1;
   const asOf = analyticsAsOf();
-  const { plan, callsToday, board, wBase } = await withTenant(claims, async (db) => {
+  const { plan, callsToday, board, wBase, drivers } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
     const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
-    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf), wBase };
+    const drivers: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) AS d', [asOf])).rows[0].d;
+    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf), wBase, drivers };
   });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
@@ -42,6 +44,8 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const latin = (x: string) => x.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
   const asked = Object.fromEntries(keys.map((k) => [k, Number(latin(String(sp[`w_${k}`] ?? '').trim())) || 0]));
   const wi = whatIf(wBase, asked, s.goal ? Number(s.goal.target) / h : null);
+  const monthGoal = plan.find((x) => x.horizon === 1);
+  const ww = whyWeek(drivers, monthGoal?.goal && monthGoal.per_day_needed != null ? Number(monthGoal.per_day_needed) * 7 : null);
   const term = (t: WhatIfTerm) => `${t.label} ${t.kind === 'toman' ? toman(t.value) : t.kind === 'pct' ? pct(t.value * 100) : faInt(t.value)}`;
 
   return (
@@ -134,6 +138,26 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
               <span className="muted">{x.why}</span>
             </div></article>
           ))}
+        </section>
+      )}
+
+      {ww.tone !== 'none' && (
+        <section aria-labelledby="ww-h" style={{ display: 'grid', gap: 8, marginBlockStart: 16 }}>
+          <div className="section-head"><h2 id="ww-h" style={{ margin: 0 }}>چرا این هفته این‌طور شد؟</h2></div>
+          <article className={`card${ww.tone === 'bad' ? ' warn' : ''}`}><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            <strong>{ww.headline}</strong>
+            {ww.goal && <div>{ww.goal}</div>}
+            {ww.causes.length > 0 && (
+              <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                {ww.causes.map((c) => <li key={c.key}>{c.label}: <strong>{c.amount >= 0 ? '+' : '−'}{wMoney(c.amount)}</strong></li>)}
+              </ul>
+            )}
+            <div className="muted">{faInt(ww.buyers.week)} خریدار در این هفته ({faInt(ww.buyers.returning)} قدیمی، {faInt(ww.buyers.new)} تازه)؛ هفته معمول {faInt(Math.round(ww.buyers.usual))}.</div>
+            {ww.down.length > 0 && <div className="muted">کالاهایی که سودشان بیشتر افت کرد: {ww.down.map((p) => `${p.name} (−${wMoney(p.change)})`).join('، ')}.</div>}
+            {ww.up.length > 0 && <div className="muted">کالاهایی که سودشان بیشتر شد: {ww.up.map((p) => `${p.name} (+${wMoney(p.change)})`).join('، ')}.</div>}
+            {ww.next && <div><Link href={ww.next.link}>{ww.next.text}</Link></div>}
+            <div className="muted">هفته = ۷ روز تا امروز؛ هفته معمول = میانگین ۱۲ هفته قبل از آن؛ فقط فاکتورهای معتبر. سه عامل با هم دقیقاً برابر تغییر سود است (تعداد فاکتور × میانگین فاکتور × حاشیه سود). شنبه‌ها خلاصه‌اش در پیام صبح می‌آید.</div>
+          </div></article>
         </section>
       )}
 

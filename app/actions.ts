@@ -31,6 +31,7 @@ import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/mod
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
 import { setFixedCosts } from '@/modules/target';
+import { setProfitGoal } from '@/modules/goals';
 import { OUTCOMES as CALL_OUTCOMES, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
@@ -1035,6 +1036,18 @@ async function fixedCostsAction_(formData: FormData) {
   redirect('/#target-h');
 }
 
+async function profitGoalAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هدف سود را تعیین می‌کند.');
+  const target = parseAmount(String(formData.get('target') ?? '').trim());
+  if (!Number.isFinite(target) || target <= 0) throw new Error('هدف سود را به تومان و با عدد مثبت وارد کنید.');
+  const r = await withTenant(claims, (db) => setProfitGoal(db, analyticsAsOf(), target));
+  revalidatePath('/');
+  revalidatePath('/goal');
+  const back = String(formData.get('back') ?? '') === 'goal' ? '/goal' : '/';
+  redirect(`${back}?goal=${r.too_high ? 'high' : 'set'}#goal-h`);
+}
+
 async function winbackAction_() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1159,3 +1172,4 @@ export async function vipOfferAction(formData: FormData) { return guarded(() => 
 export async function winbackAction() { return guarded(() => winbackAction_()); }
 export async function callAction(formData: FormData) { return guarded(() => callAction_(formData)); }
 export async function fixedCostsAction(formData: FormData) { return guarded(() => fixedCostsAction_(formData)); }
+export async function profitGoalAction(formData: FormData) { return guarded(() => profitGoalAction_(formData)); }

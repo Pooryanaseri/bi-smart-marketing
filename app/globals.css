@@ -693,3 +693,9 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .scan-findings li.bad { border-inline-start-color: var(--warning, #d97706); }
 .scan-findings li.good { border-inline-start-color: var(--success, #16a34a); }
 .scan-cta { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius-md); border: 1px dashed var(--primary, #0f766e); }
+/* «هدف سود این ماه» (0140) */
+.goal-card { margin-block: 16px; border-inline-start: 4px solid var(--primary, #0f766e); }
+.goal-card.good { border-inline-start-color: var(--success, #16a34a); }
+.goal-card.warn { border-inline-start-color: var(--warning, #d97706); }
+.goal-steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.goal-lever { display: grid; gap: 4px; }

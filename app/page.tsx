@@ -12,6 +12,8 @@ import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
 import { getDailyTarget } from '@/modules/target';
 import { TargetCard } from './target-card';
+import { GoalCard } from './goal-card';
+import { getGoalStatus } from '@/modules/goals';
 import { ValueCard } from './value-card';
 import { getGuarantee, getValueReport } from '@/modules/billing';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
@@ -31,12 +33,12 @@ const DONE: Record<string, string> = {
   winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
 };
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string; goal?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) return <SignedOut />;
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
-  const { done } = await searchParams;
+  const { done, goal } = await searchParams;
   const data = await withTenant(claims, async (db) => ({
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getSalesSummary(db, asOf, 7),
@@ -45,6 +47,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     money: await getMoneyOnTable(db, asOf, owner),
     calls: await getCalls(db, asOf),
     target: await getDailyTarget(db, asOf),
+    goal: await getGoalStatus(db, asOf),
     value: owner ? { v: await getValueReport(db), g: await getGuarantee(db) } : null,
   }));
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
@@ -86,6 +89,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="kpi-note">{waiting ? 'پایین همین صفحه' : 'کاری منتظر نیست'}</div>
         </div>
       </section>
+
+      <GoalCard s={data.goal} owner={owner} callsToday={data.calls.list.length} flash={goal} />
 
       <TargetCard t={data.target} owner={owner} />
 

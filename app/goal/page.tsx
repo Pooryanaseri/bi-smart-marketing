@@ -5,60 +5,79 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
-import { basisText, goalSteps, goalVerdict, MONTHS_FA, proposalLine } from '@/lib/goal.mjs';
-import { isoToJalali } from '@/lib/jalali.mjs';
-import { getGoalStatus } from '@/modules/goals';
+import { basisText, goalSteps, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
+import { getGoalPlan, jalaliName } from '@/modules/goals';
 import { getCalls } from '@/modules/calls';
 import { profitGoalAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
-const monthName = (iso: string) => { const { jy, jm } = isoToJalali(iso); return `${MONTHS_FA[jm - 1]} ${new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(jy)}`; };
-const LEVER: Record<string, string> = { calls: '📞 تماس با مشتری‌های همیشگی که دیر کرده‌اند', winback: '💬 پیام بازگشت به مشتری‌هایی که در حال رفتن‌اند', till: '🛒 پیشنهاد کالای مکمل سر صندوق' };
-
 /**
- * «هدف سود این ماه» (0140): where the proposed goal comes from (every number with its basis, GR-09), the owner's own
- * figure, today's steps, and past months' goals against what actually happened.
+ * «هدف سود» (0140, 0141): this month, 3, 6 and 12 months. Per horizon: the goal in % reached against % of time gone,
+ * the growth aimed and at today's pace, against last year; where the proposal comes from (every tool of the app with
+ * its basis, GR-09); the owner's own figure; today's steps; past periods with their achievement %.
  */
-export default async function GoalPage({ searchParams }: { searchParams: Promise<{ goal?: string }> }) {
+export default async function GoalPage({ searchParams }: { searchParams: Promise<{ goal?: string; h?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { goal: flash } = await searchParams;
+  const sp = await searchParams;
+  const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : 1;
   const asOf = analyticsAsOf();
-  const { s, callsToday } = await withTenant(claims, async (db) => ({ s: await getGoalStatus(db, asOf), callsToday: (await getCalls(db, asOf)).list.length }));
+  const { plan, callsToday } = await withTenant(claims, async (db) => ({ plan: await getGoalPlan(db, asOf), callsToday: (await getCalls(db, asOf)).list.length }));
+  const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
   const v = goalVerdict(s);
   const steps = goalSteps(p, { callsToday });
+  const span = h === 1 ? 'ماه' : 'دوره';
 
   return (
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>هدف سود {s.month_name}</h1>
-          <div className="muted">از {faDate(s.month_start)} تا {faDate(s.month_end)} · {faInt(s.days_elapsed)} روز گذشته، {faInt(s.days_left)} روز مانده</div>
+          <h1>هدف سود</h1>
+          <div className="muted">هدف‌ها از روی فروش واقعی خود فروشگاه؛ هر عدد با شاهدش</div>
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
-      {flash === 'set' && <p className="notice" role="status">هدف این ماه ثبت شد.</p>}
-      {flash === 'high' && <p className="notice" role="status">هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول یک ماه شماست. رسیدن به آن بیشتر از ابزارهای اپ می‌خواهد (مثلاً کالای تازه، فروش آنلاین، یا قیمت‌گذاری دوباره).</p>}
+      <nav className="goal-tabs" aria-label="دوره هدف">
+        {plan.map((x) => (
+          <Link key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>
+            {HORIZON_FA[x.horizon]}{x.goal ? ` · ${pct(x.achieved_pct)}` : ''}
+          </Link>
+        ))}
+      </nav>
+      {sp.goal === 'set' && <p className="notice" role="status">هدف ثبت شد.</p>}
+      {sp.goal === 'high' && <p className="notice" role="status">هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است. رسیدن به آن بیشتر از ابزارهای اپ می‌خواهد (مثلاً کالای تازه، فروش آنلاین، یا قیمت‌گذاری دوباره).</p>}
 
-      <section className="card goal-card" aria-labelledby="goal-h">
+      <section className={`card goal-card${v ? ` ${v.tone}` : ''}`} aria-labelledby="goal-h">
         <div className="card-body" style={{ display: 'grid', gap: 8 }}>
-          <h2 id="goal-h" style={{ margin: 0 }}>{s.goal ? `هدف: ${toman(s.goal.target)} سود خالص` : 'هنوز هدفی برای این ماه ثبت نشده'}</h2>
-          {v && (
+          <h2 id="goal-h" style={{ margin: 0 }}>{HORIZON_FA[h]}: {s.name}</h2>
+          <div className="muted">از {faDate(s.month_start)} تا {faDate(s.month_end)} · {faInt(s.days_elapsed)} روز گذشته، {faInt(s.days_left)} روز مانده</div>
+          {s.goal ? (
             <>
-              <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف ماه"><span style={{ inlineSize: `${v.pct}%` }} /></div>
-              <p style={{ margin: 0 }}>{v.headline}</p>
-              {v.detail && <p className="muted" style={{ margin: 0 }}>{v.detail}</p>}
-              {v.projection != null && <p className="muted" style={{ margin: 0 }}>با همین روند، تا آخر ماه حدود {toman(v.projection)} سود خالص می‌ماند.</p>}
-              <p className="muted" style={{ margin: 0 }}>سود خالص یعنی فروش منهای قیمت خرید کالا و تخفیف، فقط از فاکتورهای معتبر (لغوشده و نامعتبر حساب نمی‌شود).</p>
+              <p style={{ margin: 0, fontSize: 18 }}>هدف: <strong>{toman(s.goal.target)}</strong> سود خالص{s.goal.growth_pct != null && <> · رشد {pct(s.goal.growth_pct)} نسبت به روند معمول</>}</p>
+              {v && (
+                <>
+                  <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف"><span style={{ inlineSize: `${v.pct}%` }} /></div>
+                  <div className="kpis goal-kpis">
+                    <div className="kpi primary"><div className="kpi-label">رسیدن به هدف</div><div className="kpi-value">{pct(s.achieved_pct)}</div><div className="kpi-note">{pct(s.time_pct)} زمان گذشته</div></div>
+                    <div className="kpi info"><div className="kpi-label">با همین روند تا پایان {span}</div><div className="kpi-value">{v.projectedPct != null ? pct(v.projectedPct) : '—'}</div><div className="kpi-note">{v.projection != null ? toman(v.projection) : 'هنوز زود است'}</div></div>
+                    <div className="kpi success"><div className="kpi-label">رشد با روند فعلی</div><div className="kpi-value">{v.projection != null ? pct(s.growth_so_far_pct) : '—'}</div><div className="kpi-note">هدف: {pct(s.goal.growth_pct)}</div></div>
+                  </div>
+                  <p style={{ margin: 0 }}>{v.headline}</p>
+                  {v.detail && <p className="muted" style={{ margin: 0 }}>{v.detail}</p>}
+                  {v.yoy && <p className="muted" style={{ margin: 0 }}>{v.yoy}</p>}
+                </>
+              )}
             </>
-          )}
+          ) : <p style={{ margin: 0 }}>هنوز هدفی برای این دوره ثبت نشده است.{p.proposed != null && <> پیشنهاد ما: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</>}</p>}
+          <p className="muted" style={{ margin: 0 }}>سود خالص یعنی فروش منهای قیمت خرید کالا و تخفیف، فقط از فاکتورهای معتبر (لغوشده و نامعتبر حساب نمی‌شود). «رشد» یعنی نسبت به سود معمول همین مدت با روند ۹۰ روز اخیر{p.season_basis === 'last_year' ? ' و فصل پارسال' : ''}.</p>
           {owner ? (
             <form action={profitGoalAction} className="inline-form">
               <input type="hidden" name="back" value="goal" />
-              <label>هدف سود خالص این ماه (تومان)
+              <input type="hidden" name="horizon" value={String(h)} />
+              <label>هدف سود خالص {HORIZON_FA[h]} (تومان)
                 <input name="target" inputMode="numeric" dir="ltr" required style={{ inlineSize: 150 }}
                   defaultValue={String(s.goal?.target != null ? Math.round(Number(s.goal.target)) : p.proposed ?? '')} />
               </label>
@@ -76,16 +95,19 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           <ul className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>
             {p.months.map((m) => <li key={m.from}>{faDate(m.from)} تا {faDate(m.to)}: {toman(m.net_profit)} سود خالص</li>)}
             <li>{faInt(p.orders_90)} فاکتور در ۹۰ روز اخیر؛ سود معمول هر فاکتور {toman(p.per_order)}.</li>
-            {p.last_year != null && <li>همین ماه پارسال: {toman(p.last_year)} سود خالص (فقط برای مقایسه؛ در محاسبه نیست).</li>}
-            {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>جمع ابزارها {toman(p.levers_total)} بود؛ ولی سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
+            {p.season_basis === 'last_year' && <li>فصل: همین بازه پارسال {pct((Number(p.season_index) - 1) * 100)} نسبت به ۹۰ روز پیش از آن تفاوت داشت؛ همین نسبت روی روند امسال اعمال شد (بین نصف تا دو برابر).</li>}
+            {p.last_year != null && <li>همین بازه پارسال: {toman(p.last_year)} سود خالص{p.growth_vs_last_year_pct != null && <>؛ پیشنهاد {pct(p.growth_vs_last_year_pct)} نسبت به آن</>}.</li>}
+            <li>ابزارها: {toman(p.monthly_total)} در ماه{h > 1 && <> × {faInt(p.horizon_months)} ماه</>}{Number(p.once_total) > 0 && <> + {toman(p.once_total)} یک‌باره</>} = {toman(p.levers_total)}.</li>
+            {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
           </ul>
         </div></article>
+        <p className="muted" style={{ margin: 0 }}>همه ابزارهای اپ که می‌توانند سود اضافه کنند، با مبنای عددشان:</p>
         {p.levers.map((l) => (
           <article key={l.key} className="card"><div className="card-body goal-lever">
-            <strong>{LEVER[l.key]}</strong>
-            <span>{Number(l.monthly) > 0 ? <>تا <strong>{toman(l.monthly)}</strong> سود در ماه</> : 'فعلاً سودی از این راه پیش‌بینی نمی‌شود'}</span>
-            {l.basis !== 'none' && <span className="muted">مبنا: {basisText(l.basis)}.</span>}
-            {l.key === 'till' && l.basis === 'none' && <span className="muted">هنوز کالایی که کالای مکملش با نمونه کافی شناخته شده باشد پیدا نشده است.</span>}
+            <Link href={TOOLS[l.key]?.href ?? '/'}><strong>{TOOLS[l.key]?.label ?? l.key}</strong></Link>
+            <span>{Number(l.monthly) > 0 ? <>تا <strong>{toman(l.monthly)}</strong> سود در ماه</>
+              : Number(l.once ?? 0) > 0 ? <>حدود <strong>{toman(l.once)}</strong> سود یک‌باره</> : 'فعلاً سودی از این راه شمرده نمی‌شود'}</span>
+            <span className="muted">مبنا: {basisText(l.basis)}.</span>
           </div></article>
         ))}
       </section>
@@ -103,15 +125,16 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       )}
 
       <section aria-labelledby="hist-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
-        <div className="section-head"><h2 id="hist-h" style={{ margin: 0 }}>کارنامه ماه‌های قبل</h2></div>
-        {s.history.length === 0 ? <p className="muted">هنوز ماه گذشته‌ای با هدف ثبت‌شده نیست.</p> : (
+        <div className="section-head"><h2 id="hist-h" style={{ margin: 0 }}>کارنامه دوره‌های قبل ({HORIZON_FA[h]})</h2></div>
+        {s.history.length === 0 ? <p className="muted">هنوز دوره گذشته‌ای با هدف ثبت‌شده نیست.</p> : (
           <ul className="card" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {s.history.map((h) => {
-              const hit = Number(h.actual) >= Number(h.target);
+            {s.history.map((x) => {
+              const hit = Number(x.actual) >= Number(x.target);
               return (
-                <li key={h.month_start} className="card-body" style={{ borderBlockEnd: '1px solid var(--border)' }}>
-                  <strong>{monthName(h.month_start)}</strong>: هدف {toman(h.target)} · واقعی {toman(h.actual)}{' '}
-                  <span className={`badge ${hit ? 'success' : 'warning'}`}>{hit ? 'رسید' : `${faInt(Math.round((Number(h.actual) / Number(h.target)) * 100))}٪ هدف`}</span>
+                <li key={x.month_start} className="card-body" style={{ borderBlockEnd: '1px solid var(--border)' }}>
+                  <strong>{h === 1 ? jalaliName(x.month_start) : `${jalaliName(x.month_start)} تا ${jalaliName(x.month_end)}`}</strong>: هدف {toman(x.target)} · واقعی {toman(x.actual)}{' '}
+                  <span className={`badge ${hit ? 'success' : 'warning'}`}>{hit ? 'رسید' : `${pct(x.achieved_pct)} هدف`}</span>
+                  {x.growth_pct != null && <span className="muted"> · رشد واقعی {pct(x.growth_pct)}</span>}
                 </li>
               );
             })}

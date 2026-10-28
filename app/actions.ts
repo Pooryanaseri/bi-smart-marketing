@@ -1041,11 +1041,13 @@ async function profitGoalAction_(formData: FormData) {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هدف سود را تعیین می‌کند.');
   const target = parseAmount(String(formData.get('target') ?? '').trim());
   if (!Number.isFinite(target) || target <= 0) throw new Error('هدف سود را به تومان و با عدد مثبت وارد کنید.');
-  const r = await withTenant(claims, (db) => setProfitGoal(db, analyticsAsOf(), target));
+  const horizon = Number(formData.get('horizon') ?? 1);
+  if (![1, 3, 6, 12].includes(horizon)) throw new Error('دوره هدف نامعتبر است.');
+  const r = await withTenant(claims, (db) => setProfitGoal(db, analyticsAsOf(), horizon, target));
   revalidatePath('/');
   revalidatePath('/goal');
-  const back = String(formData.get('back') ?? '') === 'goal' ? '/goal' : '/';
-  redirect(`${back}?goal=${r.too_high ? 'high' : 'set'}#goal-h`);
+  const back = String(formData.get('back') ?? '') === 'goal' ? `/goal?h=${horizon}&` : '/?';
+  redirect(`${back}goal=${r.too_high ? 'high' : 'set'}#goal-h`);
 }
 
 async function winbackAction_() {

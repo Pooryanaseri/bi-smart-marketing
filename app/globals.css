@@ -699,3 +699,8 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .goal-card.warn { border-inline-start-color: var(--warning, #d97706); }
 .goal-steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 .goal-lever { display: grid; gap: 4px; }
+.goal-horizons { list-style: none; margin: 4px 0 0; padding: 8px 0 0; border-block-start: 1px solid var(--border); display: grid; gap: 10px; }
+.goal-horizons li { display: grid; gap: 4px; }
+.target-bar.thin { block-size: 6px; }
+.goal-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px 12px; }
+.goal-tabs a[aria-current="page"] { background: var(--primary, #0f766e); color: #fff; border-color: transparent; }

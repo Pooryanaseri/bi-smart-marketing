@@ -1,66 +1,110 @@
-// «هدف سود این ماه» (0140): the month's goal in plain words, and today's steps toward it ranked by the profit each can
-// add. Pure (tested in tests/goal.test.mjs): the numbers come from public.goal_status; nothing here invents one.
+// «هدف سود» (0140, 0141): goals for 1, 3, 6 or 12 months in plain words — % of the goal reached against % of the
+// time gone, the growth aimed and the growth at today's pace — and today's steps ranked by the profit each tool can
+// add. Pure (tested in tests/goal.test.mjs): the numbers come from public.goal_plan; nothing here invents one.
 import { toman } from './explain.mjs';
 
 const intFmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
+const decFmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });
 const pctFmt = (v) => `${intFmt.format(Math.round(v * 100))}٪`;
+/** a percentage already in % (12.5 -> «۱۲٫۵٪»), with its sign said in words */
+export const pct = (v) => (v == null ? '—' : Number(v) < 0 ? `منفی ${decFmt.format(-Number(v))}٪` : `${decFmt.format(Number(v))}٪`);
 export const MONTHS_FA = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+export const HORIZONS = [1, 3, 6, 12];
+export const HORIZON_FA = { 1: 'این ماه', 3: '۳ ماهه', 6: '۶ ماهه', 12: 'یک ساله' };
 
-/** Where the month stands: one line, a tone, and the end-of-month projection (only once a few days are in). */
+/** Every tool of the app that can add profit, where it lives, and what it is called. */
+export const TOOLS = {
+  calls: { label: '📞 تماس با مشتری‌های همیشگی که دیر کرده‌اند', href: '/#calls-h' },
+  winback: { label: '💬 پیام بازگشت به مشتری‌هایی که در حال رفتن‌اند', href: '/#money-h' },
+  till: { label: '🛒 پیشنهاد کالای مکمل سر صندوق', href: '/sell' },
+  price: { label: '🏷️ افزایش پله‌ای قیمت کالاهایی که جا دارند', href: '/pricing' },
+  replenish: { label: '🔁 یادآوری «وقت خرید دوباره»', href: '/replenishment' },
+  inquiries: { label: '❓ پیگیری استعلام‌های بی‌نتیجه', href: '/inquiries' },
+  carts: { label: '🧺 یادآوری سبدهای نیمه‌کاره سایت', href: '/carts' },
+  acquisition: { label: '🎁 مشتری تازه از لینک هدیه، استوری و همکار فروش', href: '/gifts' },
+  campaigns: { label: '📣 کمپین‌هایی که سودشان با گروه کنترل ثابت شده (ویژه، تولد، فروش مکمل…)', href: '/uplift' },
+  markdown: { label: '📦 تخفیف پله‌ای سودآور برای کالای راکد', href: '/pricing' },
+};
+
+/** Where a period stands: one line, a tone, the % reached against the % of time gone, and the projection. */
 export function goalVerdict(s) {
   if (!s.goal) return null;
   const target = Number(s.goal.target), sofar = Number(s.profit_so_far), pace = Number(s.pace);
-  const pct = target > 0 ? Math.min(100, Math.max(0, Math.round((sofar / target) * 100))) : 0;
+  const bar = target > 0 ? Math.min(100, Math.max(0, Math.round((sofar / target) * 100))) : 0;
   const early = s.days_elapsed < 5;
   const projection = early ? null : Number(s.projection);
+  const percent = `${pct(s.achieved_pct)} هدف رسیده و ${pct(s.time_pct)} زمان گذشته است.`;
+  const growth = s.goal.growth_pct != null
+    ? `رشد هدف نسبت به روند معمول: ${pct(s.goal.growth_pct)}${!early && s.growth_so_far_pct != null ? `؛ با روند فعلی: ${pct(s.growth_so_far_pct)}` : ''}.` : '';
+  const yoy = s.vs_last_year_pct != null ? `رشد سود تا امروز نسبت به همین بازه پارسال: ${pct(s.vs_last_year_pct)}.` : '';
+  const base = { pct: bar, projection, percent, growth, yoy, projectedPct: early ? null : s.projected_pct };
   if (s.state === 'reached') {
-    return { tone: 'good', pct, projection, headline: `هدف این ماه رسید: ${toman(sofar)} سود خالص از ${toman(target)}. 👏`,
-      detail: 'هر سودی از اینجا بیشتر از هدف است.' };
+    return { ...base, tone: 'good', headline: `هدف رسید: ${toman(sofar)} سود خالص از ${toman(target)}. 👏`, detail: 'هر سودی از اینجا بیشتر از هدف است.' };
   }
   if (s.state === 'ahead') {
-    return { tone: 'good', pct, projection, headline: `جلوتر از برنامه‌اید: ${toman(sofar)} سود تا امروز؛ برنامه تا امروز ${toman(pace)} بود.`,
+    return { ...base, tone: 'good', headline: `جلوتر از برنامه‌اید: ${toman(sofar)} سود تا امروز؛ برنامه تا امروز ${toman(pace)} بود.`,
       detail: s.days_left > 0 ? `برای رسیدن به هدف، روزی ${toman(s.per_day_needed)} سود در ${intFmt.format(s.days_left)} روز باقی کافی است.` : '' };
   }
-  return { tone: 'warn', pct, projection, headline: `${toman(pace - sofar)} عقب‌تر از برنامه‌اید: ${toman(sofar)} سود تا امروز؛ برنامه تا امروز ${toman(pace)} بود.`,
+  return { ...base, tone: 'warn', headline: `${toman(pace - sofar)} عقب‌تر از برنامه‌اید: ${toman(sofar)} سود تا امروز؛ برنامه تا امروز ${toman(pace)} بود.`,
     detail: s.days_left > 0 ? `از فردا روزی ${toman(s.per_day_needed)} سود لازم است (${intFmt.format(s.days_left)} روز مانده). قدم‌های زیر به ترتیب سودشان است.`
-      : 'ماه تمام شد؛ ببینید کدام قدم کمتر برداشته شد.' };
+      : 'دوره تمام شد؛ ببینید کدام قدم کمتر برداشته شد.' };
 }
 
-const BASIS = { measured: 'سنجیده با گروه کنترل', observed: 'از نتیجه کارهای قبلی شما (بدون گروه کنترل)', assumed: 'فرض محتاطانه تا داده کافی جمع شود' };
+const BASIS = {
+  measured: 'سنجیده با گروه کنترل', observed: 'از نتیجه کارهای قبلی شما (بدون گروه کنترل)',
+  estimated: 'برآورد از داده فروش خودتان', assumed: 'فرض محتاطانه تا داده کافی جمع شود', none: 'هنوز داده‌ای نیست؛ با استفاده از این ابزار شمرده می‌شود',
+};
 export const basisText = (b) => BASIS[b] ?? '';
 
+const n = (v) => intFmt.format(Number(v ?? 0));
+function why(l, callsToday) {
+  switch (l.key) {
+    case 'calls': return `${n(l.people)} مشتری همیشگی از موعد خریدشان گذشته‌اند. ${l.basis === 'observed'
+      ? `از تماس‌های قبلی، ${pctFmt(l.rate)} ظرف ۱۴ روز خرید کردند، هر کدام با ${toman(l.per_buyer)} سود.`
+      : `فرض محتاطانه: ${pctFmt(l.rate)} دوباره بخرند، با سود معمول هر فاکتور (${toman(l.per_buyer)}).`}${callsToday != null ? ` امروز ${n(callsToday)} نفر در فهرست تماس‌اند.` : ''}`;
+    case 'winback': return l.basis === 'measured'
+      ? `پیام‌های بازگشت قبلی شما، در مقایسه با گروه کنترل، به ازای هر نفر ${toman(l.per_person)} سود اضافه آوردند (${n(l.treated)} نفر).`
+      : `فرض محتاطانه: ${pctFmt(l.rate)} برگردند، با سود معمول هر فاکتور (${toman(l.per_order)}). پیام فقط با تأیید شما فرستاده می‌شود.`;
+    case 'till': return `${pctFmt(l.share)} فاکتورها کالایی دارند که کالای مکملش شناخته شده است؛ ${l.basis === 'observed'
+      ? `تا امروز ${pctFmt(l.acceptance)} پیشنهادها پذیرفته شد` : `فرض محتاطانه: ${pctFmt(l.acceptance)} بپذیرند`}، هر کدام با حدود ${toman(l.unit_profit)} سود.`;
+    case 'price': return `${n(l.products)} کالا از روی واکنش فروش خودتان به قیمت جای افزایش دارند. نیمه‌راه بدترین حالت و حالت مورد انتظار حساب شده؛ هر تغییر قیمت با تأیید شماست.`;
+    case 'replenish': return `${n(l.people)} مشتری به موعد خرید دوباره کالایی رسیده‌اند که مرتب می‌خرند. فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند، با سود معمول هر فاکتور (${toman(l.per_order)}).`;
+    case 'inquiries': return `${n(l.people)} نفر پرسیدند و هنوز نخریده‌اند (۹۰ روز اخیر). ${l.basis === 'observed' ? `${pctFmt(l.rate)} استعلام‌های شما به خرید رسیده است` : `فرض محتاطانه: ${pctFmt(l.rate)} با پیگیری بخرند`}.`;
+    case 'carts': return `${n(l.people)} سفارش سایت شروع شد و پرداخت نشد (۳۰ روز اخیر)، میانگین هر سبد ${toman(l.avg_cart)}. ${l.basis === 'observed' ? `یادآوری‌های قبلی ${pctFmt(l.rate)} را برگرداند` : `فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند`}.`;
+    case 'acquisition': return `${n(l.people)} مشتری تازه از لینک‌های هدیه، استوری و همکار فروش در ۹۰ روز اخیر خرید کردند؛ سود خالصشان پس از پورسانت حساب شده (بدون گروه کنترل).`;
+    case 'campaigns': return `در یک سال گذشته این نوع کمپین‌ها در مقایسه با گروه کنترل سود اضافه آوردند: ${(l.kinds ?? []).map((k) => toman(k.year)).join('، ')} در سال.`;
+    case 'markdown': return `برنامه تخفیف پله‌ای برای ${n(l.products)} کالای راکد، در مقایسه با نگه‌داشتنشان، حدود ${toman(l.once)} سود یک‌باره دارد.`;
+    default: return '';
+  }
+}
+const TITLE = {
+  calls: (l, c) => `امروز با ${n(c ?? Math.min(5, l.people))} مشتری همیشگی که دیر کرده تماس بگیرید`,
+  winback: (l) => `پیام بازگشت به ${n(l.people)} مشتری که در حال رفتن‌اند`,
+  till: () => 'سر صندوق، کالای مکمل را پیشنهاد بدهید (بدون تخفیف)',
+  price: (l) => `قیمت ${n(l.products)} کالا را یک پله بالا ببرید`,
+  replenish: (l) => `یادآوری خرید دوباره به ${n(l.people)} مشتری`,
+  inquiries: (l) => `پیگیری ${n(l.people)} استعلام بی‌نتیجه`,
+  carts: (l) => `یادآوری ${n(l.people)} سبد نیمه‌کاره سایت`,
+  acquisition: () => 'لینک هدیه و همکار فروش را فعال نگه دارید و در استوری بگذارید',
+  campaigns: () => 'کمپین‌هایی که سودشان ثابت شده را تکرار کنید',
+  markdown: (l) => `تخفیف پله‌ای سودآور برای ${n(l.products)} کالای راکد`,
+};
+
 /**
- * Today's steps: one per lever that can add profit, ranked by the profit it adds in a month, with where to do it
- * and why the number is what it is (GR-09). Dead stock is cash to free, listed last and never counted as profit.
- * @param {any} p  the proposal (goal_status.proposal)  @param {{ callsToday?: number }} o
+ * Today's steps: one per tool that can add profit, ranked by the profit it adds in a month (one-offs by their
+ * amount), with where to do it and why the number is what it is (GR-09). Dead stock is cash to free, listed last.
  */
 export function goalSteps(p, { callsToday } = {}) {
   const steps = [];
   for (const l of p.levers ?? []) {
-    const monthly = Number(l.monthly);
-    if (!(monthly > 0)) continue;
-    if (l.key === 'calls') {
-      const n = callsToday ?? Math.min(5, l.people);
-      if (!n) continue;
-      steps.push({ key: 'calls', monthly, href: '/#calls-h', title: `امروز با ${intFmt.format(n)} مشتری همیشگی که دیر کرده تماس بگیرید`,
-        why: `${intFmt.format(l.people)} مشتری همیشگی از موعد خریدشان گذشته‌اند. ${l.basis === 'observed'
-          ? `از تماس‌های قبلی، ${pctFmt(l.rate)} ظرف ۱۴ روز خرید کردند، هر کدام با ${toman(l.per_buyer)} سود.`
-          : `فرض محتاطانه: ${pctFmt(l.rate)} دوباره بخرند، با سود معمول هر فاکتور (${toman(l.per_buyer)}).`}`, basis: l.basis });
-    } else if (l.key === 'winback') {
-      steps.push({ key: 'winback', monthly, href: '/#money-h', title: `پیام بازگشت به ${intFmt.format(l.people)} مشتری که در حال رفتن‌اند`,
-        why: l.basis === 'measured'
-          ? `پیام‌های بازگشت قبلی شما، در مقایسه با گروه کنترل، به ازای هر نفر ${toman(l.per_person)} سود اضافه آوردند (${intFmt.format(l.treated)} نفر).`
-          : `فرض محتاطانه: ${pctFmt(l.rate)} برگردند، با سود معمول هر فاکتور (${toman(l.per_order)}). پیام فقط با تأیید شما فرستاده می‌شود.`, basis: l.basis });
-    } else if (l.key === 'till') {
-      steps.push({ key: 'till', monthly, href: '/sell', title: 'سر صندوق، کالای مکمل را پیشنهاد بدهید (بدون تخفیف)',
-        why: `${pctFmt(l.share)} فاکتورها کالایی دارند که کالای مکملش شناخته شده است؛ ${l.basis === 'observed'
-          ? `تا امروز ${pctFmt(l.acceptance)} پیشنهادها پذیرفته شد`
-          : `فرض محتاطانه: ${pctFmt(l.acceptance)} بپذیرند`}، هر کدام با حدود ${toman(l.unit_profit)} سود.`, basis: l.basis });
-    }
+    const monthly = Number(l.monthly), once = Number(l.once ?? 0);
+    if (!(monthly > 0 || once > 0) || !TITLE[l.key] || !TOOLS[l.key]) continue;
+    if (l.key === 'calls' && callsToday === 0) continue;
+    steps.push({ key: l.key, monthly, once, href: TOOLS[l.key].href, title: TITLE[l.key](l, callsToday), why: why(l, callsToday), basis: l.basis });
   }
-  steps.sort((a, b) => b.monthly - a.monthly);
+  steps.sort((a, b) => (b.monthly + b.once) - (a.monthly + a.once));
   if (p.dead_stock?.products > 0 && Number(p.dead_stock.cash) > 0) {
-    steps.push({ key: 'dead', monthly: 0, href: '/pricing', title: `${intFmt.format(p.dead_stock.products)} کالای راکد را به پول برگردانید`,
+    steps.push({ key: 'dead', monthly: 0, once: 0, href: '/pricing', title: `${n(p.dead_stock.products)} کالای راکد را به پول برگردانید`,
       why: `${toman(p.dead_stock.cash)} (به قیمت خرید) در کالاهایی خوابیده که مدتی است فروش نرفته‌اند. این پول نقد است، نه سود؛ در هدف حساب نشده.`, basis: 'cash' });
   }
   return steps;
@@ -69,5 +113,9 @@ export function goalSteps(p, { callsToday } = {}) {
 /** The proposal in one sentence: where the number comes from. */
 export function proposalLine(p) {
   const extra = Number(p.extra);
-  return `سود خالص معمول یک ماه شما ${toman(p.baseline)} است (میانگین ۹۰ روز اخیر)${extra > 0 ? ` و ابزارهای اپ می‌توانند حدود ${toman(extra)} به آن اضافه کنند` : ''}.`;
+  const months = Number(p.horizon_months ?? 1);
+  const span = months === 1 ? 'یک ماه' : `${intFmt.format(months)} ماه`;
+  const season = p.season_basis === 'last_year' && Math.abs(Number(p.season_index) - 1) >= 0.05
+    ? ` (روند ۹۰ روز اخیر ${toman(p.run_rate)}، با فصل پارسال ${Number(p.season_index) > 1 ? 'بیشتر' : 'کمتر'})` : ' (با روند ۹۰ روز اخیر)';
+  return `سود خالص معمول ${span} شما ${toman(p.baseline)} است${season}${extra > 0 ? ` و ابزارهای اپ می‌توانند حدود ${toman(extra)} به آن اضافه کنند` : ''}.`;
 }

@@ -1,45 +1,58 @@
 import type { PoolClient } from 'pg';
 import { isoToJalali } from '@/lib/jalali.mjs';
-import { MONTHS_FA } from '@/lib/goal.mjs';
+import { HORIZONS, MONTHS_FA } from '@/lib/goal.mjs';
 import { jalaliMonthRange } from '@/modules/acquisition';
 
 /**
- * «هدف سود این ماه» (migration 0140): a net-profit goal for the Jalali month, proposed from the store's own numbers
- * (baseline + what each tool can add, with its basis), set by the owner, and tracked day by day. The arithmetic is in SQL.
+ * «هدف سود» (migrations 0140, 0141): net-profit goals for this Jalali month and the next 3, 6 and 12 months, each
+ * proposed from the store's own numbers (run rate x season + what every tool of the app can add, with its basis),
+ * set by the owner, and tracked day by day in % of the goal and % of growth. The arithmetic is in SQL.
  */
 export interface GoalLever {
-  key: 'calls' | 'winback' | 'till'; monthly: number; basis: 'measured' | 'observed' | 'assumed' | 'none'; people?: number;
-  rate?: number | null; per_person?: number | null; per_buyer?: number; per_order?: number; treated?: number;
-  share?: number; acceptance?: number; unit_profit?: number; rules?: number; reached_90?: number; buyers_90?: number; shown_90?: number;
+  key: string; monthly: number; once?: number; basis: 'measured' | 'observed' | 'estimated' | 'assumed' | 'none'; people?: number;
+  rate?: number | null; per_person?: number | null; per_buyer?: number; per_order?: number; treated?: number; products?: number;
+  share?: number; acceptance?: number; unit_profit?: number; avg_cart?: number; kinds?: { kind: string; year: number; treated: number }[];
 }
 export interface GoalProposal {
-  as_of: string; baseline: number; months: { from: string; to: string; net_profit: number }[]; orders_90: number; profit_90: number;
-  per_order: number; last_year: number | null; levers: GoalLever[]; levers_total: number; cap: number | null; extra: number;
-  proposed: number | null; dead_stock: { products: number; cash: number };
+  as_of: string; start: string; end: string; days: number; horizon_months: number; run_rate: number; season_index: number;
+  season_basis: 'last_year' | 'flat'; baseline: number; months: { from: string; to: string; net_profit: number }[]; orders_90: number;
+  profit_90: number; per_order: number; last_year: number | null; levers: GoalLever[]; levers_total: number; monthly_total: number;
+  once_total: number; cap: number | null; extra: number; proposed: number | null; growth_pct: number | null;
+  growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }
 export interface GoalStatus {
-  month_start: string; month_end: string; month_name: string; as_of: string;
-  goal: { target: number; baseline: number; proposed: number | null; set_at: string; evidence: GoalProposal } | null;
+  horizon: number; month_start: string; month_end: string; name: string; as_of: string;
+  goal: { target: number; baseline: number; proposed: number | null; set_at: string; evidence: GoalProposal; growth_pct: number | null } | null;
   profit_so_far: number; profit_today: number; days_total: number; days_elapsed: number; days_left: number;
   pace: number | null; projection: number; state: 'none' | 'behind' | 'ahead' | 'reached'; remaining: number | null;
-  per_day_needed: number | null; proposal: GoalProposal;
-  history: { month_start: string; month_end: string; target: number; baseline: number; actual: number }[];
+  per_day_needed: number | null; time_pct: number; achieved_pct: number | null; projected_pct: number | null;
+  growth_so_far_pct: number | null; last_year_so_far: number | null; vs_last_year_pct: number | null; proposal: GoalProposal;
+  history: { month_start: string; month_end: string; target: number; baseline: number; actual: number; achieved_pct: number | null; growth_pct: number | null }[];
 }
 
-export function goalMonth(asOf: string) {
+const faYear = (y: number) => new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(y);
+export const jalaliName = (iso: string) => { const { jy, jm } = isoToJalali(iso); return `${MONTHS_FA[jm - 1]} ${faYear(jy)}`; };
+
+/** The period of a horizon: from the start of the Jalali month containing asOf, h whole months. */
+export function goalPeriod(asOf: string, horizon: number) {
   const { jy, jm } = isoToJalali(asOf);
-  return { ...jalaliMonthRange(jy, jm), name: `${MONTHS_FA[jm - 1]} ${new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(jy)}` };
+  const last = jm + horizon - 1;
+  const ly = jy + Math.floor((last - 1) / 12), lm = ((last - 1) % 12) + 1;
+  const start = jalaliMonthRange(jy, jm).start, end = jalaliMonthRange(ly, lm).end;
+  const name = horizon === 1 ? jalaliName(asOf) : `${MONTHS_FA[jm - 1]}${jy !== ly ? ` ${faYear(jy)}` : ''} تا ${MONTHS_FA[lm - 1]} ${faYear(ly)}`;
+  return { horizon, start, end, name };
 }
 
-export async function getGoalStatus(db: PoolClient, asOf: string): Promise<GoalStatus> {
-  const m = goalMonth(asOf);
-  const r = (await db.query('SELECT public.goal_status($1::date, $2::date, $3::date) AS r', [m.start, m.end, asOf])).rows[0].r;
-  return { ...r, month_name: m.name };
+/** Every horizon at once (the levers are computed once). */
+export async function getGoalPlan(db: PoolClient, asOf: string): Promise<GoalStatus[]> {
+  const periods = HORIZONS.map((h) => goalPeriod(asOf, h));
+  const r = (await db.query('SELECT public.goal_plan($1::date, $2::jsonb) AS r', [asOf, JSON.stringify(periods.map((p) => ({ horizon: p.horizon, start: p.start, end: p.end })))])).rows[0].r;
+  return r.periods.map((s: GoalStatus, i: number) => ({ ...s, name: periods[i].name }));
 }
 
-/** Owner: this month's goal (the proposal is recomputed on the server and kept as evidence). */
-export async function setProfitGoal(db: PoolClient, asOf: string, target: number) {
-  const m = goalMonth(asOf);
-  return (await db.query('SELECT public.set_profit_goal($1::date, $2::date, $3::date, $4) AS r', [m.start, m.end, asOf, target])).rows[0].r as {
-    target: number; baseline: number; proposed: number | null; stretch: number | null; too_high: boolean };
+/** Owner: the goal of a horizon (the proposal is recomputed on the server and kept as evidence). */
+export async function setProfitGoal(db: PoolClient, asOf: string, horizon: number, target: number) {
+  const p = goalPeriod(asOf, horizon);
+  return (await db.query('SELECT public.set_profit_goal($1, $2::date, $3::date, $4::date, $5) AS r', [horizon, p.start, p.end, asOf, target])).rows[0].r as {
+    horizon: number; target: number; baseline: number; proposed: number | null; growth_pct: number | null; too_high: boolean };
 }

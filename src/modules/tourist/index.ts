@@ -12,10 +12,12 @@ export interface Favorite {
 }
 export interface Pair { a_id: string; a_name: string; b_id: string; b_name: string; together: number; price: number; unit_profit: number; basis: Favorite['basis'] }
 
-export async function getTourist(db: PoolClient, asOf: string) {
+/** `seasonOnly`: the home card needs the lists only in season; out of it, just the flag (skips two heavy queries). */
+export async function getTourist(db: PoolClient, asOf: string, { seasonOnly = false } = {}) {
   const cal = (await db.query('SELECT public.forecast_calendar_settings() AS c')).rows[0].c as { tourist_months: number[] };
   const { jm, jd } = isoToJalali(asOf);
   const inSeason = cal.tourist_months.includes(jm) || (jm === 1 && jd <= 13);
+  if (seasonOnly && !inSeason) return { inSeason, months: cal.tourist_months, favorites: [] as Favorite[], pairs: [] as Pair[], basis: null };
   const favorites: Favorite[] = (await db.query('SELECT * FROM public.tourist_favorites($1::date)', [asOf])).rows.map((r) => ({
     ...r, price: Number(r.price), unit_profit: Number(r.unit_profit), units: Number(r.units), lift: r.lift == null ? null : Number(r.lift) }));
   const pairs: Pair[] = (await db.query('SELECT * FROM public.tourist_pairs($1::date)', [asOf])).rows.map((r) => ({

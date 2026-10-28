@@ -37,7 +37,10 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
   const v = goalVerdict(s);
+  // one list: each lever with today's step for it (goalSteps), plus dead stock (cash, not counted in the goal)
   const steps = goalSteps(p, { callsToday });
+  const stepOf = new Map(steps.map((x) => [x.key, x]));
+  const dead = stepOf.get('dead');
   const span = h === 1 ? 'ماه' : 'دوره';
   // «اگر…»: the owner's what-ifs from the query string (Persian digits accepted), against a month of this goal
   const keys = Object.keys(WHATIF_LEVERS) as WhatIfKey[];
@@ -118,28 +121,26 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
           </ul>
         </div></article>
-        <p className="muted" style={{ margin: 0 }}>همه ابزارهای اپ که می‌توانند سود اضافه کنند، با مبنای عددشان:</p>
-        {p.levers.map((l) => (
-          <article key={l.key} className="card"><div className="card-body goal-lever">
-            <Link href={TOOLS[l.key]?.href ?? '/'}><strong>{TOOLS[l.key]?.label ?? l.key}</strong></Link>
-            <span>{Number(l.monthly) > 0 ? <>تا <strong>{toman(l.monthly)}</strong> سود در ماه</>
-              : Number(l.once ?? 0) > 0 ? <>حدود <strong>{toman(l.once)}</strong> سود یک‌باره</> : 'فعلاً سودی از این راه شمرده نمی‌شود'}</span>
-            <span className="muted">مبنا: {basisText(l.basis)}.</span>
-          </div></article>
-        ))}
-      </section>
-
-      {steps.length > 0 && (
-        <section aria-labelledby="steps-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
-          <div className="section-head"><h2 id="steps-h" style={{ margin: 0 }}>قدم‌های امروز، به ترتیب سود</h2></div>
-          {steps.map((x) => (
-            <article key={x.key} className="card"><div className="card-body goal-lever">
-              <Link href={x.href}><strong>{x.title}</strong></Link>
-              <span className="muted">{x.why}</span>
+        <p className="muted" style={{ margin: 0 }}>همه ابزارهای اپ که می‌توانند سود اضافه کنند، به ترتیب سود، با قدم امروز و مبنای عددشان (کارهای آماده امروز با یک لمس: <Link href="/#plan-h">برنامه امروز</Link>):</p>
+        {[...p.levers].sort((a, b) => (Number(b.monthly) + Number(b.once ?? 0)) - (Number(a.monthly) + Number(a.once ?? 0))).map((l) => {
+          const step = stepOf.get(l.key);
+          return (
+            <article key={l.key} className="card"><div className="card-body goal-lever">
+              <Link href={step?.href ?? TOOLS[l.key]?.href ?? '/'}><strong>{step?.title ?? TOOLS[l.key]?.label ?? l.key}</strong></Link>
+              <span>{Number(l.monthly) > 0 ? <>تا <strong>{toman(l.monthly)}</strong> سود در ماه</>
+                : Number(l.once ?? 0) > 0 ? <>حدود <strong>{toman(l.once)}</strong> سود یک‌باره</> : 'فعلاً سودی از این راه شمرده نمی‌شود'}</span>
+              {step && <span className="muted">{step.why}</span>}
+              <span className="muted">مبنا: {basisText(l.basis)}.</span>
             </div></article>
-          ))}
-        </section>
-      )}
+          );
+        })}
+        {dead && (
+          <article className="card"><div className="card-body goal-lever">
+            <Link href={dead.href}><strong>{dead.title}</strong></Link>
+            <span className="muted">{dead.why}</span>
+          </div></article>
+        )}
+      </section>
 
       {ww.tone !== 'none' && (
         <section aria-labelledby="ww-h" style={{ display: 'grid', gap: 8, marginBlockStart: 16 }}>

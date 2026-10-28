@@ -16,7 +16,6 @@ import { GoalCard } from './goal-card';
 import { getGoalPlan } from '@/modules/goals';
 import { getDayPlan } from '@/modules/dayplan';
 import { DayPlanCard } from './day-plan-card';
-import { LeaksCard } from './leaks-card';
 import { getLeaks } from '@/modules/leaks';
 import { getTourist } from '@/modules/tourist';
 import { TouristCard } from './tourist-card';
@@ -58,7 +57,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     goals: await getGoalPlan(db, asOf),
     value: owner ? { v: await getValueReport(db), g: await getGuarantee(db) } : null,
     };
-    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length), leaks: owner ? await getLeaks(db, asOf) : null, tourist: await getTourist(db, asOf) };
+    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length), leaks: owner ? await getLeaks(db, asOf) : null, tourist: await getTourist(db, asOf, { seasonOnly: true }) };
   });
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -100,23 +99,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
-      <GoalCard plan={data.goals} owner={owner} callsToday={data.calls.list.length} flash={goal} />
+      {/* the goal with today's floor in it, then what to do today, then where money waits */}
+      <GoalCard plan={data.goals} owner={owner} callsToday={data.calls.list.length} flash={goal} planItems={data.plan.items.length}
+        target={<TargetCard t={data.target} owner={owner} embedded />} />
 
       <DayPlanCard p={data.plan} owner={owner} />
 
-      {data.leaks && <LeaksCard r={data.leaks} />}
+      <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} />
+
+      <MoneyCard m={data.money} leaks={data.leaks} />
 
       <TouristCard inSeason={data.tourist.inSeason} favorites={data.tourist.favorites} />
 
-      <TargetCard t={data.target} owner={owner} />
-
-      <MoneyCard m={data.money} />
-
       {data.value && <ValueCard v={data.value.v} g={data.value.g} />}
 
-      <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} />
-
-      <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link} />
+      <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link}>
+        <p className="muted" style={{ margin: 0 }}><Link href="/goal#ww-h">سود این هفته در برابر یک هفته معمول، و سهم تعداد فاکتور، سبد و حاشیه سود</Link></p>
+      </PlainSummary>
 
       <Inbox items={data.items} owner={owner} />
     </main>

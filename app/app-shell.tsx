@@ -58,7 +58,7 @@ const MAIN: NavItem[] = [
 const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'گزارش‌ها', items: [
     { href: '/report', label: 'گزارش فروشگاه', icon: 'kpi' },
-    { href: '/goal', label: 'هدف سود ماه', icon: 'trend' },
+    { href: '/goal', label: 'هدف سود', icon: 'trend' },
     { href: '/leaks', label: 'نشتی سود', icon: 'tag' },
     { href: '/hours', label: 'ساعت‌های شلوغ', icon: 'calendar' },
     { href: '/assistant', label: 'دستیار پیشخوان', icon: 'inquiry' },

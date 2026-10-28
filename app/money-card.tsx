@@ -1,11 +1,16 @@
 import Link from 'next/link';
 import { toman } from '@/lib/explain.mjs';
 import type { MoneyOnTable } from '@/modules/money';
+import { LEAK_FA, type Leaks } from '@/modules/leaks';
 import { winbackAction } from './actions';
 
-/** «پول خوابیده»: one big number, where it is, and the one tap that goes after each part. */
-export function MoneyCard({ m }: { m: MoneyOnTable }) {
-  if (m.items.length === 0) return null;
+/**
+ * «پول خوابیده»: one big number, where it is, and the one tap that goes after each part. For the owner, the profit
+ * that leaked in 30 days (0147) is one more line here, its details on /leaks — one place for money left on the table.
+ */
+export function MoneyCard({ m, leaks = null }: { m: MoneyOnTable; leaks?: Leaks | null }) {
+  const leak = leaks && leaks.total > 0 ? [...leaks.leaks].sort((a, b) => b.amount - a.amount)[0] : null;
+  if (m.items.length === 0 && !leak) return null;
   return (
     <section className="card money-card" aria-labelledby="money-h">
       <div className="card-body">
@@ -24,6 +29,13 @@ export function MoneyCard({ m }: { m: MoneyOnTable }) {
                 : <Link href={i.cta.href!} className="btn">{i.cta.label}</Link>}
             </li>
           ))}
+          {leak && leaks && (
+            <li key="leaks" id="leaks-h">
+              <div className="money-row"><strong>🚰 نشتی سود ۳۰ روز اخیر</strong><span className="money-amount">{toman(leaks.total)}</span></div>
+              <p className="muted" style={{ margin: '2px 0 6px' }}>سودی که بی‌صدا از دست رفته؛ بیشترینش: {LEAK_FA[leak.key].title} ({toman(leak.amount)}).</p>
+              <Link href="/leaks" className="btn">ببینید کجا و چطور جلویش را بگیرید</Link>
+            </li>
+          )}
         </ul>
         <p className="money-back">
           {m.returned.measured > 0

@@ -10,19 +10,22 @@ import { profitGoalAction } from './actions';
  * aimed and at today's pace, and today's steps ranked by profit. Below it, the 3-, 6- and 12-month goals in one line
  * each. The evidence is on /goal.
  */
-export function GoalCard({ plan, owner, callsToday, flash }: { plan: GoalStatus[]; owner: boolean; callsToday: number; flash?: string }) {
+export function GoalCard({ plan, owner, callsToday, flash, target, planItems = 0 }: {
+  plan: GoalStatus[]; owner: boolean; callsToday: number; flash?: string; target?: React.ReactNode; planItems?: number;
+}) {
   const s = plan[0];
   const p = s.proposal;
   const v = goalVerdict(s);
   const steps = goalSteps(p, { callsToday }).slice(0, 4);
   const longer = plan.slice(1).filter((x) => x.goal || (owner && x.proposal.proposed != null));
   if (!s.goal && (!owner || p.proposed == null)) {
-    if (!owner) return null;
+    if (!owner) return target ? <section className="card goal-card" aria-label={`هدف ${s.name}`}><div className="card-body">{target}</div></section> : null;
     return (
       <section className="card goal-card" aria-labelledby="goal-h">
         <div className="card-body" style={{ display: 'grid', gap: 8 }}>
           <h2 id="goal-h" style={{ margin: 0 }}>🏁 هدف سود {s.name}</h2>
           <p style={{ margin: 0 }}>هنوز فروش کافی ثبت نشده که هدفی واقع‌بینانه پیشنهاد شود. با ثبت فروش‌ها، اینجا هدف سود و راه رسیدن به آن را می‌بینید.</p>
+          {target}
         </div>
       </section>
     );
@@ -61,7 +64,11 @@ export function GoalCard({ plan, owner, callsToday, flash }: { plan: GoalStatus[
             {(v.growth || v.yoy) && <p className="muted" style={{ margin: 0 }}>{v.growth} {v.yoy}</p>}
           </>
         )}
-        {steps.length > 0 && s.state !== 'reached' && (
+        {target}
+        {/* with a day plan below, today's actions live there; the tools' list only when there is nothing ready today */}
+        {planItems > 0 && s.state !== 'reached' ? (
+          <p style={{ margin: 0 }}><Link href="/#plan-h">کارهای امروز برای این هدف: «برنامه امروز»</Link></p>
+        ) : steps.length > 0 && s.state !== 'reached' && (
           <ol className="goal-steps">
             {steps.map((x) => (
               <li key={x.key}>

@@ -7,7 +7,13 @@ import { fixedCostsAction } from './actions';
  * «هدف امروز» on the home page: one number to sell today so that the month's rent, salaries and bills are covered,
  * a bar for how far today's sales got, and the day the month turned profitable. The arithmetic stays behind a toggle.
  */
-export function TargetCard({ t, owner }: { t: DailyTarget; owner: boolean }) {
+export function TargetCard({ t, owner, embedded = false }: { t: DailyTarget; owner: boolean; embedded?: boolean }) {
+  // inside the goal card (home): the floor under the profit goal, not a card of its own
+  const Wrap = ({ children }: { children: React.ReactNode }) => embedded
+    ? <div className="target-sub" aria-labelledby="target-h" role="group"><div style={{ display: 'grid', gap: 8 }}>{children}</div></div>
+    : <section className="card target-card" aria-labelledby="target-h"><div className="card-body" style={{ display: 'grid', gap: 8 }}>{children}</div></section>;
+  const H = embedded ? 'h3' : 'h2';
+  const title = embedded ? 'کف امروز: پوشاندن هزینه‌های ثابت' : '🎯 هدف امروز';
   const aov = t.orders_90 > 0 ? t.revenue_90 / t.orders_90 : null;
   const per100k = t.margin != null ? Math.round(t.margin * 100) : null;
   const form = owner && (
@@ -22,13 +28,11 @@ export function TargetCard({ t, owner }: { t: DailyTarget; owner: boolean }) {
 
   if (t.fixed == null) {
     return (
-      <section className="card target-card" aria-labelledby="target-h">
-        <div className="card-body" style={{ display: 'grid', gap: 8 }}>
-          <h2 id="target-h" style={{ margin: 0 }}>🎯 هدف امروز</h2>
-          <p style={{ margin: 0 }}>هزینه‌های ثابت ماهانه را بگویید تا هر روز ببینید چقدر باید بفروشید که ماه سودده شود.</p>
-          {form || <p className="muted" style={{ margin: 0 }}>این عدد را مالک فروشگاه وارد می‌کند.</p>}
-        </div>
-      </section>
+      <Wrap>
+        <H id="target-h" style={{ margin: 0 }}>{title}</H>
+        <p style={{ margin: 0 }}>هزینه‌های ثابت ماهانه را بگویید تا هر روز ببینید چقدر باید بفروشید که ماه سودده شود.</p>
+        {form || <p className="muted" style={{ margin: 0 }}>این عدد را مالک فروشگاه وارد می‌کند.</p>}
+      </Wrap>
     );
   }
 
@@ -37,9 +41,8 @@ export function TargetCard({ t, owner }: { t: DailyTarget; owner: boolean }) {
   const pct = target > 0 ? Math.min(100, Math.round((t.today_revenue / target) * 100)) : 100;
   const invoices = aov && left > 0 ? Math.max(1, Math.ceil(left / aov)) : 0;
   return (
-    <section className="card target-card" aria-labelledby="target-h">
-      <div className="card-body" style={{ display: 'grid', gap: 8 }}>
-        <h2 id="target-h" style={{ margin: 0 }}>🎯 هدف امروز</h2>
+    <Wrap>
+        <H id="target-h" style={{ margin: 0 }}>{title}</H>
         {t.covered_on ? (
           <p style={{ margin: 0 }}><strong>این ماه از {faDate(t.covered_on)} سودده شد.</strong> هزینه‌های ثابت ماه پوشانده شده؛ سود هر فروش از اینجا برای شماست.</p>
         ) : t.target_today == null ? (
@@ -68,7 +71,6 @@ export function TargetCard({ t, owner }: { t: DailyTarget; owner: boolean }) {
           </ul>
           {form}
         </details>
-      </div>
-    </section>
+    </Wrap>
   );
 }

@@ -76,7 +76,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const asOf = analyticsAsOf();
   const prevAsOf = new Date(Date.parse(`${asOf}T12:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
   const { k, kp, idr, real, fb } = await withTenant(claims, async (db) => ({
-    k: await getKpiSummary(db, asOf, days), kp: await getKpiSummary(db, prevAsOf, days),
+    k: await getKpiSummary(db, asOf, days), kp: await getKpiSummary(db, prevAsOf, days, true),
     idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf), fb: await getFeedbackSummary(db),
   }));
   const vs = `${faInt(days)} روز قبل از آن`;

@@ -1,6 +1,7 @@
 // «ثبت فروش با صدا»: what the seller said (or typed) — «دو تا شال نخی و یه جوراب، کارت‌خوان» — turned into sale rows,
 // the payment and a phone number, matched against the store's own product names. Pure (tests/voice-sale.test.mjs).
 // It only fills the form: the seller checks it and taps «ثبت فروش» as always.
+import { FA_DIGITS, latinDigit } from './digits.mjs';
 
 const WORDS = { یک: 1, یه: 1, یکی: 1, دو: 2, دوتا: 2, سه: 3, چهار: 4, چار: 4, پنج: 5, شش: 6, شیش: 6, هفت: 7, هشت: 8, نه: 9, ده: 10,
   یازده: 11, دوازده: 12, سیزده: 13, چهارده: 14, پانزده: 15, پونزده: 15, شانزده: 16, شونزده: 16, هفده: 17, هیفده: 17, هجده: 18, هیجده: 18,
@@ -10,7 +11,7 @@ const FILLER = new Set(['و', 'با', 'به', 'از', 'هم', 'رو', 'را', '�
 
 export function normalize(s) {
   return String(s ?? '')
-    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(FA_DIGITS, latinDigit)
     .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌‏‎]/g, ' ')
     .replace(/[()«»"'.!?؟:;\-–—/]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 }

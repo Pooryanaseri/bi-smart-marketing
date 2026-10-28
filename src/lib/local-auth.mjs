@@ -6,6 +6,7 @@ import path from 'node:path';
 import { signHs256 } from './session-tokens.mjs';
 import { sendMail } from './smtp.mjs';
 import { providerFromEnv } from '../../scripts/lib/sms-providers.mjs';
+import { FA_DIGITS, latinDigit } from './digits.mjs';
 
 export const LOCAL_ISSUER = 'local-auth';
 export const ACCESS_TTL_S = 3600;
@@ -25,7 +26,7 @@ const secretOf = (env) => {
 const hmac = (secret, v) => createHmac('sha256', secret).update(v).digest('hex');
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
-const latin = (v) => String(v ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const latin = (v) => String(v ?? '').replace(FA_DIGITS, latinDigit);
 
 /** A mobile number as the database stores it (app.normalize_phone): +989xxxxxxxxx, or null. */
 export function normalizePhone(raw) {

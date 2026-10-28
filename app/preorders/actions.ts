@@ -8,6 +8,7 @@ import { guarded } from '@/lib/flash';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { createPreorder, notifyPreorder, setPreorderActive } from '@/modules/preorders';
 import { parseAmount } from '@/modules/wallet';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 const UUID = /^[0-9a-f-]{36}$/;
 async function owner() {
@@ -15,7 +16,7 @@ async function owner() {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پیش‌فروش را مدیریت می‌کند.');
   return claims;
 }
-const latin = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+const latin = (s: string) => s.replace(FA_DIGITS, latinDigit);
 
 /** «۱۴۰۵/۰۸/۲۰» (Jalali) or 2026-11-10 -> ISO date */
 function arrivalIso(raw: string): string {

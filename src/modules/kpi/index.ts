@@ -25,8 +25,9 @@ export interface KpiSummary {
   operational: Record<string, KpiValue>;
 }
 
-export async function getKpiSummary(db: PoolClient, asOf: string, days: number): Promise<KpiSummary> {
-  return (await db.query('SELECT public.kpi_summary($1::date, $2) AS k', [asOf, days])).rows[0].k;
+/** `compare`: the period before, for the comparison; today's basket model is not recomputed for it (0154). */
+export async function getKpiSummary(db: PoolClient, asOf: string, days: number, compare = false): Promise<KpiSummary> {
+  return (await db.query('SELECT public.kpi_summary($1::date, $2, $3) AS k', [asOf, days, compare])).rows[0].k;
 }
 
 export const SECTION_META: Record<KpiSection, { label: string; note: string }> = {

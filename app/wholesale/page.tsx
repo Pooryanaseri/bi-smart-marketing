@@ -8,13 +8,14 @@ import { faDate, faDec, faInt, faPct, faToman } from '@/lib/format';
 import { getQuote, getWholesale, suggestedTiers, type Quote } from '@/modules/wholesale';
 import { PrintButton } from '../accounting/invoices/[id]/print-button';
 import { wholesaleSettingsAction } from '../actions';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const ROWS = 6;
 const arr = (v: string | string[] | undefined) => (v == null ? [] : Array.isArray(v) ? v : [v]);
-const latin = (v: string) => v.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const latin = (v: string) => v.replace(FA_DIGITS, latinDigit);
 
 /**
  * «قیمت عمده» (0149): fixed volume tiers for wholesale buyers instead of haggling, none under the store's floor margin;

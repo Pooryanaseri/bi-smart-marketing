@@ -5,6 +5,7 @@
 // skipped row is counted with its reason.
 import { createHash } from 'node:crypto';
 import { jalaliToIso } from './jalali.mjs';
+import { FA_DIGITS, latinDigit } from './digits.mjs';
 
 export { FIELDS, FIELD_FA } from './sales-fields.mjs';
 
@@ -26,7 +27,7 @@ const SYN = {
 };
 const norm = (h) => String(h ?? '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[\s‌‏‎_\-./()]+/g, '').toLowerCase();
 const LOOK = new Map(Object.entries(SYN).flatMap(([f, ns]) => ns.map((n) => [n, f])));
-const latin = (v) => String(v ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const latin = (v) => String(v ?? '').replace(FA_DIGITS, latinDigit);
 
 /** The header row (the one, in the first 15, that names the most fields) and which column fills which field. */
 export function detectColumns(rows) {

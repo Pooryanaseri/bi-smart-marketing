@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { FA_DIGITS, latinDigit } from '../../lib/digits.mjs';
 
 /** Wallet ledger (migration 0023, PDF §12). Every rule lives in SQL; this module only reads and forwards. */
 export type WalletTxType = 'credit' | 'debit' | 'expire' | 'reversal';
@@ -57,7 +58,7 @@ export const WALLET_SOURCE_LABEL: Record<string, string> = {
 /** "۱۲۰٬۰۰۰" or "120,000" → 120000; anything else → NaN. */
 export function parseAmount(raw: string): number {
   const ascii = raw.trim()
-    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(FA_DIGITS, latinDigit)
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/[,٬،\s]/g, '');
   // amounts are numeric(14): more than 14 digits would overflow in the database, so it is not a readable amount

@@ -8,6 +8,7 @@ import { withTenant } from '@/lib/db';
 import { readSheet } from '@/lib/sheet.mjs';
 import { detectColumns, FIELDS, toImports, toLines, type SalesField, type Skipped } from '@/lib/sales-file.mjs';
 import { importBatch, previewImport, type ImportSummary } from '@/modules/ingestion';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 /**
  * One sales file from accounting software (xlsx or csv) -> products, customers and invoices (the usual imports, one
@@ -51,7 +52,7 @@ async function parse(formData: FormData) {
   if (cols.map.date === undefined) throw new Error('ستون تاریخ پیدا نشد؛ از فهرست پایین ستون تاریخ را انتخاب کنید.');
   if (cols.map.product === undefined && cols.map.sku === undefined) throw new Error('ستون نام یا کد کالا پیدا نشد؛ از فهرست پایین انتخاب کنید.');
   const unit = formData.get('unit') === 'toman' ? 'toman' as const : 'rial' as const;
-  const margin = Math.min(90, Math.max(1, Number(String(formData.get('margin') ?? '30').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))) || 30));
+  const margin = Math.min(90, Math.max(1, Number(String(formData.get('margin') ?? '30').replace(FA_DIGITS, latinDigit)) || 30));
   const { lines, skipped } = toLines(rows, cols, { unit });
   if (lines.length === 0) throw new Error('هیچ ردیف فروش قابل‌خواندنی پیدا نشد. ستون‌ها را در فهرست پایین بررسی کنید.');
   if (lines.length > MAX_LINES) throw new Error(`بیش از ${MAX_LINES.toLocaleString('fa-IR')} ردیف؛ فایل را تقسیم کنید.`);

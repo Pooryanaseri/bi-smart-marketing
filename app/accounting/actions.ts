@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 import { getSessionClaims, type TenantClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 import {
   accountingError, cashClose, createAccount, createSupplier, postCheque, postExpense, postMoney, postOpening, postPurchase, postSale,
   createRecurring, postStockCount, reconcileStock, setRecurringActive, retryImported, reverseEntry, setLock, settleCheque, voidCheque, voidPurchase, voidSale,
@@ -17,7 +18,7 @@ const TABS = ['sale', 'purchase', 'money', 'cheques', 'stock', 'docs', 'reports'
 type Tab = (typeof TABS)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const digits = (v: unknown) => String(v ?? '').trim().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const digits = (v: unknown) => String(v ?? '').trim().replace(FA_DIGITS, latinDigit);
 const amount = (v: unknown) => { const s = digits(v).replace(/[,،٬\s]/g, ''); return s === '' ? 0 : Number(s); };
 const uuidOrNull = (v: unknown) => (UUID.test(String(v ?? '')) ? String(v) : null);
 const text = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);

@@ -103,5 +103,5 @@ test('each seller gets only its own KPIs; input is validated; anon cannot call i
   });
   const revA = await asClaims(db, tenant(A), async () => Number((await kpi()).sales.revenue.value));
   assert.notEqual(revA, revB);
-  assert.equal((await q1("SELECT has_function_privilege('anon', 'public.kpi_summary(date,integer)', 'EXECUTE') AS x")).x, false);
+  assert.equal((await q1("SELECT has_function_privilege('anon', 'public.kpi_summary(date,integer,boolean)', 'EXECUTE') AS x")).x, false);
 });

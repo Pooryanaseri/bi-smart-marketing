@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { quickSaleAction } from '../actions';
 import { VoiceFill, type VoiceResult } from './voice';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 // One sale in a few taps from the phone (0117). The idempotency key is made once per form: a double tap records once.
 export interface SellOpt { id: string; name: string; sale_price: number }
@@ -11,7 +12,7 @@ export interface AddonOpt { antecedent_id: string; product_id: string; name: str
 
 const fmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
 const fa = (n: number) => fmt.format(Math.round(n));
-const toLatin = (v: string) => v.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const toLatin = (v: string) => v.replace(FA_DIGITS, latinDigit);
 const num = (v: string) => { const x = Number(toLatin(v).replace(/[,،٬\s]/g, '')); return Number.isFinite(x) ? x : 0; };
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 

@@ -1,5 +1,6 @@
 // The store's business profile (migration 0093): the onboarding questions' choices, and what the menu shows for the
 // kind of store. Pure functions, shared by the pages and the tests.
+import { FA_DIGITS, latinDigit } from './digits.mjs';
 
 /** @type {Record<string, string>} */
 export const INDUSTRIES = {
@@ -97,7 +98,7 @@ export function parseProfileForm(get, getAll) {
   if (channels.some((c) => !(c in CHANNELS))) return { error: 'channels' };
   const customerType = get('customerType') || 'consumer';
   if (!(customerType in CUSTOMER_TYPES)) return { error: 'customerType' };
-  const rawTicket = (get('avgTicket') ?? '').replace(/[٬,\s]/g, '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const rawTicket = (get('avgTicket') ?? '').replace(/[٬,\s]/g, '').replace(FA_DIGITS, latinDigit);
   let avgTicket = null;
   if (rawTicket) {
     if (!/^\d{1,14}$/.test(rawTicket) || Number(rawTicket) <= 0) return { error: 'avgTicket' };

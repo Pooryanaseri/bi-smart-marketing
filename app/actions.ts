@@ -40,6 +40,7 @@ import { OUTCOMES as CALL_OUTCOMES, getCalls, recordCall, type Outcome as CallOu
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 /** Decisions taken on the home page («امروز») return there (allowlisted, never an arbitrary URL; /today is the old address). */
 function backToToday(formData: FormData) {
@@ -409,7 +410,7 @@ async function costSettingsAction_(formData: FormData) {
   // a wrong entry comes back as a fixed key (?cost_err=field), shown by the page as a fixed message
   const num = (name: 'ship' | 'fee' | 'cod' | 'ret' | 'hold', max: number | null) => {
     const raw = String(formData.get(name) ?? '').trim()
-      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(FA_DIGITS, latinDigit)
       .replace(/[,،٬\s]/g, '').replace('٫', '.');
     if (!raw) return null;
     const v = Number(raw);
@@ -429,7 +430,7 @@ async function ownerNotifyAction_(formData: FormData) {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
   const enabled = formData.get('enabled') === 'on';
   const raw = String(formData.get('phone') ?? '').trim()
-    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[\s-]/g, '');
+    .replace(FA_DIGITS, latinDigit).replace(/[\s-]/g, '');
   if (raw && !/^\+?[0-9]{10,15}$/.test(raw)) throw new Error('شماره همراه نامعتبر است.');
   const baleLinked = formData.get('baleLinked') === '1';
   if (enabled && !raw && !baleLinked) throw new Error('برای روشن کردن اعلان، شماره همراه یا اتصال بله لازم است.');
@@ -799,7 +800,7 @@ async function cashOnlyAction_(formData: FormData) {
   redirect(`/customers/${id}`);
 }
 
-const toLatinDigits = (v: unknown) => String(v ?? '').trim().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const toLatinDigits = (v: unknown) => String(v ?? '').trim().replace(FA_DIGITS, latinDigit);
 const money = (v: unknown) => { const s = toLatinDigits(v).replace(/[,،٬\s]/g, ''); return s === '' ? null : Number(s); };
 
 /** A sale from the phone (0117): the customer by phone, then the ordinary accounting sale. Owner or staff. */

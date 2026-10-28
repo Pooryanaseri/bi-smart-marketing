@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { openingAction, purchaseAction, saleAction } from './actions';
 import { AmountField, JalaliDateField, digitsOnly, grouped } from './inputs';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 // Forms with rows (items, payments) build one JSON payload; the server action validates it and the database
 // posts it. Each form gets its idempotency key once when it mounts: a double click never records twice.
@@ -14,7 +15,7 @@ export interface MoneyOpt { id: string; name: string; kind: string }
 
 const fmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
 const fa = (n: number) => fmt.format(Math.round(n));
-const toLatin = (v: string) => v.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const toLatin = (v: string) => v.replace(FA_DIGITS, latinDigit);
 const n = (v: string) => { const x = Number(toLatin(v).replace(/[,،٬\s]/g, '')); return Number.isFinite(x) ? x : 0; };
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 const productLabel = (p: ProductOpt) => `${p.name} (${p.sku})`;

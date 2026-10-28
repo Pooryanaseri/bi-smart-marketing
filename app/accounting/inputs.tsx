@@ -3,12 +3,13 @@
 import { useState, type MouseEvent } from 'react';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
 import { expenseAction, moneyAction, recurringAction } from './actions';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 // Inputs for people who type amounts all day: Persian digits with thousands separators as they type
 // (۱٬۲۵۰٬۰۰۰ تومان), Jalali dates picked from day/month/year, and a confirmation before anything is undone.
 
 const fmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
-const toLatin = (v: string) => v.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const toLatin = (v: string) => v.replace(FA_DIGITS, latinDigit);
 /** whatever was typed -> plain Latin digits ('' when empty) */
 export const digitsOnly = (v: string) => toLatin(v).replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
 /** plain digits -> ۱٬۲۵۰٬۰۰۰ */

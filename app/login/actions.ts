@@ -8,10 +8,11 @@ import { cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, S
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
 import { requestLocalCode, requestSignup, signupEnabled, verifyLocalCode } from '@/lib/local-session';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const CODE_RE = /^\d{6,10}$/;
-const toLatinDigits = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const toLatinDigits = (s: string) => s.replace(FA_DIGITS, latinDigit);
 
 function config() {
   const cfg = authConfigFromEnv();

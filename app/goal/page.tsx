@@ -12,6 +12,7 @@ import { getScoreboard } from '@/modules/team';
 import { whyWeek, money as wMoney, type WeekDrivers } from '@/lib/whyweek.mjs';
 import { WHATIF_LEVERS, whatIf, type WhatIfBase, type WhatIfKey, type WhatIfTerm } from '@/lib/whatif.mjs';
 import { profitGoalAction } from '../actions';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +45,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const span = h === 1 ? 'ماه' : 'دوره';
   // «اگر…»: the owner's what-ifs from the query string (Persian digits accepted), against a month of this goal
   const keys = Object.keys(WHATIF_LEVERS) as WhatIfKey[];
-  const latin = (x: string) => x.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
+  const latin = (x: string) => x.replace(FA_DIGITS, latinDigit).replace('٫', '.');
   const asked = Object.fromEntries(keys.map((k) => [k, Number(latin(String(sp[`w_${k}`] ?? '').trim())) || 0]));
   const wi = whatIf(wBase, asked, s.goal ? Number(s.goal.target) / h : null);
   const monthGoal = plan.find((x) => x.horizon === 1);

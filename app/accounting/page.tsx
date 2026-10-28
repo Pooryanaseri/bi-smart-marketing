@@ -7,6 +7,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt, faPct } from '@/lib/format';
 import { isoToJalali, jalaliToIso } from '@/lib/jalali.mjs';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 import {
   ACC_ERRORS, getAccounts, getCheques, getCreditCost, getCustomerOptions, getLedger, getLockDate, getMoneyBalances, getPartyBalances, getProfitLoss,
   type CreditCostRow, getImportedSummary, getPurchases, getRecurring, getRecent, getSaleProducts, getSales, getStockValue, getSuppliers, getTrialBalance, initBooks,
@@ -50,7 +51,7 @@ const REVERSIBLE = new Set(['expense', 'receipt', 'payment', 'transfer', 'capita
 const tm = (v: number) => `${faInt(v)} تومان`;
 const jalaliText = (iso: string) => { const j = isoToJalali(iso); return `${j.jy}/${j.jm}/${j.jd}`; };
 function toIso(v: string | undefined, fallback: string): string {
-  const s = (v ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const s = (v ?? '').replace(FA_DIGITS, latinDigit);
   const m = s.match(/^(1[34]\d{2})[/.-](\d{1,2})[/.-](\d{1,2})$/);
   return m ? jalaliToIso(Number(m[1]), Number(m[2]), Number(m[3])) : /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
 }
@@ -70,7 +71,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
   const monthStart = jalaliToIso(tj.jy, tj.jm, 1);
   const from = toIso(sp.from, monthStart), to = toIso(sp.to, today);
   // the owner's monthly price rise for the cost of credit (percent, 0-20); empty = the store's own price index
-  const rateIn = Number((sp.rate ?? '').replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace('٫', '.'));
+  const rateIn = Number((sp.rate ?? '').replace(FA_DIGITS, latinDigit).replace('٫', '.'));
   const rate = sp.rate && Number.isFinite(rateIn) && rateIn >= 0 && rateIn <= 20 ? rateIn / 100 : null;
   const key = randomUUID();   // one per render: a double submit of the same form is the same document
 

@@ -5,6 +5,7 @@ import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { ipKey, normalizePhone } from '@/lib/local-auth.mjs';
 import { MadeWith } from '../../made-with';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ async function reserve(formData: FormData) {
   const code = String(formData.get('code') ?? '');
   if (!CODE.test(code)) redirect('/p/invalid');
   const phone = normalizePhone(String(formData.get('phone') ?? ''));
-  const qty = Number(String(formData.get('qty') ?? '1').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))));
+  const qty = Number(String(formData.get('qty') ?? '1').replace(FA_DIGITS, latinDigit));
   if (!phone || !Number.isInteger(qty)) redirect(`/p/${code}?state=invalid`);
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
   const s = await withPublicActions(async (db) => (await db.query<{ s: string }>('SELECT public.reserve_preorder($1, $2, $3, $4, $5, $6) AS s',

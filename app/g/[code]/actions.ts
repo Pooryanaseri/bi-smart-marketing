@@ -5,8 +5,9 @@ import { redirect } from 'next/navigation';
 import { cookieOptions } from '@/lib/auth';
 import { claimGift, GIFT_COOKIE, GIFT_LINK, giftPage, requestGiftCode } from '@/lib/gift';
 import { normalizePhone } from '@/lib/local-auth.mjs';
+import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
-const latin = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const latin = (s: string) => s.replace(FA_DIGITS, latinDigit);
 
 export async function requestGiftCodeAction(formData: FormData) {
   const link = String(formData.get('link') ?? '');

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { quickSaleAction } from '../actions';
+import { VoiceFill, type VoiceResult } from './voice';
 
 // One sale in a few taps from the phone (0117). The idempotency key is made once per form: a double tap records once.
 export interface SellOpt { id: string; name: string; sale_price: number }
@@ -43,6 +44,12 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     if (tip) setShown((s) => (s.some((x) => x.antecedent === tip.antecedent_id && x.product === tip.product_id) ? s : [...s, { antecedent: tip.antecedent_id, product: tip.product_id }]));
   }, [tip]);
   const total = Math.max(0, rows.reduce((s, r) => s + (r.product ? num(r.qty) * num(r.price) : 0), 0) - num(discount));
+  // «بگو چه فروختی»: the sentence's rows replace the empty ones; payment and phone only when said
+  const fill = (r: VoiceResult) => {
+    if (r.items.length) setRows((rs) => [...rs.filter((x) => x.product), ...r.items.map((i) => ({ product: i.product_id, qty: String(i.qty), price: String(i.price) }))]);
+    if (r.pay) setPay(r.pay);
+    if (r.phone) setPhone(r.phone);
+  };
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const payload = JSON.stringify({
     idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
@@ -53,6 +60,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   return (
     <form action={quickSaleAction} className="sell-form">
       <input type="hidden" name="payload" value={payload} />
+      <VoiceFill products={products} onFill={fill} />
       <fieldset className="sell-box">
         <legend>چه فروختید؟</legend>
         {rows.map((r, i) => (

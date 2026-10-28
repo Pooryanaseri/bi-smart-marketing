@@ -740,3 +740,6 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 /* a list's tail, folded under one tap (home: calls, decisions, alerts) */
 .fold-more > summary { cursor: pointer; padding: 8px 0; color: var(--primary); font-weight: 600; }
 .fold-more[open] > summary { margin-block-end: 8px; }
+
+/* «بگو چه فروختی»: one sentence fills the sale form */
+.voice-fill { display: grid; gap: 8px; }

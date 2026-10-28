@@ -1,5 +1,4 @@
 import 'server-only';
-import Anthropic from '@anthropic-ai/sdk';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCalls } from '@/modules/calls';
@@ -14,7 +13,9 @@ import { ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } f
  * full names.
  *
  * Modes: «rules» answers from one tool without any external call (the default: ASSISTANT_LLM_ENABLED is off, there is no
- * ANTHROPIC_API_KEY, or the model failed or declined); «llm» lets Claude pick the tools (manual loop, at most 4 rounds).
+ * ASSISTANT_API_KEY, or the model failed); «llm» lets the model pick the tools (function calling, at most 4 rounds).
+ * The model: DeepSeek by default (deepseek-chat on https://api.deepseek.com); any OpenAI-compatible chat-completions
+ * service works through ASSISTANT_BASE_URL / ASSISTANT_MODEL. Plain fetch, no SDK.
  */
 export type Run = <T>(fn: (db: PoolClient) => Promise<T>) => Promise<T>;
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
@@ -72,51 +73,71 @@ async function answerByRules(run: Run, message: string, asOf: string, reason?: s
   return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: [tool], ...(reason ? { fallback_reason: reason } : {}) };
 }
 
-export const llmEnabled = (env = process.env) => env.ASSISTANT_LLM_ENABLED === 'true' && !!env.ANTHROPIC_API_KEY;
+export const llmEnabled = (env = process.env) => env.ASSISTANT_LLM_ENABLED === 'true' && !!env.ASSISTANT_API_KEY;
+
+// OpenAI-compatible chat completions (DeepSeek's API shape)
+interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
+type Msg =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
+  | { role: 'tool'; tool_call_id: string; content: string };
+interface Completion { choices?: { finish_reason: string; message: { content: string | null; tool_calls?: ToolCall[] } }[] }
+class ModelError extends Error { constructor(public status: number | null) { super(`model ${status ?? 'network'}`); } }
+
+const FUNCTIONS = TOOLS.map((t) => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.parameters } }));
+
+async function complete(messages: Msg[], env = process.env): Promise<Completion> {
+  const base = (env.ASSISTANT_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
+  let res: Response;
+  try {
+    res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.ASSISTANT_API_KEY}` },
+      body: JSON.stringify({ model: env.ASSISTANT_MODEL || 'deepseek-chat', messages, tools: FUNCTIONS, tool_choice: 'auto', temperature: 0.3, max_tokens: 600 }),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new ModelError(null);
+  }
+  if (!res.ok) throw new ModelError(res.status);
+  return (await res.json()) as Completion;
+}
 
 /** One question (with up to the last 6 turns as context) -> a short answer. */
 export async function answer(run: Run, message: string, history: ChatTurn[], asOf: string): Promise<ChatAnswer> {
   if (!llmEnabled()) return answerByRules(run, message, asOf);
-  const client = new Anthropic({ timeout: 20_000, maxRetries: 1 });
-  const messages: Anthropic.MessageParam[] = [
-    ...history.slice(-6).map((t) => ({ role: t.role, content: t.text }) as Anthropic.MessageParam),
+  const messages: Msg[] = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    ...history.slice(-6).map((t) => ({ role: t.role, content: t.text }) as Msg),
     { role: 'user', content: message },
   ];
   const used: string[] = [];
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const response = await client.messages.create({
-        model: process.env.ASSISTANT_MODEL || 'claude-haiku-5-5',
-        max_tokens: 4000,
-        output_config: { effort: 'low' },   // a counter-side answer: fast and short
-        system: SYSTEM_PROMPT,
-        tools: TOOLS as Anthropic.Tool[],
-        messages,
-      });
-      if (response.stop_reason === 'refusal') return answerByRules(run, message, asOf, 'model_declined');
-      if (response.stop_reason !== 'tool_use') {
-        const reply = response.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
-        if (!reply) return answerByRules(run, message, asOf, 'empty_answer');
+      const choice = (await complete(messages)).choices?.[0];
+      if (!choice) return answerByRules(run, message, asOf, 'empty_answer');
+      const calls = choice.message.tool_calls ?? [];
+      if (!calls.length) {
+        const reply = (choice.message.content ?? '').trim();
+        if (!reply || choice.finish_reason === 'content_filter') return answerByRules(run, message, asOf, reply ? 'model_declined' : 'empty_answer');
         return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'llm', tools: used };
       }
-      messages.push({ role: 'assistant', content: response.content });
-      const results: Anthropic.ToolResultBlockParam[] = [];
-      for (const block of response.content) {
-        if (block.type !== 'tool_use') continue;
-        if (!TOOL_NAMES.includes(block.name)) {
-          results.push({ type: 'tool_result', tool_use_id: block.id, content: 'unknown tool', is_error: true });
+      messages.push({ role: 'assistant', content: choice.message.content ?? null, tool_calls: calls });
+      for (const call of calls) {
+        // every tool takes no arguments: whatever the model sends in them is ignored
+        if (!TOOL_NAMES.includes(call.function.name)) {
+          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'unknown tool' }) });
           continue;
         }
-        used.push(block.name);
-        results.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(await runTool(run, block.name, asOf, true)) });
+        used.push(call.function.name);
+        messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(await runTool(run, call.function.name, asOf, true)) });
       }
-      messages.push({ role: 'user', content: results });
     }
     return answerByRules(run, message, asOf, 'too_many_rounds');
   } catch (e) {
-    if (e instanceof Anthropic.APIError) {
+    if (e instanceof ModelError) {
       console.warn(`[assistant] model unavailable (${e.status ?? 'network'}): falling back to rules`);
-      return answerByRules(run, message, asOf, e instanceof Anthropic.RateLimitError ? 'model_rate_limited' : 'model_unavailable');
+      return answerByRules(run, message, asOf, e.status === 429 ? 'model_rate_limited' : 'model_unavailable');
     }
     throw e;
   }

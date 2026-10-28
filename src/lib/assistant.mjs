@@ -15,14 +15,14 @@ const toman = (v) => {
 /** Tool names the model may call; each is read-only and runs under the caller's own tenant (RLS). */
 export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments'];
 
-/** JSON-schema tool definitions for the Messages API (strict: no free-form arguments). */
+/** Function definitions for OpenAI-compatible function calling (DeepSeek): none takes an argument. */
 export const TOOLS = [
   { name: 'today_tasks', description: 'کارهای امروز: پیشنهادهای هوشمند منتظر تأیید یا آماده اجرا، با سود خالص مورد انتظار هرکدام. برای «امروز چکار کنم؟».' },
   { name: 'who_to_call', description: 'مشتری‌های همیشگی که از موعد خریدشان گذشته و رضایت تماس دارند، به ترتیب ارزش؛ با چند روز گذشته، فاصله معمول و دسته محبوب. برای «به کی زنگ بزنم؟».' },
   { name: 'what_to_sell', description: 'چه چیزی را امروز پیشنهاد بدهم: کالای مکمل پرسود سر صندوق، باندل‌های پیشنهادی و کالای راکدی که باید آب شود. برای «چی بفروشم؟».' },
   { name: 'what_to_order', description: 'کالاهایی که به نقطه سفارش رسیده‌اند و چند عدد باید سفارش داد (از پیش‌بینی هفتگی با اثر نوروز و فصل). برای «چی سفارش بدم؟».' },
   { name: 'customer_segments', description: 'خلاصه گروه‌های مشتری: ویژه، در خطر، ازدست‌رفته، تازه؛ و محلی، گردشگر، عمده‌فروش. برای «مشتری‌هام چطورن؟».' },
-].map((t) => ({ ...t, input_schema: { type: 'object', properties: {}, additionalProperties: false }, strict: true }));
+].map((t) => ({ ...t, parameters: { type: 'object', properties: {}, additionalProperties: false } }));
 
 export const SYSTEM_PROMPT = `تو دستیار پیشخوان یک مغازه در بازار جنوب ایران هستی و با صاحب مغازه حرف می‌زنی که پشت پیشخوان ایستاده و وقت ندارد.
 - فقط فارسی محاوره‌ای، کوتاه: حداکثر سه جمله یا سه مورد شماره‌دار. بدون مقدمه و تعارف.

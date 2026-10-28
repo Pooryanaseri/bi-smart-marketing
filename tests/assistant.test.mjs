@@ -31,12 +31,9 @@ test('answers are short, from the tool result only, and say so when there is not
   assert.equal(ruleAnswer('today_tasks', { tasks: [] }), 'امروز کاری منتظرت نیست.');
 });
 
-test('tools are read-only, argument-free and strict; the prompt forbids invented numbers and fake urgency', () => {
+test('tools are read-only and argument-free; the prompt forbids invented numbers and fake urgency', () => {
   assert.deepEqual(TOOLS.map((t) => t.name), TOOL_NAMES);
-  for (const t of TOOLS) {
-    assert.equal(t.strict, true);
-    assert.deepEqual(t.input_schema, { type: 'object', properties: {}, additionalProperties: false });
-  }
+  for (const t of TOOLS) assert.deepEqual(t.parameters, { type: 'object', properties: {}, additionalProperties: false });
   assert.match(SYSTEM_PROMPT, /عدد نساز/);
   assert.match(SYSTEM_PROMPT, /فوریت یا کمبود ساختگی نگو/);
   assert.match(SYSTEM_PROMPT, /تأیید خود صاحب مغازه/);

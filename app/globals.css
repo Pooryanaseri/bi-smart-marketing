@@ -714,3 +714,11 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .day-plan { margin-block: 16px; border-inline-start: 4px solid var(--primary, #0f766e); }
 /* «نشتی سود» (0147) */
 .leaks-card { margin-block: 16px; border-inline-start: 4px solid var(--warning, #d97706); }
+/* «فصل گردشگری» (0148): price tags in three languages */
+.price-tags { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.price-tag { border: 1px dashed var(--border-strong, #999); border-radius: var(--radius-md, 10px); padding: 10px 12px; display: grid; gap: 2px; text-align: center; break-inside: avoid; background: var(--surface); }
+.pt-fa { font-weight: 700; font-size: 16px; }
+.pt-ar, .pt-en { font-size: 14px; }
+.pt-price { font-weight: 800; font-size: 20px; margin-block-start: 4px; }
+.pt-price-x { font-size: 12.5px; color: var(--text-2, #475569); }
+@media print { .price-tags { grid-template-columns: repeat(3, 1fr); } .price-tag { border-color: #000; } }

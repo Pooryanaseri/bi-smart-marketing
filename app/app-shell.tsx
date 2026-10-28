@@ -76,6 +76,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'بازاریابی', items: [
     { href: '/content', label: 'پیشنهاد و محتوای هفته', icon: 'calendar' },
     { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },
+    { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
     { href: '/basket', label: 'سبد و باندل', icon: 'basket' },
     { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
     { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },

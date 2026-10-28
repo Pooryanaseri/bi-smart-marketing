@@ -33,6 +33,7 @@ import { prepareWinback } from '@/modules/money';
 import { setFixedCosts } from '@/modules/target';
 import { getGoalPlan, setProfitGoal } from '@/modules/goals';
 import { getDayPlan } from '@/modules/dayplan';
+import { setProductNames } from '@/modules/tourist';
 import { OUTCOMES as CALL_OUTCOMES, getCalls, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
@@ -1086,6 +1087,18 @@ async function dayPlanAction_() {
   redirect('/?done=dayplan#plan-h');
 }
 
+/** Price-tag names in English and Arabic (0148): owner or staff. */
+async function productNamesAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const id = String(formData.get('productId') ?? '');
+  const en = String(formData.get('name_en') ?? '').trim(), ar = String(formData.get('name_ar') ?? '').trim();
+  if (!UUID_RE.test(id) || en.length > 120 || ar.length > 120) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => setProductNames(db, id, en, ar));
+  revalidatePath('/tourist');
+  redirect('/tourist#names-h');
+}
+
 async function winbackAction_() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1225,3 +1238,4 @@ export async function callAction(formData: FormData) { return guarded(() => call
 export async function fixedCostsAction(formData: FormData) { return guarded(() => fixedCostsAction_(formData)); }
 export async function profitGoalAction(formData: FormData) { return guarded(() => profitGoalAction_(formData)); }
 export async function dayPlanAction() { return guarded(() => dayPlanAction_()); }
+export async function productNamesAction(formData: FormData) { return guarded(() => productNamesAction_(formData)); }

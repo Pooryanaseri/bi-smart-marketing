@@ -18,6 +18,8 @@ import { getDayPlan } from '@/modules/dayplan';
 import { DayPlanCard } from './day-plan-card';
 import { LeaksCard } from './leaks-card';
 import { getLeaks } from '@/modules/leaks';
+import { getTourist } from '@/modules/tourist';
+import { TouristCard } from './tourist-card';
 import { ValueCard } from './value-card';
 import { getGuarantee, getValueReport } from '@/modules/billing';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
@@ -56,7 +58,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     goals: await getGoalPlan(db, asOf),
     value: owner ? { v: await getValueReport(db), g: await getGuarantee(db) } : null,
     };
-    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length), leaks: owner ? await getLeaks(db, asOf) : null };
+    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length), leaks: owner ? await getLeaks(db, asOf) : null, tourist: await getTourist(db, asOf) };
   });
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -103,6 +105,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <DayPlanCard p={data.plan} owner={owner} />
 
       {data.leaks && <LeaksCard r={data.leaks} />}
+
+      <TouristCard inSeason={data.tourist.inSeason} favorites={data.tourist.favorites} />
 
       <TargetCard t={data.target} owner={owner} />
 

@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { faDate } from '@/lib/format';
 import { authProvider, displayIdentifier } from '@/lib/local-auth.mjs';
 import { listTeam, ROLE_FA } from '@/modules/team';
-import { inviteMemberAction, memberStatusAction } from '../actions';
+import { inviteMemberAction, memberNameAction, memberStatusAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ export default async function TeamPage() {
   if (!claims) redirect('/');
   if (claims.seller_role !== 'owner') redirect('/');
   const local = authProvider() === 'local';
-  const team = local ? await withTenant(claims, (db) => listTeam(db)) : [];
+  const team = await withTenant(claims, (db) => listTeam(db));
 
   return (
     <main className="shell">
@@ -28,7 +28,21 @@ export default async function TeamPage() {
       </header>
 
       {!local ? (
-        <p className="notice">ورود با Supabase تنظیم شده است؛ اعضا را در Supabase اضافه کنید و عضویتشان را در جدول seller_members ثبت کنید.</p>
+        <>
+          <p className="notice">ورود با Supabase تنظیم شده است؛ اعضا را در Supabase اضافه کنید و عضویتشان را در جدول seller_members ثبت کنید.</p>
+          <section className="section" aria-labelledby="names-h">
+            <div className="section-head"><h2 id="names-h">نام اعضا در تیم فروش</h2></div>
+            <div className="card"><div className="table-wrap"><table className="table-stack">
+              <thead><tr><th scope="col">نقش</th><th scope="col">نام در تیم فروش</th></tr></thead>
+              <tbody>{team.map((m) => (
+                <tr key={m.user_id}>
+                  <td>{ROLE_FA[m.role] ?? m.role}{m.is_me && <span className="muted"> (شما)</span>}</td>
+                  <td><MemberNameForm id={m.user_id} name={m.display_name} /></td>
+                </tr>
+              ))}</tbody>
+            </table></div></div>
+          </section>
+        </>
       ) : (
         <>
           <section className="section" aria-labelledby="add-h">
@@ -52,10 +66,11 @@ export default async function TeamPage() {
           <section className="section" aria-labelledby="list-h">
             <div className="section-head"><h2 id="list-h">اعضا</h2></div>
             <div className="card"><div className="table-wrap"><table className="table-stack">
-              <thead><tr><th scope="col">شماره یا ایمیل</th><th scope="col">نقش</th><th scope="col">وضعیت</th><th scope="col">از</th><th scope="col" /></tr></thead>
+              <thead><tr><th scope="col">شماره یا ایمیل</th><th scope="col">نام در تیم فروش</th><th scope="col">نقش</th><th scope="col">وضعیت</th><th scope="col">از</th><th scope="col" /></tr></thead>
               <tbody>{team.map((m) => (
                 <tr key={m.user_id}>
                   <td>{m.email ? <bdi dir="ltr">{displayIdentifier(m.email)}</bdi> : <span className="muted">شماره یا ایمیل ورود ثبت نشده (با «افزودن» بدهید)</span>}{m.is_me && <span className="muted"> (شما)</span>}</td>
+                  <td><MemberNameForm id={m.user_id} name={m.display_name} /></td>
                   <td>{ROLE_FA[m.role] ?? m.role}</td>
                   <td>{m.status === 'active' ? 'فعال' : 'بدون دسترسی'}</td>
                   <td>{faDate(m.created_at)}</td>
@@ -74,5 +89,17 @@ export default async function TeamPage() {
         </>
       )}
     </main>
+  );
+}
+
+/** What the team board calls a member (0146). */
+function MemberNameForm({ id, name }: { id: string; name: string | null }) {
+  return (
+    <form action={memberNameAction} className="inline-form">
+      <input type="hidden" name="userId" value={id} />
+      <label className="sr-only" htmlFor={`name-${id}`}>نام</label>
+      <input id={`name-${id}`} name="name" defaultValue={name ?? ''} maxLength={40} placeholder="مثلاً علی" style={{ inlineSize: 110 }} />
+      <button type="submit" className="btn">ذخیره</button>
+    </form>
   );
 }

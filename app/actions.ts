@@ -24,7 +24,7 @@ import { setReplenishDays } from '@/modules/replenishment';
 import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
-import { inviteMember, setMemberStatus } from '@/modules/team';
+import { inviteMember, setMemberName, setMemberStatus } from '@/modules/team';
 import { claimGuarantee, operatorSaveCoupon, operatorSetDuration, operatorSetGuarantee, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
@@ -1141,6 +1141,18 @@ async function memberStatusAction_(formData: FormData) {
   redirect('/team');
 }
 
+async function memberNameAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نام اعضا را تعیین می‌کند.');
+  const id = String(formData.get('userId') ?? '');
+  const name = String(formData.get('name') ?? '').trim();
+  if (!UUID_RE.test(id) || name.length > 40) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => setMemberName(db, id, name));
+  revalidatePath('/team');
+  revalidatePath('/goal');
+  redirect('/team');
+}
+
 export async function decideCampaignAction(formData: FormData) { return guarded(() => decideCampaignAction_(formData)); }
 export async function dispatchCampaignAction(formData: FormData) { return guarded(() => dispatchCampaignAction_(formData)); }
 export async function eraseCustomerAction(formData: FormData) { return guarded(() => eraseCustomerAction_(formData)); }
@@ -1192,6 +1204,7 @@ export async function inquiryUpdateAction(formData: FormData) { return guarded((
 export async function inquiryOfferAction(formData: FormData) { return guarded(() => inquiryOfferAction_(formData)); }
 export async function inviteMemberAction(formData: FormData) { return guarded(() => inviteMemberAction_(formData)); }
 export async function memberStatusAction(formData: FormData) { return guarded(() => memberStatusAction_(formData)); }
+export async function memberNameAction(formData: FormData) { return guarded(() => memberNameAction_(formData)); }
 export async function billingStartAction(formData: FormData) { return guarded(() => billingStartAction_(formData)); }
 export async function quickSaleAction(formData: FormData) { return guarded(() => quickSaleAction_(formData)); }
 export async function quickProductAction(formData: FormData) { return guarded(() => quickProductAction_(formData)); }

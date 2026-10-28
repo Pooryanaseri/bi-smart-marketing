@@ -8,6 +8,7 @@ import { faDate, faInt } from '@/lib/format';
 import { basisText, goalSteps, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
 import { getGoalPlan, jalaliName } from '@/modules/goals';
 import { getCalls } from '@/modules/calls';
+import { getScoreboard } from '@/modules/team';
 import { profitGoalAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,11 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : 1;
   const asOf = analyticsAsOf();
-  const { plan, callsToday } = await withTenant(claims, async (db) => ({ plan: await getGoalPlan(db, asOf), callsToday: (await getCalls(db, asOf)).list.length }));
+  const { plan, callsToday, board } = await withTenant(claims, async (db) => {
+    const plan = await getGoalPlan(db, asOf);
+    const s = plan.find((x) => x.horizon === h) ?? plan[0];
+    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf) };
+  });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
   const v = goalVerdict(s);
@@ -123,6 +128,29 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           ))}
         </section>
       )}
+
+      <section aria-labelledby="team-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+        <div className="section-head"><h2 id="team-h" style={{ margin: 0 }}>{owner ? 'تیم فروش: سهم هر نفر از سود این دوره' : 'سهم شما از سود این دوره'}</h2></div>
+        {board.length === 0 ? <p className="muted">هنوز در این دوره فروشی ثبت نشده است.</p> : (
+          <div className="card"><div className="table-wrap"><table className="table-stack">
+            <thead><tr><th scope="col">فروشنده</th><th scope="col" className="num">سود خالص</th><th scope="col" className="num">سهم از سود</th>{s.goal && <th scope="col" className="num">سهم از هدف</th>}
+              <th scope="col" className="num">فاکتور</th><th scope="col" className="num">مشتری شناخته</th><th scope="col" className="num">پیشنهاد سر صندوق</th><th scope="col" className="num">تخفیف دستی</th></tr></thead>
+            <tbody>{board.map((r, k) => (
+              <tr key={r.user_id ?? 'system'}>
+                <td>{r.user_id == null ? <span className="muted">ورود فایل و سیستم</span> : <>{r.display_name ?? (r.role === 'owner' ? 'مالک' : `کارمند ${faInt(k + 1)}`)}{r.is_me && <span className="muted"> (شما)</span>}</>}</td>
+                <td className="num">{toman(r.net_profit)}</td>
+                <td className="num">{r.profit_share == null ? '—' : pct(r.profit_share * 100)}</td>
+                {s.goal && <td className="num">{pct((r.net_profit / Number(s.goal.target)) * 100)}</td>}
+                <td className="num">{faInt(r.invoices)}</td>
+                <td className="num">{pct(r.identified_share * 100)}</td>
+                <td className="num">{r.addons_shown ? `${faInt(r.addons_accepted)} از ${faInt(r.addons_shown)}` : '—'}</td>
+                <td className="num">{r.manual_discount > 0 ? `${toman(r.manual_discount)} (${pct((r.discount_share ?? 0) * 100)})` : '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        )}
+        <p className="muted" style={{ margin: 0 }}>از روی اینکه هر فاکتور را چه کسی ثبت کرده؛ فقط فاکتورهای معتبر. «مشتری شناخته» یعنی فاکتور به نام مشتری ثبت شده و او در یادآوری‌ها و پیشنهادها هست. نام هر نفر را در «تیم» بگذارید.{owner ? '' : ' فقط سهم خودتان را می‌بینید.'}</p>
+      </section>
 
       <section aria-labelledby="hist-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="hist-h" style={{ margin: 0 }}>کارنامه دوره‌های قبل ({HORIZON_FA[h]})</h2></div>

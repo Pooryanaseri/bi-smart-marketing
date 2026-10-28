@@ -1,12 +1,34 @@
 import type { PoolClient } from 'pg';
 
 /** The owner's team (0115, local login): who may log in to this store. The database checks the owner role. */
-export interface TeamMember { user_id: string; email: string | null; role: 'owner' | 'staff'; status: 'active' | 'revoked'; created_at: string; is_me: boolean }
+export interface TeamMember { user_id: string; email: string | null; role: 'owner' | 'staff'; status: 'active' | 'revoked'; created_at: string; is_me: boolean; display_name: string | null }
 
 export const ROLE_FA: Record<string, string> = { owner: 'مالک', staff: 'کارمند' };
 
 export async function listTeam(db: PoolClient): Promise<TeamMember[]> {
-  return (await db.query('SELECT * FROM public.team_members()')).rows;
+  return (await db.query(`SELECT t.*, m.display_name FROM public.team_members() t
+    LEFT JOIN public.seller_members m ON m.user_id = t.user_id`)).rows;
+}
+
+/** Owner: what the team board calls a member («علی»); empty clears it (0146). */
+export async function setMemberName(db: PoolClient, userId: string, name: string): Promise<void> {
+  await db.query('SELECT public.set_member_display_name($1, $2)', [userId, name]);
+}
+
+/**
+ * «تیم فروش» (0146): each member's sales in a period, from who recorded each valid invoice. The owner sees everyone;
+ * a member sees only their own row. user_id null = sales no member recorded (imports, jobs, the shop integration).
+ */
+export interface ScoreRow {
+  user_id: string | null; display_name: string | null; role: string | null; is_me: boolean | null; invoices: number; revenue: number;
+  net_profit: number; profit_share: number | null; avg_invoice: number; identified_share: number; addons_shown: number; addons_accepted: number;
+  manual_discount: number; discount_share: number | null;
+}
+export async function getScoreboard(db: PoolClient, from: string, to: string): Promise<ScoreRow[]> {
+  return (await db.query('SELECT * FROM public.team_scoreboard($1::date, $2::date)', [from, to])).rows.map((r) => ({
+    ...r, revenue: Number(r.revenue), net_profit: Number(r.net_profit), profit_share: r.profit_share == null ? null : Number(r.profit_share),
+    avg_invoice: Number(r.avg_invoice), identified_share: Number(r.identified_share), manual_discount: Number(r.manual_discount),
+    discount_share: r.discount_share == null ? null : Number(r.discount_share) }));
 }
 
 export async function inviteMember(db: PoolClient, email: string, role: 'owner' | 'staff'): Promise<void> {

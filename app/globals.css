@@ -722,3 +722,16 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .pt-price { font-weight: 800; font-size: 20px; margin-block-start: 4px; }
 .pt-price-x { font-size: 12.5px; color: var(--text-2, #475569); }
 @media print { .price-tags { grid-template-columns: repeat(3, 1fr); } .price-tag { border-color: #000; } }
+
+/* «ساعت‌های شلوغ» (0151): one hue, light to dark, 2px surface gaps between cells */
+.heat { border-collapse: separate; border-spacing: 2px; font-size: 12px; }
+.heat th { font-weight: 500; color: var(--text-2); padding: 2px 4px; white-space: nowrap; }
+.heat td { inline-size: 22px; block-size: 22px; min-inline-size: 22px; border-radius: 4px; }
+.heat td:hover, .heat td:focus { outline: 2px solid var(--text); outline-offset: -1px; }
+.heat-0 { background: var(--surface-2); }
+.heat-1 { background: color-mix(in oklab, var(--primary) 22%, var(--surface)); }
+.heat-2 { background: color-mix(in oklab, var(--primary) 45%, var(--surface)); }
+.heat-3 { background: color-mix(in oklab, var(--primary) 70%, var(--surface)); }
+.heat-4 { background: var(--primary); }
+.heat-legend { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.heat-key { display: inline-block; inline-size: 16px; block-size: 12px; border-radius: 3px; }

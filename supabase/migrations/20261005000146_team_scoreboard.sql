@@ -3,7 +3,8 @@
 -- «تیم فروش»: each member's share of the month's net profit and goal, and how
 -- they sell — from invoices.recorded_by (0096), valid invoices only (GR-08).
 -- - seller_members.display_name: what the owner calls a member on the board
---   («علی»); public.set_member_display_name(user, name), owner only, audited.
+--   («علی»); public.set_member_display_name(user, name), owner only (a label,
+--   not a permission: kept out of the membership audit, which logs no PII).
 -- - public.team_scoreboard(from, to): per member who recorded sales in the
 --   period: invoices, revenue, net profit, share of the store's net profit,
 --   average invoice, share of invoices with a known customer, the till add-on
@@ -18,9 +19,7 @@
 
 ALTER TABLE public.seller_members ADD COLUMN display_name text
   CONSTRAINT seller_members_display_name_check CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 40);
-DROP TRIGGER seller_members_audit ON public.seller_members;
-CREATE TRIGGER seller_members_audit AFTER INSERT OR DELETE OR UPDATE ON public.seller_members FOR EACH ROW
-  EXECUTE FUNCTION app.audit_row('membership', 'seller_id', 'user_id,role,status,is_default,display_name');
+-- the name is a label, not a permission, and personal: kept out of the membership audit (which logs no PII)
 GRANT SELECT, UPDATE (display_name) ON public.seller_members TO app_definer;
 CREATE POLICY seller_members_definer_select ON public.seller_members FOR SELECT TO app_definer
   USING (seller_id = (SELECT app.current_seller_id()));
@@ -91,7 +90,4 @@ DROP FUNCTION IF EXISTS public.set_member_display_name(uuid, text);
 DROP POLICY IF EXISTS seller_members_definer_name ON public.seller_members;
 DROP POLICY IF EXISTS seller_members_definer_select ON public.seller_members;
 REVOKE SELECT, UPDATE (display_name) ON public.seller_members FROM app_definer;
-DROP TRIGGER seller_members_audit ON public.seller_members;
-CREATE TRIGGER seller_members_audit AFTER INSERT OR DELETE OR UPDATE ON public.seller_members FOR EACH ROW
-  EXECUTE FUNCTION app.audit_row('membership', 'seller_id', 'user_id,role,status,is_default');
 ALTER TABLE public.seller_members DROP COLUMN IF EXISTS display_name;

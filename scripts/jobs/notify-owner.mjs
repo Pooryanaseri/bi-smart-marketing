@@ -14,6 +14,7 @@ import { isMain } from '../lib/is-main.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { baleEnabled, baleProvider } from '../../src/lib/bale.mjs';
 import { whyWeek } from '../../src/lib/whyweek.mjs';
+import { toman } from '../../src/lib/explain.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c7';
 const FA = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
@@ -21,12 +22,7 @@ const LABELS = [['campaigns', 'کمپین'], ['suggestions', 'پیشنهاد'], 
   ['held_back', 'کمپین ارسال‌نشده'], ['insights', 'تصمیم از تحلیل‌ها'], ['cheques_due', 'چک با سررسید نزدیک'], ['acc_problems', 'ثبت ناموفق در حسابداری']];
 const ACCOUNTING = ['cheques_due', 'acc_problems'];
 
-const money = (v) => {
-  const n = Math.round(Number(v) || 0);
-  if (n >= 1e6) return `${FA((Math.round(n / 1e5) / 10).toString()).replace('.', '٫')} میلیون تومان`;
-  if (n >= 1e4) return `${FA(Math.round(n / 1e3))} هزار تومان`;
-  return `${FA(n)} تومان`;
-};
+const money = (v) => toman(Math.round(Number(v) || 0));   // the app's one toman wording
 
 /**
  * The digest text (pure, tested); with the morning brief (0136), yesterday's sales and today's calls come first, and on

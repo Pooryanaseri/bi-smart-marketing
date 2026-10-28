@@ -9,17 +9,7 @@ import { callAction } from './actions';
  */
 export function CallsCard({ list, results, store }: { list: CallRow[]; results: CallResults; store: string }) {
   if (list.length === 0 && results.calls === 0) return null;
-  return (
-    <section className="card calls-card" aria-labelledby="calls-h">
-      <div className="card-body" style={{ display: 'grid', gap: 10 }}>
-        <div className="section-head">
-          <h2 id="calls-h" style={{ margin: 0 }}>📞 {faInt(list.length)} تماس امروز</h2>
-          <span className="muted">مشتریان همیشگی که دیر کرده‌اند</span>
-        </div>
-        {list.length === 0 && <p className="muted" style={{ margin: 0 }}>امروز کسی برای تماس نمانده است.</p>}
-        <ol className="calls-list">
-          {list.map((c) => (
-            <li key={c.customer_id}>
+  const row = (c: CallRow) => (<li key={c.customer_id}>
               <div className="calls-row">
                 <div>
                   <strong>{c.name}</strong> <span className="muted">({c.code})</span>
@@ -46,8 +36,23 @@ export function CallsCard({ list, results, store }: { list: CallRow[]; results: 
                 </details>
               </form>
             </li>
-          ))}
-        </ol>
+  );
+  return (
+    <section className="card calls-card" aria-labelledby="calls-h">
+      <div className="card-body" style={{ display: 'grid', gap: 10 }}>
+        <div className="section-head">
+          <h2 id="calls-h" style={{ margin: 0 }}>📞 {faInt(list.length)} تماس امروز</h2>
+          <span className="muted">مشتریان همیشگی که دیر کرده‌اند</span>
+        </div>
+        {list.length === 0 && <p className="muted" style={{ margin: 0 }}>امروز کسی برای تماس نمانده است.</p>}
+        {/* the first call open, the rest one tap away (a short home page on the phone) */}
+        <ol className="calls-list">{list.slice(0, 1).map(row)}</ol>
+        {list.length > 1 && (
+          <details className="fold-more">
+            <summary>{faInt(list.length - 1)} تماس دیگر</summary>
+            <ol className="calls-list" start={2}>{list.slice(1).map(row)}</ol>
+          </details>
+        )}
         {results.calls > 0 && (
           <p className="muted" style={{ margin: 0 }}>
             ۳۰ روز اخیر: {faInt(results.calls)} تماس، با {faInt(results.reached)} نفر صحبت شد و {faInt(results.buyers)} نفرشان ظرف ۱۴ روز خرید کردند

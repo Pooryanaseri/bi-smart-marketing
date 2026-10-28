@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { faTomanCompact } from '@/lib/format';
+import { faInt, faTomanCompact } from '@/lib/format';
 import type { InboxItem } from '@/modules/today';
 import { decideBundleAction, decideCalibrationAction, decideCampaignAction, decideCorrectionAction, decideInsightAction, decideReferralAction, decideSuggestionAction } from './actions';
 
@@ -60,14 +60,7 @@ function Profit({ v }: { v: number }) {
 /** Every decision that waits for the owner, then every alert (the «امروز» part of the home page). */
 export function Inbox({ items, owner }: { items: InboxItem[]; owner: boolean }) {
   const decisions = items.filter((i) => i.decidable), alerts = items.filter((i) => !i.decidable);
-  return (
-    <>
-      <section className="section" aria-labelledby="dec-h">
-        <div className="section-head"><h2 id="dec-h">تصمیم‌ها</h2><span className="muted">پرسودترها اول</span></div>
-        {decisions.length === 0 ? <p className="notice">همه تصمیم‌ها گرفته شده است. کار دیگری برای امروز نیست.</p> : (
-          <ol className="today-list">
-            {decisions.map((i) => (
-              <li key={`${i.kind}-${i.id}`} className="card"><div className="card-body">
+  const dec = (i: InboxItem) => (<li key={`${i.kind}-${i.id}`} className="card"><div className="card-body">
                 <div className="today-head">
                   <span className="badge info">{KIND_FA[i.kind]}</span>
                   <strong>{i.title}</strong>
@@ -79,23 +72,41 @@ export function Inbox({ items, owner }: { items: InboxItem[]; owner: boolean }) 
                   <p className="muted wrap">{i.detail} · <Link href={i.link}>صفحه مربوط</Link></p>
                 </details>
                 {owner ? <Decide item={i} /> : <p className="muted" style={{ margin: 0 }}>فقط مالک فروشگاه تصمیم می‌گیرد.</p>}
-              </div></li>
-            ))}
-          </ol>
+              </div></li>);
+  const alert = (i: InboxItem) => (<li key={i.id} className="card"><div className="card-body">
+                <div className="today-head"><span className="badge warning">{KIND_FA.alert}</span><strong>{i.title}</strong></div>
+                <p className="muted wrap" style={{ margin: '6px 0 0' }}>{i.detail} · <Link href={i.link}>رسیدگی</Link></p>
+              </div></li>);
+  return (
+    <>
+      <section className="section" aria-labelledby="dec-h">
+        <div className="section-head"><h2 id="dec-h">تصمیم‌ها</h2><span className="muted">پرسودترها اول</span></div>
+        {decisions.length === 0 ? <p className="notice">همه تصمیم‌ها گرفته شده است. کار دیگری برای امروز نیست.</p> : (
+          <>
+            {/* the three most profitable open; the rest one tap away */}
+            <ol className="today-list">{decisions.slice(0, 3).map(dec)}</ol>
+            {decisions.length > 3 && (
+              <details className="fold-more">
+                <summary>{faInt(decisions.length - 3)} تصمیم دیگر</summary>
+                <ol className="today-list" start={4}>{decisions.slice(3).map(dec)}</ol>
+              </details>
+            )}
+          </>
         )}
       </section>
 
       <section className="section" aria-labelledby="al-h">
         <div className="section-head"><h2 id="al-h">هشدارها</h2></div>
         {alerts.length === 0 ? <p className="notice">هشداری نیست.</p> : (
-          <ul className="today-list">
-            {alerts.map((i) => (
-              <li key={i.id} className="card"><div className="card-body">
-                <div className="today-head"><span className="badge warning">{KIND_FA.alert}</span><strong>{i.title}</strong></div>
-                <p className="muted wrap" style={{ margin: '6px 0 0' }}>{i.detail} · <Link href={i.link}>رسیدگی</Link></p>
-              </div></li>
-            ))}
-          </ul>
+          <>
+            <ul className="today-list">{alerts.slice(0, 2).map(alert)}</ul>
+            {alerts.length > 2 && (
+              <details className="fold-more">
+                <summary>{faInt(alerts.length - 2)} هشدار دیگر</summary>
+                <ul className="today-list">{alerts.slice(2).map(alert)}</ul>
+              </details>
+            )}
+          </>
         )}
       </section>
     </>

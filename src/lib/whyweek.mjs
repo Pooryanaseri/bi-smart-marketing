@@ -2,15 +2,11 @@
 // into three causes that multiply to it — invoices × average invoice × margin — with the log-mean (LMDI) split, so the
 // three parts add up exactly to the change. Plain sentences; the numbers come with them (GR-09).
 
-const fa = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
-const fa1 = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });
+import { toman } from './explain.mjs';
+
 const n = (v) => Number(v) || 0;
-export function money(v) {
-  const a = Math.abs(Math.round(n(v)));
-  if (a >= 1e6) return `${fa1.format(Math.round(a / 1e5) / 10)} میلیون تومان`;
-  if (a >= 1e4) return `${fa.format(Math.round(a / 1e3))} هزار تومان`;
-  return `${fa.format(a)} تومان`;
-}
+/** An amount without its sign (the sentence says «more» or «less»); the one toman wording of the app. */
+export const money = (v) => toman(Math.abs(n(v)));
 const L = (a, b) => (a === b ? a : (a - b) / (Math.log(a) - Math.log(b)));
 
 /** The three parts of the change (they add up to week − usual), or null when any figure is not positive. */

@@ -9,6 +9,7 @@ import { basisText, goalSteps, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalL
 import { getGoalPlan, jalaliName } from '@/modules/goals';
 import { getCalls } from '@/modules/calls';
 import { getScoreboard } from '@/modules/team';
+import { WHATIF_LEVERS, whatIf, type WhatIfBase, type WhatIfKey, type WhatIfTerm } from '@/lib/whatif.mjs';
 import { profitGoalAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -18,23 +19,30 @@ export const dynamic = 'force-dynamic';
  * the growth aimed and at today's pace, against last year; where the proposal comes from (every tool of the app with
  * its basis, GR-09); the owner's own figure; today's steps; past periods with their achievement %.
  */
-export default async function GoalPage({ searchParams }: { searchParams: Promise<{ goal?: string; h?: string }> }) {
+export default async function GoalPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;
   const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : 1;
   const asOf = analyticsAsOf();
-  const { plan, callsToday, board } = await withTenant(claims, async (db) => {
+  const { plan, callsToday, board, wBase } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
-    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf) };
+    const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
+    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf), wBase };
   });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
   const v = goalVerdict(s);
   const steps = goalSteps(p, { callsToday });
   const span = h === 1 ? 'ماه' : 'دوره';
+  // «اگر…»: the owner's what-ifs from the query string (Persian digits accepted), against a month of this goal
+  const keys = Object.keys(WHATIF_LEVERS) as WhatIfKey[];
+  const latin = (x: string) => x.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
+  const asked = Object.fromEntries(keys.map((k) => [k, Number(latin(String(sp[`w_${k}`] ?? '').trim())) || 0]));
+  const wi = whatIf(wBase, asked, s.goal ? Number(s.goal.target) / h : null);
+  const term = (t: WhatIfTerm) => `${t.label} ${t.kind === 'toman' ? toman(t.value) : t.kind === 'pct' ? pct(t.value * 100) : faInt(t.value)}`;
 
   return (
     <main className="shell">
@@ -128,6 +136,38 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           ))}
         </section>
       )}
+
+      <section aria-labelledby="wi-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+        <div className="section-head"><h2 id="wi-h" style={{ margin: 0 }}>اگر… (ماشین‌حساب سود)</h2></div>
+        <p className="muted" style={{ margin: 0 }}>
+          یک ماه معمول شما (۹۰ روز اخیر تقسیم بر ۳، فقط فاکتورهای معتبر): فروش {toman(wBase.revenue)}، سود خالص {toman(wBase.net_profit)}.
+          {' '}عددها را عوض کنید تا ببینید سود ماه چقدر می‌شود{s.goal ? ` و چند درصد هدف ماهانه (${toman(Number(s.goal.target) / h)}) را می‌پوشاند` : ''}.
+        </p>
+        <form method="get" action="/goal#wi-h" className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+          <input type="hidden" name="h" value={h} />
+          {keys.map((k) => (
+            <label key={k} className="inline-form">{WHATIF_LEVERS[k].label}
+              <input name={`w_${k}`} inputMode="decimal" defaultValue={wi.input[k] ? String(wi.input[k]) : ''} placeholder="۰" style={{ inlineSize: 80 }} />
+              <span className="muted">{WHATIF_LEVERS[k].unit}</span>
+            </label>
+          ))}
+          <button type="submit" className="btn btn-primary">حساب کن</button>
+        </div></form>
+        {wi.levers.length > 0 && (
+          <article className="card" aria-live="polite"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            <strong>سود ماه: {toman(wi.month)}{wi.growthPct != null && ` (${pct(wi.growthPct * 100)} بیشتر)`}</strong>
+            {wi.goalPct != null && <div>{wi.gap ? `${pct(wi.goalPct * 100)} هدف ماهانه؛ ${toman(wi.gap)} دیگر کم است.` : `به هدف ماهانه می‌رسد (${pct(wi.goalPct * 100)}).`}</div>}
+            <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+              {wi.levers.map((l) => (
+                <li key={l.key}><strong>{WHATIF_LEVERS[l.key].label}: {toman(l.gain)}</strong>
+                  <span className="muted"> = {l.terms.map(term).join(' × ')} · فرض: {l.assumption}
+                    {l.breakEvenDrop != null && ` · اگر تعداد فروش بیش از ${pct(l.breakEvenDrop * 100)} کم شود، این سود از بین می‌رود`}</span></li>
+              ))}
+            </ul>
+            <div className="muted">تخمین است، نه قول؛ با اقدام‌های «قدم‌های امروز» و کمپین‌های با گروه کنترل، نتیجه واقعی اندازه گرفته می‌شود.</div>
+          </div></article>
+        )}
+      </section>
 
       <section aria-labelledby="team-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="team-h" style={{ margin: 0 }}>{owner ? 'تیم فروش: سهم هر نفر از سود این دوره' : 'سهم شما از سود این دوره'}</h2></div>

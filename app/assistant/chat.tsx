@@ -1,0 +1,93 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+
+interface Turn { role: 'user' | 'assistant'; text: string }
+// the browser's speech recognition (Chrome/Edge/Safari; absent elsewhere): only what this page uses
+interface Recognition { lang: string; interimResults: boolean; maxAlternatives: number; start(): void; stop(): void;
+  onresult: ((e: { results: { 0: { transcript: string; confidence: number } }[] }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null }
+type RecognitionCtor = new () => Recognition;
+
+const QUICK = ['چی بفروشم؟', 'به کی زنگ بزنم؟', 'چی سفارش بدم؟', 'کارهای امروز'];
+
+/**
+ * The chat: typed or spoken questions (Web Speech API, fa-IR; nothing is recorded or uploaded, only the recognised text
+ * is sent), the answer shown and, if the owner wants, read aloud (speechSynthesis).
+ */
+export function AssistantChat() {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speak, setSpeak] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const rec = useRef<Recognition | null>(null);
+  // speech recognition exists only in some browsers: found after hydration so the server and first client render match
+  const [Ctor, setCtor] = useState<RecognitionCtor | null>(null);
+  useEffect(() => {
+    const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+    const c = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (c) setCtor(() => c);
+  }, []);
+
+  async function ask(message: string, input: { mode: 'text' | 'voice'; transcript_confidence?: number }) {
+    const q = message.trim();
+    if (!q || busy) return;
+    setBusy(true); setError(null); setText('');
+    const history = turns;
+    setTurns([...history, { role: 'user', text: q }]);
+    try {
+      const res = await fetch('/api/v1/assistant/chat', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: q, history, input: { ...input, lang: 'fa-IR' } }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j?.error?.message ?? 'خطا');
+      setTurns((t) => [...t, { role: 'assistant', text: j.data.reply }]);
+      if (speak && 'speechSynthesis' in window) {
+        const u = new SpeechSynthesisUtterance(j.data.speak.text);
+        u.lang = j.data.speak.lang;
+        window.speechSynthesis.speak(u);
+      }
+    } catch (e) {
+      setError((e as Error).message || 'جواب نیامد؛ دوباره بپرس.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function listen() {
+    if (!Ctor) return;
+    if (listening) { rec.current?.stop(); return; }
+    const r = new Ctor();
+    r.lang = 'fa-IR'; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = (e) => { const a = e.results[0][0]; void ask(a.transcript, { mode: 'voice', transcript_confidence: a.confidence }); };
+    r.onend = () => setListening(false);
+    r.onerror = () => { setListening(false); setError('صدا شنیده نشد؛ دوباره امتحان کنید یا بنویسید.'); };
+    rec.current = r; setListening(true); r.start();
+  }
+
+  return (
+    <section className="card assistant" aria-label="گفت‌وگو با دستیار">
+      <div className="card-body" style={{ display: 'grid', gap: 10 }}>
+        <div className="assistant-quick">
+          {QUICK.map((q) => <button key={q} type="button" className="btn" disabled={busy} onClick={() => ask(q, { mode: 'text' })}>{q}</button>)}
+        </div>
+        <ol className="assistant-turns" aria-live="polite">
+          {turns.map((t, i) => <li key={i} className={t.role}>{t.text}</li>)}
+          {busy && <li className="assistant muted">…</li>}
+        </ol>
+        {error && <p className="notice" role="alert" style={{ margin: 0 }}>{error}</p>}
+        <form className="inline-form" onSubmit={(e) => { e.preventDefault(); void ask(text, { mode: 'text' }); }}>
+          <label className="sr-only" htmlFor="assistant-q">سؤال</label>
+          <input id="assistant-q" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="سؤالت را بنویس…" style={{ flex: 1, minInlineSize: 0 }} />
+          <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()}>بپرس</button>
+          {Ctor && <button type="button" className="btn" onClick={listen} aria-pressed={listening} disabled={busy}>{listening ? 'گوش می‌دهم… (توقف)' : '🎤 بگو'}</button>}
+        </form>
+        <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} /> جواب را بلند بخوان
+        </label>
+        <p className="muted" style={{ margin: 0 }}>دستیار فقط می‌خواند و پیشنهاد می‌دهد؛ چیزی نمی‌فرستد و چیزی را تغییر نمی‌دهد. صدا در مرورگر خودتان به متن تبدیل می‌شود و فقط متن فرستاده می‌شود.</p>
+      </div>
+    </section>
+  );
+}

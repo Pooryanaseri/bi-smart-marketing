@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, ownerOf } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, ignorePriceSensitivity, ownerOf } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const JOB = { sub: '00000000-0000-0000-0000-00000000a0d5', role: 'authenticated', seller_id: A };
@@ -77,6 +77,8 @@ test('only the worker queues greetings', async () => {
 test('the owner\'s discount: carried on the greeting, decided by the profit gate, never by Bale', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const [born] = await setup();
+    // the discount path itself; a price-insensitive customer gets the greeting only (0143, tests/margin-guardrail)
+    await asRole(db, 'none', () => ignorePriceSensitivity(db, A));
     await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET birthday_discount_pct = 10, bale_preferred = true WHERE seller_id = $1', [A]));
     await queue('2026-10-14');
     const s = await q1("SELECT recommended_incentive, reason_metadata_json -> 'discount' AS d FROM public.smart_suggestions WHERE suggestion_type = 'birthday'");

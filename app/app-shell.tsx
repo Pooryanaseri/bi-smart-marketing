@@ -59,6 +59,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   { title: 'گزارش‌ها', items: [
     { href: '/report', label: 'گزارش فروشگاه', icon: 'kpi' },
     { href: '/goal', label: 'هدف سود ماه', icon: 'trend' },
+    { href: '/assistant', label: 'دستیار پیشخوان', icon: 'inquiry' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
     { href: '/kpi', label: 'شاخص‌ها', icon: 'kpi' },
     { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },

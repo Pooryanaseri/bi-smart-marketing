@@ -1,0 +1,50 @@
+// «دستیار پیشخوان»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanMessage, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
+
+test('the counter questions go to the right tool', () => {
+  assert.equal(ruleIntent('چی بفروشم؟'), 'what_to_sell');
+  assert.equal(ruleIntent('به کی زنگ بزنم؟'), 'who_to_call');
+  assert.equal(ruleIntent('چي سفارش بدم'), 'what_to_order', 'Arabic ی is read too');
+  assert.equal(ruleIntent('مشتری‌های گردشگرم چند تان'), 'customer_segments');
+  assert.equal(ruleIntent('امروز چیکار کنم'), 'today_tasks');
+  assert.equal(ruleIntent('سلام'), 'today_tasks', 'anything else: today\'s tasks');
+});
+
+test('answers are short, from the tool result only, and say so when there is nothing', () => {
+  const calls = ruleAnswer('who_to_call', { customers: [
+    { name: 'مریم', days_since: 45, usual_days: 20, favourite: 'شال' },
+    { name: 'رضا', days_since: 60, usual_days: 30, favourite: null },
+    { name: 'سارا', days_since: 31, usual_days: 15 }, { name: 'نفر چهارم', days_since: 99, usual_days: 9 }] });
+  assert.match(calls, /مریم، ۴۵ روزه نیومده \(معمولاً هر ۲۰ روز\)، شال دوست داره/);
+  assert.doesNotMatch(calls, /نفر چهارم/, 'three at most');
+  assert.match(calls, /تخفیف لازم نیست/);
+  assert.match(ruleAnswer('who_to_call', { customers: [] }), /نیست/);
+  const sell = ruleAnswer('what_to_sell', { addons: [{ with: 'مانتو', product: 'شال', share_pct: 34, unit_profit: 120000 }], dead_stock: [{ product: 'کیف', on_hand: 7 }] });
+  assert.match(sell, /هر کی مانتو برد، شال رو هم پیشنهاد بده \(۳۴٪ می‌برن، هر کدوم ۱۲۰ هزار سود\)/);
+  assert.match(sell, /کیف مدتیه فروش نرفته \(۷ تا/);
+  assert.match(ruleAnswer('what_to_sell', {}), /داده کافی نیست/);
+  assert.match(ruleAnswer('what_to_order', { products: [{ product: 'خرما', order_qty: 12, on_hand: 3, events: ['نوروز و خرید شب عید'] }] }), /خرما: ۱۲ تا \(موجودی ۳\)، نوروز و خرید شب عید در پیشه/);
+  assert.equal(ruleAnswer('customer_segments', { segments: { at_risk: 5, vip: 2 }, market: { tourist: 9 } }), '۵ مشتری دارن می‌رن، ۲ مشتری ویژه داری، ۹ گردشگر.');
+  assert.match(ruleAnswer('today_tasks', { tasks: [{ title: 'پیام بازگشت', expected_net_profit: 2500000 }] }), /پیام بازگشت، حدود ۲٫۵ میلیون سود/);
+  assert.equal(ruleAnswer('today_tasks', { tasks: [] }), 'امروز کاری منتظرت نیست.');
+});
+
+test('tools are read-only, argument-free and strict; the prompt forbids invented numbers and fake urgency', () => {
+  assert.deepEqual(TOOLS.map((t) => t.name), TOOL_NAMES);
+  for (const t of TOOLS) {
+    assert.equal(t.strict, true);
+    assert.deepEqual(t.input_schema, { type: 'object', properties: {}, additionalProperties: false });
+  }
+  assert.match(SYSTEM_PROMPT, /عدد نساز/);
+  assert.match(SYSTEM_PROMPT, /فوریت یا کمبود ساختگی نگو/);
+  assert.match(SYSTEM_PROMPT, /تأیید خود صاحب مغازه/);
+});
+
+test('input cleaning and the spoken form', () => {
+  assert.equal(cleanMessage('  چي   بفروشم؟ '), 'چی بفروشم؟');
+  assert.equal(cleanMessage(''), null);
+  assert.equal(cleanMessage('x'.repeat(501)), null);
+  assert.equal(speakable('کارهای امروز:\n۱. اول\n۲. دوم'), 'کارهای امروز:. اول. دوم');
+});

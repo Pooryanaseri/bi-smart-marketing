@@ -158,6 +158,35 @@ export function api(handler: Handler, opts: Options = {}) {
   };
 }
 
+/**
+ * A read-only POST that may wait on something slow outside the database (the assistant's model): auth, rate limit
+ * (perMin per user), same-origin for a cookie, a JSON body; no transaction is held for the whole request — the handler
+ * opens a short one per read with run(). Nothing is written, so no Idempotency-Key is needed.
+ */
+export function apiQuery(handler: (ctx: { req: NextRequest; claims: TenantClaims; body: Record<string, unknown>;
+  run: <T>(fn: (db: PoolClient) => Promise<T>) => Promise<T> }) => Promise<unknown>, { perMin = 10 }: { perMin?: number } = {}) {
+  const local = new Map<string, { n: number; reset: number }>();
+  return async (req: NextRequest) => {
+    const requestId = randomUUID();
+    try {
+      const { claims, viaCookie } = await authenticate(req);
+      const now = Date.now(), b = local.get(claims.sub);
+      if (!b || b.reset <= now) local.set(claims.sub, { n: 1, reset: now + 60_000 });
+      else if (++b.n > perMin) return json(429, { error: { code: 'rate_limited', message: 'تعداد درخواست‌ها زیاد است.' } }, { 'Retry-After': String(Math.ceil((b.reset - now) / 1000)) });
+      if (viaCookie && !sameOrigin(req)) throw new ApiError(403, 'cross_origin', 'درخواست از مبدأ دیگر پذیرفته نیست.');
+      const raw = await req.text();
+      if (raw.length > 20_000) throw new ApiError(413, 'too_large', 'درخواست بیش از حد بزرگ است.');
+      let body: Record<string, unknown> = {};
+      try { body = raw.trim() ? JSON.parse(raw) : {}; } catch { throw new ApiError(400, 'invalid_json', 'بدنه JSON معتبر نیست.'); }
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new ApiError(400, 'invalid_json', 'بدنه باید یک شیء JSON باشد.');
+      const data = await handler({ req, claims, body, run: (fn) => withTenant(claims, fn) });
+      return json(200, { data });
+    } catch (e) {
+      return toResponse(e, requestId);
+    }
+  };
+}
+
 function stripStatus(d: unknown): unknown {
   if (d && typeof d === 'object' && '__status' in d) { const rest = { ...(d as Record<string, unknown>) }; delete rest.__status; return rest; }
   return d;

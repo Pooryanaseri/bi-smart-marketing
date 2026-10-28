@@ -110,9 +110,18 @@ test('ladder: low sensitivity never gets credit or discount, medium never a disc
       await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
       return q1("SELECT suggestion_type, reason_code, recommended_incentive, reason_metadata_json FROM public.smart_suggestions WHERE customer_id = $1 AND status <> 'executed'", [customer]);
     };
+    // 0143: where the next rung would be money, a low-sensitivity customer is routed to a value-add message instead
+    // (still only when it is expected to pay), never to credit or discount
     const l2 = await ladder(low.customer_id, 2);
-    assert.deepEqual([l2.suggestion_type, l2.reason_code], ['no_action', 'price_sensitivity_low']);
+    assert.equal(l2.recommended_incentive, 'none');
     assert.equal(l2.reason_metadata_json.price_sensitivity.band, 'low');
+    const cands = l2.reason_metadata_json.next_best_action.candidates;
+    assert.deepEqual(cands.map((c) => [c.action, c.allowed]), [['none', true], ['wallet_credit', false], ['discount', false]]);
+    assert.match(l2.reason_metadata_json.next_best_action.margin_guardrail, /price-insensitive/);
+    if (l2.suggestion_type === 'no_action') assert.equal(l2.reason_code, 'expected_net_profit_not_positive');
+    else assert.equal(l2.suggestion_type, 'winback');
+    const l4 = await ladder(low.customer_id, 4);
+    assert.deepEqual([l4.suggestion_type, l4.reason_code], ['no_action', 'escalation_exhausted'], 'the ladder still stops');
     const m3 = await ladder(medium.customer_id, 3);
     assert.deepEqual([m3.suggestion_type, m3.reason_code], ['no_action', 'price_sensitivity_medium']);
     const m2 = await ladder(medium.customer_id, 2);

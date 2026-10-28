@@ -85,6 +85,20 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   const seg = (await call('GET', '/analytics/segments')).json.data;
   assert.equal(seg.as_of, '2026-10-01');
   assert.ok(seg.segments.some((s) => s.segment === 'At Risk'));
+  assert.ok(Array.isArray(seg.market_segments));
+  const tour = (await call('GET', '/analytics/segments?market=local&limit=5')).json.data;
+  assert.ok(Array.isArray(tour.customers) && tour.customers.every((c) => c.market_segment === 'local' && c.evidence));
+  assert.equal((await call('GET', '/analytics/segments?market=nomad')).status, 422);
+  // «دستیار پیشخوان»: without a model (the default) the rule mode answers from the same tools; read-only, no key needed
+  const chat = await call('POST', '/assistant/chat', { body: { message: 'به کی زنگ بزنم؟', input: { mode: 'voice', transcript_confidence: 0.9 } }, key: null });
+  assert.equal(chat.status, 200);
+  assert.equal(chat.json.data.mode, 'rules');
+  assert.deepEqual(chat.json.data.tools, ['who_to_call']);
+  assert.equal(chat.json.data.input_mode, 'voice');
+  assert.ok(chat.json.data.reply && chat.json.data.speak.lang === 'fa-IR');
+  assert.equal((await call('POST', '/assistant/chat', { body: { message: '' }, key: null })).status, 422);
+  assert.equal((await call('POST', '/assistant/chat', { body: { message: 'سلام', audio: { mime: 'audio/webm', base64: 'AA==' } }, key: null })).json.error.code, 'transcription_not_configured');
+  assert.equal((await call('POST', '/assistant/chat', { tok: null, body: { message: 'سلام' }, key: null })).status, 401);
   const rfm = (await call('GET', '/analytics/rfm?segment=VIP&limit=5')).json.data;
   assert.ok(rfm.customers.every((c) => c.segment === 'VIP' && c.evidence));
   assert.equal((await call('GET', '/analytics/rfm?as_of=yesterday')).status, 422);

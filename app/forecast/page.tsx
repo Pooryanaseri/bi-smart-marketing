@@ -3,13 +3,14 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
+import { FLAG_FA } from '@/lib/ml/calendar.mjs';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import { parseAmount } from '@/modules/wallet';
 import { getOpenInsights } from '@/modules/insights';
 import { Details, Finding, Findings } from '../finding';
 import { insightCards } from '../insight-findings';
 import {
-  type BacktestRow, choiceFa, getBuyPlan, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getRestockSignals, getSeasonalProfile, getWeekly,
+  type BacktestRow, choiceFa, getBuyPlan, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getReorderPoints, getRestockSignals, getSeasonalProfile, getWeekly,
   METHOD_FA, NO_AHEAD_FA, SEASON_FA, SIGNAL_FA,
 } from '@/modules/forecast';
 
@@ -74,7 +75,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
   const cash = Number.isFinite(cashN) && cashN > 0 ? cashN : null;
   const d = await withTenant(claims, async (db) => ({
     run: await getLatestForecast(db, asOf), actual: await getWeekly(db, asOf, 'seller', 'revenue', 26), names: await getNames(db),
-    restock: await getRestockSignals(db, asOf), seasons: await getSeasonalProfile(db, asOf), events: await getEventEffect(db, asOf),
+    restock: await getRestockSignals(db, asOf), reorder: await getReorderPoints(db), seasons: await getSeasonalProfile(db, asOf), events: await getEventEffect(db, asOf),
     accuracy: await getForecastAccuracy(db, asOf), buy: await getBuyPlan(db, asOf, cash), insights: await getOpenInsights(db),
   }));
   const buyIn = d.buy.filter((l) => l.in_cash_limit);
@@ -187,6 +188,19 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
               ))}</tbody>
             </table></div></div>
             <p className="muted">هشدار داخل اپ است، نه پیام به مشتری. کالایی که داده کافی ندارد اینجا نیست.</p>
+          </Details>
+
+          <Details id="rp-h" title="نقطه سفارش هر کالا" extra={<><span className="muted">{d.reorder.length === 0 ? 'هنوز محاسبه نشده' : `${faInt(d.reorder.filter((r) => (r.order_qty ?? 0) > 0).length)} کالا به نقطه سفارش رسیده`}</span></>}>
+            <div className="card"><div className="table-wrap"><table className="table-stack">
+              <thead><tr><th>کالا</th><th className="num">موجودی</th><th className="num">نقطه سفارش</th><th className="num">سفارش بدهید</th><th>مناسبت پیش رو</th></tr></thead>
+              <tbody>{d.reorder.length === 0 && <tr><td colSpan={5} className="muted">پیش‌بینی هفتگی هنوز نقطه سفارشی نساخته است.</td></tr>}{d.reorder.map((r) => (
+                <tr key={r.product_id}><td>{r.product_name} <bdi dir="ltr" className="muted">{r.sku}</bdi></td>
+                  <td className="num">{r.on_hand == null ? '—' : faInt(r.on_hand)}</td><td className="num">{faInt(r.reorder_point)}</td>
+                  <td className="num">{r.order_qty == null ? '—' : r.order_qty > 0 ? <strong>{faInt(r.order_qty)}</strong> : '۰'}</td>
+                  <td>{r.evidence.calendar_effects.length ? r.evidence.calendar_effects.map((e) => `${FLAG_FA[e.flag] ?? e.flag} (${e.effect >= 0 ? '+' : '−'}${faInt(Math.abs(Math.round(e.effect * 100)))}٪)`).join('، ') : '—'}</td></tr>
+              ))}</tbody>
+            </table></div></div>
+            <p className="muted">نقطه سفارش = فروش پیش‌بینی‌شده در {faInt(d.reorder[0]?.lead_days ?? 7)} روز تأمین + ذخیره اطمینان (بازه ۸۰٪ همان روزها). وقتی موجودی به آن برسد، «سفارش بدهید» تا سطح فروش یک هفته بیشتر را می‌گوید. اثر نوروز، فصل گردشگری و روزهای حقوق از فروش خود فروشگاه سنجیده شده و فقط وقتی به کار رفته که پیش‌بینی را دقیق‌تر کرده است.</p>
           </Details>
 
           <Details id="c-h" title="دسته‌ها: ۴ هفته آینده">

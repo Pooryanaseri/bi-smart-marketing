@@ -4,7 +4,8 @@ import type { PoolClient } from 'pg';
 export type Scope = 'seller' | 'category' | 'product';
 export type Metric = 'revenue' | 'net_profit' | 'units';
 export const METHOD_FA: Record<string, string> = {
-  moving_average: 'میانگین متحرک ۴ هفته (مبنا)', holt_damped: 'روند هولت میرا', seasonal_ratio: 'نسبت فصلی سال قبل', none: 'بدون پیش‌بینی (داده کم)',
+  moving_average: 'میانگین متحرک ۴ هفته (مبنا)', holt_damped: 'روند هولت میرا', seasonal_ratio: 'نسبت فصلی سال قبل',
+  calendar_holt: 'روند هولت + اثر مناسبت‌ها (نوروز، فصل گردشگری، حقوق)', none: 'بدون پیش‌بینی (داده کم)',
 };
 export const SEASON_FA: Record<string, string> = { spring: 'بهار', summer: 'تابستان', autumn: 'پاییز', winter: 'زمستان' };
 export const SIGNAL_FA: Record<string, string> = { expected_shortfall: 'کمبود مورد انتظار', band_risk: 'ریسک کمبود (حد بالای بازه)', covered: 'کافی' };
@@ -43,6 +44,18 @@ export async function getNames(db: PoolClient) {
   return { categories: Object.fromEntries(c.map((x) => [x.id, x.name])), products: Object.fromEntries(p.map((x) => [x.id, `${x.name} (${x.sku})`])) } as
     { categories: Record<string, string>; products: Record<string, string> };
 }
+
+/** The latest reorder point per product (0144), as the weekly forecast job stored it: one row each, nothing recomputed. */
+export interface ReorderPoint {
+  product_id: string; sku: string; product_name: string; as_of: string; method: string; weekly_demand: number; lead_days: number;
+  lead_demand: number; safety_stock: number; reorder_point: number; order_up_to: number; on_hand: number | null; order_qty: number | null;
+  evidence: { calendar_effects: { flag: string; effect: number; weeks: number }[] };
+}
+export const getReorderPoints = async (db: PoolClient): Promise<ReorderPoint[]> =>
+  (await db.query(`SELECT r.product_id, p.sku, p.name AS product_name, r.as_of::text, r.method, r.weekly_demand::float8 AS weekly_demand, r.lead_days,
+      r.lead_demand::float8 AS lead_demand, r.safety_stock::float8 AS safety_stock, r.reorder_point, r.order_up_to, r.on_hand, r.order_qty, r.evidence
+     FROM public.product_reorder_points r JOIN public.products p ON p.seller_id = r.seller_id AND p.id = r.product_id
+    ORDER BY (r.order_qty > 0) DESC NULLS LAST, r.order_qty DESC NULLS LAST, p.sku`)).rows;
 
 export const getRestockSignals = async (db: PoolClient, asOf: string) =>
   (await db.query('SELECT * FROM public.forecast_restock_signals($1::date)', [asOf])).rows;

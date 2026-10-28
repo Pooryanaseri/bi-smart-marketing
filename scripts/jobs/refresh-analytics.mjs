@@ -36,8 +36,10 @@ export async function refreshSeller(client, sellerId, asOf, force = false) {
       JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId }),
     ]);
     const { rows: [r] } = await client.query('SELECT public.refresh_analytics_snapshots($1::date, $2) AS result', [asOf, force]);
+    // local / tourist / wholesaler per customer (0142), stored so pages and the API read it without recomputing
+    const { rows: [m] } = await client.query('SELECT public.refresh_market_segments($1::date) AS result', [asOf]);
     await client.query('COMMIT');
-    return r.result;
+    return { ...r.result, market_segments: m.result.customers };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     throw e;

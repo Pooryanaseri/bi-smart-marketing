@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, ignorePriceSensitivity, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const JOB = (seller) => ({ sub: '00000000-0000-0000-0000-00000000a0b3', role: 'authenticated', seller_id: seller });
@@ -82,6 +82,8 @@ test('nobody writes invoices.wallet_amount directly, not even by setting the syn
 test('campaign measurement charges spent credit once: inside the window\'s invoices or separately, never both', async () => {
   await asClaims(db, ownerOf(A), async () => {
     await asRole(db, 'none', () => db.query('UPDATE public.messaging_settings SET messaging_enabled = true WHERE seller_id = $1', [A]));
+    // credit accounting itself: price-insensitive customers would be left out of a credit campaign (0143)
+    await asRole(db, 'none', () => ignorePriceSensitivity(db, A));
     // a fixed id: the stable treatment/control split hashes it, and with ~29 customers at 20% a random id leaves the control
     // group empty about once in 700 runs (delta_net_profit is then null and the comparison below meaningless)
     // (clients cannot choose a campaign id: inserted by the test's admin connection)

@@ -1,0 +1,40 @@
+import { ApiError, apiQuery } from '@/lib/api';
+import { analyticsAsOf } from '@/lib/as-of';
+import { cleanMessage } from '@/lib/assistant.mjs';
+import { answer, type ChatTurn } from '@/modules/assistant';
+
+export const runtime = 'nodejs';   // the database driver (pg over TCP) is not available on the edge runtime
+
+/**
+ * POST /api/v1/assistant/chat — «دستیار پیشخوان»: a question ("چی بفروشم؟"، "به کی زنگ بزنم؟") in, a short Persian answer
+ * out, from what the app already computed. Read-only; nothing is written or sent.
+ *
+ * Body: { message: string (≤ 500), history?: [{ role: 'user'|'assistant', text }] (last 6 used),
+ *         input?: { mode: 'text'|'voice', transcript_confidence?: 0..1, lang?: 'fa-IR' },
+ *         audio?: { mime, base64 } }  — the browser transcribes with the Web Speech API and sends the text; a raw
+ *         audio payload is recognised but refused until a transcription provider is configured.
+ * Answer: { reply, speak: { text, lang }, mode: 'llm'|'rules', tools, fallback_reason?, input_mode }.
+ * Limits: 10 questions a minute per user (ASSISTANT_RATE_PER_MIN).
+ */
+export const POST = apiQuery(async ({ body, run }) => {
+  if (body.audio !== undefined) {
+    throw new ApiError(422, 'transcription_not_configured', 'صدای خام پذیرفته نمی‌شود؛ متن گفته‌شده را بفرستید (تشخیص گفتار مرورگر).');
+  }
+  const message = cleanMessage(body.message);
+  if (!message) throw new ApiError(422, 'invalid_request', 'پیام لازم است (حداکثر ۵۰۰ نویسه).');
+  const input = (body.input ?? {}) as { mode?: unknown; transcript_confidence?: unknown };
+  const mode = input.mode === 'voice' ? 'voice' : 'text';
+  const confidence = typeof input.transcript_confidence === 'number' ? input.transcript_confidence : null;
+  const history: ChatTurn[] = Array.isArray(body.history)
+    ? (body.history as { role?: unknown; text?: unknown }[]).flatMap((t) => {
+        const text = cleanMessage(t?.text, 2000);
+        return (t?.role === 'user' || t?.role === 'assistant') && text ? [{ role: t.role as ChatTurn['role'], text }] : [];
+      }).slice(-6)
+    : [];
+  // a voice transcript the browser itself doubts: ask again rather than act on a misheard question
+  if (mode === 'voice' && confidence !== null && confidence < 0.5) {
+    const reply = 'خوب نشنیدم؛ یک بار دیگه بگو.';
+    return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
+  }
+  return { ...(await answer(run, message, history, analyticsAsOf())), input_mode: mode };
+}, { perMin: Number(process.env.ASSISTANT_RATE_PER_MIN ?? 10) });

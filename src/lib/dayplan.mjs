@@ -1,0 +1,35 @@
+// «برنامه امروز»: the day's actions toward the goal, in the order of the profit each brings, with how much of today's
+// need they cover. Pure (tested in tests/dayplan.test.mjs): every amount comes from the app's own estimates.
+import { toman } from './explain.mjs';
+
+const intFmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
+
+/**
+ * in: { needed (today's profit to stay on goal, or a normal day's profit), source: 'goal'|'normal',
+ *       suggestions: [{id, title, expected}] (pending, no incentive), review: number (pending with money: decided one by one),
+ *       winback: {expected, people} | null, calls: {count, expected} | null, till: {expected, with, product} | null }
+ * out: { items: [{kind, id?, title, expected, bulk}], expected, coverage (0..), headline }
+ * bulk: approved by the one tap (suggestions, the win-back campaign); the rest are things to do by hand today.
+ */
+export function buildDayPlan(x) {
+  const items = [];
+  for (const s of x.suggestions ?? []) if (Number(s.expected) > 0) items.push({ kind: 'suggestion', id: s.id, title: s.title, expected: Math.round(Number(s.expected)), bulk: true });
+  if (x.winback && Number(x.winback.expected) > 0) {
+    items.push({ kind: 'winback', title: `پیام بازگشت به ${intFmt.format(x.winback.people)} مشتری در حال رفتن (بدون تخفیف)`, expected: Math.round(Number(x.winback.expected)), bulk: true });
+  }
+  if (x.calls && x.calls.count > 0 && Number(x.calls.expected) > 0) {
+    items.push({ kind: 'calls', title: `${intFmt.format(x.calls.count)} تماس با مشتری‌های همیشگی که دیر کرده‌اند`, expected: Math.round(Number(x.calls.expected)), bulk: false });
+  }
+  if (x.till && Number(x.till.expected) > 0) {
+    items.push({ kind: 'till', title: `سر صندوق: هر کی ${x.till.with} برد، ${x.till.product} را پیشنهاد بده`, expected: Math.round(Number(x.till.expected)), bulk: false });
+  }
+  items.sort((a, b) => b.expected - a.expected);
+  const expected = items.reduce((s, i) => s + i.expected, 0);
+  const needed = Number(x.needed) > 0 ? Number(x.needed) : null;
+  const coverage = needed ? expected / needed : null;
+  const pct = coverage == null ? null : Math.round(coverage * 100);
+  const headline = !items.length ? 'امروز کار آماده‌ای برای سود بیشتر نیست.'
+    : needed == null ? `این برنامه حدود ${toman(expected)} سود می‌آورد.`
+    : `${x.source === 'goal' ? 'برای ماندن روی هدف' : 'برای یک روز معمول'} امروز ${toman(needed)} سود لازم است؛ این برنامه حدود ${toman(expected)} می‌آورد (${intFmt.format(pct)}٪ آن).`;
+  return { items, expected, coverage, headline, bulkCount: items.filter((i) => i.bulk).length, review: x.review ?? 0 };
+}

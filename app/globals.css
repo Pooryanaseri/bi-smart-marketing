@@ -710,3 +710,5 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .assistant-turns li { padding: 10px 12px; border-radius: var(--radius-md, 10px); white-space: pre-line; max-inline-size: 90%; }
 .assistant-turns li.user { background: var(--surface-muted); justify-self: start; }
 .assistant-turns li.assistant { background: color-mix(in srgb, var(--primary, #0f766e) 10%, transparent); justify-self: end; }
+/* «برنامه امروز» (0145) */
+.day-plan { margin-block: 16px; border-inline-start: 4px solid var(--primary, #0f766e); }

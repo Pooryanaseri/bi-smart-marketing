@@ -31,8 +31,9 @@ import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/mod
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
 import { setFixedCosts } from '@/modules/target';
-import { setProfitGoal } from '@/modules/goals';
-import { OUTCOMES as CALL_OUTCOMES, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
+import { getGoalPlan, setProfitGoal } from '@/modules/goals';
+import { getDayPlan } from '@/modules/dayplan';
+import { OUTCOMES as CALL_OUTCOMES, getCalls, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
@@ -1050,6 +1051,41 @@ async function profitGoalAction_(formData: FormData) {
   redirect(`${back}goal=${r.too_high ? 'high' : 'set'}#goal-h`);
 }
 
+/**
+ * «برنامه امروز» (0145): the owner approves today's no-money actions in one tap. The plan is rebuilt here from the
+ * database (the form carries nothing but the day); each suggestion goes through decide_suggestion, the win-back
+ * campaign through its own gates; whatever a gate refuses simply stays out. Recorded in day_plans.
+ */
+async function dayPlanAction_() {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه برنامه روز را تأیید می‌کند.');
+  const asOf = analyticsAsOf();
+  await withTenant(claims, async (db) => {
+    const [month] = await getGoalPlan(db, asOf);
+    const calls = (await getCalls(db, asOf)).list.length;
+    const plan = await getDayPlan(db, asOf, month, calls);
+    const done: { kind: string; id?: string; title: string; expected: number }[] = [];
+    for (const i of plan.items.filter((x) => x.bulk)) {
+      if (i.kind === 'suggestion' && i.id) {
+        const r = await decideSuggestion(db, i.id, true, 'برنامه امروز');
+        if (r.decided) done.push({ kind: i.kind, id: i.id, title: i.title, expected: i.expected });
+      } else if (i.kind === 'winback') {
+        const store = (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? 'فروشگاه';
+        const w = await prepareWinback(db, store);
+        const st = (await db.query<{ status: string }>('SELECT status FROM public.campaigns WHERE id = $1', [w.campaignId])).rows[0]?.status;
+        if (st === 'pending_approval') await decideCampaign(db, w.campaignId, true, 'برنامه امروز');
+        done.push({ kind: i.kind, id: w.campaignId, title: i.title, expected: i.expected });
+      }
+    }
+    // the by-hand steps are part of the plan too (calls, the till): recorded so the day can be read back
+    for (const i of plan.items.filter((x) => !x.bulk)) done.push({ kind: i.kind, title: i.title, expected: i.expected });
+    await db.query('SELECT public.record_day_plan($1::date, $2, $3, $4::jsonb)',
+      [asOf, plan.needed, done.reduce((t, x) => t + x.expected, 0), JSON.stringify(done)]);
+  });
+  revalidatePath('/');
+  redirect('/?done=dayplan#plan-h');
+}
+
 async function winbackAction_() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1175,3 +1211,4 @@ export async function winbackAction() { return guarded(() => winbackAction_()); 
 export async function callAction(formData: FormData) { return guarded(() => callAction_(formData)); }
 export async function fixedCostsAction(formData: FormData) { return guarded(() => fixedCostsAction_(formData)); }
 export async function profitGoalAction(formData: FormData) { return guarded(() => profitGoalAction_(formData)); }
+export async function dayPlanAction() { return guarded(() => dayPlanAction_()); }

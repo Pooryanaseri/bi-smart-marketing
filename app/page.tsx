@@ -14,6 +14,8 @@ import { getDailyTarget } from '@/modules/target';
 import { TargetCard } from './target-card';
 import { GoalCard } from './goal-card';
 import { getGoalPlan } from '@/modules/goals';
+import { getDayPlan } from '@/modules/dayplan';
+import { DayPlanCard } from './day-plan-card';
 import { ValueCard } from './value-card';
 import { getGuarantee, getValueReport } from '@/modules/billing';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
@@ -29,6 +31,7 @@ export const dynamic = 'force-dynamic';
  * and alert. Everything the dashboard showed is in the store report (/report); customers in /customers.
  */
 const DONE: Record<string, string> = {
+  dayplan: 'برنامه امروز تأیید شد. پیام‌ها در ساعت مجاز فرستاده می‌شوند؛ تماس‌ها و پیشنهاد سر صندوق با خود شماست.',
   winback_ready: 'پیام بازگشت آماده شد و پایین همین صفحه منتظر تأیید شماست. تا تأیید نکنید چیزی فرستاده نمی‌شود.',
   winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
 };
@@ -39,7 +42,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
   const { done, goal } = await searchParams;
-  const data = await withTenant(claims, async (db) => ({
+  const data = await withTenant(claims, async (db) => {
+    const d = {
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getSalesSummary(db, asOf, 7),
     items: await getInbox(db, asOf),
@@ -49,7 +53,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     target: await getDailyTarget(db, asOf),
     goals: await getGoalPlan(db, asOf),
     value: owner ? { v: await getValueReport(db), g: await getGuarantee(db) } : null,
-  }));
+    };
+    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length) };
+  });
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
   const c = data.week.current, p = data.week.previous;
@@ -91,6 +97,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </section>
 
       <GoalCard plan={data.goals} owner={owner} callsToday={data.calls.list.length} flash={goal} />
+
+      <DayPlanCard p={data.plan} owner={owner} />
 
       <TargetCard t={data.target} owner={owner} />
 

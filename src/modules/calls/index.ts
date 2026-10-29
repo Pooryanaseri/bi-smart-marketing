@@ -1,15 +1,17 @@
 import type { PoolClient } from 'pg';
+import { toLatinDigits } from '../../lib/digits.mjs';
 
 /**
  * «۵ تماس امروز» (migration 0131): regulars who are late, to call in person, with the reason and a short script;
- * one tap records what came of it. The rules (who, consent, cool-down) are in SQL.
+ * one tap records what came of it. The rules (who, consent, cool-down) are in SQL. When calling is hard (0155), the
+ * same customers get a ready personal message the seller sends from their own phone (SMS or WhatsApp).
  */
 export interface CallRow {
   customer_id: string; name: string; code: string; phone: string; days_since: number; usual_days: number;
   year_spend: number; year_profit: number; orders: number; favourite: string | null;
 }
-export interface CallResults { days: number; calls: number; reached: number; buyers: number; revenue: number; net_profit: number }
-export const OUTCOMES = ['will_buy', 'reached', 'no_answer', 'not_interested', 'wrong_number'] as const;
+export interface CallResults { days: number; calls: number; messages: number; reached: number; contacted: number; buyers: number; revenue: number; net_profit: number }
+export const OUTCOMES = ['will_buy', 'reached', 'no_answer', 'not_interested', 'wrong_number', 'messaged'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
 export async function getCalls(db: PoolClient, asOf: string): Promise<{ list: CallRow[]; results: CallResults }> {
@@ -20,12 +22,28 @@ export async function getCalls(db: PoolClient, asOf: string): Promise<{ list: Ca
 }
 
 export async function recordCall(db: PoolClient, customerId: string, outcome: Outcome, asOf: string) {
-  // one record per customer per day: a second tap the same day changes nothing
-  await db.query('SELECT public.record_call($1, $2, NULL, $3)', [customerId, outcome, `call:${customerId}:${asOf}`]);
+  // one record per customer per day: a second tap the same day changes nothing; a message is its own record, so the
+  // answer that comes back later the same day («می‌آید») can still be recorded
+  await db.query('SELECT public.record_call($1, $2, NULL, $3)', [customerId, outcome, `${outcome === 'messaged' ? 'msg' : 'call'}:${customerId}:${asOf}`]);
 }
 
 /** What to say: true facts only, no discount, no deadline (GR-05, GR-06). */
 export function callScript(name: string, store: string, favourite: string | null): string {
   const first = name.split(' ')[0];
   return `سلام ${first} عزیز، از ${store} تماس می‌گیرم. مدتی است خدمت نرسیده‌اید و خواستم حالتان را بپرسم.${favourite ? ` اگر از ${favourite} چیزی لازم دارید، با کمال میل برایتان کنار می‌گذاریم.` : ''}`;
+}
+
+/** The same, written to be sent: short, personal, true facts only; no discount, no deadline (GR-05, GR-06). */
+export function messageScript(name: string, store: string, favourite: string | null): string {
+  const first = name.split(' ')[0];
+  return `سلام ${first} عزیز، از ${store} پیام می‌دهم. مدتی است خدمت نرسیده‌اید؛ خواستم حالتان را بپرسم.${favourite ? ` اگر از ${favourite} چیزی لازم داشتید، بگویید برایتان کنار می‌گذاریم.` : ''}`;
+}
+
+/** Links that open the seller's own messaging app with the text ready; nothing is sent until they press send. */
+export function messageLinks(phone: string, text: string) {
+  // the national number (9xxxxxxxxx) from 09…, +98…, 0098… or 98…: SMS dials it as 09…, WhatsApp wants 98…
+  const d = toLatinDigits(phone).replace(/\D/g, '');
+  const national = d.startsWith('0098') ? d.slice(4) : d.startsWith('98') && d.length === 12 ? d.slice(2) : d.startsWith('0') ? d.slice(1) : d;
+  const body = encodeURIComponent(text);
+  return { sms: `sms:0${national}?body=${body}`, whatsapp: `https://wa.me/98${national}?text=${body}` };
 }

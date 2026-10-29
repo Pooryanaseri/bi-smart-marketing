@@ -14,7 +14,7 @@ export const HORIZON_FA = { 1: 'این ماه', 3: '۳ ماهه', 6: '۶ ماه�
 
 /** Every tool of the app that can add profit, where it lives, and what it is called. */
 export const TOOLS = {
-  calls: { label: '📞 تماس با مشتری‌های همیشگی که دیر کرده‌اند', href: '/#calls-h' },
+  calls: { label: '📞 تماس یا پیام به مشتری‌های همیشگی که دیر کرده‌اند', href: '/#calls-h' },
   winback: { label: '💬 پیام بازگشت به مشتری‌هایی که در حال رفتن‌اند', href: '/#money-h' },
   till: { label: '🛒 پیشنهاد کالای مکمل سر صندوق', href: '/sell' },
   price: { label: '🏷️ افزایش پله‌ای قیمت کالاهایی که جا دارند', href: '/pricing' },

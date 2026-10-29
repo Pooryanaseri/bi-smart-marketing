@@ -669,6 +669,8 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .calls-list > li { display: grid; gap: 6px; padding-block-end: 12px; border-block-end: 1px solid var(--border); }
 .calls-list > li:last-child { border-block-end: 0; padding-block-end: 0; }
 .calls-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.calls-reach { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 480px) { .calls-row { flex-wrap: wrap; } .calls-reach { inline-size: 100%; justify-content: flex-start; } .calls-reach .btn { flex: 1; } }
 .calls-outcomes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .calls-outcomes .btn { padding-block: 4px; font-size: 13px; }
 .calls-more { display: inline-flex; gap: 6px; align-items: center; } .calls-more[open] { flex-wrap: wrap; } .calls-more summary { cursor: pointer; font-size: 13px; color: var(--text-secondary, #475569); }

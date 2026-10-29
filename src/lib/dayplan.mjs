@@ -18,7 +18,7 @@ export function buildDayPlan(x) {
     items.push({ kind: 'winback', title: `پیام بازگشت به ${intFmt.format(x.winback.people)} مشتری در حال رفتن (بدون تخفیف)`, expected: Math.round(Number(x.winback.expected)), bulk: true });
   }
   if (x.calls && x.calls.count > 0 && Number(x.calls.expected) > 0) {
-    items.push({ kind: 'calls', title: `${intFmt.format(x.calls.count)} تماس با مشتری‌های همیشگی که دیر کرده‌اند`, expected: Math.round(Number(x.calls.expected)), bulk: false });
+    items.push({ kind: 'calls', title: `${intFmt.format(x.calls.count)} تماس یا پیام به مشتری‌های همیشگی که دیر کرده‌اند`, expected: Math.round(Number(x.calls.expected)), bulk: false });
   }
   if (x.till && Number(x.till.expected) > 0) {
     items.push({ kind: 'till', title: `سر صندوق: هر کی ${x.till.with} برد، ${x.till.product} را پیشنهاد بده`, expected: Math.round(Number(x.till.expected)), bulk: false });

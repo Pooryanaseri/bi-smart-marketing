@@ -67,10 +67,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <main className="shell">
-      <header className="topbar">
+      <header className="topbar home-hero">
         <div>
+          <div className="home-hero-greet">{greeting()}، {data.sellerName} 👋</div>
           <h1>امروز</h1>
-          <div className="muted">{greeting()}، {data.sellerName} · {faDate(asOf)}</div>
+          <div className="home-hero-date">{faDate(asOf)}</div>
         </div>
         <div className="topbar-actions">
           <Link href="/sell" className="btn btn-primary wide-only">ثبت فروش</Link>

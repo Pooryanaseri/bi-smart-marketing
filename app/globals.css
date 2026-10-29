@@ -751,3 +751,56 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .storefront-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .storefront details > summary { list-style: none; display: inline-flex; }
 .storefront details > summary::-webkit-details-marker { display: none; }
+
+/* ===== look and feel (final pass) ===== */
+/* «امروز»: a greeting band instead of a plain title */
+.home-hero { position: relative; overflow: hidden; padding: 22px 24px; border-radius: var(--radius-lg); color: #fff;
+  background: var(--primary-grad); box-shadow: 0 18px 40px -22px rgba(15, 118, 110, 0.75); }
+.home-hero::after { content: ''; position: absolute; inset-inline-end: -60px; inset-block-start: -80px; inline-size: 240px; block-size: 240px;
+  border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.22), transparent 70%); pointer-events: none; }
+.home-hero h1 { color: #fff; font-size: 30px; margin: 0; }
+.home-hero-greet { font-size: 14px; opacity: .92; }
+.home-hero-date { font-size: 13px; opacity: .85; }
+.home-hero .btn { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.35); color: #fff; backdrop-filter: blur(4px); }
+.home-hero .btn:hover { background: rgba(255, 255, 255, 0.26); color: #fff; }
+.home-hero .btn-primary { background: #fff; color: var(--primary-ink); border-color: #fff; box-shadow: none; }
+.home-hero .btn-primary:hover { background: #f0fdfa; color: var(--primary-ink); }
+@media (prefers-color-scheme: dark) { .home-hero .btn-primary { color: #0b524c; } }
+@media (max-width: 640px) { .home-hero { padding: 18px 16px; } .home-hero h1 { font-size: 24px; } }
+
+/* the week's numbers on a phone: sales across, profit and decisions side by side, figures that fit */
+@media (max-width: 640px) {
+  .home-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .home-kpis .kpi:first-child { grid-column: 1 / -1; }
+  .home-kpis .kpi { padding: 14px 14px 12px; }
+  .home-kpis .kpi-value { font-size: 22px; }
+  .home-kpis .kpi:first-child .kpi-value { font-size: 28px; }
+  .home-kpis .kpi-label { font-size: 12.5px; }
+  .home-kpis .delta, .home-kpis .kpi-note { font-size: 12px; }
+}
+
+/* cards: a little lift on hover where there is a pointer */
+@media (hover: hover) { .card { transition: box-shadow .18s ease, transform .18s ease; }
+  .goal-card:hover, .day-plan:hover, .calls-card:hover, .money-card:hover { box-shadow: var(--shadow-md); } }
+.card h2 { letter-spacing: 0; }
+
+/* phones: the five daily things at the thumb, the sale raised in the middle */
+.tabbar { display: none; }
+@media (max-width: 1023px) {
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; position: fixed; z-index: 35; inset-inline: 0; inset-block-end: 0;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: saturate(1.4) blur(12px); border-block-start: 1px solid var(--border); box-shadow: 0 -8px 24px -18px rgba(16, 40, 36, 0.4); }
+  .tab { display: grid; justify-items: center; gap: 2px; padding: 4px 2px; border-radius: var(--radius-md); color: var(--text-2);
+    text-decoration: none; font-size: 11.5px; font-weight: 500; }
+  .tab .tab-icon { display: grid; place-items: center; inline-size: 40px; block-size: 28px; border-radius: 999px; transition: background-color .15s; }
+  .tab.active { color: var(--primary-ink); font-weight: 700; }
+  .tab.active .tab-icon { background: var(--primary-soft); color: var(--primary); }
+  .tab-sell .tab-icon { inline-size: 52px; block-size: 52px; margin-block-start: -24px; border-radius: 50%; background: var(--primary-grad); color: #fff;
+    box-shadow: 0 10px 22px -10px rgba(15, 118, 110, 0.8); border: 3px solid var(--surface); }
+  .tab-sell.active .tab-icon { background: var(--primary-grad); color: #fff; }
+  .tab-sell { color: var(--primary-ink); font-weight: 700; }
+  .app-main { padding-block-end: calc(72px + env(safe-area-inset-bottom)); }
+  /* the sale now has its own tab: the top bar keeps the brand and the menu */
+  .appbar-today { display: none; }
+}
+@media print { .tabbar { display: none !important; } }

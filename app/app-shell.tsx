@@ -267,6 +267,16 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
         )}
         {children}
       </div>
+      <nav className="tabbar" aria-label="کارهای اصلی">
+        {MAIN.map((i) => {
+          const active = isActive(path, i.href);
+          return (
+            <Link key={i.href} href={i.href} className={`tab${active ? ' active' : ''}${i.href === '/sell' ? ' tab-sell' : ''}`} aria-current={active ? 'page' : undefined}>
+              <span className="tab-icon"><Icon name={i.icon} size={i.href === '/sell' ? 24 : 21} /></span><span className="tab-label">{i.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

@@ -18,8 +18,10 @@ export function authProvider(env = process.env) {
   return env.SUPABASE_URL?.trim() && env.SUPABASE_ANON_KEY?.trim() ? 'supabase' : null;
 }
 
+/** The token signing secret: JWT_SECRET, or SESSION_SECRET under the name many hosting templates use. */
+export const jwtSecretOf = (env = process.env) => (env.JWT_SECRET?.trim() || env.SESSION_SECRET?.trim() || '');
 const secretOf = (env) => {
-  const s = env.JWT_SECRET ?? '';
+  const s = jwtSecretOf(env);
   if (s.length < 32) throw new Error('JWT_SECRET (>= 32 characters) is required for the local login');
   return s;
 };

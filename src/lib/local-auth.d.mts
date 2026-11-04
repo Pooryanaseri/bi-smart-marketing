@@ -17,3 +17,4 @@ export function displayIdentifier(v: string): string;
 export function loginSms(code: string): string;
 export function sendServiceSms(to: string, text: string, purpose?: string, env?: Record<string, string | undefined>): Promise<{ ok: boolean; error?: string }>;
 export function giftSms(code: string, store: string): string;
+export function jwtSecretOf(env?: Record<string, string | undefined>): string;

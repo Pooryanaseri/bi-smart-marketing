@@ -35,8 +35,15 @@ export async function POST(req: NextRequest) {
   if (!(DEMO_USERS as readonly string[]).includes(account)) return back('code');
   const userId = DEV_ACCOUNTS[account as (typeof DEMO_USERS)[number]].userId;
 
-  const claims = await withPublicActions(async (db) =>
-    (await db.query<{ c: Record<string, unknown> | null }>('SELECT public.demo_login_claims($1) AS c', [userId])).rows[0]?.c ?? null);
+  let claims: Record<string, unknown> | null;
+  try {
+    claims = await withPublicActions(async (db) =>
+      (await db.query<{ c: Record<string, unknown> | null }>('SELECT public.demo_login_claims($1) AS c', [userId])).rows[0]?.c ?? null);
+  } catch (e) {
+    // no database connection for the app (RUNTIME_DATABASE_URL), or the schema is not there yet: say so on the page
+    console.error(`demo login: ${(e as Error).message}`);
+    return back(/demo_login_claims/.test((e as Error).message) ? 'nodata' : 'db');
+  }
   if (!claims || typeof claims.seller_id !== 'string') return back('nodata');
   const role = claims.seller_role === 'owner' || claims.seller_role === 'staff' ? claims.seller_role : undefined;
   const res = NextResponse.redirect(new URL('/', req.url), 303);

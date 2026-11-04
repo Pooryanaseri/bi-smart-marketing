@@ -4,6 +4,7 @@ import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import { authConfigFromEnv } from '@/lib/gotrue.mjs';
 import { signupEnabled } from '@/lib/local-session';
 import { demoLoginEnabled } from '@/lib/auth';
+import { jwtSecretOf } from '@/lib/local-auth.mjs';
 import type { DataQuality } from '@/modules/ingestion';
 
 // Shared by the home page («امروز») and the store report (/report).
@@ -20,7 +21,33 @@ const DEMO_STATE: Record<string, string> = {
   code: 'رمز ورود نمایشی درست نیست.',
   rate: 'تلاش‌ها زیاد بود؛ ده دقیقه دیگر دوباره امتحان کنید.',
   nodata: 'فروشگاه نمونه هنوز ساخته نشده است. یک بار «npm run demo:setup» را اجرا کنید (docs/deploy.md).',
+  db: 'اپ به پایگاه داده وصل نشد. RUNTIME_DATABASE_URL را بررسی کنید: کاربر app_runtime با رمزی که در Supabase برایش گذاشته‌اید (docs/deploy.md).',
 };
+
+/**
+ * What a fresh deployment still lacks for a login, by variable NAME only (never a value), shown only while no login
+ * works yet: so the operator sees at once which setting to add instead of guessing.
+ */
+function SetupChecklist() {
+  const prod = process.env.NODE_ENV === 'production';
+  const items: [boolean, string, string][] = [
+    [(process.env.DEMO_ACCESS_CODE ?? '').trim().length >= 6, 'DEMO_ACCESS_CODE', 'رمز ورود نمایشی، دست‌کم ۶ نویسه'],
+    [jwtSecretOf().length >= 32, 'JWT_SECRET', 'یک رشته تصادفی دست‌کم ۳۲ نویسه (SESSION_SECRET هم پذیرفته می‌شود)'],
+    [!prod || Boolean(process.env.RUNTIME_DATABASE_URL?.trim()), 'RUNTIME_DATABASE_URL', 'اتصال اپ با کاربر app_runtime (نه postgres)'],
+    [Boolean(process.env.ANALYTICS_AS_OF?.trim()), 'ANALYTICS_AS_OF', 'برای داده نمونه: 2026-10-01'],
+  ];
+  return (
+    <div className="notice" style={{ margin: 0, display: 'grid', gap: 6 }}>
+      <strong>برای ورود نمایشی این تنظیم‌ها لازم است (در Vercel → Settings → Environment Variables، بعد Redeploy):</strong>
+      <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+        {items.map(([ok, name, what]) => (
+          <li key={name}>{ok ? '✅' : '❌'} <bdi dir="ltr">{name}</bdi>: {what}</li>
+        ))}
+      </ul>
+      <span>راه‌های دیگر ورود: <bdi dir="ltr">AUTH_PROVIDER=local</bdi> (کد پیامک یا ایمیل) یا Supabase؛ راهنما: docs/deploy.md</span>
+    </div>
+  );
+}
 
 /** «ورود نمایشی» (0156): the operator's access code and one tap, into the sample store; shown only while it is on. */
 export function DemoLogin({ state }: { state?: string }) {
@@ -68,12 +95,7 @@ export function SignedOut({ demo }: { demo?: string } = {}) {
               ))}
             </form>
           )}
-          {!local && !supabase && !dev && !demoLoginEnabled() && (
-            <p className="notice" style={{ margin: 0 }}>
-              ورود هنوز روی این نصب تنظیم نشده است. مدیر نصب یکی را تنظیم کند: <bdi dir="ltr">AUTH_PROVIDER=local</bdi> (ورود با کد پیامک یا ایمیل)،
-              یا <bdi dir="ltr">SUPABASE_URL</bdi> و <bdi dir="ltr">SUPABASE_ANON_KEY</bdi>؛ برای نمایش اپ <bdi dir="ltr">DEMO_ACCESS_CODE</bdi>؛ برای توسعه محلی <bdi dir="ltr">DEV_LOGIN_ENABLED=true</bdi>. راهنما: docs/deploy.md
-            </p>
-          )}
+          {!local && !supabase && !dev && !demoLoginEnabled() && <SetupChecklist />}
           <p className="muted" style={{ margin: 0 }}>هنوز حساب ندارید؟ <Link href="/scan">اول یک اسکن رایگان از فروشتان بگیرید (بدون ثبت‌نام)</Link></p>
         </div>
       </div>

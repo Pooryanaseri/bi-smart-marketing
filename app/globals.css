@@ -815,3 +815,5 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .scan-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-block-end: 16px; }
 .scan-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-family: var(--font-display); }
 .scan-brand .brand-mark { inline-size: 34px; block-size: 34px; font-size: 15px; }
+/* «ورود نمایشی» (0156) */
+.demo-login { padding: 14px; border-radius: var(--radius-md); background: var(--primary-soft); border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent); }

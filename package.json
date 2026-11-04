@@ -16,6 +16,7 @@
     "migrate:status": "node --env-file-if-exists=.env.local scripts/migrate.mjs status",
     "db:schema-file": "node scripts/build-supabase-schema.mjs",
     "seed": "node --env-file-if-exists=.env.local scripts/seed.mjs",
+    "demo:setup": "node --env-file-if-exists=.env.local scripts/demo-setup.mjs",
     "test": "node --env-file-if-exists=.env.local --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
     "test:api": "node --test tests/e2e/api-v1.e2e.mjs",
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",

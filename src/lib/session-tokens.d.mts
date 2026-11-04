@@ -10,10 +10,11 @@ export interface VerifyOptions {
   jwtSecret?: string;
   jwks?: JsonWebKey[] & { kid?: string }[];
   issuer?: string;
-  allowDevIssuer?: boolean;
+  allowDevIssuer?: boolean; allowDemoIssuer?: boolean;
   now?: number;
 }
 export const DEV_ISSUER: 'dev-login';
+export const DEMO_ISSUER: 'demo-login';
 export function signHs256(claims: Record<string, unknown>, secret: string, ttlSeconds?: number, now?: number): string;
 export function peekExpiry(token: string): number | null;
 export function verifyAccessToken(token: string, opts?: VerifyOptions): VerifiedClaims | null;

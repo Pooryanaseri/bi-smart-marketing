@@ -3,6 +3,7 @@ import { faInt } from '@/lib/format';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import { authConfigFromEnv } from '@/lib/gotrue.mjs';
 import { signupEnabled } from '@/lib/local-session';
+import { demoLoginEnabled } from '@/lib/auth';
 import type { DataQuality } from '@/modules/ingestion';
 
 // Shared by the home page («امروز») and the store report (/report).
@@ -15,7 +16,32 @@ function devLoginEnabled() {
  * Not signed in: the way in that this deployment has (the store's own login by code — AUTH_PROVIDER=local — or
  * Supabase's email login, or the sample users in development), signing up when it is open, and the free scan.
  */
-export function SignedOut() {
+const DEMO_STATE: Record<string, string> = {
+  code: 'رمز ورود نمایشی درست نیست.',
+  rate: 'تلاش‌ها زیاد بود؛ ده دقیقه دیگر دوباره امتحان کنید.',
+  nodata: 'فروشگاه نمونه هنوز ساخته نشده است. یک بار «npm run demo:setup» را اجرا کنید (docs/deploy.md).',
+};
+
+/** «ورود نمایشی» (0156): the operator's access code and one tap, into the sample store; shown only while it is on. */
+export function DemoLogin({ state }: { state?: string }) {
+  if (!demoLoginEnabled()) return null;
+  return (
+    <form action="/api/demo-login" method="post" className="demo-login" style={{ display: 'grid', gap: 10 }}>
+      <strong>ورود سریع به نسخه نمایشی</strong>
+      <span className="muted">فروشگاه نمونه «پوشاک نگارین» با داده آماده؛ بدون پیامک و ایمیل.</span>
+      {state && DEMO_STATE[state] && <p className="notice danger-notice" role="alert" style={{ margin: 0 }}>{DEMO_STATE[state]}</p>}
+      <label style={{ display: 'grid', gap: 4 }}>رمز ورود نمایشی
+        <input name="code" type="password" autoComplete="off" required dir="ltr" />
+      </label>
+      <div className="inline-form">
+        <button type="submit" name="account" value="negarin-owner" className="btn btn-primary">ورود به‌عنوان مالک</button>
+        <button type="submit" name="account" value="negarin-staff" className="btn">ورود به‌عنوان کارمند</button>
+      </div>
+    </form>
+  );
+}
+
+export function SignedOut({ demo }: { demo?: string } = {}) {
   const local = process.env.AUTH_PROVIDER === 'local';
   const supabase = !local && Boolean(authConfigFromEnv());
   const dev = devLoginEnabled();
@@ -24,6 +50,7 @@ export function SignedOut() {
       <div className="card login">
         <div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <h1 style={{ margin: 0, fontSize: 20 }}>ورود به هوش تجاری فروشگاه</h1>
+          <DemoLogin state={demo} />
           {(local || supabase) && (
             <>
               <p className="muted" style={{ margin: 0 }}>با کدی که به {local ? 'شماره همراه یا ایمیل' : 'ایمیل'} شما فرستاده می‌شود وارد شوید؛ رمز لازم نیست.</p>
@@ -41,10 +68,10 @@ export function SignedOut() {
               ))}
             </form>
           )}
-          {!local && !supabase && !dev && (
+          {!local && !supabase && !dev && !demoLoginEnabled() && (
             <p className="notice" style={{ margin: 0 }}>
               ورود هنوز روی این نصب تنظیم نشده است. مدیر نصب یکی را تنظیم کند: <bdi dir="ltr">AUTH_PROVIDER=local</bdi> (ورود با کد پیامک یا ایمیل)،
-              یا <bdi dir="ltr">SUPABASE_URL</bdi> و <bdi dir="ltr">SUPABASE_ANON_KEY</bdi>؛ برای توسعه محلی <bdi dir="ltr">DEV_LOGIN_ENABLED=true</bdi>. راهنما: docs/deploy.md
+              یا <bdi dir="ltr">SUPABASE_URL</bdi> و <bdi dir="ltr">SUPABASE_ANON_KEY</bdi>؛ برای نمایش اپ <bdi dir="ltr">DEMO_ACCESS_CODE</bdi>؛ برای توسعه محلی <bdi dir="ltr">DEV_LOGIN_ENABLED=true</bdi>. راهنما: docs/deploy.md
             </p>
           )}
           <p className="muted" style={{ margin: 0 }}>هنوز حساب ندارید؟ <Link href="/scan">اول یک اسکن رایگان از فروشتان بگیرید (بدون ثبت‌نام)</Link></p>

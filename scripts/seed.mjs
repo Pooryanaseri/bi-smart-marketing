@@ -205,7 +205,7 @@ export function buildDataset() {
 
   for (const s of SELLERS) {
     const sellerId = seedUuid(`seller:${s.key}`);
-    ds.sellers.push({ id: sellerId, name: s.name, status: 'active', ...s.profile, created_at: at(HISTORY_DAYS + 30, rngFor(s.key)) });
+    ds.sellers.push({ id: sellerId, name: s.name, status: 'active', is_demo: true, ...s.profile, created_at: at(HISTORY_DAYS + 30, rngFor(s.key)) });   // sample stores: the demo login reaches only these (0156)
     for (const [name, role, isDefault] of s.members ?? []) {
       const userId = seedUuid(`user:${s.key}:${name}`);
       ds.seller_members.push({ id: seedUuid(`member:${s.key}:${name}`), seller_id: sellerId, user_id: userId, role, is_default: isDefault });

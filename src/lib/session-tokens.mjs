@@ -10,6 +10,8 @@ import { createHmac, createPublicKey, timingSafeEqual, verify as cryptoVerify } 
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DEV_ISSUER = 'dev-login';
+// the demo login (0156): accepted only while the operator keeps DEMO_ACCESS_CODE set
+export const DEMO_ISSUER = 'demo-login';
 const CLOCK_SKEW_S = 30;
 
 const b64url = (v) => Buffer.from(v).toString('base64url');
@@ -69,6 +71,8 @@ export function verifyAccessToken(token, opts = {}) {
     if (!aud.includes('authenticated')) return null;
     if (c.iss === DEV_ISSUER) {
       if (!opts.allowDevIssuer) return null;
+    } else if (c.iss === DEMO_ISSUER) {
+      if (!opts.allowDemoIssuer) return null;
     } else if (opts.issuer && c.iss !== opts.issuer) {
       return null;
     }

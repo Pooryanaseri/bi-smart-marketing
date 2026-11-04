@@ -128,6 +128,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // products with price and in/out of stock (no counts), and turns «می‌خواهم» into one inquiry of that store
     // (a prospect by number; the SMS tick only a request the owner confirms), 10 an hour per address
     'storefront_page(text)', 'storefront_request(text,uuid,text,text,boolean,text)',
+    // the demo login (0156): app_public_actions only, behind the operator's access code in the app; claims only for a
+    // member of an active sample store (sellers.is_demo), whose claims name a sample store
+    'demo_login_claims(uuid)',
     // the customer's own page (0137): by its random code only, app_public_actions only; that customer's wallet, points,
     // last purchases and friend link, and their own SMS opt-out
     'customer_page(text)', 'opt_out_by_page(text)',

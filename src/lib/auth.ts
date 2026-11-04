@@ -2,7 +2,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { authConfigFromEnv, jwks } from './gotrue.mjs';
 import { authProvider, LOCAL_ISSUER } from './local-auth.mjs';
-import { DEV_ISSUER, signHs256, verifyAccessToken } from './session-tokens.mjs';
+import { DEMO_ISSUER, DEV_ISSUER, signHs256, verifyAccessToken } from './session-tokens.mjs';
 
 export const SESSION_COOKIE = 'bi_session';
 export const REFRESH_COOKIE = 'bi_refresh';
@@ -21,10 +21,20 @@ export interface TenantClaims {
 }
 
 const devLoginAllowed = () => process.env.NODE_ENV !== 'production' && process.env.DEV_LOGIN_ENABLED === 'true';
+/**
+ * The demo login (0156) is on while the operator sets DEMO_ACCESS_CODE (6+ characters) and a JWT_SECRET: one tap into a
+ * sample store for presenting the app, in production too. Clearing the variable ends every demo session at once.
+ */
+export const demoLoginEnabled = () => (process.env.DEMO_ACCESS_CODE ?? '').trim().length >= 6 && (process.env.JWT_SECRET ?? '').length >= 32;
 
 export const cookieOptions = (maxAge: number) => ({
   httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge,
 });
+
+/** HS256 token of the demo login (0156): its own issuer, accepted only while the demo login is on. */
+export function signDemoJwt(claims: { sub: string; seller_id: string; seller_role?: 'owner' | 'staff' }): string {
+  return signHs256({ ...claims, role: 'authenticated', aud: 'authenticated', iss: DEMO_ISSUER }, process.env.JWT_SECRET ?? '');
+}
 
 /** HS256 token for the dev-login stand-in. Marked with its own issuer, refused in production. */
 export function signDevJwt(claims: { sub: string; seller_id: string; seller_role?: 'owner' | 'staff' }): string {
@@ -38,7 +48,7 @@ export function signDevJwt(claims: { sub: string; seller_id: string; seller_role
 export async function verifySessionToken(token: string): Promise<TenantClaims | null> {
   // the local login (0115) signs with JWT_SECRET and its own issuer: nothing else is accepted then
   if (authProvider() === 'local') {
-    return verifyAccessToken(token, { jwtSecret: process.env.JWT_SECRET, issuer: LOCAL_ISSUER, allowDevIssuer: devLoginAllowed() }) as TenantClaims | null;
+    return verifyAccessToken(token, { jwtSecret: process.env.JWT_SECRET, issuer: LOCAL_ISSUER, allowDevIssuer: devLoginAllowed(), allowDemoIssuer: demoLoginEnabled() }) as TenantClaims | null;
   }
   const cfg = authConfigFromEnv();
   let kid: string | undefined;
@@ -53,6 +63,7 @@ export async function verifySessionToken(token: string): Promise<TenantClaims | 
     jwks: keys,
     issuer: cfg?.issuer,
     allowDevIssuer: devLoginAllowed(),
+    allowDemoIssuer: demoLoginEnabled(),
   }) as TenantClaims | null;
 }
 

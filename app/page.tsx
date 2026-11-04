@@ -39,9 +39,9 @@ const DONE: Record<string, string> = {
   winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
 };
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string; goal?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string; goal?: string; demo?: string }> }) {
   const claims = await getSessionClaims();
-  if (!claims) return <SignedOut />;
+  if (!claims) return <SignedOut demo={(await searchParams).demo} />;
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
   const { done, goal } = await searchParams;

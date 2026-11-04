@@ -4,6 +4,8 @@ import { getSessionClaims, LOGIN_EMAIL_COOKIE } from '@/lib/auth';
 import Link from 'next/link';
 import { authProvider, displayIdentifier } from '@/lib/local-auth.mjs';
 import { signupEnabled } from '@/lib/local-session';
+import { demoLoginEnabled } from '@/lib/auth';
+import { DemoLogin } from '../home-states';
 import { requestCodeAction, restartLoginAction, verifyCodeAction } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -31,9 +33,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="card login">
         <div className="card-body">
           <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود</h1>
-          {!enabled ? (
+          <DemoLogin />
+          {!enabled ? (demoLoginEnabled() ? null : (
             <p className="notice">ورود هنوز تنظیم نشده است: AUTH_PROVIDER=local (با پنل پیامک و/یا SMTP)، یا SUPABASE_URL و SUPABASE_ANON_KEY.</p>
-          ) : (
+          )) : (
             <>
               {error && ERRORS[error] && <p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}
               {codeStep ? (

@@ -34,6 +34,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.messaging_settings ADD COLUMN receipt_enabled boolean NOT NULL DEFAULT false;
 GRANT UPDATE (receipt_enabled) ON public.messaging_settings TO authenticated;
 DROP TRIGGER messaging_settings_audit ON public.messaging_settings;
@@ -720,8 +723,9 @@ $function$;
 REVOKE ALL ON FUNCTION public.create_story_link(text, numeric, integer, text), public.set_gift_link_active(uuid, boolean), public.gift_report(integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.create_story_link(text, numeric, integer, text), public.set_gift_link_active(uuid, boolean), public.gift_report(integer) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.gift_claims) AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN
     RAISE EXCEPTION 'gift claims exist; rerun with --allow-data-loss to drop them';

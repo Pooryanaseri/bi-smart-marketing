@@ -33,6 +33,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 GRANT DELETE ON public.ml_predictions, public.sales_forecasts, public.sales_forecast_backtests, public.insight_runs, public.ml_runs TO app_definer;
 
 CREATE OR REPLACE FUNCTION public.purge_history(p_as_of date)
@@ -132,8 +135,9 @@ ALTER TABLE public.invoices SET (autovacuum_analyze_scale_factor = 0.02);
 ALTER TABLE public.invoice_items SET (autovacuum_analyze_scale_factor = 0.02);
 ALTER TABLE public.customers SET (autovacuum_analyze_scale_factor = 0.02);
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 ALTER TABLE public.customers RESET (autovacuum_analyze_scale_factor);
 ALTER TABLE public.invoice_items RESET (autovacuum_analyze_scale_factor);
 ALTER TABLE public.invoices RESET (autovacuum_analyze_scale_factor);

@@ -31,6 +31,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE TABLE public.vip_offer_redemptions (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   seller_id        uuid NOT NULL REFERENCES public.sellers (id),
@@ -300,8 +303,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF (EXISTS (SELECT 1 FROM public.vip_offer_redemptions) OR EXISTS (SELECT 1 FROM public.campaigns WHERE (inclusion_rules ->> 'offer_all_vip')::boolean IS TRUE))

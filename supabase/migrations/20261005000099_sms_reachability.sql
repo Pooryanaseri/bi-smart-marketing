@@ -23,6 +23,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.customers
   ADD COLUMN sms_undeliverable_at timestamptz,
   ADD COLUMN sms_undeliverable_reason text CONSTRAINT customers_sms_undeliverable_reason_check
@@ -1285,8 +1288,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION app.submit_campaign_at(p_campaign_id uuid, p_as_of date)
  RETURNS jsonb
  LANGUAGE plpgsql

@@ -19,6 +19,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 -- 1. the night's full verification of each store's chain: readable by the owner (like the log), written only by
 --    checkpoint_audit_chain (app_definer, scoped by RLS to the seller of the claim)
 CREATE TABLE public.audit_chain_checkpoints (
@@ -119,8 +122,9 @@ AS $function$
   FROM checked
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION public.verify_audit_chain()
  RETURNS jsonb
  LANGUAGE sql

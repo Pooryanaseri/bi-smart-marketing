@@ -26,6 +26,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE TABLE public.report_snapshots (
   seller_id   uuid NOT NULL REFERENCES public.sellers (id),
   report      text NOT NULL CONSTRAINT report_snapshots_report_check
@@ -200,8 +203,9 @@ ALTER FUNCTION public.store_report_snapshots(date) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.store_report_snapshots(date) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.store_report_snapshots(date) TO app_worker;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.store_report_snapshots(date);
 DROP FUNCTION IF EXISTS public.product_discount_response_fast(date, integer);
 DROP FUNCTION IF EXISTS public.replenishment_report_fast(date);

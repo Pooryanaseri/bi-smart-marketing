@@ -35,6 +35,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema app: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA app TO app_definer;
+
 CREATE OR REPLACE FUNCTION app.monthly_price_rise(p_seller uuid, p_as_of date)
  RETURNS TABLE (pi numeric, periods integer, min_matched integer)
  LANGUAGE sql
@@ -577,8 +580,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA app FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION public.refresh_insights(p_as_of date)
  RETURNS jsonb
  LANGUAGE plpgsql

@@ -38,8 +38,18 @@ BEGIN
   END IF;
 END
 $$;
-ALTER ROLE app_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20;
-ALTER ROLE app_jobs    LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 5;
+-- Supabase runs migrations as «postgres», which is not a superuser and may not name the SUPERUSER attribute at all
+-- (not even NOSUPERUSER): it is set only by a superuser; a role made by anyone else is never a superuser (checked below).
+DO $$
+DECLARE v_su text := CASE WHEN (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN ' NOSUPERUSER' ELSE '' END;
+BEGIN
+  EXECUTE 'ALTER ROLE app_runtime LOGIN NOINHERIT' || v_su || ' NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20';
+  EXECUTE 'ALTER ROLE app_jobs    LOGIN NOINHERIT' || v_su || ' NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 5';
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('app_runtime', 'app_jobs') AND rolsuper) THEN
+    RAISE EXCEPTION 'app_runtime / app_jobs must not be superusers';
+  END IF;
+END
+$$;
 
 GRANT authenticated, app_public_actions TO app_runtime;
 GRANT app_worker TO app_jobs;

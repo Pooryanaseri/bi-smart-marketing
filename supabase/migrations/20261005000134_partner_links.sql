@@ -19,6 +19,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.gift_links
   ADD COLUMN partner_name text CONSTRAINT gift_links_partner_name_check CHECK (char_length(btrim(partner_name)) BETWEEN 2 AND 80),
   ADD COLUMN partner_phone text CONSTRAINT gift_links_partner_phone_check CHECK (partner_phone ~ '^\+989[0-9]{9}$'),
@@ -183,8 +186,9 @@ AS $function$
                 FROM (SELECT 1) one LEFT JOIN per p ON p.link_id IS NULL))
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.partner_payouts) AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN
     RAISE EXCEPTION 'partner payouts exist; rerun with --allow-data-loss to drop them';

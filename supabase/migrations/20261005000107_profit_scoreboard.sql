@@ -23,6 +23,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE TABLE public.action_kind_switches (
   seller_id   uuid NOT NULL REFERENCES public.sellers (id),
   kind        text NOT NULL CONSTRAINT action_kind_switches_kind_check CHECK (kind ~ '^[a-z][a-z_]{2,40}$'),
@@ -262,8 +265,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION public.execute_suggestions(p_as_of date, p_now timestamp with time zone DEFAULT now())
  RETURNS jsonb
  LANGUAGE plpgsql

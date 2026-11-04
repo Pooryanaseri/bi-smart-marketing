@@ -16,6 +16,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.analytics_settings ADD COLUMN monthly_fixed_costs numeric(14, 2)
   CONSTRAINT analytics_settings_monthly_fixed_costs_check CHECK (monthly_fixed_costs >= 0);
 DROP TRIGGER analytics_settings_audit ON public.analytics_settings;
@@ -87,8 +90,9 @@ $function$;
 REVOKE ALL ON FUNCTION public.daily_target(date, date, date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.daily_target(date, date, date) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.daily_target(date, date, date);
 DROP FUNCTION IF EXISTS public.set_fixed_costs(numeric);
 DROP TRIGGER analytics_settings_audit ON public.analytics_settings;

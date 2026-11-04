@@ -21,6 +21,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.campaigns DROP CONSTRAINT campaigns_objective_check;
 ALTER TABLE public.campaigns ADD CONSTRAINT campaigns_objective_check CHECK (objective = ANY (ARRAY['winback'::text, 'cross_sell'::text, 'clearance'::text,
   'retention'::text, 'onboarding'::text, 'replenishment'::text, 'cart_recovery'::text, 'inquiry_conversion'::text, 'new_arrivals'::text]));
@@ -399,8 +402,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.campaigns WHERE objective = 'new_arrivals') AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN

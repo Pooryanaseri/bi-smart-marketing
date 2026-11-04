@@ -26,6 +26,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE TABLE public.wholesale_settings (
   seller_id      uuid PRIMARY KEY REFERENCES public.sellers (id),
   min_margin_pct numeric(6, 2) NOT NULL DEFAULT 15 CONSTRAINT wholesale_settings_margin_check CHECK (min_margin_pct BETWEEN 0 AND 300),
@@ -201,8 +204,9 @@ $function$;
 REVOKE ALL ON FUNCTION public.wholesale_evidence(date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.wholesale_evidence(date) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.wholesale_evidence(date);
 DROP FUNCTION IF EXISTS public.wholesale_quote(jsonb);
 DROP FUNCTION IF EXISTS public.wholesale_price_list();

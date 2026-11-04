@@ -38,6 +38,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema app: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA app TO app_definer;
+
 -- The invoices whose points were reversed, as a jsonb object keyed by invoice id: `?` is a binary search, so a check
 -- per ledger row costs the same however the planner sizes the ledger (0090).
 CREATE OR REPLACE FUNCTION app.loyalty_reversed_invoices(p_seller uuid)
@@ -252,8 +255,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA app FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION public.accrue_loyalty(p_as_of date)
  RETURNS jsonb
  LANGUAGE plpgsql

@@ -22,6 +22,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.billing_plans
   ADD COLUMN guarantee_days smallint CONSTRAINT billing_plans_guarantee_days_check CHECK (guarantee_days BETWEEN 30 AND 365),
   ADD COLUMN guarantee_min_actions smallint NOT NULL DEFAULT 3 CONSTRAINT billing_plans_guarantee_min_actions_check CHECK (guarantee_min_actions BETWEEN 0 AND 50),
@@ -170,8 +173,9 @@ ALTER FUNCTION public.claim_guarantee() OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.claim_guarantee() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.claim_guarantee() TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.guarantee_claims) AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN
     RAISE EXCEPTION 'guarantee claims exist; rerun with --allow-data-loss to drop them';

@@ -15,6 +15,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE OR REPLACE FUNCTION public.week_drivers(p_as_of date)
  RETURNS jsonb
  LANGUAGE sql
@@ -59,6 +62,7 @@ ALTER FUNCTION public.week_drivers(date) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.week_drivers(date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.week_drivers(date) TO authenticated, app_worker;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.week_drivers(date);

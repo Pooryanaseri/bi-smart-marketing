@@ -20,6 +20,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 -- referral rewards: always credit (a points reward becomes its toman value at the store's point value)
 UPDATE public.referral_programs r SET referrer_reward = r.referrer_reward * coalesce(lp.point_value_toman, 100), referrer_reward_type = 'wallet'
   FROM (SELECT s.id, l.point_value_toman FROM public.sellers s LEFT JOIN public.loyalty_programs l ON l.seller_id = s.id) lp
@@ -112,8 +115,9 @@ AS $function$
   END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.convert_loyalty_points(date);
 
 CREATE OR REPLACE FUNCTION app.wallet_credit_message(p_store text, p_amount numeric, p_days integer)

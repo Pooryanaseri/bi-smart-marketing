@@ -20,6 +20,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.smart_suggestions DROP CONSTRAINT smart_suggestions_suggestion_type_check;
 ALTER TABLE public.smart_suggestions ADD CONSTRAINT smart_suggestions_suggestion_type_check CHECK ((suggestion_type = ANY (ARRAY['winback'::text, 'reactivation'::text, 'vip_care'::text, 'welcome'::text, 'cross_sell'::text, 'dead_stock_clearance'::text, 'restock_alert'::text, 'no_action'::text, 'loyalty_upgrade'::text, 'referral_invite'::text, 'second_purchase'::text, 'replenishment'::text, 'abandoned_cart'::text, 'back_in_stock'::text, 'inquiry_followup'::text, 'inquiry_offer'::text, 'birthday'::text])));
 
@@ -247,8 +250,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.smart_suggestions WHERE suggestion_type = 'birthday') THEN
     IF coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN

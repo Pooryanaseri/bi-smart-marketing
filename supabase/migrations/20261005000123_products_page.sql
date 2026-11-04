@@ -16,6 +16,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE OR REPLACE FUNCTION public.product_list(p_q text DEFAULT NULL, p_include_inactive boolean DEFAULT false)
  RETURNS TABLE (id uuid, sku text, name text, category text, sale_price numeric, cost_price numeric, is_active boolean,
                 on_hand integer, sold_30d integer, last_sold_at timestamptz, reorder_point integer, target_stock integer)
@@ -113,7 +116,8 @@ ALTER FUNCTION public.product_save(uuid, jsonb) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.product_save(uuid, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.product_save(uuid, jsonb) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.product_save(uuid, jsonb);
 DROP FUNCTION IF EXISTS public.product_list(text, boolean);

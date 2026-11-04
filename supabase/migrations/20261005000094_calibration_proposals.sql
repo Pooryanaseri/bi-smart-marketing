@@ -25,6 +25,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE TABLE public.calibration_proposals (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   seller_id        uuid NOT NULL REFERENCES public.sellers (id),
@@ -217,8 +220,9 @@ ALTER FUNCTION public.decide_calibration(uuid, boolean, text) OWNER TO app_defin
 REVOKE ALL ON FUNCTION public.decide_calibration(uuid, boolean, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.decide_calibration(uuid, boolean, text) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.decide_calibration(uuid, boolean, text);
 DROP FUNCTION IF EXISTS public.generate_calibration_proposals(date);
 DROP TABLE IF EXISTS public.calibration_proposals;

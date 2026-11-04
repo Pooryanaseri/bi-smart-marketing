@@ -24,6 +24,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema app: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA app TO app_definer;
+
 CREATE TABLE public.sms_credit_checks (
   id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   provider     text NOT NULL CHECK (provider ~ '^[a-z][a-z0-9_-]{1,30}$'),
@@ -241,8 +244,9 @@ AS $function$
                           WHERE status = 'failed' AND job <> '_worker' AND finished_at > now() - interval '24 hours'), '[]'::jsonb));
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA app FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION public.scheduler_heartbeat()
  RETURNS jsonb
  LANGUAGE sql

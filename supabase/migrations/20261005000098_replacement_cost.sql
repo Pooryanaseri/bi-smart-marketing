@@ -25,6 +25,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.products
   ADD COLUMN replacement_cost numeric(14,2) CONSTRAINT products_replacement_cost_check CHECK (replacement_cost >= 0),
   ADD COLUMN replacement_cost_at date,
@@ -1355,8 +1358,9 @@ AS $function$
   ORDER BY (st.significant AND pb.is_active AND coalesce(sk.on_hand, 0) > 0) DESC, 27 DESC, st.p_value, pa.sku, pb.sku
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION app.submit_campaign_at(p_campaign_id uuid, p_as_of date)
  RETURNS jsonb
  LANGUAGE plpgsql

@@ -45,6 +45,12 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
+-- app_definer owns functions in schema app: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA app TO app_definer;
+
 ALTER TABLE public.customers ADD COLUMN cash_only boolean NOT NULL DEFAULT false;
 COMMENT ON COLUMN public.customers.cash_only IS 'no sale on account by staff: credit costs more than the customer''s profit, or a cheque bounced (0112)';
 ALTER TABLE public.products ADD COLUMN reorder_paused boolean NOT NULL DEFAULT false;
@@ -774,8 +780,11 @@ $function$;
 REVOKE ALL ON FUNCTION public.insight_cycle(integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.insight_cycle(integer) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA app FROM app_definer;
 
+REVOKE CREATE ON SCHEMA public FROM app_definer;
+
+-- +migrate Down
 CREATE OR REPLACE FUNCTION public.pending_decisions_summary()
  RETURNS jsonb
  LANGUAGE sql

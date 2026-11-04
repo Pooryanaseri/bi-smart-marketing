@@ -22,6 +22,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema app: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA app TO app_definer;
+
 ALTER TABLE public.acc_settings ADD COLUMN books_started_on date;
 UPDATE public.acc_settings s SET books_started_on = coalesce(
   (SELECT min(e.entry_date) FROM public.acc_entries e WHERE e.seller_id = s.seller_id), (now() AT TIME ZONE 'Asia/Tehran')::date);
@@ -264,8 +267,9 @@ GRANT EXECUTE ON FUNCTION app.acc_system_posting(), app.acc_gateway_account(uuid
 GRANT EXECUTE ON FUNCTION app.acc_sync_invoice_trigger() TO app_definer, authenticated, app_worker;
 GRANT EXECUTE ON FUNCTION public.acc_imported_summary(), public.acc_retry_imported() TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA app FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.acc_invoice_postings) AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN

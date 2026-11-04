@@ -25,6 +25,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 -- 1. the owner's answers
 CREATE TABLE public.business_profiles (
   seller_id       uuid PRIMARY KEY REFERENCES public.sellers (id),
@@ -198,8 +201,9 @@ $function$;
 GRANT EXECUTE ON FUNCTION app.suggestion_message(text, integer, text, text) TO app_definer;
 COMMENT ON FUNCTION app.suggestion_message(text, integer, text, text) IS 'message wording for the store''s kind (0093); app.suggestion_message_base for every other store';
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS app.suggestion_message(text, integer, text, text);
 ALTER FUNCTION app.suggestion_message_base(text, integer, text, text) RENAME TO suggestion_message;
 DROP FUNCTION IF EXISTS public.apply_business_profile(jsonb, boolean);

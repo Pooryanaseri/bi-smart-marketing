@@ -30,6 +30,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 -- goals for 1, 3, 6 or 12 Jalali months, each starting with the month that contains the analysis date
 ALTER TABLE public.profit_goals ADD COLUMN horizon_months smallint NOT NULL DEFAULT 1
   CONSTRAINT profit_goals_horizon_check CHECK (horizon_months IN (1, 3, 6, 12));
@@ -366,8 +369,12 @@ $function$;
 REVOKE ALL ON FUNCTION public.goal_plan(date, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.goal_plan(date, jsonb) TO authenticated;
 
+REVOKE CREATE ON SCHEMA public FROM app_definer;
+
 -- +migrate Down
 
+-- app_definer owns functions in schema public again: CREATE while ownership moves, revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;   -- ownership moves back to app_definer (see Up)
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.profit_goals WHERE horizon_months <> 1) AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN
     RAISE EXCEPTION '3/6/12-month goals exist; rerun with --allow-data-loss to drop them';
@@ -561,3 +568,5 @@ ALTER TABLE public.profit_goals ADD CONSTRAINT profit_goals_month_check CHECK (m
 ALTER TABLE public.profit_goals DROP CONSTRAINT profit_goals_period_unique;
 ALTER TABLE public.profit_goals ADD CONSTRAINT profit_goals_month_unique UNIQUE (seller_id, month_start);
 ALTER TABLE public.profit_goals DROP COLUMN horizon_months;
+
+REVOKE CREATE ON SCHEMA public FROM app_definer;

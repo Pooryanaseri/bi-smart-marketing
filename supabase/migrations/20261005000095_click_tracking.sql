@@ -21,6 +21,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 -- 1. a short random code: 10 characters of [0-9A-Za-z] from the random bytes of a v4 uuid (version and variant
 --    bytes skipped)
 CREATE OR REPLACE FUNCTION app.random_code10()
@@ -101,8 +104,9 @@ ALTER FUNCTION public.store_click_url() OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.store_click_url() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.store_click_url() TO app_worker;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.store_click_url();
 DROP FUNCTION IF EXISTS public.message_link_codes(uuid[]);
 DROP FUNCTION IF EXISTS public.record_click(text, timestamptz, boolean);

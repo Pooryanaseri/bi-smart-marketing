@@ -27,6 +27,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.customers
   ADD COLUMN bale_link_code text NOT NULL DEFAULT app.random_code10(),
   ADD COLUMN bale_chat_id text CONSTRAINT customers_bale_chat_id_check CHECK (bale_chat_id ~ '^-?[0-9]{1,20}$'),
@@ -133,8 +136,9 @@ ALTER FUNCTION public.message_bale_targets(uuid[]) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.message_bale_targets(uuid[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.message_bale_targets(uuid[]) TO app_worker;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.message_bale_targets(uuid[]);
 DROP FUNCTION IF EXISTS public.bale_unlink(text);
 DROP FUNCTION IF EXISTS public.bale_link(text, text);

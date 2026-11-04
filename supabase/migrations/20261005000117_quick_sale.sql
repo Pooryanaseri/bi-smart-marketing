@@ -16,6 +16,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 -- app_definer may already insert products (earlier column grants); nothing to grant here
 
 CREATE OR REPLACE FUNCTION public.quick_product(p_name text, p_sale_price numeric, p_cost_price numeric, p_stock integer, p_key text)
@@ -110,7 +113,8 @@ ALTER FUNCTION public.quick_sale(jsonb) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.quick_sale(jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.quick_sale(jsonb) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.quick_sale(jsonb);
 DROP FUNCTION IF EXISTS public.quick_product(text, numeric, numeric, integer, text);

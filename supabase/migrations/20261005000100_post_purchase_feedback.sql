@@ -25,6 +25,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.messaging_settings
   ADD COLUMN feedback_enabled boolean NOT NULL DEFAULT false,
   ADD COLUMN feedback_after_days smallint NOT NULL DEFAULT 3 CONSTRAINT messaging_settings_feedback_after_days_check CHECK (feedback_after_days BETWEEN 1 AND 14);
@@ -327,8 +330,9 @@ AS $function$
   END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 CREATE OR REPLACE FUNCTION app.suggestion_message_base(p_type text, p_step integer, p_store text, p_product text DEFAULT NULL::text)
  RETURNS text
  LANGUAGE sql

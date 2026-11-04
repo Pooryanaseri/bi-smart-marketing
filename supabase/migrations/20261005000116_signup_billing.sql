@@ -24,6 +24,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE OR REPLACE FUNCTION app.trial_length() RETURNS interval LANGUAGE sql IMMUTABLE SET search_path TO '' AS $function$ SELECT interval '14 days' $function$;
 CREATE OR REPLACE FUNCTION app.billing_grace() RETURNS interval LANGUAGE sql IMMUTABLE SET search_path TO '' AS $function$ SELECT interval '7 days' $function$;
 
@@ -314,8 +317,9 @@ $function$;
 REVOKE ALL ON FUNCTION public.billing_confirm(text, text, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.billing_confirm(text, text, boolean) TO app_public_actions;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF (EXISTS (SELECT 1 FROM public.billing_payments) OR EXISTS (SELECT 1 FROM public.subscriptions) OR EXISTS (SELECT 1 FROM public.local_signups))

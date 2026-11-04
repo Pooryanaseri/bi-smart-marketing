@@ -35,7 +35,7 @@ async function setup({ enabled = true } = {}) {
 }
 const queue = (asOf = '2026-10-01') => asWorker(async () => (await q1('SELECT public.queue_feedback_requests($1::date) AS n', [asOf])).n);
 const claim = () => asWorker(async () => (await db.query('SELECT * FROM public.claim_feedback_batch(50, $1::timestamptz)', [NOW])).rows);
-const report = (id, ok = true) => asWorker(async () => (await q1("SELECT public.report_feedback_send($1, $2, 'test', 'p-1', NULL, $3::timestamptz) AS s", [id, ok, NOW])).s);
+const report = (id, ok = true, at = NOW) => asWorker(async () => (await q1("SELECT public.report_feedback_send($1, $2, 'test', 'p-1', NULL, $3::timestamptz) AS s", [id, ok, at])).s);
 
 test('queued only when the store turned it on, once per purchase, only for a consenting customer', async () => {
   await asClaims(db, ownerOf(A), async () => {
@@ -61,7 +61,8 @@ test('sent with the store\'s name, answered once on the page by its code; the pa
     assert.match(mine.message, /پوشاک نگارین/);
     assert.match(mine.message, /چقدر راضی/);
     assert.doesNotMatch(mine.message, /[0-9۰-۹]|فقط|مهلت/, 'no number, no deadline (GR-05)');
-    assert.equal(await report(mine.request_id), 'sent');
+    // sent just now: the page is open for 30 days from the send, judged by the real clock
+    assert.equal(await report(mine.request_id, true, new Date().toISOString()), 'sent');
     const page = (await pub('SELECT public.feedback_page($1) AS p', [mine.code])).p;
     assert.deepEqual([page.answered, page.open], [false, true]);
     assert.equal((await pub("SELECT public.submit_feedback($1, 2, '  دیر رسید  ') AS s", [mine.code])).s, 'saved');

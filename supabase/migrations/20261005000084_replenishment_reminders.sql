@@ -27,6 +27,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 -- the owner's replenishment cycle of a product: NULL = learn it from sales, 0 = never remind, else days
 ALTER TABLE public.products ADD COLUMN replenish_days smallint CHECK (replenish_days BETWEEN 0 AND 365);
 -- writers had table-wide INSERT / UPDATE, which would include the new column: they keep every other column, and only
@@ -775,8 +778,9 @@ BEGIN
 END
 $function$;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF (EXISTS (SELECT 1 FROM public.smart_suggestions WHERE suggestion_type = 'replenishment')

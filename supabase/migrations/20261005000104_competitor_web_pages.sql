@@ -24,6 +24,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.competitor_connectors DROP CONSTRAINT competitor_connectors_adapter_check;
 ALTER TABLE public.competitor_connectors ADD CONSTRAINT competitor_connectors_adapter_check CHECK (adapter = ANY (ARRAY['fixture'::text, 'http_json'::text, 'web_page'::text]));
 ALTER TABLE public.competitor_connectors DROP CONSTRAINT competitor_connectors_configured;
@@ -181,8 +184,9 @@ ALTER FUNCTION public.add_competitor_site(text, text, text) OWNER TO app_definer
 REVOKE ALL ON FUNCTION public.add_competitor_site(text, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.add_competitor_site(text, text, text) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.competitor_connectors WHERE adapter = 'web_page') THEN
     IF coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN

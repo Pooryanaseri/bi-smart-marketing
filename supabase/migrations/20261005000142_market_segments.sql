@@ -26,6 +26,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.analytics_settings
   ADD COLUMN wholesale_min_units numeric(10, 2) CONSTRAINT analytics_settings_wholesale_min_units_check CHECK (wholesale_min_units > 0),
   ADD COLUMN tourist_max_span_days smallint NOT NULL DEFAULT 7 CONSTRAINT analytics_settings_tourist_span_check CHECK (tourist_max_span_days BETWEEN 1 AND 30),
@@ -167,8 +170,9 @@ ALTER FUNCTION public.refresh_market_segments(date) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.refresh_market_segments(date) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.refresh_market_segments(date) TO app_worker;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.refresh_market_segments(date);
 DROP FUNCTION IF EXISTS public.market_segments(date);
 DROP TABLE IF EXISTS public.customer_market_segments;

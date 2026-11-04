@@ -21,6 +21,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.billing_payments DROP CONSTRAINT billing_payments_months_check;
 ALTER TABLE public.billing_payments ADD CONSTRAINT billing_payments_months_check CHECK (months IN (1, 3, 6, 12));
 ALTER TABLE public.billing_payments
@@ -285,8 +288,12 @@ REVOKE ALL ON FUNCTION public.operator_billing_state(), public.operator_set_plan
 GRANT EXECUTE ON FUNCTION public.operator_billing_state(), public.operator_set_plan(text, text, bigint, boolean),
   public.operator_set_duration(integer, numeric, boolean), public.operator_save_coupon(text, numeric, integer, timestamptz, integer[], boolean, text) TO authenticated;
 
+REVOKE CREATE ON SCHEMA public FROM app_definer;
+
 -- +migrate Down
 
+-- app_definer owns functions in schema public again: CREATE while ownership moves, revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;   -- ownership moves back to app_definer (see Up)
 DO $$
 BEGIN
   IF (EXISTS (SELECT 1 FROM public.billing_payments WHERE months = 6 OR coupon_code IS NOT NULL OR duration_discount_pct > 0)
@@ -365,3 +372,5 @@ ALTER TABLE public.billing_payments DROP COLUMN IF EXISTS coupon_percent, DROP C
   DROP COLUMN IF EXISTS duration_discount_pct, DROP COLUMN IF EXISTS list_amount_rial;
 ALTER TABLE public.billing_payments DROP CONSTRAINT billing_payments_months_check;
 ALTER TABLE public.billing_payments ADD CONSTRAINT billing_payments_months_check CHECK (months IN (1, 3, 12));
+
+REVOKE CREATE ON SCHEMA public FROM app_definer;

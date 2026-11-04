@@ -24,6 +24,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE OR REPLACE FUNCTION public.credit_cost(p_as_of date, p_monthly_rate numeric DEFAULT NULL)
  RETURNS TABLE (customer_id uuid, customer_name text, phone text, receivable numeric, receivable_age_days numeric, receivable_value_lost numeric,
                 open_cheques integer, open_cheques_amount numeric, cheque_wait_days numeric, cheque_value_lost numeric, bounced_cheques integer,
@@ -125,6 +128,7 @@ ALTER FUNCTION public.credit_cost(date, numeric) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.credit_cost(date, numeric) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.credit_cost(date, numeric) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.credit_cost(date, numeric);

@@ -27,6 +27,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema app: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA app TO app_definer;
+
 CREATE FUNCTION app.acc_assert_open(p_seller uuid, p_date date) RETURNS void LANGUAGE plpgsql STABLE SET search_path = '' AS $$
 DECLARE v_lock date;
 BEGIN
@@ -703,8 +706,9 @@ GRANT EXECUTE ON FUNCTION app.acc_assert_open(uuid, date), app.acc_stock_value(u
 GRANT EXECUTE ON FUNCTION app.acc_guard_cost() TO app_definer, authenticated;
 GRANT EXECUTE ON FUNCTION public.acc_stock_value(), public.acc_reconcile_stock(text), public.acc_void_cheque(uuid, text) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA app FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.acc_cheques WHERE status = 'void') AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN

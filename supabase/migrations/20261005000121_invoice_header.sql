@@ -12,6 +12,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.seller_tax_profiles
   ADD COLUMN address text CONSTRAINT seller_tax_profiles_address_check CHECK (length(address) <= 300),
   ADD COLUMN postal_code text CONSTRAINT seller_tax_profiles_postal_code_check CHECK (postal_code ~ '^[0-9]{10}$'),
@@ -53,8 +56,9 @@ GRANT SELECT ON public.sellers TO app_definer;
 REVOKE ALL ON FUNCTION public.set_invoice_header(text, text, text), public.invoice_header() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_invoice_header(text, text, text), public.invoice_header() TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.seller_tax_profiles WHERE address IS NOT NULL OR postal_code IS NOT NULL OR phone IS NOT NULL)

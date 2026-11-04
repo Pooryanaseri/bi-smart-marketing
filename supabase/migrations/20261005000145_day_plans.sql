@@ -16,6 +16,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE TABLE public.day_plans (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   seller_id   uuid NOT NULL REFERENCES public.sellers (id),
@@ -69,8 +72,9 @@ ALTER FUNCTION public.record_day_plan(date, numeric, numeric, jsonb) OWNER TO ap
 REVOKE ALL ON FUNCTION public.record_day_plan(date, numeric, numeric, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.record_day_plan(date, numeric, numeric, jsonb) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.day_plans) AND coalesce(current_setting('migrate.allow_data_loss', true), '') <> 'on' THEN
     RAISE EXCEPTION 'day plans exist; rerun with --allow-data-loss to drop them';

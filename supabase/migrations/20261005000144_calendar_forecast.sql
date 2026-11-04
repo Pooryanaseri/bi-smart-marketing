@@ -27,6 +27,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.sales_forecasts DROP CONSTRAINT sales_forecasts_method_check;
 ALTER TABLE public.sales_forecasts ADD CONSTRAINT sales_forecasts_method_check
   CHECK (method = ANY (ARRAY['moving_average'::text, 'holt_damped'::text, 'seasonal_ratio'::text, 'calendar_holt'::text]));
@@ -140,8 +143,9 @@ ALTER FUNCTION public.store_reorder_points(jsonb) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.store_reorder_points(jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.store_reorder_points(jsonb) TO app_worker;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$ BEGIN
   IF (EXISTS (SELECT 1 FROM public.sales_forecasts WHERE method = 'calendar_holt')
       OR EXISTS (SELECT 1 FROM public.sales_forecast_backtests WHERE method = 'calendar_holt'))

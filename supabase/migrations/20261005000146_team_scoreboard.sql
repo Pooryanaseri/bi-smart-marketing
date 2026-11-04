@@ -17,6 +17,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.seller_members ADD COLUMN display_name text
   CONSTRAINT seller_members_display_name_check CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 40);
 -- the name is a label, not a permission, and personal: kept out of the membership audit (which logs no PII)
@@ -83,8 +86,9 @@ $function$;
 REVOKE ALL ON FUNCTION public.team_scoreboard(date, date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.team_scoreboard(date, date) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DROP FUNCTION IF EXISTS public.team_scoreboard(date, date);
 DROP FUNCTION IF EXISTS public.set_member_display_name(uuid, text);
 DROP POLICY IF EXISTS seller_members_definer_name ON public.seller_members;

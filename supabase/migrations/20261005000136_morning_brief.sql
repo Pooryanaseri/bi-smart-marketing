@@ -17,6 +17,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 ALTER TABLE public.messaging_settings
   ADD COLUMN owner_brief_enabled boolean NOT NULL DEFAULT false,
   ADD COLUMN owner_bale_code text NOT NULL DEFAULT app.random_code10(),
@@ -136,8 +139,12 @@ ALTER FUNCTION public.claim_owner_digest(date) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.claim_owner_digest(date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_owner_digest(date) TO app_worker;
 
+REVOKE CREATE ON SCHEMA public FROM app_definer;
+
 -- +migrate Down
 
+-- app_definer owns functions in schema public again: CREATE while ownership moves, revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;   -- ownership moves back to app_definer (see Up)
 DROP FUNCTION public.claim_owner_digest(date);
 REVOKE EXECUTE ON FUNCTION public.call_list(date, integer) FROM app_definer;
 CREATE FUNCTION public.claim_owner_digest(p_day date)
@@ -231,3 +238,5 @@ ALTER TABLE public.messaging_settings DROP CONSTRAINT messaging_settings_owner_n
 DROP INDEX IF EXISTS public.uq_messaging_settings_owner_bale_code;
 ALTER TABLE public.messaging_settings DROP COLUMN IF EXISTS owner_bale_linked_at, DROP COLUMN IF EXISTS owner_bale_chat_id,
   DROP COLUMN IF EXISTS owner_bale_code, DROP COLUMN IF EXISTS owner_brief_enabled;
+
+REVOKE CREATE ON SCHEMA public FROM app_definer;

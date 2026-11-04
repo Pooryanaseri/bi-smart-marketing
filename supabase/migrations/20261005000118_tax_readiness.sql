@@ -19,6 +19,9 @@
 
 -- +migrate Up
 
+-- app_definer owns functions in schema public: it needs CREATE on the schema while ownership moves (not a superuser on Supabase); revoked at the end
+GRANT CREATE ON SCHEMA public TO app_definer;
+
 CREATE TABLE public.seller_tax_profiles (
   seller_id      uuid PRIMARY KEY REFERENCES public.sellers (id),
   economic_code  text CHECK (economic_code ~ '^[0-9]{11,14}$'),
@@ -141,8 +144,9 @@ REVOKE ALL ON FUNCTION public.set_tax_profile(jsonb), public.set_product_tax(uui
 GRANT EXECUTE ON FUNCTION public.set_tax_profile(jsonb), public.set_product_tax(uuid, text, numeric), public.set_customer_tax_id(uuid, text),
   public.tax_invoice_lines(date, date) TO authenticated;
 
--- +migrate Down
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 
+-- +migrate Down
 DO $$
 BEGIN
   IF (EXISTS (SELECT 1 FROM public.seller_tax_profiles) OR EXISTS (SELECT 1 FROM public.products WHERE tax_sstid IS NOT NULL OR vat_rate IS NOT NULL)

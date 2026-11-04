@@ -31,10 +31,19 @@
    - **ورود:** Authentication → Sign In / Providers → Email را روشن کنید و ثبت‌نام آزاد را خاموش کنید.
    - **قالب ایمیل:** در قالب «Magic Link»، به‌جای پیوند، کد `{{ .Token }}` را بگذارید.
    - **قلاب:** Authentication → Hooks → Custom Access Token → `public.custom_access_token_hook`.
-2. **مایگریشن‌ها (بدون ابزار روی رایانه)**
+2. **ساختار پایگاه داده: یکی از دو راه**
+   - **یک فایل (ساده‌تر):** `npm run db:schema-file` فایل `supabase-schema.sql` را می‌سازد: بخش Up همه مایگریشن‌ها به ترتیب، هر کدام در تراکنش خودش، و ثبت نسخه‌ها در `app_meta.schema_migrations`. یک بار روی پروژه خالی، با رشته اتصال مستقیم (درگاه 5432، کاربر postgres) اجرا کنید:
+
+     ```bash
+     psql "postgresql://postgres:<رمز>@db.<شناسه پروژه>.supabase.co:5432/postgres" -v ON_ERROR_STOP=1 -f supabase-schema.sql
+     ```
+
+     فایل ۳٫۵ مگابایت است؛ psql مطمئن‌تر از SQL Editor است. اجرای دوباره با «already applied» می‌ایستد و چیزی را خراب نمی‌کند؛ اگر وسط کار قطع شد، ادامه را با `npm run migrate` (همان رشته اتصال در `DATABASE_URL`) بدهید: فقط مایگریشن‌های اعمال‌نشده اجرا می‌شوند. نسخه‌های بعدی هم با همان `npm run migrate`.
+   - **workflow گیت‌هاب (بدون ابزار روی رایانه):**
    - در GitHub → Settings → Environments یک محیط به نام `production` بسازید و یک تأییدکننده برایش بگذارید.
    - راز `MIGRATE_DATABASE_URL` را بگذارید: رشته اتصال مستقیم Supabase با کاربر postgres.
    - Actions → **migrate** → Run workflow. همه مایگریشن‌ها اجرا می‌شوند و بعد ممیزی RLS انجام می‌شود.
+   - کاربر postgres در Supabase superuser نیست؛ مایگریشن‌ها برای همین نوشته شده‌اند (اجازه موقت CREATE برای تغییر مالک توابع، بدون ویژگی SUPERUSER در ALTER ROLE) و روی پایگاه شبیه آن (کاربر غیر superuser با CREATEROLE و BYPASSRLS) بالا و پایین و دوباره بالا آزموده شده‌اند.
    - **رمز دو کاربر کم‌دسترسی:** در Supabase SQL Editor این دو دستور را اجرا کنید:
 
      ```sql

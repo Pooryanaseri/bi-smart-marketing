@@ -38,3 +38,10 @@ test('a demo token is accepted only while the demo login is on', () => {
   assert.equal(verifyAccessToken(t, { jwtSecret: secret, issuer: 'local-auth', allowDemoIssuer: true })?.seller_id, A);
   assert.equal(verifyAccessToken(t, { jwtSecret: 'y'.repeat(40), allowDemoIssuer: true }), null, 'another secret: refused');
 });
+
+test('the access code is compared forgivingly: quotes, spaces, Persian digits, case', async () => {
+  const { normalizeCode } = await import('../src/lib/demo-code.mjs');
+  const panel = normalizeCode('"Namayesh1405" ');
+  for (const typed of ['namayesh1405', ' NAMAYESH۱۴۰۵', '«namayesh1405»', 'namayesh١٤٠٥']) assert.equal(normalizeCode(typed), panel, typed);
+  assert.notEqual(normalizeCode('namayesh1406'), panel);
+});

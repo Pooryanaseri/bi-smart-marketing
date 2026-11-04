@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { cookieOptions, demoLoginEnabled, SESSION_COOKIE, signDemoJwt } from '@/lib/auth';
 import { withPublicActions } from '@/lib/db';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
-import { toLatinDigits } from '@/lib/digits.mjs';
+import { normalizeCode } from '@/lib/demo-code.mjs';
 
 // «ورود نمایشی» (0156): for presenting the app. On only while the operator sets DEMO_ACCESS_CODE; the visitor types
 // that code and picks a sample user; the claims come from the database (public.demo_login_claims), which gives them
@@ -26,8 +26,8 @@ export async function POST(req: NextRequest) {
   if (t && now - t.since < WINDOW_MS && t.n >= MAX_TRIES) return back('rate');
 
   const form = await req.formData();
-  const code = toLatinDigits(String(form.get('code') ?? '')).trim();
-  if (!sameCode(code, process.env.DEMO_ACCESS_CODE!.trim())) {
+  const code = normalizeCode(String(form.get('code') ?? ''));
+  if (!sameCode(code, normalizeCode(process.env.DEMO_ACCESS_CODE!))) {
     tries.set(ip, t && now - t.since < WINDOW_MS ? { n: t.n + 1, since: t.since } : { n: 1, since: now });
     return back('code');
   }

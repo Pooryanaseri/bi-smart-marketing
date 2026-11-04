@@ -18,7 +18,7 @@ function devLoginEnabled() {
  * Supabase's email login, or the sample users in development), signing up when it is open, and the free scan.
  */
 const DEMO_STATE: Record<string, string> = {
-  code: 'رمز ورود نمایشی درست نیست.',
+  code: 'رمز ورود نمایشی درست نیست. همان مقدار DEMO_ACCESS_CODE در Vercel را بنویسید (زبان صفحه‌کلید را هم ببینید)؛ اگر تازه عوضش کرده‌اید، Redeploy لازم است.',
   rate: 'تلاش‌ها زیاد بود؛ ده دقیقه دیگر دوباره امتحان کنید.',
   nodata: 'فروشگاه نمونه هنوز ساخته نشده است. یک بار «npm run demo:setup» را اجرا کنید (docs/deploy.md).',
   db: 'اپ به پایگاه داده وصل نشد. RUNTIME_DATABASE_URL را بررسی کنید: کاربر app_runtime با رمزی که در Supabase برایش گذاشته‌اید (docs/deploy.md).',
@@ -58,7 +58,7 @@ export function DemoLogin({ state }: { state?: string }) {
       <span className="muted">فروشگاه نمونه «پوشاک نگارین» با داده آماده؛ بدون پیامک و ایمیل.</span>
       {state && DEMO_STATE[state] && <p className="notice danger-notice" role="alert" style={{ margin: 0 }}>{DEMO_STATE[state]}</p>}
       <label style={{ display: 'grid', gap: 4 }}>رمز ورود نمایشی
-        <input name="code" type="password" autoComplete="off" required dir="ltr" />
+        <input name="code" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} required dir="ltr" />
       </label>
       <div className="inline-form">
         <button type="submit" name="account" value="negarin-owner" className="btn btn-primary">ورود به‌عنوان مالک</button>

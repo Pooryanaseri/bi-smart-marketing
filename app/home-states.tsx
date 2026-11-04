@@ -21,7 +21,22 @@ const DEMO_STATE: Record<string, string> = {
   code: 'رمز ورود نمایشی درست نیست. همان مقدار DEMO_ACCESS_CODE در Vercel را بنویسید (زبان صفحه‌کلید را هم ببینید)؛ اگر تازه عوضش کرده‌اید، Redeploy لازم است.',
   rate: 'تلاش‌ها زیاد بود؛ ده دقیقه دیگر دوباره امتحان کنید.',
   nodata: 'فروشگاه نمونه هنوز ساخته نشده است. یک بار «npm run demo:setup» را اجرا کنید (docs/deploy.md).',
-  db: 'اپ به پایگاه داده وصل نشد. RUNTIME_DATABASE_URL را بررسی کنید: کاربر app_runtime با رمزی که در Supabase برایش گذاشته‌اید (docs/deploy.md).',
+  db: 'اپ به پایگاه داده وصل نشد.',
+};
+
+/** Why the database refused (src/lib/db-errors.mjs), as the one thing to change; never the raw message. */
+const DB_WHY: Record<string, string> = {
+  unset: 'RUNTIME_DATABASE_URL در Vercel تنظیم نشده (یا بعد از افزودنش Redeploy نشده است).',
+  privileged: 'RUNTIME_DATABASE_URL با کاربر postgres است. اپ فقط با کاربر app_runtime کار می‌کند: در رشته، نام کاربر را app_runtime.<شناسه پروژه> بگذارید.',
+  password: 'رمز درست نیست. در Supabase → SQL Editor اجرا کنید: ALTER ROLE app_runtime PASSWORD \'…\'; و همان رمز را در RUNTIME_DATABASE_URL بگذارید. اگر رمز نویسه‌هایی مثل @ # / ? % دارد، رمزی فقط از حروف و عدد بسازید.',
+  pooler_user: 'نام کاربر در رشته pooler باید به شکل app_runtime.<شناسه پروژه> باشد (همان شناسه‌ای که در postgres.<شناسه> هست).',
+  role: 'کاربر app_runtime در این پایگاه داده نیست: ساختار پایگاه داده (supabase-schema.sql) را اجرا کنید.',
+  url: 'RUNTIME_DATABASE_URL درست نوشته نشده. اگر رمز نویسه‌هایی مثل @ # / ? % دارد، رمزی فقط از حروف و عدد بسازید.',
+  ssl: 'اتصال امن (SSL) برقرار نشد. اگر در رشته ?sslmode=require هست، آن را بردارید؛ یا گواهی Supabase (Database → SSL Configuration → Download certificate) را در متغیر DB_SSL_CA بگذارید.',
+  host: 'نشانی میزبان در RUNTIME_DATABASE_URL پیدا نشد. رشته را دوباره از Supabase → Connect → Session pooler کپی کنید. اگر رمز نویسه‌هایی مثل @ # / ? % دارد، رشته را خراب می‌کند: رمزی فقط از حروف و عدد بسازید.',
+  unreachable: 'پایگاه داده جواب نداد. رشته Session pooler (درگاه 5432) را به‌کار ببرید و ببینید پروژه Supabase متوقف (Paused) نباشد.',
+  busy: 'اتصال‌های پایگاه داده پر است؛ چند دقیقه دیگر دوباره امتحان کنید.',
+  other: 'جزئیات خطا در Vercel → Deployments → Logs است (خطی که با «demo login:» شروع می‌شود).',
 };
 
 /**
@@ -50,13 +65,17 @@ function SetupChecklist() {
 }
 
 /** «ورود نمایشی» (0156): the operator's access code and one tap, into the sample store; shown only while it is on. */
-export function DemoLogin({ state }: { state?: string }) {
+export function DemoLogin({ state, why }: { state?: string; why?: string }) {
   if (!demoLoginEnabled()) return null;
   return (
     <form action="/api/demo-login" method="post" className="demo-login" style={{ display: 'grid', gap: 10 }}>
       <strong>ورود سریع به نسخه نمایشی</strong>
       <span className="muted">فروشگاه نمونه «پوشاک نگارین» با داده آماده؛ بدون پیامک و ایمیل{demoOpen() ? '، بدون رمز' : ''}.</span>
-      {state && DEMO_STATE[state] && <p className="notice danger-notice" role="alert" style={{ margin: 0 }}>{DEMO_STATE[state]}</p>}
+      {state && DEMO_STATE[state] && (
+        <p className="notice danger-notice" role="alert" style={{ margin: 0 }}>
+          {DEMO_STATE[state]}{state === 'db' && <> {DB_WHY[why ?? ''] ?? DB_WHY.other}</>}
+        </p>
+      )}
       {!demoOpen() && (
         <label style={{ display: 'grid', gap: 4 }}>رمز ورود نمایشی
           <input name="code" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} required dir="ltr" />
@@ -70,7 +89,7 @@ export function DemoLogin({ state }: { state?: string }) {
   );
 }
 
-export function SignedOut({ demo }: { demo?: string } = {}) {
+export function SignedOut({ demo, why }: { demo?: string; why?: string } = {}) {
   const local = process.env.AUTH_PROVIDER === 'local';
   const supabase = !local && Boolean(authConfigFromEnv());
   const dev = devLoginEnabled();
@@ -79,7 +98,7 @@ export function SignedOut({ demo }: { demo?: string } = {}) {
       <div className="card login">
         <div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <h1 style={{ margin: 0, fontSize: 20 }}>ورود به هوش تجاری فروشگاه</h1>
-          <DemoLogin state={demo} />
+          <DemoLogin state={demo} why={why} />
           {(local || supabase) && (
             <>
               <p className="muted" style={{ margin: 0 }}>با کدی که به {local ? 'شماره همراه یا ایمیل' : 'ایمیل'} شما فرستاده می‌شود وارد شوید؛ رمز لازم نیست.</p>

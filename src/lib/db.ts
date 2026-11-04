@@ -1,4 +1,5 @@
 import 'server-only';
+import { pgConnection } from './db-errors.mjs';
 import { Pool, type PoolClient } from 'pg';
 import type { TenantClaims } from './auth';
 
@@ -36,7 +37,7 @@ function pool(): Pool {
     // transaction (txLimits), not at connection start: a transaction-mode pooler (PgBouncer, Supavisor port 6543),
     // which many stores on one database need, refuses or drops startup parameters.
     const p = new Pool({
-      connectionString,
+      ...pgConnection(connectionString),           // DB_SSL_CA: TLS verified against the provider's authority
       max: envMs('DB_POOL_MAX', 5),
       connectionTimeoutMillis: envMs('DB_CONNECT_TIMEOUT_MS', 10_000),
       idleTimeoutMillis: 30_000,

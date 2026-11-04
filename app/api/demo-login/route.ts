@@ -4,6 +4,7 @@ import { cookieOptions, demoLoginEnabled, demoOpen, SESSION_COOKIE, signDemoJwt 
 import { withPublicActions } from '@/lib/db';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import { normalizeCode } from '@/lib/demo-code.mjs';
+import { dbErrorKind } from '@/lib/db-errors.mjs';
 
 // «ورود نمایشی» (0156): for presenting the app. On only while the operator sets DEMO_ACCESS_CODE; the visitor types
 // that code and picks a sample user; the claims come from the database (public.demo_login_claims), which gives them
@@ -43,7 +44,8 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     // no database connection for the app (RUNTIME_DATABASE_URL), or the schema is not there yet: say so on the page
     console.error(`demo login: ${(e as Error).message}`);
-    return back(/demo_login_claims/.test((e as Error).message) ? 'nodata' : 'db');
+    const kind = dbErrorKind(e);
+    return kind === 'schema' ? back('nodata') : NextResponse.redirect(new URL(`/?demo=db&why=${kind}`, req.url), 303);
   }
   if (!claims || typeof claims.seller_id !== 'string') return back('nodata');
   const role = claims.seller_role === 'owner' || claims.seller_role === 'staff' ? claims.seller_role : undefined;

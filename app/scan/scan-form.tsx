@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { FileField } from '../file-field';
 import { scanAction, type ScanState } from './actions';
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(Math.round(n));
@@ -17,7 +18,7 @@ export function ScanForm({ signup }: { signup: boolean }) {
     <div style={{ display: 'grid', gap: 14 }}>
       <form action={action} className="import-form" style={{ display: 'grid', gap: 10 }}>
         <label htmlFor="scanfile">فایل فروش (اکسل xlsx یا CSV؛ هر سطر یک قلم فروخته‌شده)</label>
-        <input id="scanfile" name="file" type="file" accept=".xlsx,.csv" className="input" required />
+        <FileField id="scanfile" name="file" accept=".xlsx,.csv" required />
         <label>مبلغ‌ها به
           <select name="unit" defaultValue="rial"><option value="rial">ریال</option><option value="toman">تومان</option></select>
         </label>

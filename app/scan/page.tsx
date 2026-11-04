@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { signupEnabled } from '@/lib/local-session';
 import { ScanForm } from './scan-form';
 
@@ -7,6 +8,13 @@ export const dynamic = 'force-dynamic';
 export default function ScanPage() {
   return (
     <main className="shell">
+      <nav className="scan-top" aria-label="حساب">
+        <span className="scan-brand"><span className="brand-mark" aria-hidden>ه</span> هوش تجاری فروشگاه</span>
+        <span className="inline-form">
+          <Link href="/" className="btn">ورود</Link>
+          {signupEnabled() && <Link href="/signup" className="btn btn-primary">ساختن حساب</Link>}
+        </span>
+      </nav>
       <div className="card scan-page">
         <div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <div>

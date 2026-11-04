@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { faInt } from '@/lib/format';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import { authConfigFromEnv } from '@/lib/gotrue.mjs';
+import { signupEnabled } from '@/lib/local-session';
 import type { DataQuality } from '@/modules/ingestion';
 
 // Shared by the home page («امروز») and the store report (/report).
@@ -10,28 +11,43 @@ function devLoginEnabled() {
   return process.env.NODE_ENV !== 'production' && process.env.DEV_LOGIN_ENABLED === 'true';
 }
 
+/**
+ * Not signed in: the way in that this deployment has (the store's own login by code — AUTH_PROVIDER=local — or
+ * Supabase's email login, or the sample users in development), signing up when it is open, and the free scan.
+ */
 export function SignedOut() {
+  const local = process.env.AUTH_PROVIDER === 'local';
+  const supabase = !local && Boolean(authConfigFromEnv());
+  const dev = devLoginEnabled();
   return (
     <main className="shell">
       <div className="card login">
-        <div className="card-body">
-          <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود</h1>
-          <p className="muted">
-            فروشگاه و نقش شما فقط از عضویت ثبت‌شده در سرور تعیین می‌شود، نه از انتخاب مرورگر. در محیط توسعه یکی از کاربران نمونه را انتخاب کنید.
-          </p>
-          {devLoginEnabled() ? (
-            <form action="/api/dev-login" method="post">
+        <div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <h1 style={{ margin: 0, fontSize: 20 }}>ورود به هوش تجاری فروشگاه</h1>
+          {(local || supabase) && (
+            <>
+              <p className="muted" style={{ margin: 0 }}>با کدی که به {local ? 'شماره همراه یا ایمیل' : 'ایمیل'} شما فرستاده می‌شود وارد شوید؛ رمز لازم نیست.</p>
+              <Link href="/login" className="btn btn-primary">ورود</Link>
+            </>
+          )}
+          {signupEnabled() && <Link href="/signup" className="btn">ساختن حساب فروشگاه (۱۴ روز رایگان)</Link>}
+          {dev && (
+            <form action="/api/dev-login" method="post" style={{ display: 'grid', gap: 8 }}>
+              <p className="muted" style={{ margin: 0 }}>محیط توسعه: ورود با یکی از کاربران نمونه.</p>
               {Object.entries(DEV_ACCOUNTS).map(([key, a]) => (
                 <button key={key} className="btn btn-primary" name="account" value={key} type="submit">
                   ورود به‌عنوان {a.label}
                 </button>
               ))}
             </form>
-          ) : authConfigFromEnv() ? null : (
-            <p className="notice">ورود آزمایشی غیرفعال است. برای توسعه محلی DEV_LOGIN_ENABLED=true را تنظیم کنید.</p>
           )}
-          {authConfigFromEnv() && <Link href="/login" className="btn btn-primary">ورود با ایمیل</Link>}
-          <p className="muted" style={{ marginBlockEnd: 0 }}>هنوز حساب ندارید؟ <Link href="/scan">اسکن رایگان فروشتان (بدون ثبت‌نام)</Link></p>
+          {!local && !supabase && !dev && (
+            <p className="notice" style={{ margin: 0 }}>
+              ورود هنوز روی این نصب تنظیم نشده است. مدیر نصب یکی را تنظیم کند: <bdi dir="ltr">AUTH_PROVIDER=local</bdi> (ورود با کد پیامک یا ایمیل)،
+              یا <bdi dir="ltr">SUPABASE_URL</bdi> و <bdi dir="ltr">SUPABASE_ANON_KEY</bdi>؛ برای توسعه محلی <bdi dir="ltr">DEV_LOGIN_ENABLED=true</bdi>. راهنما: docs/deploy.md
+            </p>
+          )}
+          <p className="muted" style={{ margin: 0 }}>هنوز حساب ندارید؟ <Link href="/scan">اول یک اسکن رایگان از فروشتان بگیرید (بدون ثبت‌نام)</Link></p>
         </div>
       </div>
     </main>

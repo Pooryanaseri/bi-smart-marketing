@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useTransition, type FormEvent } from 'react';
+import { FileField } from '../file-field';
 import { FIELDS, FIELD_FA } from '@/lib/sales-fields.mjs';
 import { importSalesFileAction, previewSalesFileAction, type SalesState } from './sales-actions';
 
@@ -28,7 +29,7 @@ export function SalesFileWizard() {
   return (
     <form className="import-form sales-file" style={{ display: 'grid', gap: 10 }} onSubmit={submit}>
       <label htmlFor="sfile">فایل فروش (اکسل xlsx یا CSV، حداکثر ۵ مگابایت)</label>
-      <input id="sfile" name="file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="input" required />
+      <FileField id="sfile" name="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required />
       <div className="inline-form">
         <label>مبلغ‌های فایل به
           <select name="unit" defaultValue={p?.unit ?? 'rial'}><option value="rial">ریال</option><option value="toman">تومان</option></select>

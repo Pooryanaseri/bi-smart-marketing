@@ -804,3 +804,14 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
   .appbar-today { display: none; }
 }
 @media print { .tabbar { display: none !important; } }
+
+/* a file picker in Persian (app/file-field.tsx): the real input visually hidden but focusable */
+.file-field { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md); background: var(--surface-muted); }
+.file-input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; overflow: hidden; }
+.file-input:focus-visible + .file-btn { box-shadow: var(--ring); }
+.file-btn { cursor: pointer; }
+.file-name { font-size: 14px; overflow-wrap: anywhere; }
+.scan-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-block-end: 16px; }
+.scan-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-family: var(--font-display); }
+.scan-brand .brand-mark { inline-size: 34px; block-size: 34px; font-size: 15px; }

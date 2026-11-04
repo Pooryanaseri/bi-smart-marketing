@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { FileField } from '../file-field';
 import { faInt } from '@/lib/format';
 import { importCsvAction, previewCsvAction, type PreviewState } from './actions';
 
@@ -33,7 +34,7 @@ export function ImportWizard({ issueLabel }: { issueLabel: Record<string, string
           <option value="invoices">فاکتورها (هر خط یک ردیف کالا)</option>
         </select>
         <label htmlFor="file">فایل CSV (UTF-8، حداکثر ۲ مگابایت)</label>
-        <input id="file" name="file" type="file" accept=".csv,text/csv" className="input" required />
+        <FileField id="file" name="file" accept=".csv,text/csv" required />
         <button className="btn" type="submit" disabled={pending}>{pending ? 'در حال بررسی…' : 'بررسی (بدون ذخیره)'}</button>
       </form>
       {state?.error && <p className="notice danger-notice" role="alert">{state.error}</p>}

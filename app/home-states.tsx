@@ -3,7 +3,7 @@ import { faInt } from '@/lib/format';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import { authConfigFromEnv } from '@/lib/gotrue.mjs';
 import { signupEnabled } from '@/lib/local-session';
-import { demoLoginEnabled } from '@/lib/auth';
+import { demoLoginEnabled, demoOpen } from '@/lib/auth';
 import { jwtSecretOf } from '@/lib/local-auth.mjs';
 import type { DataQuality } from '@/modules/ingestion';
 
@@ -31,7 +31,7 @@ const DEMO_STATE: Record<string, string> = {
 function SetupChecklist() {
   const prod = process.env.NODE_ENV === 'production';
   const items: [boolean, string, string][] = [
-    [(process.env.DEMO_ACCESS_CODE ?? '').trim().length >= 6, 'DEMO_ACCESS_CODE', 'رمز ورود نمایشی، دست‌کم ۶ نویسه'],
+    [demoOpen() || (process.env.DEMO_ACCESS_CODE ?? '').trim().length >= 6, 'DEMO_LOGIN=open', 'ورود نمایشی بدون رمز (یا DEMO_ACCESS_CODE: رمز دست‌کم ۶ نویسه)'],
     [jwtSecretOf().length >= 32, 'JWT_SECRET', 'یک رشته تصادفی دست‌کم ۳۲ نویسه (SESSION_SECRET هم پذیرفته می‌شود)'],
     [!prod || Boolean(process.env.RUNTIME_DATABASE_URL?.trim()), 'RUNTIME_DATABASE_URL', 'اتصال اپ با کاربر app_runtime (نه postgres)'],
     [Boolean(process.env.ANALYTICS_AS_OF?.trim()), 'ANALYTICS_AS_OF', 'برای داده نمونه: 2026-10-01'],
@@ -55,11 +55,13 @@ export function DemoLogin({ state }: { state?: string }) {
   return (
     <form action="/api/demo-login" method="post" className="demo-login" style={{ display: 'grid', gap: 10 }}>
       <strong>ورود سریع به نسخه نمایشی</strong>
-      <span className="muted">فروشگاه نمونه «پوشاک نگارین» با داده آماده؛ بدون پیامک و ایمیل.</span>
+      <span className="muted">فروشگاه نمونه «پوشاک نگارین» با داده آماده؛ بدون پیامک و ایمیل{demoOpen() ? '، بدون رمز' : ''}.</span>
       {state && DEMO_STATE[state] && <p className="notice danger-notice" role="alert" style={{ margin: 0 }}>{DEMO_STATE[state]}</p>}
-      <label style={{ display: 'grid', gap: 4 }}>رمز ورود نمایشی
-        <input name="code" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} required dir="ltr" />
-      </label>
+      {!demoOpen() && (
+        <label style={{ display: 'grid', gap: 4 }}>رمز ورود نمایشی
+          <input name="code" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} required dir="ltr" />
+        </label>
+      )}
       <div className="inline-form">
         <button type="submit" name="account" value="negarin-owner" className="btn btn-primary">ورود به‌عنوان مالک</button>
         <button type="submit" name="account" value="negarin-staff" className="btn">ورود به‌عنوان کارمند</button>

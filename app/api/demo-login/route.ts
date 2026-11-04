@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
-import { cookieOptions, demoLoginEnabled, SESSION_COOKIE, signDemoJwt } from '@/lib/auth';
+import { cookieOptions, demoLoginEnabled, demoOpen, SESSION_COOKIE, signDemoJwt } from '@/lib/auth';
 import { withPublicActions } from '@/lib/db';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import { normalizeCode } from '@/lib/demo-code.mjs';
@@ -27,7 +27,8 @@ export async function POST(req: NextRequest) {
 
   const form = await req.formData();
   const code = normalizeCode(String(form.get('code') ?? ''));
-  if (!sameCode(code, normalizeCode(process.env.DEMO_ACCESS_CODE!))) {
+  // DEMO_LOGIN=open: no code asked (a temporary presentation); otherwise the operator's code
+  if (!demoOpen() && !sameCode(code, normalizeCode(process.env.DEMO_ACCESS_CODE ?? ''))) {
     tries.set(ip, t && now - t.since < WINDOW_MS ? { n: t.n + 1, since: t.since } : { n: 1, since: now });
     return back('code');
   }

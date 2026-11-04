@@ -24,8 +24,10 @@ const devLoginAllowed = () => process.env.NODE_ENV !== 'production' && process.e
 /**
  * The demo login (0156) is on while the operator sets DEMO_ACCESS_CODE (6+ characters) and a JWT_SECRET: one tap into a
  * sample store for presenting the app, in production too. Clearing the variable ends every demo session at once.
+ * DEMO_LOGIN=open: the same without a code (anyone with the address enters the sample store, never a real one).
  */
-export const demoLoginEnabled = () => (process.env.DEMO_ACCESS_CODE ?? '').trim().length >= 6 && jwtSecretOf().length >= 32;
+export const demoOpen = () => (process.env.DEMO_LOGIN ?? '').trim().toLowerCase() === 'open';
+export const demoLoginEnabled = () => (demoOpen() || (process.env.DEMO_ACCESS_CODE ?? '').trim().length >= 6) && jwtSecretOf().length >= 32;
 
 export const cookieOptions = (maxAge: number) => ({
   httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge,

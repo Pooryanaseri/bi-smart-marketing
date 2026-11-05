@@ -21,7 +21,7 @@ function devLoginEnabled() {
 const DEMO_STATE: Record<string, string> = {
   code: 'رمز ورود نمایشی درست نیست. همان مقدار DEMO_ACCESS_CODE در Vercel را بنویسید (زبان صفحه‌کلید را هم ببینید)؛ اگر تازه عوضش کرده‌اید، Redeploy لازم است.',
   rate: 'تلاش‌ها زیاد بود؛ ده دقیقه دیگر دوباره امتحان کنید.',
-  nodata: 'فروشگاه نمونه هنوز در پایگاه داده نیست. یک بار فایل supabase-demo.sql را در Supabase → SQL Editor باز کنید و Run بزنید، بعد همین دکمه را دوباره بزنید (docs/deploy.md).',
+  nodata: 'فروشگاه نمونه هنوز در پایگاه داده نیست. در Supabase → SQL Editor فایل‌های supabase-demo-1.sql و بعد supabase-demo-2.sql را یکی‌یکی اجرا کنید (Run)، بعد همین دکمه را دوباره بزنید (docs/deploy.md).',
   db: 'اپ به پایگاه داده وصل نشد.',
 };
 

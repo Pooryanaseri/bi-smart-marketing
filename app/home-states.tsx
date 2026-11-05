@@ -5,6 +5,7 @@ import { authConfigFromEnv } from '@/lib/gotrue.mjs';
 import { signupEnabled } from '@/lib/local-session';
 import { demoLoginEnabled, demoOpen } from '@/lib/auth';
 import { jwtSecretOf } from '@/lib/local-auth.mjs';
+import { InstallApp } from './install-app';
 import type { DataQuality } from '@/modules/ingestion';
 
 // Shared by the home page («امروز») and the store report (/report).
@@ -20,7 +21,7 @@ function devLoginEnabled() {
 const DEMO_STATE: Record<string, string> = {
   code: 'رمز ورود نمایشی درست نیست. همان مقدار DEMO_ACCESS_CODE در Vercel را بنویسید (زبان صفحه‌کلید را هم ببینید)؛ اگر تازه عوضش کرده‌اید، Redeploy لازم است.',
   rate: 'تلاش‌ها زیاد بود؛ ده دقیقه دیگر دوباره امتحان کنید.',
-  nodata: 'فروشگاه نمونه هنوز ساخته نشده است. یک بار «npm run demo:setup» را اجرا کنید (docs/deploy.md).',
+  nodata: 'فروشگاه نمونه هنوز در پایگاه داده نیست. یک بار فایل supabase-demo.sql را در Supabase → SQL Editor باز کنید و Run بزنید، بعد همین دکمه را دوباره بزنید (docs/deploy.md).',
   db: 'اپ به پایگاه داده وصل نشد.',
 };
 
@@ -97,6 +98,7 @@ export function SignedOut({ demo, why }: { demo?: string; why?: string } = {}) {
     <main className="shell">
       <div className="card login">
         <div className="card-body" style={{ display: 'grid', gap: 12 }}>
+          <InstallApp />
           <h1 style={{ margin: 0, fontSize: 20 }}>ورود به هوش تجاری فروشگاه</h1>
           <DemoLogin state={demo} why={why} />
           {(local || supabase) && (

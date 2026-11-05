@@ -16,6 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import pg from 'pg';
 import { SEED_ANCHOR } from './seed.mjs';
+import { DEMO_STEPS } from './lib/demo-steps.mjs';
 import { dbErrorKind } from '../src/lib/db-errors.mjs';
 
 const ADVICE = {
@@ -47,18 +48,7 @@ if (!url) {
 
 // 1-2. structure, sample stores, analyses (the existing scripts, with this connection)
 const env = { ...process.env, DATABASE_URL: url, JOBS_DATABASE_URL: url, NODE_ENV: 'development' };
-const steps = [
-  ['ساختار دیتابیس', ['scripts/migrate.mjs', 'up']],
-  ['فروشگاه نمونه', ['scripts/seed.mjs', '--allow-nonlocal']],
-  ['تحلیل مشتری‌ها', ['scripts/jobs/refresh-analytics.mjs', `--as-of=${SEED_ANCHOR}`]],
-  ['سبد خرید', ['scripts/jobs/refresh-affinity.mjs', `--as-of=${SEED_ANCHOR}`]],
-  ['پیشنهادها', ['scripts/jobs/generate-suggestions.mjs', `--as-of=${SEED_ANCHOR}`]],
-  ['از داده تا ارزش', ['scripts/jobs/refresh-insights.mjs', `--as-of=${SEED_ANCHOR}`]],
-  ['مدل‌ها', ['scripts/jobs/train-models.mjs', `--as-of=${SEED_ANCHOR}`]],
-  ['امتیاز مدل‌ها', ['scripts/jobs/score-models.mjs', `--as-of=${SEED_ANCHOR}`]],
-  ['پیش‌بینی فروش', ['scripts/jobs/forecast-sales.mjs', `--as-of=${SEED_ANCHOR}`]],
-  ['گزارش‌ها', ['scripts/jobs/refresh-reports.mjs', `--as-of=${SEED_ANCHOR}`]],
-];
+const steps = [['ساختار دیتابیس', ['scripts/migrate.mjs', 'up']], ...DEMO_STEPS];
 for (const [name, args] of steps) {
   process.stdout.write(`… ${name}`);
   const r = spawnSync(process.execPath, args, { env, encoding: 'utf8' });

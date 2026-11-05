@@ -8,6 +8,7 @@ import { getSalesSummary } from '@/modules/profitability';
 import { getInbox } from '@/modules/today';
 import { getMoneyOnTable } from '@/modules/money';
 import { MoneyCard } from './money-card';
+import { InstallApp } from './install-app';
 import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
 import { getDailyTarget } from '@/modules/target';
@@ -79,6 +80,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
+      <InstallApp />
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <QualityNotice q={data.quality} />
 

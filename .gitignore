@@ -19,4 +19,5 @@ bi-claude-starter.zip
 # the worker container environment (deploy/worker)
 deploy/worker/worker.env
 /supabase-schema.sql
+/supabase-demo.sql
 /demo-vercel-env.txt

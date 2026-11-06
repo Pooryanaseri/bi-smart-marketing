@@ -8,6 +8,7 @@ const daysAgo = (t: string | null) => (t ? Math.floor((Date.now() - Date.parse(t
 import { getBatchIssues, getDataFreshness, getDataQuality, getRecentBatches, ISSUE_LABEL, KIND_LABEL, type ImportIssue } from '@/modules/ingestion';
 import { ImportWizard } from './wizard';
 import { SalesFileWizard } from './sales-wizard';
+import { BooksFileWizard } from './books-wizard';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,6 +55,20 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
               سطرهای جمع و برگشت از فروش کنار گذاشته و شمرده می‌شوند.
             </p>
             <SalesFileWizard />
+          </div></div>
+        </section>
+      )}
+
+      {isOwner && (
+        <section className="section" aria-labelledby="booksfile-h">
+          <div className="section-head"><h2 id="booksfile-h">فایل خرید و هزینه از نرم‌افزار حسابداری</h2><span className="muted">سود دقیق، نه تخمینی</span></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            <p style={{ margin: 0 }}>
+              گزارش «خرید کالا به تفکیک فاکتور» یا فهرست هزینه‌ها (اجاره، حقوق، قبض، تبلیغات…) را از همان نرم‌افزار بدهید. خریدها قیمت خرید واقعی کالا
+              (میانگین موزون) و موجودی انبار را درست می‌کنند؛ هزینه‌ها هزینه ثابت ماه را برای «هدف امروز» و سود و زیان می‌سازند. همه در دفاتر حسابداری اپ
+              ثبت می‌شود و ورود دوباره همان فایل چیزی را دو بار ثبت نمی‌کند.
+            </p>
+            <BooksFileWizard />
           </div></div>
         </section>
       )}

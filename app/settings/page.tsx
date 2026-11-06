@@ -55,7 +55,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       <section className="section" aria-labelledby="profile-h">
         <div className="section-head"><h2 id="profile-h">نوع کسب‌وکار</h2>
-          <span className="muted">{profile ? INDUSTRIES[profile.industry_key] : 'هنوز مشخص نشده'}</span></div>
+          <span className="muted">{profile ? `${kitOf(profile.industry_key)?.icon ?? ''} ${INDUSTRIES[profile.industry_key]}` : 'هنوز مشخص نشده'}</span></div>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <p className="muted" style={{ margin: 0 }}>
             با این چند پاسخ، آستانه‌های تحلیل (مثلاً بعد از چند روز بی‌خریدی مشتری «ریزش‌کرده» است یا کالا «راکد»)، منو و لحن پیام‌ها
@@ -68,7 +68,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <option value="" disabled>انتخاب کنید</option>
                 {industryOptions().map((g) => (
                   <optgroup key={g.group} label={g.group}>
-                    {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    {g.options.map((o) => <option key={o.value} value={o.value}>{o.icon} {o.label} ({o.hint})</option>)}
                   </optgroup>
                 ))}
               </select>

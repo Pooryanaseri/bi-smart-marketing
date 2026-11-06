@@ -4,19 +4,19 @@
 // Pure data and functions, shared by the pages and tests/industry-kits.test.mjs.
 
 /**
- * @typedef {{ label: string, group: string, cycle: string, inventory: boolean, seasonal: boolean,
+ * @typedef {{ label: string, icon: string, hint: string, group: string, cycle: string, inventory: boolean, seasonal: boolean,
  *   customerType: 'consumer' | 'business' | 'both', channels: string[],
  *   items?: string, customers?: string, featured: string[], fold?: string[], categories: string[],
  *   tips: { text: string, href: string }[], note?: string }} Kit
  */
 
 /** groups, in the order the signup lists them */
-export const INDUSTRY_GROUPS = ['پوشاک و شخصی', 'خوراکی', 'سلامت', 'خانه و فنی', 'فرهنگی و سرگرمی', 'سایر'];
+export const INDUSTRY_GROUPS = ['مد و زیبایی', 'خوراک و نوشیدنی', 'سلامت و حیوانات', 'خانه، دیجیتال و فنی', 'فرهنگ، ورزش و هدیه', 'عمده و سایر'];
 
 /** @type {Record<string, Kit>} */
 export const KITS = {
   fashion: {
-    label: 'پوشاک و کیف و کفش', group: 'پوشاک و شخصی', cycle: 'quarterly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'مد و پوشاک', icon: '👗', hint: 'لباس، کیف و کفش', group: 'مد و زیبایی', cycle: 'quarterly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/pricing', '/content', '/gifts', '/basket'],
     categories: ['مانتو', 'شلوار', 'پیراهن و بلوز', 'کیف', 'کفش', 'اکسسوری'],
     tips: [
@@ -26,7 +26,7 @@ export const KITS = {
     ],
   },
   kids: {
-    label: 'سیسمونی، اسباب‌بازی و کودک', group: 'پوشاک و شخصی', cycle: 'quarterly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'دنیای کودک', icon: '🧸', hint: 'سیسمونی، اسباب‌بازی و پوشاک کودک', group: 'مد و زیبایی', cycle: 'quarterly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/calendar', '/gifts', '/basket', '/preorders'],
     categories: ['سیسمونی', 'لباس نوزاد', 'لباس کودک', 'اسباب‌بازی', 'کالسکه و صندلی', 'بهداشت کودک'],
     tips: [
@@ -36,7 +36,7 @@ export const KITS = {
     ],
   },
   jewelry: {
-    label: 'طلا، جواهر و بدلیجات', group: 'پوشاک و شخصی', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'طلا و جواهر', icon: '💍', hint: 'جواهر، نقره و بدلیجات', group: 'مد و زیبایی', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/calendar', '/preorders', '/gifts', '/inquiries'], fold: ['/basket', '/carts'],
     categories: ['انگشتر', 'گردنبند', 'دستبند', 'گوشواره', 'سرویس', 'سکه و شمش'],
     tips: [
@@ -46,7 +46,7 @@ export const KITS = {
     ],
   },
   optical: {
-    label: 'عینک و ساعت', group: 'پوشاک و شخصی', cycle: 'yearly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store'],
+    label: 'عینک و ساعت', icon: '👓', hint: 'عینک طبی و آفتابی، لنز و ساعت', group: 'مد و زیبایی', cycle: 'yearly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store'],
     featured: ['/replenishment', '/inquiries', '/calendar'],
     categories: ['عینک طبی', 'عینک آفتابی', 'لنز', 'ساعت', 'لوازم جانبی'],
     tips: [
@@ -56,7 +56,7 @@ export const KITS = {
     ],
   },
   beauty: {
-    label: 'آرایشی، بهداشتی و عطر', group: 'پوشاک و شخصی', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'آرایش و مراقبت', icon: '💄', hint: 'آرایشی، بهداشتی و عطر', group: 'مد و زیبایی', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/replenishment', '/basket', '/content', '/gifts'],
     categories: ['مراقبت پوست', 'آرایش صورت', 'مراقبت مو', 'عطر و ادکلن', 'بهداشتی'],
     tips: [
@@ -66,7 +66,7 @@ export const KITS = {
     ],
   },
   salon: {
-    label: 'آرایشگاه و خدمات زیبایی', group: 'پوشاک و شخصی', cycle: 'monthly', inventory: false, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
+    label: 'سالن زیبایی', icon: '💇', hint: 'آرایشگاه و خدمات زیبایی', group: 'مد و زیبایی', cycle: 'monthly', inventory: false, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
     items: 'خدمات', featured: ['/replenishment', '/hours', '/gifts', '/acquisition'], fold: ['/competitors', '/wholesale', '/carts', '/basket'],
     categories: ['کوتاهی و براشینگ', 'رنگ و مش', 'ناخن', 'پوست و اصلاح', 'میکاپ'],
     tips: [
@@ -76,7 +76,7 @@ export const KITS = {
     ],
   },
   grocery: {
-    label: 'سوپرمارکت و مواد غذایی', group: 'خوراکی', cycle: 'weekly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'phone'],
+    label: 'سوپرمارکت', icon: '🛒', hint: 'مواد غذایی و خواربار', group: 'خوراک و نوشیدنی', cycle: 'weekly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'phone'],
     featured: ['/replenishment', '/hours', '/basket', '/pricing'],
     categories: ['لبنیات', 'نان و غلات', 'کنسرو و غذای آماده', 'نوشیدنی', 'تنقلات', 'شوینده'],
     tips: [
@@ -86,7 +86,7 @@ export const KITS = {
     ],
   },
   fresh: {
-    label: 'میوه، تره‌بار و پروتئین', group: 'خوراکی', cycle: 'weekly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'phone'],
+    label: 'تازه‌ها', icon: '🥬', hint: 'میوه، تره‌بار و پروتئین', group: 'خوراک و نوشیدنی', cycle: 'weekly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'phone'],
     featured: ['/hours', '/pricing', '/replenishment'], fold: ['/competitors', '/carts'],
     categories: ['میوه', 'سبزی و صیفی', 'گوشت قرمز', 'مرغ', 'ماهی', 'تخم‌مرغ'],
     tips: [
@@ -96,7 +96,7 @@ export const KITS = {
     ],
   },
   confectionery: {
-    label: 'شیرینی، آجیل و خشکبار', group: 'خوراکی', cycle: 'monthly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'phone', 'social'],
+    label: 'شیرینی و آجیل', icon: '🍰', hint: 'شیرینی، آجیل، خشکبار و شکلات', group: 'خوراک و نوشیدنی', cycle: 'monthly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'phone', 'social'],
     featured: ['/calendar', '/preorders', '/hours', '/gifts'], fold: ['/competitors'],
     categories: ['شیرینی تر', 'شیرینی خشک', 'کیک', 'آجیل', 'خشکبار', 'شکلات'],
     tips: [
@@ -106,7 +106,7 @@ export const KITS = {
     ],
   },
   cafe: {
-    label: 'کافه، رستوران و فست‌فود', group: 'خوراکی', cycle: 'weekly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'phone', 'social'],
+    label: 'کافه و رستوران', icon: '☕', hint: 'کافه، رستوران و فست‌فود', group: 'خوراک و نوشیدنی', cycle: 'weekly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'phone', 'social'],
     items: 'منو', customers: 'مهمانان', featured: ['/hours', '/content', '/gifts', '/acquisition'], fold: ['/competitors', '/wholesale', '/carts'],
     categories: ['نوشیدنی گرم', 'نوشیدنی سرد', 'دسر و کیک', 'صبحانه', 'غذای اصلی', 'پیش‌غذا'],
     tips: [
@@ -116,7 +116,7 @@ export const KITS = {
     ],
   },
   pharmacy: {
-    label: 'داروخانه و تجهیزات پزشکی', group: 'سلامت', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'phone'],
+    label: 'داروخانه', icon: '💊', hint: 'دارو، مکمل و تجهیزات پزشکی', group: 'سلامت و حیوانات', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'phone'],
     items: 'اقلام', featured: ['/replenishment', '/hours', '/inquiries'], fold: ['/gifts', '/content', '/competitors', '/carts'],
     categories: ['دارو', 'مکمل و ویتامین', 'آرایشی و بهداشتی', 'تجهیزات پزشکی', 'مادر و کودک'],
     tips: [
@@ -127,7 +127,7 @@ export const KITS = {
     note: 'برای دارو پیام تبلیغاتی و تخفیف نفرستید؛ کمپین را فقط برای آرایشی، بهداشتی و مکمل به کار ببرید.',
   },
   pet: {
-    label: 'پت‌شاپ و لوازم حیوانات', group: 'سلامت', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
+    label: 'پت‌شاپ', icon: '🐾', hint: 'غذا و لوازم حیوانات خانگی', group: 'سلامت و حیوانات', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
     featured: ['/replenishment', '/basket', '/content'],
     categories: ['غذای سگ', 'غذای گربه', 'تشویقی', 'خاک و بهداشت', 'لوازم و اسباب‌بازی'],
     tips: [
@@ -137,7 +137,7 @@ export const KITS = {
     ],
   },
   electronics: {
-    label: 'لوازم الکترونیکی و دیجیتال', group: 'خانه و فنی', cycle: 'yearly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'website', 'social'],
+    label: 'دیجیتال', icon: '💻', hint: 'لپ‌تاپ، صوتی و لوازم الکترونیکی', group: 'خانه، دیجیتال و فنی', cycle: 'yearly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'website', 'social'],
     featured: ['/competitors', '/inquiries', '/returns', '/pricing'],
     categories: ['لپ‌تاپ', 'تبلت', 'هدفون و اسپیکر', 'لوازم جانبی', 'قطعات'],
     tips: [
@@ -147,7 +147,7 @@ export const KITS = {
     ],
   },
   mobile: {
-    label: 'موبایل و لوازم جانبی', group: 'خانه و فنی', cycle: 'half_yearly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'موبایل', icon: '📱', hint: 'گوشی و لوازم جانبی', group: 'خانه، دیجیتال و فنی', cycle: 'half_yearly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/competitors', '/basket', '/inquiries', '/returns'],
     categories: ['گوشی', 'قاب و محافظ', 'شارژر و کابل', 'هندزفری', 'پاوربانک'],
     tips: [
@@ -157,7 +157,7 @@ export const KITS = {
     ],
   },
   home: {
-    label: 'لوازم خانگی و آشپزخانه', group: 'خانه و فنی', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'خانه و آشپزخانه', icon: '🍳', hint: 'لوازم خانگی، ظروف و دکوری', group: 'خانه، دیجیتال و فنی', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/inquiries', '/calendar', '/basket', '/returns'],
     categories: ['لوازم برقی', 'ظروف', 'لوازم آشپزخانه', 'دکوری', 'شستشو و نظافت'],
     tips: [
@@ -167,7 +167,7 @@ export const KITS = {
     ],
   },
   furniture: {
-    label: 'مبلمان، فرش و دکوراسیون', group: 'خانه و فنی', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
+    label: 'مبل و دکوراسیون', icon: '🛋️', hint: 'مبلمان، فرش و پرده', group: 'خانه، دیجیتال و فنی', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
     featured: ['/inquiries', '/preorders', '/calendar'], fold: ['/replenishment', '/basket'],
     categories: ['مبل', 'میز و صندلی', 'تخت و کمد', 'فرش', 'پرده', 'دکوری'],
     tips: [
@@ -177,7 +177,7 @@ export const KITS = {
     ],
   },
   building: {
-    label: 'ابزار، یراق و مصالح ساختمانی', group: 'خانه و فنی', cycle: 'quarterly', inventory: true, seasonal: false, customerType: 'both', channels: ['in_store', 'phone', 'wholesale'],
+    label: 'ابزار و ساختمان', icon: '🛠️', hint: 'ابزار، یراق و مصالح', group: 'خانه، دیجیتال و فنی', cycle: 'quarterly', inventory: true, seasonal: false, customerType: 'both', channels: ['in_store', 'phone', 'wholesale'],
     featured: ['/wholesale', '/inquiries', '/replenishment'], fold: ['/gifts', '/content', '/carts'],
     categories: ['ابزار دستی', 'ابزار برقی', 'یراق‌آلات', 'شیرآلات و لوله', 'برق ساختمان', 'رنگ'],
     tips: [
@@ -187,7 +187,7 @@ export const KITS = {
     ],
   },
   auto: {
-    label: 'لوازم یدکی و خدمات خودرو', group: 'خانه و فنی', cycle: 'half_yearly', inventory: true, seasonal: false, customerType: 'both', channels: ['in_store', 'phone'],
+    label: 'خودرو', icon: '🚗', hint: 'لوازم یدکی و خدمات خودرو', group: 'خانه، دیجیتال و فنی', cycle: 'half_yearly', inventory: true, seasonal: false, customerType: 'both', channels: ['in_store', 'phone'],
     featured: ['/replenishment', '/inquiries', '/wholesale'], fold: ['/gifts', '/content', '/carts'],
     categories: ['روغن و فیلتر', 'لنت و ترمز', 'باتری', 'لاستیک', 'قطعات موتور', 'لوازم جانبی'],
     tips: [
@@ -197,7 +197,7 @@ export const KITS = {
     ],
   },
   books: {
-    label: 'کتاب، لوازم‌التحریر و نوشت‌افزار', group: 'فرهنگی و سرگرمی', cycle: 'quarterly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'کتاب و نوشت‌افزار', icon: '📚', hint: 'کتاب، لوازم‌التحریر و لوازم هنری', group: 'فرهنگ، ورزش و هدیه', cycle: 'quarterly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/calendar', '/preorders', '/content', '/basket'],
     categories: ['کتاب', 'کمک‌آموزشی', 'دفتر و کاغذ', 'نوشت‌افزار', 'لوازم هنری'],
     tips: [
@@ -207,7 +207,7 @@ export const KITS = {
     ],
   },
   sports: {
-    label: 'ورزشی و کوهنوردی', group: 'فرهنگی و سرگرمی', cycle: 'half_yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'ورزش و طبیعت‌گردی', icon: '⛰️', hint: 'لوازم ورزشی، کوهنوردی و کمپینگ', group: 'فرهنگ، ورزش و هدیه', cycle: 'half_yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/calendar', '/content', '/basket'],
     categories: ['پوشاک ورزشی', 'کفش ورزشی', 'کوهنوردی و کمپینگ', 'بدنسازی', 'توپ و راکت'],
     tips: [
@@ -217,7 +217,7 @@ export const KITS = {
     ],
   },
   flowers: {
-    label: 'گل و گیاه', group: 'فرهنگی و سرگرمی', cycle: 'monthly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
+    label: 'گل و گیاه', icon: '💐', hint: 'دسته‌گل، گلدان و گل مراسم', group: 'فرهنگ، ورزش و هدیه', cycle: 'monthly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social', 'phone'],
     featured: ['/calendar', '/preorders', '/hours', '/gifts'], fold: ['/competitors', '/carts'],
     categories: ['دسته گل', 'سبد و باکس گل', 'گلدان آپارتمانی', 'گل مراسم', 'کود و لوازم'],
     tips: [
@@ -227,7 +227,7 @@ export const KITS = {
     ],
   },
   handicraft: {
-    label: 'صنایع دستی و سوغات', group: 'فرهنگی و سرگرمی', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
+    label: 'صنایع دستی و سوغات', icon: '🏺', hint: 'هنر دست ایرانی و سوغات', group: 'فرهنگ، ورزش و هدیه', cycle: 'yearly', inventory: true, seasonal: true, customerType: 'consumer', channels: ['in_store', 'social'],
     featured: ['/tourist', '/content', '/gifts'],
     categories: ['سفال و سرامیک', 'فرش و گلیم', 'مس و فلز', 'چوب', 'سوغات خوراکی', 'زیورآلات دست‌ساز'],
     tips: [
@@ -237,7 +237,7 @@ export const KITS = {
     ],
   },
   wholesale: {
-    label: 'عمده‌فروشی و پخش', group: 'سایر', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'business', channels: ['wholesale', 'phone'],
+    label: 'عمده و پخش', icon: '📦', hint: 'فروش به همکاران و فروشگاه‌ها', group: 'عمده و سایر', cycle: 'monthly', inventory: true, seasonal: false, customerType: 'business', channels: ['wholesale', 'phone'],
     customers: 'همکاران', featured: ['/wholesale', '/inquiries', '/replenishment', '/acquisition'], fold: ['/competitors', '/gifts', '/carts'],
     categories: [],
     tips: [
@@ -247,7 +247,7 @@ export const KITS = {
     ],
   },
   other: {
-    label: 'سایر', group: 'سایر', cycle: 'quarterly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store'],
+    label: 'سایر کسب‌وکارها', icon: '✨', hint: 'اگر صنفتان در فهرست نیست', group: 'عمده و سایر', cycle: 'quarterly', inventory: true, seasonal: false, customerType: 'consumer', channels: ['in_store'],
     featured: [], categories: [],
     tips: [
       { text: 'کالاها را اضافه کنید تا هشدار موجودی و کالای راکد کار کند', href: '/products' },
@@ -263,7 +263,7 @@ export const kitOf = (key) => (key && KITS[key]) || null;
 /** The kinds grouped for a select (optgroups), in INDUSTRY_GROUPS order. */
 export function industryOptions() {
   return INDUSTRY_GROUPS.map((group) => ({
-    group, options: Object.entries(KITS).filter(([, k]) => k.group === group).map(([value, k]) => ({ value, label: k.label })),
+    group, options: Object.entries(KITS).filter(([, k]) => k.group === group).map(([value, k]) => ({ value, label: k.label, icon: k.icon, hint: k.hint })),
   }));
 }
 

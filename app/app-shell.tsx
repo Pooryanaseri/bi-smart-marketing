@@ -146,7 +146,7 @@ function Nav({ path, isOwner, folded, industry, isOperator = false }: { path: st
       <div className="nav-group">{mine(mainFor(industry)).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
       {kit && featured.length > 0 && (
         <div className="nav-group nav-featured">
-          <div className="nav-title">ویژه {kit.label}</div>
+          <div className="nav-title"><span aria-hidden>{kit.icon}</span> ویژه {kit.label}</div>
           {featured.map((i) => <NavLink key={i.href} i={i} path={path} />)}
         </div>
       )}
@@ -214,7 +214,7 @@ function SetupCard({ steps, industry }: { steps: SetupStep[]; industry: string |
         </ol>
         {kit && (
           <>
-            <h3 style={{ marginBlock: 0, fontSize: 15 }}>برای {kit.label}، بعد از این‌ها:</h3>
+            <h3 style={{ marginBlock: 0, fontSize: 15 }}><span aria-hidden>{kit.icon}</span> برای {kit.label}، بعد از این‌ها:</h3>
             <ul className="setup-steps setup-tips">
               {kit.tips.map((t) => <li key={t.text}><Link href={t.href}>{t.text}</Link></li>)}
             </ul>

@@ -19,6 +19,7 @@ test('every kind: a known group, three first steps and tools that are real pages
   assert.ok(Object.keys(KITS).length >= 20, 'more kinds than the first seven');
   for (const [key, k] of Object.entries(KITS)) {
     assert.ok(INDUSTRY_GROUPS.includes(k.group), `${key}: group`);
+    assert.ok(k.icon && k.hint && k.label.length <= 22, `${key}: a short title, an icon and a one-line description`);
     assert.equal(k.tips.length, 3, `${key}: three first steps`);
     for (const href of [...k.featured, ...(k.fold ?? []), ...k.tips.map((t) => t.href)]) assert.ok(page(href), `${key}: ${href} is a page`);
     assert.ok(!k.featured.some((h) => (k.fold ?? []).includes(h)), `${key}: never features and folds one tool`);

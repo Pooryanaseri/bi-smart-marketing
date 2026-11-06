@@ -59,7 +59,7 @@ function Profit({ v }: { v: number }) {
 }
 
 /** Every decision that waits for the owner, then every alert (the «امروز» part of the home page). */
-export function Inbox({ items, owner }: { items: InboxItem[]; owner: boolean }) {
+export function Inbox({ items, owner, part = 'all' }: { items: InboxItem[]; owner: boolean; part?: 'all' | 'decisions' | 'alerts' }) {
   const decisions = items.filter((i) => i.decidable), alerts = items.filter((i) => !i.decidable);
   const dec = (i: InboxItem) => (<li key={`${i.kind}-${i.id}`} className="card"><div className="card-body">
                 <div className="today-head">
@@ -80,7 +80,7 @@ export function Inbox({ items, owner }: { items: InboxItem[]; owner: boolean }) 
               </div></li>);
   return (
     <>
-      <section className="section" aria-labelledby="dec-h">
+      {part !== 'alerts' && <section className="section" aria-labelledby="dec-h">
         <div className="section-head"><h2 id="dec-h">تصمیم‌ها</h2><span className="muted">پرسودترها اول</span></div>
         {decisions.length === 0 ? <p className="notice">همه تصمیم‌ها گرفته شده است. کار دیگری برای امروز نیست.</p> : (
           <>
@@ -94,9 +94,9 @@ export function Inbox({ items, owner }: { items: InboxItem[]; owner: boolean }) 
             )}
           </>
         )}
-      </section>
+      </section>}
 
-      <section className="section" aria-labelledby="al-h">
+      {part !== 'decisions' && <section className="section" aria-labelledby="al-h">
         <div className="section-head"><h2 id="al-h">هشدارها</h2></div>
         {alerts.length === 0 ? <p className="notice">هشداری نیست.</p> : (
           <>
@@ -109,7 +109,7 @@ export function Inbox({ items, owner }: { items: InboxItem[]; owner: boolean }) 
             )}
           </>
         )}
-      </section>
+      </section>}
     </>
   );
 }

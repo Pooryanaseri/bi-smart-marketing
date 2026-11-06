@@ -24,8 +24,10 @@ export interface InboxItem {
 
 const n = (v: unknown) => (v == null ? null : Number(v));
 
-export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[]> {
+export async function getInbox(db: PoolClient, asOf: string, part: 'all' | 'decisions' | 'alerts' = 'all'): Promise<InboxItem[]> {
   const items: InboxItem[] = [];
+  // the home page asks for the decisions first and streams the alerts after (a short wait for the top of the page)
+  if (part !== 'alerts') {
   const camps = (await db.query(`SELECT id, name, risk FROM public.campaigns WHERE status = 'pending_approval' ORDER BY submitted_at`)).rows;
   for (const c of camps) {
     // a VIP offer (0125) is judged on the whole offer, the VIPs who get it without a message included
@@ -96,6 +98,8 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
       summary: `با تأیید: ${e.action}. ${e.analysis}` });
   }
 
+  }
+  if (part !== 'decisions') {
   // alerts (no decision here; a link to where it is handled)
   const regate = (await db.query(`SELECT count(*)::int AS n FROM public.campaigns WHERE status = 'approved' AND decision_note = 'regate_non_incremental_profit'`)).rows[0].n;
   if (regate) items.push({ kind: 'alert', id: 'regate', title: `${faInt(regate)} کمپین تأییدشده ارسال نشد`, link: '/report#campaigns-h', decidable: false, expectedProfit: null,
@@ -137,6 +141,7 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
     title: `فقط ${faInt(Math.round(Number(idr.rate) * 100))}٪ فاکتورها مشتری مشخص دارند`,
     detail: `${faInt(idr.invoices - idr.identified)} فاکتور ۹۰ روز اخیر بی‌نام است و این خریداران در هیچ کمپین یا یادآوری نیستند؛ هنگام فروش شماره همراه را بپرسید.` });
 
+  }
   const rank = (i: InboxItem) => (i.kind === 'alert' ? 1 : 0);
   return items.sort((a, b) => rank(a) - rank(b) || (b.expectedProfit ?? -Infinity) - (a.expectedProfit ?? -Infinity));
 }

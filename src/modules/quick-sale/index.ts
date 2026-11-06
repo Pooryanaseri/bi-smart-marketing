@@ -2,10 +2,10 @@ import type { PoolClient } from 'pg';
 import { ACC_ERRORS, accountingError } from '@/modules/accounting';
 
 /** Quick sale from the phone (0117): products most sold lately first, so the usual ones are on top. */
-export interface SellProduct { id: string; name: string; sale_price: number }
+export interface SellProduct { id: string; name: string; sale_price: number; sku: string }
 
 export async function listSellProducts(db: PoolClient): Promise<SellProduct[]> {
-  return (await db.query(`SELECT p.id, p.name, p.sale_price::float8 AS sale_price
+  return (await db.query(`SELECT p.id, p.name, p.sale_price::float8 AS sale_price, p.sku
     FROM public.products p
     LEFT JOIN (SELECT ii.product_id, count(*) AS n FROM public.invoice_items ii JOIN public.v_valid_invoices v ON v.id = ii.invoice_id
                WHERE v.purchased_at > now() - interval '60 days' GROUP BY 1) s ON s.product_id = p.id
@@ -45,4 +45,16 @@ export function quickSaleError(e: unknown): Error {
   if (err.routine === 'exec_stmt_raise' && /[؀-ۿ]/.test(err.message ?? '')) return new Error(err.message);
   const key = accountingError(e);
   return new Error(key === 'failed' ? 'فروش ثبت نشد. دوباره تلاش کنید.' : ACC_ERRORS[key]);
+}
+
+/**
+ * «تکرار خرید قبلی»: the last valid purchase of the customer with this mobile (this store only, RLS), its lines at
+ * today's prices of products still on sale. Nothing for an unknown number (and nothing says whether it is known).
+ */
+export async function lastPurchase(db: PoolClient, phone: string): Promise<{ product_id: string; qty: number; price: number }[]> {
+  return (await db.query(`WITH c AS (SELECT id FROM public.customers WHERE app.normalize_phone(phone) = app.normalize_phone($1) AND erased_at IS NULL LIMIT 1),
+      v AS (SELECT i.id FROM public.v_valid_invoices i JOIN c ON c.id = i.customer_id WHERE i.status = 'completed' ORDER BY i.purchased_at DESC LIMIT 1)
+    SELECT ii.product_id, sum(ii.quantity)::int AS qty, p.sale_price::float8 AS price
+      FROM public.invoice_items ii JOIN v ON v.id = ii.invoice_id JOIN public.products p ON p.id = ii.product_id AND p.is_active
+     GROUP BY ii.product_id, p.sale_price`, [phone])).rows;
 }

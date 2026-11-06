@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { quickSaleAction } from '../actions';
 import { VoiceFill, type VoiceResult } from './voice';
+import { lastPurchaseAction } from './lookup';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 // One sale in a few taps from the phone (0117). The idempotency key is made once per form: a double tap records once.
-export interface SellOpt { id: string; name: string; sale_price: number }
+export interface SellOpt { id: string; name: string; sale_price: number; sku?: string }
 export interface AddonOpt { antecedent_id: string; product_id: string; name: string; price: number; confidence: number; sample_size: number; unit_profit: number }
 
 const fmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
@@ -52,6 +53,57 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     if (r.phone) setPhone(r.phone);
   };
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // one product in: one more of it when already on the sale, else a new line at its price (empty lines are replaced)
+  const add = (id: string, qty = 1, price?: number) => setRows((rs) => {
+    const p = byId.get(id);
+    if (!p) return rs;
+    const at = rs.findIndex((r) => r.product === id);
+    if (at >= 0) return rs.map((r, j) => (j === at ? { ...r, qty: String(num(r.qty) + qty) } : r));
+    return [...rs.filter((r) => r.product), { product: id, qty: String(qty), price: String(price ?? p.sale_price) }];
+  });
+  // a code typed, or read by a barcode scanner (it types the code and presses Enter), or by the phone's camera
+  const bySku = useMemo(() => new Map(products.filter((p) => p.sku).map((p) => [toLatin(p.sku!).toUpperCase(), p.id])), [products]);
+  const [code, setCode] = useState(''); const [codeMiss, setCodeMiss] = useState('');
+  const takeCode = (raw: string) => {
+    const k = toLatin(raw).trim().toUpperCase();
+    if (!k) return;
+    const id = bySku.get(k);
+    if (id) { add(id); setCode(''); setCodeMiss(''); } else setCodeMiss(raw.trim());
+  };
+  const [canScan, setCanScan] = useState(false);
+  useEffect(() => { setCanScan(typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia); }, []);
+  const video = useRef<HTMLVideoElement>(null);
+  const [scanning, setScanning] = useState(false);
+  const scan = async () => {
+    type Detector = { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
+    const D = (window as unknown as { BarcodeDetector: new () => Detector }).BarcodeDetector;
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      setScanning(true);
+      const v = video.current!;
+      v.srcObject = stream; await v.play();
+      const det = new D();
+      for (let t = 0; t < 150; t++) {                          // about 15 seconds
+        const found = (await det.detect(v))[0]?.rawValue;
+        if (found) { takeCode(found); break; }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    } catch { setCodeMiss('دوربین در دسترس نیست'); } finally {
+      stream?.getTracks().forEach((x) => x.stop());
+      setScanning(false);
+    }
+  };
+  // the customer's last purchase, once the mobile is complete
+  const [last, setLast] = useState<{ product_id: string; qty: number; price: number }[]>([]);
+  useEffect(() => {
+    const d = toLatin(phone).replace(/\D/g, '');
+    if (!/^(98|0)?9\d{9}$/.test(d)) { setLast([]); return; }
+    let live = true;
+    lastPurchaseAction(phone).then((r) => { if (live) setLast(r.filter((x) => byId.has(x.product_id))); }).catch(() => {});
+    return () => { live = false; };
+  }, [phone, byId]);
+  const top = products.slice(0, 8);
   const payload = JSON.stringify({
     idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
     items: rows.filter((r) => r.product).map((r) => ({ product_id: r.product, quantity: r.qty, unit_price: r.price })),
@@ -64,6 +116,23 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
       <VoiceFill products={products} onFill={fill} />
       <fieldset className="sell-box">
         <legend>چه فروختید؟</legend>
+        {top.length > 1 && (
+          <div className="sell-top" aria-label="پرفروش‌ها">
+            {top.map((p) => <button key={p.id} type="button" className="chip" onClick={() => add(p.id)}>{p.name}</button>)}
+          </div>
+        )}
+        {bySku.size > 0 && (
+          <div className="sell-code">
+            <label>کد یا بارکد کالا
+              <input value={code} dir="ltr" inputMode="text" autoComplete="off" placeholder="اسکنر را بزنید یا کد را بنویسید"
+                onChange={(e) => { setCode(e.target.value); setCodeMiss(''); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); takeCode(code); } }} />
+            </label>
+            {canScan && <button type="button" className="btn" onClick={scan} disabled={scanning}>{scanning ? 'در حال خواندن…' : '📷 دوربین'}</button>}
+            {codeMiss && <span className="muted" role="status">کالایی با کد «{codeMiss}» پیدا نشد.</span>}
+            <video ref={video} className="sell-video" hidden={!scanning} muted playsInline />
+          </div>
+        )}
         {rows.map((r, i) => (
           <div key={i} className="sell-row">
             <select aria-label={`کالای ${fa(i + 1)}`} value={r.product} required={i === 0}
@@ -94,6 +163,11 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
       <fieldset className="sell-box">
         <legend>مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)</legend>
         <label>شماره همراه<input type="tel" inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
+        {last.length > 0 && (
+          <button type="button" className="btn" onClick={() => last.forEach((x) => add(x.product_id, x.qty, x.price))}>
+            🔁 تکرار خرید قبلی این مشتری ({fa(last.length)} قلم)
+          </button>
+        )}
         <label>نام (اگر مشتری تازه است)<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
         <label>از کجا آمده؟
           <select value={channel} onChange={(e) => setChannel(e.target.value)}>{CHANNELS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

@@ -18,6 +18,9 @@ import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 export const dynamic = 'force-dynamic';
 
+/** an old link or a filled-in what-if (w_… in the query) opens its tab */
+const keysAsked = (sp: Record<string, string | undefined>) => Object.keys(sp).some((k) => k.startsWith('w_') && sp[k]);
+
 /**
  * «هدف سود» (0140, 0141): this month, 3, 6 and 12 months. Per horizon: the goal in % reached against % of time gone,
  * the growth aimed and at today's pace, against last year; where the proposal comes from (every tool of the app with
@@ -35,6 +38,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
     return { hist, facts: horizonFacts(hist) };
   });
   const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : facts.recommended;
+  // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
+  const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
+  const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
   const { plan, callsToday, board, wBase, drivers } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
@@ -78,10 +84,10 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           </Link>
         ))}
       </nav>
-      <section className="card" aria-labelledby="span-h" style={{ marginBlockEnd: 16 }}>
-        <div className="card-body" style={{ display: 'grid', gap: 8 }}>
-          <h2 id="span-h" style={{ margin: 0, fontSize: 17 }}>کدام دوره؟ از روی سابقه خود فروشگاه</h2>
-          <p style={{ margin: 0 }}><strong>پیشنهاد اپ: {facts.why}</strong></p>
+      <details className="card" style={{ marginBlockEnd: 16 }}>
+        <summary className="card-body"><strong id="span-h">کدام دوره؟</strong> <span className="muted">پیشنهاد اپ: ⭐ {HORIZON_FA[facts.recommended]} (از روی سابقه فروشگاه)</span></summary>
+        <div className="card-body" style={{ display: 'grid', gap: 8, paddingBlockStart: 0 }}>
+          <p style={{ margin: 0 }}><strong>{facts.why}</strong></p>
           <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4 }}>
             {facts.horizons.map((x) => (
               <li key={x.months}>
@@ -94,7 +100,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           {facts.volatility && <p className="muted" style={{ margin: 0 }}>{facts.volatility}</p>}
           <p className="muted" style={{ margin: 0 }}>هر دوره گذشته مثل هدف سنجیده شده: سود واقعی آن دوره در برابر روند ۹۰ روز پیش از آن. انتخاب دوره و عدد با شماست؛ اپ فقط می‌گوید داده چه می‌گوید.</p>
         </div>
-      </section>
+      </details>
       {sp.goal === 'set' && <p className="notice" role="status">هدف ثبت شد.</p>}
       {sp.goal === 'high' && <p className="notice" role="status">هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است. رسیدن به آن بیشتر از ابزارهای اپ می‌خواهد (مثلاً کالای تازه، فروش آنلاین، یا قیمت‌گذاری دوباره).</p>}
 
@@ -136,7 +142,13 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
-      <section aria-labelledby="why-h" style={{ display: 'grid', gap: 12 }}>
+      <nav className="goal-tabs goal-subtabs" aria-label="بخش‌های هدف">
+        {TABS.map(([k, label]) => (
+          <Link key={k} href={`/goal?h=${h}&tab=${k}`} className="btn" aria-current={k === tab ? 'page' : undefined}>{label}</Link>
+        ))}
+      </nav>
+
+      {tab === 'how' && <section aria-labelledby="why-h" style={{ display: 'grid', gap: 12 }}>
         <div className="section-head"><h2 id="why-h" style={{ margin: 0 }}>پیشنهاد از کجا آمده؟</h2></div>
         <article className="card"><div className="card-body" style={{ display: 'grid', gap: 6 }}>
           <p style={{ margin: 0 }}>{proposalLine(p)}</p>
@@ -168,9 +180,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             <span className="muted">{dead.why}</span>
           </div></article>
         )}
-      </section>
+      </section>}
 
-      {ww.tone !== 'none' && (
+      {tab === 'week' && (ww.tone === 'none' ? <p className="muted">هنوز فروش کافی برای مقایسه این هفته با یک هفته معمول نیست.</p> : (
         <section aria-labelledby="ww-h" style={{ display: 'grid', gap: 8, marginBlockStart: 16 }}>
           <div className="section-head"><h2 id="ww-h" style={{ margin: 0 }}>چرا این هفته این‌طور شد؟</h2></div>
           <article className={`card${ww.tone === 'bad' ? ' warn' : ''}`}><div className="card-body" style={{ display: 'grid', gap: 8 }}>
@@ -188,16 +200,17 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             <div className="muted">هفته = ۷ روز تا امروز؛ هفته معمول = میانگین ۱۲ هفته قبل از آن؛ فقط فاکتورهای معتبر. سه عامل با هم دقیقاً برابر تغییر سود است (تعداد فاکتور × میانگین فاکتور × حاشیه سود). شنبه‌ها خلاصه‌اش در پیام صبح می‌آید.</div>
           </div></article>
         </section>
-      )}
+      ))}
 
-      <section aria-labelledby="wi-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+      {tab === 'whatif' && <section aria-labelledby="wi-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="wi-h" style={{ margin: 0 }}>اگر… (ماشین‌حساب سود)</h2></div>
         <p className="muted" style={{ margin: 0 }}>
           یک ماه معمول شما (۹۰ روز اخیر تقسیم بر ۳، فقط فاکتورهای معتبر): فروش {toman(wBase.revenue)}، سود خالص {toman(wBase.net_profit)}.
           {' '}عددها را عوض کنید تا ببینید سود ماه چقدر می‌شود{s.goal ? ` و چند درصد هدف ماهانه (${toman(Number(s.goal.target) / h)}) را می‌پوشاند` : ''}.
         </p>
-        <form method="get" action="/goal#wi-h" className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+        <form method="get" action="/goal" className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
           <input type="hidden" name="h" value={h} />
+          <input type="hidden" name="tab" value="whatif" />
           {keys.map((k) => (
             <label key={k} className="inline-form">{WHATIF_LEVERS[k].label}
               <input name={`w_${k}`} inputMode="decimal" defaultValue={wi.input[k] ? String(wi.input[k]) : ''} placeholder="۰" style={{ inlineSize: 80 }} />
@@ -220,9 +233,10 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             <div className="muted">تخمین است، نه قول؛ با اقدام‌های «قدم‌های امروز» و کمپین‌های با گروه مقایسه، نتیجه واقعی اندازه گرفته می‌شود.</div>
           </div></article>
         )}
-      </section>
 
-      <section aria-labelledby="team-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+      </section>}
+
+      {tab === 'team' && <section aria-labelledby="team-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="team-h" style={{ margin: 0 }}>{owner ? 'تیم فروش: سهم هر نفر از سود این دوره' : 'سهم شما از سود این دوره'}</h2></div>
         {board.length === 0 ? <p className="muted">هنوز در این دوره فروشی ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
@@ -243,9 +257,10 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           </table></div></div>
         )}
         <p className="muted" style={{ margin: 0 }}>از روی اینکه هر فاکتور را چه کسی ثبت کرده؛ فقط فاکتورهای معتبر. «مشتری شناخته» یعنی فاکتور به نام مشتری ثبت شده و او در یادآوری‌ها و پیشنهادها هست. نام هر نفر را در «تیم» بگذارید.{owner ? '' : ' فقط سهم خودتان را می‌بینید.'}</p>
-      </section>
 
-      <section aria-labelledby="hist-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+      </section>}
+
+      {tab === 'history' && <section aria-labelledby="hist-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="hist-h" style={{ margin: 0 }}>کارنامه دوره‌های قبل ({HORIZON_FA[h]})</h2></div>
         {s.history.length === 0 ? <p className="muted">هنوز دوره گذشته‌ای با هدف ثبت‌شده نیست.</p> : (
           <ul className="card" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -261,7 +276,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             })}
           </ul>
         )}
-      </section>
+      </section>}
     </main>
   );
 }

@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
+import type { TenantClaims } from '@/lib/auth';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
@@ -9,15 +11,14 @@ import { getInbox } from '@/modules/today';
 import { getMoneyOnTable } from '@/modules/money';
 import { MoneyCard } from './money-card';
 import { InstallApp } from './install-app';
-import { TodayPath } from './today-path';
 import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
 import { getDailyTarget } from '@/modules/target';
-import { TargetCard } from './target-card';
-import { GoalCard } from './goal-card';
-import { getGoalPlan } from '@/modules/goals';
+import { GoalCockpit } from './goal-cockpit';
+import { getActionEffects, getGoalHistory, getMonthGoal } from '@/modules/goals';
+import { pastWindows } from '@/lib/goal-realism.mjs';
+import { TYPE_LABEL } from '@/modules/suggestions';
 import { getDayPlan } from '@/modules/dayplan';
-import { DayPlanCard } from './day-plan-card';
 import { getLeaks } from '@/modules/leaks';
 import { getTourist } from '@/modules/tourist';
 import { TouristCard } from './tourist-card';
@@ -49,14 +50,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const d = {
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getSalesSummary(db, asOf, 7),
-    items: await getInbox(db, asOf),
+    items: await getInbox(db, asOf, 'decisions'),
     quality: await getDataQuality(db),
-    money: await getMoneyOnTable(db, asOf, owner),
     calls: await getCalls(db, asOf),
     target: await getDailyTarget(db, asOf),
-    goals: await getGoalPlan(db, asOf),
+    goals: [await getMonthGoal(db, asOf)],
+    effects: owner ? await getActionEffects(db, TYPE_LABEL) : null,
+    history: owner ? await getGoalHistory(db, asOf, 15) : null,
     };
-    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length), leaks: owner ? await getLeaks(db, asOf) : null, tourist: await getTourist(db, asOf, { seasonOnly: true }) };
+    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length) };
   });
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -82,8 +84,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <QualityNotice q={data.quality} />
 
-      <TodayPath owner={owner} todayRevenue={Number(data.target.today_revenue)} planItems={data.plan.items.length}
-        planApproved={data.plan.approved != null} calls={data.calls.list.length} waiting={waiting} />
 
       <section className="kpis home-kpis" aria-label="این هفته">
         <div className="kpi primary">
@@ -103,23 +103,48 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
-      {/* the goal with today's floor in it, then what to do today, then where money waits */}
-      <GoalCard plan={data.goals} owner={owner} callsToday={data.calls.list.length} flash={goal} planItems={data.plan.items.length}
-        target={<TargetCard t={data.target} owner={owner} embedded />} />
-
-      <DayPlanCard p={data.plan} owner={owner} />
+      {/* one card: where the goal stands, today's steps with today's plan, and what the actions brought */}
+      <GoalCockpit plan={data.goals} owner={owner} flash={goal} target={data.target} day={data.plan}
+        path={{ owner, todayRevenue: Number(data.target.today_revenue), planItems: data.plan.items.length,
+          planApproved: data.plan.approved != null, calls: data.calls.list.length, waiting }}
+        effects={{ ...(data.effects ?? { kinds: [], messages: { count: 0, buyers: 0, net_profit: 0 } }),
+          goal: data.goals[0].goal ? Number(data.goals[0].goal.target) : null }}
+        windows={data.history ? pastWindows(data.history.buckets, 1) : null} />
 
       <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} />
 
-      <MoneyCard m={data.money} leaks={data.leaks} />
+      <Inbox items={data.items} owner={owner} part="decisions" />
 
-      <TouristCard inSeason={data.tourist.inSeason} favorites={data.tourist.favorites} />
-
-      <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link}>
-        <p className="muted" style={{ margin: 0 }}><Link href="/goal#ww-h">سود این هفته در برابر یک هفته معمول، و سهم تعداد فاکتور، سبد و حاشیه سود</Link></p>
-      </PlainSummary>
-
-      <Inbox items={data.items} owner={owner} />
+      {/* streamed after the top of the page: the alerts, then the rest one tap away */}
+      <Suspense fallback={<p className="muted">در حال آماده کردن هشدارها…</p>}>
+        <HomeAlerts claims={claims} asOf={asOf} owner={owner} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <HomeMore claims={claims} asOf={asOf} owner={owner} week={week} />
+      </Suspense>
     </main>
+  );
+}
+
+/** The alerts (the slower checks: forecasts, competitors, prices), streamed after the decisions. */
+async function HomeAlerts({ claims, asOf, owner }: { claims: TenantClaims; asOf: string; owner: boolean }) {
+  const items = await withTenant(claims, (db) => getInbox(db, asOf, 'alerts'));
+  return <Inbox items={items} owner={owner} part="alerts" />;
+}
+
+/** One tap away: money waiting, the tourist season, the week in plain words (computed after the top of the page). */
+async function HomeMore({ claims, asOf, owner, week }: { claims: TenantClaims; asOf: string; owner: boolean; week: ReturnType<typeof explainSales> }) {
+  const d = await withTenant(claims, async (db) => ({
+    money: await getMoneyOnTable(db, asOf, owner), leaks: owner ? await getLeaks(db, asOf) : null, tourist: await getTourist(db, asOf, { seasonOnly: true }),
+  }));
+  return (
+    <details className="home-more">
+      <summary>بیشتر: پول خوابیده، فصل گردشگری، این هفته به زبان ساده</summary>
+      <MoneyCard m={d.money} leaks={d.leaks} />
+      <TouristCard inSeason={d.tourist.inSeason} favorites={d.tourist.favorites} />
+      <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link}>
+        <p className="muted" style={{ margin: 0 }}><Link href="/goal?tab=week">سود این هفته در برابر یک هفته معمول، و سهم تعداد فاکتور، سبد و حاشیه سود</Link></p>
+      </PlainSummary>
+    </details>
   );
 }

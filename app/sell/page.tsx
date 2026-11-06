@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { getTodayNeed } from '@/modules/goals';
+import { getScoreboard } from '@/modules/team';
 import { faInt } from '@/lib/format';
 import { listSellProducts, listTillAddons, tillAddonResults } from '@/modules/quick-sale';
 import { toman } from '@/lib/explain.mjs';
@@ -17,8 +20,11 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const q = await searchParams;
-  const { products, addons, results } = await withTenant(claims, async (db) => ({
+  const asOf = analyticsAsOf();
+  const { products, addons, results, need, mine } = await withTenant(claims, async (db) => ({
     products: await listSellProducts(db), addons: await listTillAddons(db), results: await tillAddonResults(db),
+    // «سهم من از هدف امروز»: today's need for the month's goal, and what this person recorded today (their own row only)
+    need: await getTodayNeed(db, asOf), mine: (await getScoreboard(db, asOf, asOf)).find((r) => r.is_me) ?? null,
   }));
   const ok = q.ok && /^[A-Z]-\d{6}$/.test(q.ok) ? q.ok : null;
 
@@ -39,6 +45,14 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {ok && q.consent && /^[0-9a-f-]{36}$/.test(q.consent) && (
         <p className="notice" role="status">
           این مشتری قبلاً رضایت پیامکی نداده بود (یا لغو کرده بود). رضایت تازه را فقط مالک، با ذکر مدرک، در <Link href={`/customers/${q.consent}`}>صفحه مشتری</Link> ثبت می‌کند.
+        </p>
+      )}
+
+      {(need || mine) && (
+        <p className="notice my-share" role="status">
+          {mine && mine.invoices > 0 ? <>امروز شما <strong>{toman(mine.net_profit)}</strong> سود در {faInt(mine.invoices)} فاکتور ثبت کرده‌اید</> : 'امروز هنوز فروشی ثبت نکرده‌اید'}
+          {need && need.need > 0 ? <>؛ سود لازم امروز فروشگاه برای هدف ماه: {toman(need.need)}{mine && mine.invoices > 0 ? ` (سهم شما ${faInt(Math.min(999, Math.round((mine.net_profit / need.need) * 100)))}٪)` : ''}.</>
+            : need ? '؛ هدف این ماه فروشگاه رسیده است 👏' : '.'}
         </p>
       )}
 

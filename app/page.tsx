@@ -21,8 +21,6 @@ import { DayPlanCard } from './day-plan-card';
 import { getLeaks } from '@/modules/leaks';
 import { getTourist } from '@/modules/tourist';
 import { TouristCard } from './tourist-card';
-import { ValueCard } from './value-card';
-import { getGuarantee, getValueReport } from '@/modules/billing';
 import { AccessInactive, QualityNotice, SignedOut } from './home-states';
 import { Inbox } from './inbox';
 import { Delta } from './sales-section';
@@ -57,7 +55,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     calls: await getCalls(db, asOf),
     target: await getDailyTarget(db, asOf),
     goals: await getGoalPlan(db, asOf),
-    value: owner ? { v: await getValueReport(db), g: await getGuarantee(db) } : null,
     };
     return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length), leaks: owner ? await getLeaks(db, asOf) : null, tourist: await getTourist(db, asOf, { seasonOnly: true }) };
   });
@@ -117,8 +114,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <MoneyCard m={data.money} leaks={data.leaks} />
 
       <TouristCard inSeason={data.tourist.inSeason} favorites={data.tourist.favorites} />
-
-      {data.value && <ValueCard v={data.value.v} g={data.value.g} />}
 
       <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link}>
         <p className="muted" style={{ margin: 0 }}><Link href="/goal#ww-h">سود این هفته در برابر یک هفته معمول، و سهم تعداد فاکتور، سبد و حاشیه سود</Link></p>

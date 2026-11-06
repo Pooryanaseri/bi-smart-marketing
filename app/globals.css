@@ -689,9 +689,6 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .target-bar span { display: block; block-size: 100%; background: var(--primary, #0f766e); border-radius: 999px; }
 .my-wallet { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-muted); }
 .made-with { text-align: center; margin: 12px 0 24px; font-size: 12.5px; } .made-with a { color: var(--text-secondary, #475569); }
-/* «اپ خرجش را درآورد؟» (0139) */
-.value-card { margin-block: 16px; border-inline-start: 4px solid var(--border); }
-.value-card.good { border-inline-start-color: var(--success, #16a34a); }
 /* «اسکن رایگان» */
 .scan-page { max-inline-size: 760px; margin: 4vh auto; }
 .scan-report { display: grid; gap: 10px; }

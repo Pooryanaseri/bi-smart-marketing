@@ -65,26 +65,3 @@ export async function operatorSetDuration(db: PoolClient, months: number, discou
 export async function operatorSaveCoupon(db: PoolClient, c: { code: string; percent: number; max: number | null; validUntil: string | null; months: number[]; active: boolean; note: string }) {
   await db.query('SELECT public.operator_save_coupon($1, $2, $3, $4, $5, $6, $7)', [c.code, c.percent, c.max, c.validUntil, c.months, c.active, c.note]);
 }
-
-/** «اپ خرجش را درآورد؟» (0139): measured incremental profit next to the operator's price. */
-export interface ValueReport { plan: string | null; price_month: number | null; profit_30: number; measured_30: number; cost_30: number; profit_90: number; measured_90: number; multiple_30: number | null }
-export async function getValueReport(db: PoolClient): Promise<ValueReport> {
-  const r = (await db.query('SELECT public.value_report() AS r')).rows[0].r;
-  return { ...r, price_month: r.price_month == null ? null : Number(r.price_month), profit_30: Number(r.profit_30), cost_30: Number(r.cost_30),
-    profit_90: Number(r.profit_90), multiple_30: r.multiple_30 == null ? null : Number(r.multiple_30) };
-}
-/** The money-back guarantee on the operator's terms (0139). */
-export interface GuaranteeStatus {
-  state: 'off' | 'not_paid' | 'running' | 'met' | 'eligible' | 'too_few_actions' | 'claimed' | 'expired';
-  days?: number; min_actions?: number; multiple?: number; window_start?: string; window_end?: string; paid?: number; months?: number;
-  needed?: number; value?: number; actions?: number; claimed_months?: number | null; claimed_at?: string | null;
-}
-export async function getGuarantee(db: PoolClient): Promise<GuaranteeStatus> {
-  return (await db.query('SELECT public.guarantee_status() AS g')).rows[0].g;
-}
-export async function claimGuarantee(db: PoolClient): Promise<{ claimed: boolean; months?: number }> {
-  return (await db.query('SELECT public.claim_guarantee() AS r')).rows[0].r;
-}
-export async function operatorSetGuarantee(db: PoolClient, key: string, days: number | null, minActions: number, multiple: number) {
-  await db.query('SELECT public.operator_set_guarantee($1, $2, $3, $4)', [key, days, minActions, multiple]);
-}

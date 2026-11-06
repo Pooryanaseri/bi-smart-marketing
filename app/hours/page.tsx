@@ -46,7 +46,7 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
               <li><strong>پرسودترین ساعت‌ها:</strong> {h.best.map((c) => `${slot(c)} (${toman(c.profit)} در هفته)`).join('، ')}.
                 <span className="muted"> این ساعت‌ها پشت صندوق نفر کافی بگذارید، کالای پرفروش را پر نگه دارید و در اینستاگرام جواب بدهید.</span></li>
               <li><strong>آرام‌ترین ساعت‌ها:</strong> {h.quiet.map((c) => `${slot(c)} (${c.profit > 0 ? toman(c.profit) : 'بدون فروش'})`).join('، ')}.
-                <span className="muted"> وقت خوبی برای چیدن قفسه، تماس با مشتری‌ها (<Link href="/">۵ تماس امروز</Link>) و آماده کردن پست.</span></li>
+                <span className="muted"> وقت خوبی برای چیدن قفسه، پیام به مشتری‌ها (<Link href="/#calls-h">پیام شخصی امروز</Link>) و آماده کردن پست.</span></li>
               {h.topShare != null && <li><strong>{pct(h.topShare * 100)}</strong> سود هفته در یک‌پنجم ساعت‌ها به دست می‌آید.</li>}
             </ul>
           </section>

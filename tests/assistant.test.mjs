@@ -17,6 +17,7 @@ test('answers are short, from the tool result only, and say so when there is not
     { name: 'مریم', days_since: 45, usual_days: 20, favourite: 'شال' },
     { name: 'رضا', days_since: 60, usual_days: 30, favourite: null },
     { name: 'سارا', days_since: 31, usual_days: 15 }, { name: 'نفر چهارم', days_since: 99, usual_days: 9 }] });
+  assert.match(calls, /پیام بده/);
   assert.match(calls, /مریم، ۴۵ روزه نیومده \(معمولاً هر ۲۰ روز\)، شال دوست داره/);
   assert.doesNotMatch(calls, /نفر چهارم/, 'three at most');
   assert.match(calls, /تخفیف لازم نیست/);

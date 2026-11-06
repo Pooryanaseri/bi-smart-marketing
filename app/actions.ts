@@ -1018,12 +1018,12 @@ async function vipOfferAction_(formData: FormData) {
 }
 
 /** «برگردانش» on «پول خوابیده»: a win-back campaign for the customers drifting away, waiting for the owner's approval. */
-/** «۵ تماس امروز» (0131): what came of a call, one tap; staff call too. */
+/** «پیام شخصی امروز» (0131): one tap after the message (or its answer); staff message too. */
 async function callAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const outcome = String(formData.get('outcome') ?? '') as CallOutcome;
-  if (!CALL_OUTCOMES.includes(outcome)) throw new Error('نتیجه تماس نامعتبر است.');
+  if (!CALL_OUTCOMES.includes(outcome)) throw new Error('نتیجه نامعتبر است.');
   await withTenant(claims, (db) => recordCall(db, String(formData.get('customer') ?? ''), outcome, analyticsAsOf()));
   revalidatePath('/');
   redirect('/#calls-h');

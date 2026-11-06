@@ -18,7 +18,7 @@ export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_t
 /** Function definitions for OpenAI-compatible function calling (DeepSeek): none takes an argument. */
 export const TOOLS = [
   { name: 'today_tasks', description: 'کارهای امروز: پیشنهادهای هوشمند منتظر تأیید یا آماده اجرا، با سود خالص مورد انتظار هرکدام. برای «امروز چکار کنم؟».' },
-  { name: 'who_to_call', description: 'مشتری‌های همیشگی که از موعد خریدشان گذشته و رضایت تماس دارند، به ترتیب ارزش؛ با چند روز گذشته، فاصله معمول و دسته محبوب. برای «به کی زنگ بزنم؟».' },
+  { name: 'who_to_call', description: 'مشتری‌های همیشگی که از موعد خریدشان گذشته و رضایت پیام دارند، به ترتیب ارزش؛ با چند روز گذشته، فاصله معمول و دسته محبوب. برای «به کی زنگ بزنم؟».' },
   { name: 'what_to_sell', description: 'چه چیزی را امروز پیشنهاد بدهم: کالای مکمل پرسود سر صندوق، بسته‌های پیشنهادی و کالای راکدی که باید آب شود. برای «چی بفروشم؟».' },
   { name: 'what_to_order', description: 'کالاهایی که به نقطه سفارش رسیده‌اند و چند عدد باید سفارش داد (از پیش‌بینی هفتگی با اثر نوروز و فصل). برای «چی سفارش بدم؟».' },
   { name: 'customer_segments', description: 'خلاصه گروه‌های مشتری: ویژه، در خطر، ازدست‌رفته، تازه؛ و محلی، گردشگر، عمده‌فروش. برای «مشتری‌هام چطورن؟».' },
@@ -58,8 +58,8 @@ export function ruleAnswer(tool, r) {
   switch (tool) {
     case 'who_to_call': {
       const l = r?.customers ?? [];
-      if (!l.length) return 'امروز مشتری همیشگی‌ای نیست که دیر کرده باشد و بشود زنگش زد.';
-      return `امروز به این‌ها زنگ بزن:\n${l.slice(0, 3).map((c, i) => `${n(i + 1)}. ${c.name}، ${n(c.days_since)} روزه نیومده (معمولاً هر ${n(c.usual_days)} روز)${c.favourite ? `، ${c.favourite} دوست داره` : ''}`).join('\n')}\nفقط احوال‌پرسی؛ تخفیف لازم نیست.`;
+      if (!l.length) return 'امروز مشتری همیشگی‌ای نیست که مدتی نیامده باشد و بشود بهش پیام داد.';
+      return `امروز به این‌ها پیام بده:\n${l.slice(0, 3).map((c, i) => `${n(i + 1)}. ${c.name}، ${n(c.days_since)} روزه نیومده (معمولاً هر ${n(c.usual_days)} روز)${c.favourite ? `، ${c.favourite} دوست داره` : ''}`).join('\n')}\nفقط احوال‌پرسی؛ تخفیف لازم نیست.`;
     }
     case 'what_to_sell': {
       const out = [];

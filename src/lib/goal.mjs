@@ -14,7 +14,7 @@ export const HORIZON_FA = { 1: 'این ماه', 3: '۳ ماهه', 6: '۶ ماه�
 
 /** Every tool of the app that can add profit, where it lives, and what it is called. */
 export const TOOLS = {
-  calls: { label: '📞 تماس یا پیام به مشتری‌های همیشگی که دیر کرده‌اند', href: '/#calls-h' },
+  calls: { label: '💬 پیام شخصی به مشتری‌های همیشگی که مدتی نیامده‌اند', href: '/#calls-h' },
   winback: { label: '💬 پیام بازگشت به مشتری‌هایی که در حال رفتن‌اند', href: '/#money-h' },
   till: { label: '🛒 پیشنهاد کالای مکمل سر صندوق', href: '/sell' },
   price: { label: '🏷️ افزایش پله‌ای قیمت کالاهایی که جا دارند', href: '/pricing' },
@@ -60,8 +60,8 @@ const n = (v) => intFmt.format(Number(v ?? 0));
 function why(l, callsToday) {
   switch (l.key) {
     case 'calls': return `${n(l.people)} مشتری همیشگی از موعد خریدشان گذشته‌اند. ${l.basis === 'observed'
-      ? `از تماس‌های قبلی، ${pctFmt(l.rate)} ظرف ۱۴ روز خرید کردند، هر کدام با ${toman(l.per_buyer)} سود.`
-      : `فرض محتاطانه: ${pctFmt(l.rate)} دوباره بخرند، با سود معمول هر فاکتور (${toman(l.per_buyer)}).`}${callsToday != null ? ` امروز ${n(callsToday)} نفر در فهرست تماس‌اند.` : ''}`;
+      ? `از پیام‌های قبلی، ${pctFmt(l.rate)} ظرف ۱۴ روز خرید کردند، هر کدام با ${toman(l.per_buyer)} سود.`
+      : `فرض محتاطانه: ${pctFmt(l.rate)} دوباره بخرند، با سود معمول هر فاکتور (${toman(l.per_buyer)}).`}${callsToday != null ? ` امروز ${n(callsToday)} نفر در فهرست پیام‌اند.` : ''}`;
     case 'winback': return l.basis === 'measured'
       ? `پیام‌های بازگشت قبلی شما، در مقایسه با کسانی که پیام نگرفتند، به ازای هر نفر ${toman(l.per_person)} سود اضافه آوردند (${n(l.treated)} نفر).`
       : `فرض محتاطانه: ${pctFmt(l.rate)} برگردند، با سود معمول هر فاکتور (${toman(l.per_order)}). پیام فقط با تأیید شما فرستاده می‌شود.`;
@@ -78,7 +78,7 @@ function why(l, callsToday) {
   }
 }
 const TITLE = {
-  calls: (l, c) => `امروز با ${n(c ?? Math.min(5, l.people))} مشتری همیشگی که دیر کرده تماس بگیرید`,
+  calls: (l, c) => `امروز به ${n(c ?? Math.min(5, l.people))} مشتری همیشگی که مدتی نیامده پیام بدهید`,
   winback: (l) => `پیام بازگشت به ${n(l.people)} مشتری که در حال رفتن‌اند`,
   till: () => 'سر صندوق، کالای مکمل را پیشنهاد بدهید (بدون تخفیف)',
   price: (l) => `قیمت ${n(l.products)} کالا را یک پله بالا ببرید`,

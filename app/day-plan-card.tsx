@@ -36,7 +36,7 @@ export function DayPlanCard({ p, owner }: { p: TodayPlan; owner: boolean }) {
         )}
         {p.approved ? (
           <p className="notice" role="status" style={{ margin: 0 }}>
-            برنامه امروز {faDateTime(p.approved.at)} تأیید شد ({faInt(p.approved.items)} کار، حدود {toman(p.approved.expected)} سود). تماس‌ها و پیشنهاد سر صندوق با خود شماست.
+            برنامه امروز {faDateTime(p.approved.at)} تأیید شد ({faInt(p.approved.items)} کار، حدود {toman(p.approved.expected)} سود). پیام‌های شخصی و پیشنهاد سر صندوق با خود شماست.
           </p>
         ) : owner && p.bulkCount > 0 ? (
           <form action={dayPlanAction}>

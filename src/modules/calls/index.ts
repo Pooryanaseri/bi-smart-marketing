@@ -2,8 +2,8 @@ import type { PoolClient } from 'pg';
 import { toLatinDigits } from '../../lib/digits.mjs';
 
 /**
- * «۵ تماس امروز» (migration 0131): regulars who are late, to call in person, with the reason and a short script;
- * one tap records what came of it. The rules (who, consent, cool-down) are in SQL. When calling is hard (0155), the
+ * «پیام شخصی امروز» (migration 0131): regulars who are late, with the reason; a ready personal message from the
+ * seller's own phone (no calls), and one tap records it. The rules (who, consent, cool-down) are in SQL. When calling is hard (0155), the
  * same customers get a ready personal message the seller sends from their own phone (SMS or WhatsApp).
  */
 export interface CallRow {
@@ -25,12 +25,6 @@ export async function recordCall(db: PoolClient, customerId: string, outcome: Ou
   // one record per customer per day: a second tap the same day changes nothing; a message is its own record, so the
   // answer that comes back later the same day («می‌آید») can still be recorded
   await db.query('SELECT public.record_call($1, $2, NULL, $3)', [customerId, outcome, `${outcome === 'messaged' ? 'msg' : 'call'}:${customerId}:${asOf}`]);
-}
-
-/** What to say: true facts only, no discount, no deadline (GR-05, GR-06). */
-export function callScript(name: string, store: string, favourite: string | null): string {
-  const first = name.split(' ')[0];
-  return `سلام ${first} عزیز، از ${store} تماس می‌گیرم. مدتی است خدمت نرسیده‌اید و خواستم حالتان را بپرسم.${favourite ? ` اگر از ${favourite} چیزی لازم دارید، با کمال میل برایتان کنار می‌گذاریم.` : ''}`;
 }
 
 /** The same, written to be sent: short, personal, true facts only; no discount, no deadline (GR-05, GR-06). */

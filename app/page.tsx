@@ -36,7 +36,7 @@ export const dynamic = 'force-dynamic';
  * and alert. Everything the dashboard showed is in the store report (/report); customers in /customers.
  */
 const DONE: Record<string, string> = {
-  dayplan: 'برنامه امروز تأیید شد. پیام‌ها در ساعت مجاز فرستاده می‌شوند؛ تماس‌ها و پیشنهاد سر صندوق با خود شماست.',
+  dayplan: 'برنامه امروز تأیید شد. پیام‌ها در ساعت مجاز فرستاده می‌شوند؛ پیام‌های شخصی و پیشنهاد سر صندوق با خود شماست.',
   winback_ready: 'پیام بازگشت آماده شد و پایین همین صفحه منتظر تأیید شماست. تا تأیید نکنید چیزی فرستاده نمی‌شود.',
   winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
 };

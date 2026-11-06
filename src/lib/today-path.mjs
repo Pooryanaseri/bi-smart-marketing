@@ -12,7 +12,7 @@ export function todayPath(s) {
       note: s.todayRevenue > 0 ? 'امروز فروش ثبت شده؛ بقیه را هم ثبت کنید' : 'هنوز فروشی برای امروز ثبت نشده' },
     ...(s.owner ? [{ key: 'plan', text: 'برنامه امروز را تأیید کنید', href: '/#plan-h', done: s.planApproved || s.planItems === 0,
       note: s.planApproved ? 'تأیید شد' : s.planItems ? `${fa(s.planItems)} کار آماده` : 'امروز کاری لازم نیست' }] : []),
-    { key: 'calls', text: 'به مشتری‌های دیرکرده پیام بدهید', href: '/#calls-h', done: s.calls === 0,
+    { key: 'calls', text: 'به مشتری‌های همیشگی که مدتی نیامده‌اند پیام بدهید', href: '/#calls-h', done: s.calls === 0,
       note: s.calls ? `${fa(s.calls)} نفر` : 'کسی نمانده' },
     ...(s.owner ? [{ key: 'decide', text: 'به پیشنهادهای منتظر جواب بدهید', href: '/#dec-h', done: s.waiting === 0,
       note: s.waiting ? `${fa(s.waiting)} مورد` : 'چیزی منتظر نیست' }] : []),

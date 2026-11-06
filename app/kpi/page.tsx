@@ -149,7 +149,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             <Finding key="fb" tone={fb.average! < 4 ? 'bad' : 'warn'} title="رضایت مشتریان"
               data={`${faInt(fb.answered)} پاسخ در ${faInt(fb.days)} روز اخیر · میانگین ${faDec(fb.average)} از ۵`}
               analysis={fb.low.length ? `${faInt(fb.low.length)} مشتری ناراضی بوده‌اند.` : 'میانگین رضایت کمتر از ۴ است.'}
-              action="با مشتری‌های ناراضی تماس بگیرید؛ نامشان در «امروز» است" link="/" />
+              action="به مشتری‌های ناراضی پیام بدهید و علت را بپرسید؛ نامشان در «امروز» است" link="/" />
           ),
         ]}
       </Findings>

@@ -849,3 +849,10 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .ind-radio:checked + .ind-body { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 2px var(--primary) inset; }
 .ind-radio:focus-visible + .ind-body { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .ind-body { transition: none; } .ind-card:hover .ind-body { transform: none; } }
+
+/* «هدف سود»: the owner's figure against the store's history (lib/goal-realism.mjs) */
+.goal-fit { padding: 8px 12px; border-radius: var(--radius-md); border-inline-start: 4px solid var(--border); background: var(--surface-muted, #f8fafc); }
+.goal-fit.good { border-inline-start-color: var(--success, #16a34a); }
+.goal-fit.warn { border-inline-start-color: var(--warning, #d97706); }
+.goal-fit.bad { border-inline-start-color: var(--danger, #dc2626); }
+.goal-fit:empty { display: none; }

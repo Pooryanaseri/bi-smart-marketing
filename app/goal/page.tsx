@@ -6,7 +6,9 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { basisText, goalSteps, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
-import { getGoalPlan, jalaliName } from '@/modules/goals';
+import { getGoalHistory, getGoalPlan, jalaliName } from '@/modules/goals';
+import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
+import { GoalTargetInput } from '../goal-target-input';
 import { getCalls } from '@/modules/calls';
 import { getScoreboard } from '@/modules/team';
 import { whyWeek, money as wMoney, type WeekDrivers } from '@/lib/whyweek.mjs';
@@ -26,8 +28,13 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;
-  const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : 1;
   const asOf = analyticsAsOf();
+  // which period the store's own history can carry (lib/goal-realism.mjs): the page opens on the one the app proposes
+  const { hist, facts } = await withTenant(claims, async (db) => {
+    const hist = await getGoalHistory(db, asOf);
+    return { hist, facts: horizonFacts(hist) };
+  });
+  const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : facts.recommended;
   const { plan, callsToday, board, wBase, drivers } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
@@ -38,6 +45,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
   const v = goalVerdict(s);
+  const windows = pastWindows(hist.buckets, h);
+  const fit = s.goal ? judgeTarget(Number(s.goal.target), p, windows) : null;
+  const LEVEL = { high: ['success', 'قابل اتکا'], medium: ['warning', 'شاهد کم'], low: ['neutral', 'داده کافی نیست'] } as const;
   // one list: each lever with today's step for it (goalSteps), plus dead stock (cash, not counted in the goal)
   const steps = goalSteps(p, { callsToday });
   const stepOf = new Map(steps.map((x) => [x.key, x]));
@@ -64,10 +74,27 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       <nav className="goal-tabs" aria-label="دوره هدف">
         {plan.map((x) => (
           <Link key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>
-            {HORIZON_FA[x.horizon]}{x.goal ? ` · ${pct(x.achieved_pct)}` : ''}
+            {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.goal ? ` · ${pct(x.achieved_pct)}` : ''}
           </Link>
         ))}
       </nav>
+      <section className="card" aria-labelledby="span-h" style={{ marginBlockEnd: 16 }}>
+        <div className="card-body" style={{ display: 'grid', gap: 8 }}>
+          <h2 id="span-h" style={{ margin: 0, fontSize: 17 }}>کدام دوره؟ از روی سابقه خود فروشگاه</h2>
+          <p style={{ margin: 0 }}><strong>پیشنهاد اپ: {facts.why}</strong></p>
+          <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4 }}>
+            {facts.horizons.map((x) => (
+              <li key={x.months}>
+                <Link href={`/goal?h=${x.months}`}>{HORIZON_FA[x.months]}</Link>{' '}
+                <span className={`badge ${LEVEL[x.level][0]}`}>{LEVEL[x.level][1]}</span>{' '}
+                <span className="muted">{x.evidence}.</span>
+              </li>
+            ))}
+          </ul>
+          {facts.volatility && <p className="muted" style={{ margin: 0 }}>{facts.volatility}</p>}
+          <p className="muted" style={{ margin: 0 }}>هر دوره گذشته مثل هدف سنجیده شده: سود واقعی آن دوره در برابر روند ۹۰ روز پیش از آن. انتخاب دوره و عدد با شماست؛ اپ فقط می‌گوید داده چه می‌گوید.</p>
+        </div>
+      </section>
       {sp.goal === 'set' && <p className="notice" role="status">هدف ثبت شد.</p>}
       {sp.goal === 'high' && <p className="notice" role="status">هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است. رسیدن به آن بیشتر از ابزارهای اپ می‌خواهد (مثلاً کالای تازه، فروش آنلاین، یا قیمت‌گذاری دوباره).</p>}
 
@@ -78,6 +105,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           {s.goal ? (
             <>
               <p style={{ margin: 0, fontSize: 18 }}>هدف: <strong>{toman(s.goal.target)}</strong> سود خالص{s.goal.growth_pct != null && <> · رشد {pct(s.goal.growth_pct)} نسبت به روند معمول</>}</p>
+              {fit && <p className={`goal-fit ${fit.tone}`} style={{ margin: 0 }}><strong>این هدف: {fit.title}.</strong> {fit.detail}</p>}
               {v && (
                 <>
                   <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف"><span style={{ inlineSize: `${v.pct}%` }} /></div>
@@ -98,10 +126,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             <form action={profitGoalAction} className="inline-form">
               <input type="hidden" name="back" value="goal" />
               <input type="hidden" name="horizon" value={String(h)} />
-              <label>هدف سود خالص {HORIZON_FA[h]} (تومان)
-                <input name="target" inputMode="numeric" dir="ltr" required style={{ inlineSize: 150 }}
-                  defaultValue={String(s.goal?.target != null ? Math.round(Number(s.goal.target)) : p.proposed ?? '')} />
-              </label>
+              <GoalTargetInput label={`هدف سود خالص ${HORIZON_FA[h]} (تومان)`} baseline={Number(p.baseline)}
+                proposed={p.proposed == null ? null : Number(p.proposed)} windows={windows}
+                defaultValue={String(s.goal?.target != null ? Math.round(Number(s.goal.target)) : p.proposed ?? '')} />
               <button type="submit" className="btn btn-primary">{s.goal ? 'تغییر هدف' : 'ثبت هدف'}</button>
               {p.proposed != null && <span className="muted">پیشنهاد ما: {toman(p.proposed)}</span>}
             </form>

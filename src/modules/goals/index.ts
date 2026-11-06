@@ -56,3 +56,21 @@ export async function setProfitGoal(db: PoolClient, asOf: string, horizon: numbe
   return (await db.query('SELECT public.set_profit_goal($1, $2::date, $3::date, $4::date, $5) AS r', [horizon, p.start, p.end, asOf, target])).rows[0].r as {
     horizon: number; target: number; baseline: number; proposed: number | null; growth_pct: number | null; too_high: boolean };
 }
+
+/**
+ * The store's net profit in 30-day buckets up to asOf (oldest first), only whole buckets after its first sale: the
+ * history lib/goal-realism.mjs measures periods and the owner's figure against. Valid invoices only (GR-08, the view).
+ */
+export async function getGoalHistory(db: PoolClient, asOf: string, buckets = 39): Promise<{ buckets: number[]; first_sale: string | null }> {
+  const r = (await db.query(`
+    WITH f AS (SELECT min(purchased_at) AS first FROM public.v_valid_invoices WHERE status = 'completed'),
+    b AS (
+      SELECT k, $1::date - (k + 1) * 30 + 1 AS d_from, $1::date - k * 30 AS d_to FROM generate_series(0, $2::int - 1) k
+    )
+    SELECT (SELECT first FROM f)::date::text AS first_sale,
+      coalesce(jsonb_agg(coalesce((SELECT sum(i.net_profit) FROM public.v_valid_invoices i WHERE i.status = 'completed'
+          AND i.purchased_at >= app.day_start(b.d_from) AND i.purchased_at < app.day_start(b.d_to + 1)), 0) ORDER BY b.k DESC)
+        FILTER (WHERE (SELECT first FROM f) IS NOT NULL AND app.day_start(b.d_from) >= (SELECT first FROM f) - interval '1 day'), '[]') AS buckets
+    FROM b`, [asOf, buckets])).rows[0];
+  return { first_sale: r.first_sale, buckets: (r.buckets as (string | number)[]).map(Number) };
+}

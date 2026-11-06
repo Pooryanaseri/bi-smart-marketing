@@ -184,11 +184,11 @@ export function calibrationText(p: CalibrationProposal): { title: string; change
   const beyond = e.share_beyond_current == null ? null : faDec(Number(e.share_beyond_current) * 100);
   if (p.kind === 'recency') {
     return {
-      title: 'آستانه‌های فعال / در خطر / ریزش‌کرده از روی خرید مشتریان شما',
+      title: 'مرزهای فعال / در خطر / رفته از روی خرید مشتریان شما',
       change: `از ${day(c.r_recent_days)} / ${day(c.r_at_risk_days)} / ${day(c.r_churned_days)} به ${day(v.r_recent_days)} / ${day(v.r_at_risk_days)} / ${day(v.r_churned_days)}`,
       evidence: `${faInt(e.gaps)} بار خرید دوباره از ${faInt(e.customers ?? 0)} مشتری در ${faInt(e.window_days)} روز گذشته (فقط فاکتورهای معتبر):`
         + ` نیمی از مشتریان تا ${day(e.p50)} بعد دوباره خریده‌اند، ۸۰٪ تا ${day(e.p80 ?? 0)} و ۹۵٪ تا ${day(e.p95)}.`
-        + (beyond == null ? '' : ` با آستانه فعلی ریزش، ${beyond}٪ از بازگشت‌ها بعد از «ریزش‌کرده» شدن مشتری اتفاق افتاده است.`)
+        + (beyond == null ? '' : ` با مرز فعلی رفتن مشتری، ${beyond}٪ از بازگشت‌ها بعد از «رفته» شدن مشتری اتفاق افتاده است.`)
         + ' مشتری‌ای که هنوز برنگشته در این شمارش نیست، پس عدد واقعی کمی بیشتر است.',
     };
   }
@@ -197,7 +197,7 @@ export function calibrationText(p: CalibrationProposal): { title: string; change
     change: `از ${day(c.dead_stock_days)} بدون فروش به ${day(v.dead_stock_days)}`,
     evidence: `${faInt(e.gaps)} فاصله بین دو روز فروش، از ${faInt(e.products ?? 0)} کالا در ${faInt(e.window_days)} روز گذشته (فقط فاکتورهای معتبر):`
       + ` میانه ${day(e.p50)} و ۹۵٪ کمتر از ${day(e.p95)}؛ کالایی که بیش از این نفروخته، به احتمال زیاد واقعاً راکد است.`
-      + (beyond == null ? '' : ` با آستانه فعلی، ${beyond}٪ فاصله‌ها از آن بیشتر بوده است.`)
+      + (beyond == null ? '' : ` با مرز فعلی، ${beyond}٪ فاصله‌ها از آن بیشتر بوده است.`)
       + ' این عدد از کالاهای پرفروش‌تر بیشتر اثر می‌گیرد؛ برای کالای کم‌فروش آن را با تجربه خودتان بسنجید.',
   };
 }

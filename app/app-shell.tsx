@@ -64,7 +64,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
     { href: '/hours', label: 'ساعت‌های شلوغ', icon: 'calendar' },
     { href: '/assistant', label: 'دستیار پیشخوان', icon: 'inquiry' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
-    { href: '/kpi', label: 'شاخص‌ها', icon: 'kpi' },
+    { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
     { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
     { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
   ] },
@@ -79,7 +79,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
     { href: '/content', label: 'پیشنهاد و محتوای هفته', icon: 'calendar' },
     { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },
     { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
-    { href: '/basket', label: 'سبد و باندل', icon: 'basket' },
+    { href: '/basket', label: 'سبد و بسته', icon: 'basket' },
     { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
     { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
   ] },
@@ -97,6 +97,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   ] },
 ];
 const FOOT: NavItem[] = [
+  { href: '/guide', label: 'راهنما', icon: 'inquiry' },
   { href: '/settings', label: 'تنظیمات', icon: 'settings' },
   { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
 ];
@@ -300,7 +301,7 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
         )}
         {askProfile && path === '/' && (
           <p className="notice profile-ask">
-            نوع کسب‌وکارتان را مشخص کنید تا آستانه‌ها، منو و لحن پیام‌ها متناسب با فروشگاه شما شود (دو دقیقه).{' '}
+            نوع کسب‌وکارتان را مشخص کنید تا مرزها، منو و لحن پیام‌ها متناسب با فروشگاه شما شود (دو دقیقه).{' '}
             <Link href="/settings#profile-h">مشخص کردن نوع کسب‌وکار</Link>
           </p>
         )}

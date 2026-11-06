@@ -102,7 +102,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>شاخص‌های کلیدی</h1>
+          <h1>عددهای مهم</h1>
           <div className="muted">
             {faInt(days)} روز تا {faDate(asOf)} · فقط فاکتورهای معتبر؛ سود پس از تخفیف و اعتبار خرید · فعالیت سیستم: {faInt(days)} روز اخیر
           </div>
@@ -129,7 +129,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         </div>
       </section>
 
-      <Findings id="find-h" empty="شاخص‌ها نکته‌ای که کاری لازم داشته باشد ندارند.">
+      <Findings id="find-h" empty="عددهای مهم نکته‌ای که کاری لازم داشته باشد ندارند.">
         {[
           realOk && (
             <Finding key="real" tone={growth!.real < 0 ? 'bad' : 'good'} title={growth!.real < 0 ? 'فروش واقعی کم شده است' : 'فروش واقعی رشد کرده است'}

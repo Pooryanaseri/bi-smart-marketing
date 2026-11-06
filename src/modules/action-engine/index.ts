@@ -185,7 +185,7 @@ export const DISPATCH_NOTICE: Record<string, string> = {
   kill_switch: 'ارسال پیام برای این فروشگاه خاموش است (کلید قطع اضطراری). ابتدا ارسال را در تنظیمات فعال کنید.',
   quiet_hours: 'اکنون ساعت سکوت (۲۲ تا ۸) است؛ پیامی صف نشد. پس از ساعت ۸ دوباره تلاش کنید.',
   campaign_finished: 'این کمپین پایان یافته است.',
-  regate_non_incremental_profit: 'ارسال نشد: با داده‌های امروز، سود خالص افزایشی مورد انتظار این مشوق دیگر مثبت نیست. کمپین تأییدشده می‌ماند و در هر اجرا دوباره بررسی می‌شود؛ اگر لازم نیست، آن را لغو کنید.',
+  regate_non_incremental_profit: 'ارسال نشد: با داده‌های امروز، سود اضافه مورد انتظار این مشوق دیگر مثبت نیست. کمپین تأییدشده می‌ماند و در هر اجرا دوباره بررسی می‌شود؛ اگر لازم نیست، آن را لغو کنید.',
   queued: 'پیام‌های گروه آزمون در صف ارسال قرار گرفتند. ارسال واقعی فقط وقتی انجام می‌شود که کلید سراسری MESSAGING_ENABLED هم روشن باشد.',
 };
 
@@ -208,8 +208,8 @@ export const OBJECTIVE_LABEL: Record<string, string> = {
 export const CHANNEL_LABEL: Record<string, string> = { sms: 'پیامک', email: 'ایمیل', push: 'اعلان' };
 
 export const OUTCOME_META: Record<Outcome, { label: string; tone: string }> = {
-  positive: { label: 'سود خالص افزایشی مثبت (معنادار)', tone: 'success' },
-  not_positive: { label: 'سود خالص افزایشی ثابت نشد', tone: 'danger' },
+  positive: { label: 'سود اضافه مثبت (معنادار)', tone: 'success' },
+  not_positive: { label: 'سود اضافه ثابت نشد', tone: 'danger' },
   insufficient_sample: { label: 'نمونه ناکافی', tone: 'warning' },
   pending: { label: 'پنجره سنجش باز است', tone: 'info' },
 };
@@ -217,13 +217,13 @@ export const OUTCOME_META: Record<Outcome, { label: string; tone: string }> = {
 /** not_positive covers both a loss and a positive but uncertain estimate (0040): they read differently. */
 export function outcomeMeta(outcome: Outcome, delta: number | null | undefined): { label: string; tone: string } {
   if (outcome === 'not_positive' && Number(delta) > 0) return { label: 'نتیجه هنوز قطعی نیست', tone: 'warning' };
-  if (outcome === 'not_positive') return { label: 'سود خالص افزایشی منفی', tone: 'danger' };
+  if (outcome === 'not_positive') return { label: 'سود اضافه منفی', tone: 'danger' };
   return OUTCOME_META[outcome];
 }
 
 export const REASON_LABEL: Record<string, string> = {
-  regate_non_incremental_profit: 'هنگام ارسال دوباره بررسی شد: با داده‌های امروز سود خالص افزایشی مورد انتظار مثبت نیست؛ ارسال نشد.',
-  non_incremental_profit: 'سود خالص افزایشی مورد انتظار مثبت نیست؛ تخفیف فقط به مشتریانی می‌رسد که بدون آن هم می‌خریدند.',
+  regate_non_incremental_profit: 'هنگام ارسال دوباره بررسی شد: با داده‌های امروز سود اضافه مورد انتظار مثبت نیست؛ ارسال نشد.',
+  non_incremental_profit: 'سود اضافه مورد انتظار مثبت نیست؛ تخفیف فقط به مشتریانی می‌رسد که بدون آن هم می‌خریدند.',
   deadline_without_calendar_event: 'متن پیام مهلت یا فوریت دارد اما به رویداد واقعی آینده در تقویم وصل نیست.',
   fake_social_proof_or_timer: 'متن پیام آمار ساختگی یا شمارش معکوس دارد.',
   discount_above_max: 'درصد تخفیف از سقف مجاز فروشگاه بیشتر است.',

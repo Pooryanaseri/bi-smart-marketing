@@ -1,10 +1,11 @@
 import Link from 'next/link';
+import { plain } from '@/lib/plain-words.mjs';
 import { faInt, faTomanCompact } from '@/lib/format';
 import type { InboxItem } from '@/modules/today';
 import { decideBundleAction, decideCalibrationAction, decideCampaignAction, decideCorrectionAction, decideInsightAction, decideReferralAction, decideSuggestionAction } from './actions';
 
 const KIND_FA: Record<InboxItem['kind'], string> = {
-  campaign: 'کمپین', suggestion: 'پیشنهاد', bundle: 'باندل', correction: 'اصلاح خودکار', calibration: 'تنظیم آستانه', referral: 'معرفی', insight: 'از تحلیل‌ها', alert: 'هشدار',
+  campaign: 'کمپین', suggestion: 'پیشنهاد', bundle: 'بسته', correction: 'اصلاح خودکار', calibration: 'تنظیم مرز', referral: 'معرفی', insight: 'از تحلیل‌ها', alert: 'هشدار',
 };
 
 // rejecting needs a reason (it is kept and the system learns from it); the usual ones are one tap away
@@ -63,19 +64,19 @@ export function Inbox({ items, owner }: { items: InboxItem[]; owner: boolean }) 
   const dec = (i: InboxItem) => (<li key={`${i.kind}-${i.id}`} className="card"><div className="card-body">
                 <div className="today-head">
                   <span className="badge info">{KIND_FA[i.kind]}</span>
-                  <strong>{i.title}</strong>
+                  <strong>{plain(i.title)}</strong>
                 </div>
                 {i.summary && <p className="today-summary">{i.summary}</p>}
                 {i.expectedProfit != null && <Profit v={i.expectedProfit} />}
                 <details className="today-more">
                   <summary>جزئیات و اعداد</summary>
-                  <p className="muted wrap">{i.detail} · <Link href={i.link}>صفحه مربوط</Link></p>
+                  <p className="muted wrap">{plain(i.detail)} · <Link href={i.link}>صفحه مربوط</Link></p>
                 </details>
                 {owner ? <Decide item={i} /> : <p className="muted" style={{ margin: 0 }}>فقط مالک فروشگاه تصمیم می‌گیرد.</p>}
               </div></li>);
   const alert = (i: InboxItem) => (<li key={i.id} className="card"><div className="card-body">
-                <div className="today-head"><span className="badge warning">{KIND_FA.alert}</span><strong>{i.title}</strong></div>
-                <p className="muted wrap" style={{ margin: '6px 0 0' }}>{i.detail} · <Link href={i.link}>رسیدگی</Link></p>
+                <div className="today-head"><span className="badge warning">{KIND_FA.alert}</span><strong>{plain(i.title)}</strong></div>
+                <p className="muted wrap" style={{ margin: '6px 0 0' }}>{plain(i.detail)} · <Link href={i.link}>رسیدگی</Link></p>
               </div></li>);
   return (
     <>

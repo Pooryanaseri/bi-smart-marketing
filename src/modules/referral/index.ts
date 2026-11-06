@@ -7,7 +7,7 @@ export const REFERRAL_STATUS: Record<string, { label: string; tone: string }> = 
   rejected: { label: 'ردشده', tone: 'danger' }, expired: { label: 'منقضی', tone: 'neutral' }, reversed: { label: 'برگشت خورد (مرجوعی)', tone: 'danger' },
 };
 export const INELIGIBLE_FA: Record<string, string> = {
-  too_few_orders: 'کمتر از دو خرید موفق', satisfaction_below_threshold: 'رضایت کمتر از آستانه', unresolved_complaint: 'شکایت حل‌نشده',
+  too_few_orders: 'کمتر از دو خرید موفق', satisfaction_below_threshold: 'رضایت کمتر از مرز', unresolved_complaint: 'شکایت حل‌نشده',
   opted_out_or_no_consent: 'بدون رضایت پیامک یا خارج از بازاریابی', fraud_flag: 'پرچم تقلب', erased: 'داده حذف شده',
 };
 export const FRAUD_FA: Record<string, string> = {

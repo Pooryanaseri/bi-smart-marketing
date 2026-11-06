@@ -69,7 +69,7 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
         </div></div>
       </div>
       <details className="evidence" style={{ marginBlockStart: 8 }}>
-        <summary>تعریف شاخص‌ها</summary>
+        <summary>تعریف عددهای مهم</summary>
         <ul>
           <li>سود خالص: جمع سود ردیف‌ها (تعداد × قیمت − تخفیف − تعداد × بها) منهای تخفیف فاکتور؛ هزینه پیام کمپین جداگانه در هر کمپین آمده است.</li>
           <li>مشتری جدید: اولین خرید معتبرش در همین دوره است؛ بقیه بازگشتی‌اند.</li>

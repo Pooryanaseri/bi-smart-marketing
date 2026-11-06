@@ -35,7 +35,7 @@ const UNDELIVERABLE_FA: Record<string, string> = {
 };
 const BAND_LABEL: Record<string, string> = { high: 'حساسیت بالا', medium: 'حساسیت متوسط', low: 'حساسیت پایین' };
 const INCENTIVE_FA: Record<string, string> = {
-  discount: 'تخفیف', wallet_credit: 'اعتبار خرید', real_deadline: 'مهلت واقعی', bundle: 'باندل', free_shipping: 'ارسال رایگان',
+  discount: 'تخفیف', wallet_credit: 'اعتبار خرید', real_deadline: 'مهلت واقعی', bundle: 'بسته', free_shipping: 'ارسال رایگان',
   service_perk: 'مزیت خدماتی', exclusivity: 'دسترسی انحصاری', vip_service: 'خدمات ویژه', new_product_notice: 'اطلاع محصول جدید', gift_wrap: 'بسته‌بندی هدیه',
 };
 
@@ -362,7 +362,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <div className="kpi"><div className="kpi-label">آخرین خرید</div><div className="kpi-value">{faInt(rfm.recency_days)} روز</div></div>
             <div className="kpi"><div className="kpi-label">خرید در بازه / کل</div><div className="kpi-value">{faInt(rfm.frequency)} / {faInt(rfm.lifetime_orders)}</div></div>
             <div className="kpi"><div className="kpi-label">سود خالص (بازه)</div><div className="kpi-value">{faTomanCompact(rfm.net_profit)}</div></div>
-            <div className="kpi"><div className="kpi-label">احتمال ریزش</div><div className="kpi-value">{faPct(rfm.churn_probability)}</div></div>
+            <div className="kpi"><div className="kpi-label">احتمال رفتن</div><div className="kpi-value">{faPct(rfm.churn_probability)}</div></div>
             <div className="kpi"><div className="kpi-label">خرید بعدی مورد انتظار</div><div className="kpi-value" style={{ fontSize: 18 }}>{faDate(rfm.expected_next_purchase)}</div></div>
           </div>
           <p className="muted" style={{ marginBlockStart: 8 }}>
@@ -407,7 +407,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </tr>
             ))}</tbody>
           </table></div></div>
-          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. احتمال ریزش قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
+          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. احتمال رفتن قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
         </Details>
       )}
 
@@ -421,10 +421,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 <li>خرید تخفیف‌دار: {faPct(price.components.discount_ratio)} ({faInt(price.evidence.discounted_orders)} از {faInt(price.evidence.orders)} سفارش) · خرید تمام‌قیمت: {faInt(price.evidence.orders - price.evidence.discounted_orders)} سفارش</li>
                 <li>میانگین تخفیف در خریدهای تخفیف‌دار: {faDec(price.components.discount_depth_pct)}٪ (سقف تخفیف فروشگاه {faDec(price.evidence.max_discount_pct)}٪)</li>
                 <li>واکنش به اعتبار خرید: {price.components.wallet_reaction === null ? 'اعتباری دریافت نکرده' : `${faPct(price.components.wallet_reaction)} از اعتبار دریافتی خرج شده`}</li>
-                <li className="muted">واکنش به ارسال رایگان و باندل: هنوز ثبت نمی‌شود.</li>
+                <li className="muted">واکنش به ارسال رایگان و بسته: هنوز ثبت نمی‌شود.</li>
               </ul>
               <p style={{ marginBlockEnd: 0 }}>مشوق مناسب: {(price.recommended_incentives as string[]).map((x) => INCENTIVE_FA[x] ?? x).join('، ')}.
-                {' '}تخفیف یا شارژ فقط وقتی سود خالص افزایشی مثبت باشد.</p>
+                {' '}تخفیف یا شارژ فقط وقتی سود اضافه مثبت باشد.</p>
             </div></div>
           )}
         </Details>

@@ -37,7 +37,7 @@ export async function getAuditTrail(db: PoolClient, limit = 15): Promise<{ entri
 const ENTITY_LABEL: Record<string, string> = {
   campaign: 'کمپین', messaging_settings: 'تنظیمات پیام‌رسانی', analytics_settings: 'تنظیمات تحلیل',
   calendar_event: 'رویداد تقویم', membership: 'عضویت', seller: 'فروشگاه', customer: 'مشتری',
-  bundle_offer: 'پیشنهاد باندل', competitor_connector: 'اتصال قیمت رقبا', competitor_tracking: 'ردیابی کالای رقیب',
+  bundle_offer: 'پیشنهاد بسته', competitor_connector: 'اتصال قیمت رقبا', competitor_tracking: 'ردیابی کالای رقیب',
   loyalty: 'امتیاز وفاداری', loyalty_account: 'حساب وفاداری', loyalty_program: 'برنامه وفاداری', loyalty_tier: 'رده وفاداری',
   ml_model: 'مدل پیش‌بینی', referral_program: 'برنامه معرفی', wallet: 'اعتبار خرید', uplift_correction: 'اصلاح خودکار',
   shop_integration: 'اتصال فروشگاه اینترنتی',
@@ -58,8 +58,8 @@ const STATUS_LABEL: Record<string, string> = {
   proposed: 'پیشنهادشده', candidate: 'نامزد', champion: 'مدل فعال', applied: 'اعمال‌شده', paused: 'متوقف', error: 'خطا',
 };
 const FIELD_LABEL: Record<string, string> = {
-  messaging_enabled: 'ارسال پیام', daily_message_cap: 'سقف روزانه', bulk_audience_threshold: 'آستانه ارسال انبوه',
-  high_risk_threshold: 'آستانه ریسک', max_discount_pct: 'سقف تخفیف', large_discount_pct: 'آستانه تخفیف بزرگ',
+  messaging_enabled: 'ارسال پیام', daily_message_cap: 'سقف روزانه', bulk_audience_threshold: 'مرز ارسال انبوه',
+  high_risk_threshold: 'مرز ریسک', max_discount_pct: 'سقف تخفیف', large_discount_pct: 'مرز تخفیف بزرگ',
   quiet_hours_start: 'شروع ساعت سکوت', quiet_hours_end: 'پایان ساعت سکوت', budget: 'بودجه', role: 'نقش',
   wallet_credit_pct_of_aov: 'سهم اعتبار خرید از میانگین سبد', wallet_credit_max: 'سقف اعتبار خرید',
   wallet_credit_valid_days: 'مهلت اعتبار خرید', unproven_wallet_uplift_pp: 'اثر فرضی اعتبار خرید',
@@ -74,7 +74,7 @@ const FIELD_LABEL: Record<string, string> = {
   point_value_toman: 'ارزش هر امتیاز', min_redeem_points: 'حداقل امتیاز برای استفاده', min_points: 'حداقل امتیاز',
   send_time_optimization: 'ارسال در ساعت معمول خرید', fatigue_max_unanswered: 'پیام بی‌پاسخ تا استراحت',
   kind: 'نوع', secret_version: 'نسخه کلید امضا',
-  fatigue_cooldown_days: 'مدت استراحت مشتری', global_holdout_pct: 'سهم گروه کنترل سراسری', global_holdout_since: 'شروع گروه کنترل سراسری',
+  fatigue_cooldown_days: 'مدت استراحت مشتری', global_holdout_pct: 'سهم گروه مقایسه همیشگی', global_holdout_since: 'شروع گروه مقایسه همیشگی',
   monthly_marketing_budget: 'بودجه ماهانه بازاریابی', owner_notify_enabled: 'اعلان به مالک', owner_notify_phone: 'شماره اعلان مالک',
   benefits: 'مزایا', timezone: 'منطقه زمانی', event_date: 'تاریخ', end_date: 'تاریخ پایان', expires_at: 'انقضا',
 };

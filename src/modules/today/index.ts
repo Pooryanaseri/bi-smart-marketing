@@ -59,9 +59,9 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
     JOIN public.products pa ON pa.id = b.antecedent_product_id JOIN public.products pb ON pb.id = b.consequent_product_id
     WHERE b.status = 'proposed' ORDER BY b.created_at`)).rows;
   for (const b of bundles) {
-    items.push({ kind: 'bundle', id: b.id, title: `باندل «${b.a} + ${b.b}» با ${faDec(b.discount_pct)}٪ تخفیف`, link: '/basket#offers-h', decidable: true,
+    items.push({ kind: 'bundle', id: b.id, title: `بسته «${b.a} + ${b.b}» با ${faDec(b.discount_pct)}٪ تخفیف`, link: '/basket#offers-h', decidable: true,
       summary: `با تأیید، کسی که «${b.a}» می‌خرد «${b.b}» را با ${faDec(b.discount_pct)}٪ تخفیف کنارش می‌گیرد.`,
-      detail: 'پیشنهاد باندل؛ سود در سقف افزایش اثبات‌نشده بررسی شده است', expectedProfit: n(b.evidence?.delta_net_profit_per_a_order_at_cap) });
+      detail: 'پیشنهاد بسته؛ سود در سقف افزایش اثبات‌نشده بررسی شده است', expectedProfit: n(b.evidence?.delta_net_profit_per_a_order_at_cap) });
   }
   const corr = (await db.query(`SELECT id, kind, stratum, current_value, proposed_value FROM public.uplift_corrections WHERE status = 'proposed' ORDER BY created_at`)).rows;
   for (const k of corr) {
@@ -77,7 +77,7 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
     items.push({ kind: 'calibration', id: p.id, link: '/settings#calib-h', decidable: true, expectedProfit: null,
       title: `تنظیم از روی داده: ${t.title}`, detail: `${t.change} · ${t.evidence}`,
       summary: p.kind === 'recency'
-        ? 'با تأیید، مرز «فعال»، «در خطر» و «ریزش‌کرده» با عادت خرید مشتریان خودتان جور می‌شود. پیامی فرستاده نمی‌شود.'
+        ? 'با تأیید، مرز «فعال»، «در خطر» و «رفته» با عادت خرید مشتریان خودتان جور می‌شود. پیامی فرستاده نمی‌شود.'
         : 'با تأیید، «کالای راکد» با سرعت فروش کالاهای خودتان تعیین می‌شود. قیمتی عوض نمی‌شود.' });
   }
   const refs = (await db.query(`SELECT r.id, r.referee_id, r.fraud_score, r.fraud_reasons FROM public.referral_logs r WHERE r.status = 'review' ORDER BY r.created_at`)).rows;
@@ -99,7 +99,7 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   // alerts (no decision here; a link to where it is handled)
   const regate = (await db.query(`SELECT count(*)::int AS n FROM public.campaigns WHERE status = 'approved' AND decision_note = 'regate_non_incremental_profit'`)).rows[0].n;
   if (regate) items.push({ kind: 'alert', id: 'regate', title: `${faInt(regate)} کمپین تأییدشده ارسال نشد`, link: '/report#campaigns-h', decidable: false, expectedProfit: null,
-    detail: 'با داده‌های امروز سود خالص افزایشی مورد انتظار مشوق مثبت نیست؛ بررسی یا لغو کنید.' });
+    detail: 'با داده‌های امروز سود اضافه مورد انتظار مشوق مثبت نیست؛ بررسی یا لغو کنید.' });
   const short = (await db.query(`SELECT count(*) FILTER (WHERE signal = 'expected_shortfall')::int AS n FROM public.forecast_restock_signals($1::date)`, [asOf])).rows[0].n;
   if (short) items.push({ kind: 'alert', id: 'restock', title: `${faInt(short)} کالا در ۴ هفته آینده کم می‌آید`, link: '/forecast', decidable: false, expectedProfit: null,
     detail: 'تقاضای پیش‌بینی‌شده از موجودی بیشتر است؛ سفارش خرید را بررسی کنید.' });
@@ -116,7 +116,7 @@ export async function getInbox(db: PoolClient, asOf: string): Promise<InboxItem[
   // a kind of action that measured as losing money and is still on (0107)
   const losing = (await db.query("SELECT kind FROM public.action_scoreboard(365) WHERE verdict = 'loses' AND enabled AND kind NOT LIKE 'manual\\_%'")).rows;
   if (losing.length) items.push({ kind: 'alert', id: 'scoreboard', link: '/uplift#score-h', decidable: false, expectedProfit: null,
-    title: `${faInt(losing.length)} نوع اقدام با گروه کنترل سود نداده و هنوز روشن است`,
+    title: `${faInt(losing.length)} نوع اقدام با گروه مقایسه سود نداده و هنوز روشن است`,
     detail: 'در کارنامه سود ببینید و اگر دلیلش را می‌دانید خاموشش کنید.' });
   // unhappy customers in the last 7 days (0100): a call before they leave
   const low = (await db.query(`SELECT f.customer_id, f.score, f.comment,

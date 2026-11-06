@@ -11,8 +11,8 @@ const STATE_BADGE = { ok: 'success', running: 'info', retrying: 'warning', late:
 const CHECK_BADGE = { ok: 'success', warn: 'warning', critical: 'danger' } as const;
 const CHECK_FA = { ok: 'سالم', warn: 'هشدار', critical: 'مشکل' } as const;
 const PENDING_FA: Record<string, string> = {
-  campaigns: 'کمپین منتظر تأیید', suggestions: 'پیشنهاد منتظر تأیید', bundles: 'باندل پیشنهادی', corrections: 'اصلاح خودکار پیشنهادی',
-  referrals: 'معرفی نیازمند بررسی', held_back: 'کمپین ارسال‌نشده (سود افزایشی نداشت)', insights: 'تصمیم از تحلیل‌ها',
+  campaigns: 'کمپین منتظر تأیید', suggestions: 'پیشنهاد منتظر تأیید', bundles: 'بسته پیشنهادی', corrections: 'اصلاح خودکار پیشنهادی',
+  referrals: 'معرفی نیازمند بررسی', held_back: 'کمپین ارسال‌نشده (سود اضافه نداشت)', insights: 'تصمیم از تحلیل‌ها',
 };
 
 /** "Is everything running, and what do I do if not?" for the owner: each problem in four plain lines (0114). */

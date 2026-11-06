@@ -63,7 +63,7 @@ function CampaignCard({ c, canDecide, smsCost, withLink }: { c: Campaign; canDec
         {audience && (
           <div className="chips">
             <span>گروه آزمون: {faInt(audience.treatment)}</span>
-            <span>گروه کنترل ({faInt(c.controlGroupPct)}٪): {faInt(audience.control)}</span>
+            <span>گروه مقایسه ({faInt(c.controlGroupPct)}٪): {faInt(audience.control)}</span>
             <span>کنار گذاشته (بدون رضایت و…): {faInt(audience.excluded)}</span>
             {c.risk?.risk_score !== undefined && <span>امتیاز ریسک: {faDec(c.risk.risk_score)} از ۱۰۰</span>}
           </div>
@@ -71,7 +71,7 @@ function CampaignCard({ c, canDecide, smsCost, withLink }: { c: Campaign; canDec
         {c.risk?.measurable === false && ['pending_approval', 'approved', 'running'].includes(c.status) && (
           <div className="notice warn-notice">
             هشدار: هر گروه دست‌کم {faInt(c.risk.thresholds?.min_group_size ?? null)} مشتری لازم دارد تا اثر کمپین قابل‌سنجش باشد.
-            با این مخاطب، نتیجه «نمونه ناکافی» خواهد بود؛ مخاطب یا درصد گروه کنترل را بازبینی کنید.
+            با این مخاطب، نتیجه «نمونه ناکافی» خواهد بود؛ مخاطب یا درصد گروه مقایسه را بازبینی کنید.
           </div>
         )}
 
@@ -115,7 +115,7 @@ function CampaignCard({ c, canDecide, smsCost, withLink }: { c: Campaign; canDec
             <form action={dispatchCampaignAction} className="decide">
               <input type="hidden" name="campaignId" value={c.id} />
               <button className="btn btn-primary" type="submit">شروع ارسال به گروه آزمون</button>
-              <span className="muted">گروه کنترل پیامی دریافت نمی‌کند تا اثر واقعی کمپین سنجیده شود.</span>
+              <span className="muted">گروه مقایسه پیامی دریافت نمی‌کند تا اثر واقعی کمپین سنجیده شود.</span>
             </form>
           ) : (
             <p className="notice">فقط مالک فروشگاه می‌تواند ارسال را آغاز کند.</p>
@@ -138,7 +138,7 @@ function CampaignCard({ c, canDecide, smsCost, withLink }: { c: Campaign; canDec
 function EstimateDetails({ e }: { e: NonNullable<Campaign['risk']>['incentive_estimate'] & object }) {
   return (
     <details className="evidence" style={{ marginBlockStart: 8 }}>
-      <summary>محاسبه سود خالص افزایشی مورد انتظار: {faTomanCompact(e.expected_delta_net_profit)}</summary>
+      <summary>محاسبه سود اضافه مورد انتظار: {faTomanCompact(e.expected_delta_net_profit)}</summary>
       <ul>
         <li>{faInt(e.treated_customers)} مشتری در گروه آزمون؛ احتمال خرید بدون پیشنهاد در پنجره: {faPct(e.avg_organic_purchase_probability)}</li>
         <li>افزایش احتمال خرید به‌کاررفته: {faDec(e.expected_uplift_pp)} واحد درصد · {e.wallet_credit
@@ -166,7 +166,7 @@ function UpliftSource({ u }: { u: NonNullable<IncentiveEstimate['uplift']> }) {
   return (
     <li>
       منبع: هنوز کمپین سنجیده‌شده‌ای با این نوع مشوق نیست؛ عدد واردشده ({faDec(u.asserted_uplift_pp)}) با سقف {faDec(u.cap_pp ?? null)} واحد محدود شد.
-      اگر این کمپین با گروه کنترل کافی سنجیده شود، کمپین‌های بعدی با همین مشوق به‌جای این فرض از نتیجه واقعی آن استفاده می‌کنند.
+      اگر این کمپین با گروه مقایسه کافی سنجیده شود، کمپین‌های بعدی با همین مشوق به‌جای این فرض از نتیجه واقعی آن استفاده می‌کنند.
     </li>
   );
 }
@@ -226,13 +226,13 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
       <div className="measure-head">
         <span className={`badge ${meta.tone}`}>{meta.label}</span>
         {sure
-          ? <span className="measure-delta">سود خالص افزایشی: {faTomanCompact(m.delta_net_profit)}</span>
-          : <span className="measure-delta muted">برآورد نقطه‌ای سود خالص افزایشی: {faTomanCompact(m.delta_net_profit)}</span>}
+          ? <span className="measure-delta">سود اضافه: {faTomanCompact(m.delta_net_profit)}</span>
+          : <span className="measure-delta muted">برآورد نقطه‌ای سود اضافه: {faTomanCompact(m.delta_net_profit)}</span>}
         {ci ? <span className="muted">بازه ۹۵٪: {faTomanCompact(ci[0])} تا {faTomanCompact(ci[1])}</span> : null}
       </div>
       <div className="table-wrap">
         <table className="ab">
-          <thead><tr><th>شاخص (پنجره {faInt(m.window.days)} روزه)</th><th className="num">گروه آزمون</th><th className="num">گروه کنترل</th></tr></thead>
+          <thead><tr><th>شاخص (پنجره {faInt(m.window.days)} روزه)</th><th className="num">گروه آزمون</th><th className="num">گروه مقایسه</th></tr></thead>
           <tbody>
             {rows.map(([label, f]) => (
               <tr key={label}><td>{label}</td><td className="num">{f(m.treatment)}</td><td className="num">{f(m.control)}</td></tr>
@@ -241,8 +241,8 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
         </table>
       </div>
       <p className="muted" style={{ marginBlockEnd: 0 }}>
-        سود افزایشی = {faInt(m.treatment.customers)} × (میانگین آزمون − میانگین کنترل) = {faTomanCompact(m.incremental_net_profit)}،
-        منهای هزینه پیام {faTomanCompact(m.message_cost)}{m.wallet_cost ? <> و اعتبار خرید خرج‌شده {faTomanCompact(m.wallet_cost)}</> : null}. خریدهای ارگانیک گروه کنترل از اثر کمپین کم شده است.
+        سود اضافه = {faInt(m.treatment.customers)} × (میانگین آزمون − میانگین کنترل) = {faTomanCompact(m.incremental_net_profit)}،
+        منهای هزینه پیام {faTomanCompact(m.message_cost)}{m.wallet_cost ? <> و اعتبار خرید خرج‌شده {faTomanCompact(m.wallet_cost)}</> : null}. خریدهای ارگانیک گروه مقایسه از اثر کمپین کم شده است.
         {m.significant_95
           ? ` تفاوت نرخ خرید در سطح ۹۵٪ معنادار است (z = ${faDec(m.conversion_z_score)}).`
           : ` تفاوت نرخ خرید هنوز در سطح ۹۵٪ معنادار نیست (z = ${faDec(m.conversion_z_score)})؛ پیش از گسترش، با نمونه بزرگ‌تر تکرار کنید.`}

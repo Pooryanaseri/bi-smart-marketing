@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 export const DIMENSIONS = ['overall', 'objective', 'segment', 'incentive', 'channel', 'churn_band', 'objective_segment'] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 export const DIMENSION_FA: Record<Dimension, string> = {
-  overall: 'کل', objective: 'هدف کمپین', segment: 'گروه', incentive: 'مشوق', channel: 'کانال', churn_band: 'ریسک ریزش (مدل)', objective_segment: 'هدف × گروه',
+  overall: 'کل', objective: 'هدف کمپین', segment: 'گروه', incentive: 'مشوق', channel: 'کانال', churn_band: 'ریسک رفتن مشتری (مدل)', objective_segment: 'هدف × گروه',
 };
 export const VERDICT_FA: Record<string, string> = {
   profitable: 'سودآور (معنادار)', unprofitable: 'زیان‌ده (معنادار)', uncertain: 'نامعلوم', insufficient: 'نمونه کم',
@@ -12,7 +12,7 @@ export const VERDICT_FA: Record<string, string> = {
 export const STRATUM_FA: Record<string, string> = {
   all: 'همه کمپین‌ها', winback: 'بازگشت', cross_sell: 'فروش مکمل', clearance: 'تخلیه موجودی', retention: 'نگهداشت', onboarding: 'خوشامد', replenishment: 'خرید دوباره', cart_recovery: 'سبد نیمه‌کاره', inquiry_conversion: 'پیگیری استعلام', new_arrivals: 'کالای تازه برای مشتریان ویژه',
   none: 'بدون مشوق', discount: 'تخفیف', wallet_credit: 'اعتبار خرید', gift: 'هدیه', with_incentive: 'با مشوق',
-  VIP: 'مشتری ویژه', Opportunity: 'فرصت رشد', 'At Risk': 'در معرض ریزش', Churned: 'ریزش‌کرده', New: 'تازه‌وارد',
+  VIP: 'مشتری ویژه', Opportunity: 'فرصت رشد', 'At Risk': 'در حال رفتن', Churned: 'رفته', New: 'تازه‌وارد',
   sms: 'پیامک', email: 'ایمیل', push: 'اعلان', high: 'ریسک بالا', medium: 'ریسک متوسط', low: 'ریسک پایین', unknown: 'بدون پیش‌بینی',
 };
 export const stratumFa = (s: string) => s.split(' / ').map((x) => STRATUM_FA[x] ?? x).join(' × ');

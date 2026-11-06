@@ -59,7 +59,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
               <Link key={d} href={`/acquisition?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
             ))}
           </nav>
-          <Link href="/kpi" className="btn">شاخص‌ها</Link>
+          <Link href="/kpi" className="btn">عددهای مهم</Link>
         </div>
       </header>
 

@@ -39,7 +39,7 @@ export default async function CompetitorsPage() {
           <h1>قیمت رقبا</h1>
           <div className="muted">قیمت رقیب از صفحه سایت‌هایی که نام می‌برید یا ثبت دستی، و هشدار با پیشنهاد سودمحور · قیمت شما هرگز خودکار تغییر نمی‌کند</div>
         </div>
-        <div className="topbar-actions"><Link href="/basket" className="btn">سبد و باندل</Link></div>
+        <div className="topbar-actions"><Link href="/basket" className="btn">سبد و بسته</Link></div>
       </header>
 
       <Findings id="find-h" empty={d.alerts.length ? 'قیمت رقبا تغییری نکرده که کاری لازم باشد.' : 'هنوز قیمت رقیبی ثبت نشده است.'}>
@@ -67,7 +67,7 @@ export default async function CompetitorsPage() {
             ))}</tbody>
           </table></div></div>
         )}
-        <p className="muted">فاصله = (قیمت ما − قیمت رقیب) ÷ قیمت ما. اگر هم‌قیمت شدن سود هر واحد را صفر یا منفی کند، پیشنهاد مزیت خدماتی است نه تخفیف؛ اگر کالا باندل معنادار دارد، باندل. هر تغییر قیمت تصمیم مالک است.</p>
+        <p className="muted">فاصله = (قیمت ما − قیمت رقیب) ÷ قیمت ما. اگر هم‌قیمت شدن سود هر واحد را صفر یا منفی کند، پیشنهاد مزیت خدماتی است نه تخفیف؛ اگر کالا بسته معنادار دارد، بسته. هر تغییر قیمت تصمیم مالک است.</p>
       </Details>
 
       <Details id="site-h" title="سایت‌های رقیب" extra={<><span className="muted">{sites.length ? `${faInt(sites.length)} سایت` : 'هنوز سایتی نام نبرده‌اید'}{!crawler && ' · بررسی خودکار روی سرور خاموش است'}</span></>}>

@@ -38,7 +38,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           <div className="muted">پیشنهادی که مشتری نمی‌تواند رد کند و هنوز سود بیشتری می‌گذارد؛ و متن آماده هر روز هفته از داده خود فروشگاه</div>
         </div>
       </header>
-      {sp.proposed && <p className="notice" role="status">پیشنهاد ثبت شد و در «سبد و باندل» منتظر تأیید مالک است. پس از تأیید، تخفیفش در فروش اعمال و نتیجه‌اش سنجیده می‌شود.</p>}
+      {sp.proposed && <p className="notice" role="status">پیشنهاد ثبت شد و در «سبد و بسته» منتظر تأیید مالک است. پس از تأیید، تخفیفش در فروش اعمال و نتیجه‌اش سنجیده می‌شود.</p>}
 
       <section aria-labelledby="offer-h" style={{ display: 'grid', gap: 12 }}>
         <div className="section-head"><h2 id="offer-h" style={{ margin: 0 }}>🎁 پیشنهاد مقاومت‌ناپذیر</h2></div>

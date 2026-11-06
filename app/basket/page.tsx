@@ -47,7 +47,7 @@ export default async function BasketPage() {
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>سبد خرید و باندل</h1>
+          <h1>سبد خرید و بسته</h1>
           <div className="muted">{faDate(asOf)} · پنجره {faInt(d.rules[0]?.evidence?.window_days ?? 180)} روز · فقط فاکتورهای معتبر</div>
         </div>
         <div className="topbar-actions"><Link href="/forecast" className="btn">پیش‌بینی فروش</Link></div>
@@ -112,13 +112,13 @@ export default async function BasketPage() {
         <p className="muted">برای هر دسته، رابطه فروش هفتگی با عمق تخفیف همان هفته با بازه اطمینان ۹۵٪ سنجیده می‌شود. چون تخفیف‌ها تصادفی نبوده‌اند، این عدد فقط برای خودداری از تخفیف به کار می‌رود: برای مشتریانی که دسته اصلی‌شان «تخفیف فروش را بالا نمی‌برد» است، پله تخفیف هدفمند پیشنهاد نمی‌شود؛ هیچ‌وقت برای تخفیف بزرگ‌تر استفاده نمی‌شود.</p>
       </Details>
 
-      <Details id="cand-h" title="باندل‌های پیشنهادی" extra={<><span className="muted">تخفیف روی کالای دوم</span></>}>
-        {d.cands.length === 0 ? <p className="notice">جفت معنادار و موجودی برای باندل نیست.</p> : d.cands.map((c) => (
+      <Details id="cand-h" title="بسته‌های پیشنهادی" extra={<><span className="muted">تخفیف روی کالای دوم</span></>}>
+        {d.cands.length === 0 ? <p className="notice">جفت معنادار و موجودی برای بسته نیست.</p> : d.cands.map((c) => (
           <div key={`${c.antecedent_product_id}${c.consequent_product_id}`} className="card" style={{ marginBlockEnd: 12 }}><div className="card-body">
             <div className="section-head"><h3>{c.antecedent_name} + {c.consequent_name}</h3>
               <span className="muted">احتمال خرید دومی همراه اولی {faPct(c.confidence)} · ضریب هم‌خرید {faDec(c.lift)}{c.consequent_dead_stock ? ' · کالای دوم راکد است' : ''}</span></div>
             <div className="table-wrap"><table className="table-stack">
-              <thead><tr><th className="num">تخفیف</th><th className="num">مبلغ تخفیف</th><th className="num">افزایش لازم برای سود (نقطه سربه‌سر)</th><th className="num">سود خالص افزایشی هر سفارش اول با سقف {faDec(Number(c.uplift_cap) * 100)} واحد درصد</th></tr></thead>
+              <thead><tr><th className="num">تخفیف</th><th className="num">مبلغ تخفیف</th><th className="num">افزایش لازم برای سود (نقطه سربه‌سر)</th><th className="num">سود اضافه هر سفارش اول با سقف {faDec(Number(c.uplift_cap) * 100)} واحد درصد</th></tr></thead>
               <tbody>{c.ladder.map((s: { discount_pct: number; discount_toman: number; breakeven_uplift_pp: number | null; delta_net_profit_per_a_order_at_cap: number; profitable_at_cap: boolean }) => (
                 <tr key={s.discount_pct}><td className="num">{faInt(s.discount_pct)}٪</td><td className="num">{faTomanCompact(s.discount_toman)}</td>
                   <td className="num">{s.breakeven_uplift_pp == null ? 'هرگز (تخفیف بیش از سود)' : `${faDec(s.breakeven_uplift_pp)} واحد درصد`}</td>
@@ -126,7 +126,7 @@ export default async function BasketPage() {
               ))}</tbody>
             </table></div>
             <p>{c.recommendation === 'discount_bundle'
-              ? `پیشنهاد: ارزان‌ترین تخفیف سودآور، ${faInt(c.recommended_discount_pct)}٪. فقط اگر باندل خرید کالای دوم را دست‌کم ${faDec(c.ladder.find((s: { discount_pct: number }) => Number(s.discount_pct) === Number(c.recommended_discount_pct))?.breakeven_uplift_pp)} واحد درصد بالا ببرد سود دارد؛ این افزایش هنوز اندازه‌گیری نشده و سقف مجاز فرض است، نه وعده.`
+              ? `پیشنهاد: ارزان‌ترین تخفیف سودآور، ${faInt(c.recommended_discount_pct)}٪. فقط اگر بسته خرید کالای دوم را دست‌کم ${faDec(c.ladder.find((s: { discount_pct: number }) => Number(s.discount_pct) === Number(c.recommended_discount_pct))?.breakeven_uplift_pp)} واحد درصد بالا ببرد سود دارد؛ این افزایش هنوز اندازه‌گیری نشده و سقف مجاز فرض است، نه وعده.`
               : 'پیشنهاد: دو کالا را کنار هم نمایش بده، بدون تخفیف؛ هیچ تخفیفی با سقف افزایش اثبات‌نشده سودآور نیست.'}</p>
             {live.has(`${c.antecedent_product_id}|${c.consequent_product_id}`) ? <p className="muted">برای این جفت پیشنهاد فعال ثبت شده است.</p> : (
               <form action={proposeBundleAction} className="inline-form">
@@ -145,10 +145,10 @@ export default async function BasketPage() {
         ))}
       </Details>
 
-      <Details id="offers-h" title="باندل‌های ثبت‌شده">
-        {d.offers.length === 0 ? <p className="notice">هنوز باندلی ثبت نشده است.</p> : (
+      <Details id="offers-h" title="بسته‌های ثبت‌شده">
+        {d.offers.length === 0 ? <p className="notice">هنوز بسته‌ای ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
-            <thead><tr><th>باندل</th><th className="num">تخفیف</th><th>وضعیت</th><th>اثر (قبل ← بعد)</th><th>اقدام</th></tr></thead>
+            <thead><tr><th>بسته</th><th className="num">تخفیف</th><th>وضعیت</th><th>اثر (قبل ← بعد)</th><th>اقدام</th></tr></thead>
             <tbody>{d.offers.map((o) => {
               const p = perf.get(o.id);
               return (
@@ -174,7 +174,7 @@ export default async function BasketPage() {
             })}</tbody>
           </table></div></div>
         )}
-        <p className="muted">اثر = سهم سفارش‌های کالای اول که کالای دوم هم داشتند، بعد از تأیید در برابر همان مدت پیش از آن. مقایسه قبل و بعد است، نه اثر افزایشی (گروه کنترل ندارد) و فصل و کمپین‌ها هم آن را جابه‌جا می‌کنند.</p>
+        <p className="muted">اثر = سهم سفارش‌های کالای اول که کالای دوم هم داشتند، بعد از تأیید در برابر همان مدت پیش از آن. مقایسه قبل و بعد است، نه اثر واقعی (گروه مقایسه ندارد) و فصل و کمپین‌ها هم آن را جابه‌جا می‌کنند.</p>
       </Details>
     </main>
   );

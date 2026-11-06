@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { plain } from '@/lib/plain-words.mjs';
 import { faDateTime, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 import { INCENTIVE_LABEL, LADDER, REASON_CODE_FA, RISK_META, STATUS_LABEL, TONE_LABEL, TYPE_LABEL, type Journey, type Suggestion } from '@/modules/suggestions';
@@ -25,7 +26,7 @@ export function SuggestionsSection({ items, summary, outcomes, journey, canDecid
       {outcomes.treated + outcomes.control > 0 && (
         <p className="notice" role="status" style={{ marginBlockEnd: 12 }}>
           نتیجه ۷روزه پیشنهادهای اجراشده در ۳۰ روز اخیر: {faInt(outcomes.treatedBuyers)} خرید از {faInt(outcomes.treated)} مشتری پیام‌گرفته
-          ({faPct(outcomes.treated ? outcomes.treatedBuyers / outcomes.treated : null)}) در برابر {faInt(outcomes.controlBuyers)} از {faInt(outcomes.control)} مشتری گروه کنترل
+          ({faPct(outcomes.treated ? outcomes.treatedBuyers / outcomes.treated : null)}) در برابر {faInt(outcomes.controlBuyers)} از {faInt(outcomes.control)} مشتری گروه مقایسه
           ({faPct(outcomes.control ? outcomes.controlBuyers / outcomes.control : null)}). فقط تفاوت این دو اثر پیام است، نه کل خریدها.
         </p>
       )}
@@ -65,7 +66,7 @@ function JourneyNote({ j }: { j: Journey }) {
         : ' (پیش‌فرض؛ هنوز کمتر از ۲۰ خرید دوم ثبت شده)'}
       {g.repeat_rate_180d !== null && `؛ ${faPct(g.repeat_rate_180d)} از ${faInt(g.repeat_cohort)} خریدار اول ظرف ۱۸۰ روز دوباره خریده‌اند`}.
       {sp && sp.treatment.measured > 0 && sp.control.measured > 0 &&
-        ` در ۱۸۰ روز اخیر: خرید ${faPct(sp.treatment.rate)} در گروه پیام‌گرفته (${faInt(sp.treatment.measured)} نفر) در برابر ${faPct(sp.control.rate)} در گروه کنترل (${faInt(sp.control.measured)} نفر)؛ نمونه کوچک اثر قطعی نیست.`}
+        ` در ۱۸۰ روز اخیر: خرید ${faPct(sp.treatment.rate)} در گروه پیام‌گرفته (${faInt(sp.treatment.measured)} نفر) در برابر ${faPct(sp.control.rate)} در گروه مقایسه (${faInt(sp.control.measured)} نفر)؛ نمونه کوچک اثر قطعی نیست.`}
     </p>
   );
 }
@@ -74,8 +75,8 @@ function Row({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
   return (
     <tr>
               <td>
-                <div><span className="badge info">{TYPE_LABEL[s.type] ?? s.type}</span> {s.title}</div>
-                <div className="muted wrap" style={{ fontSize: 12 }}>{s.description}</div>
+                <div><span className="badge info">{TYPE_LABEL[s.type] ?? s.type}</span> {plain(s.title)}</div>
+                <div className="muted wrap" style={{ fontSize: 12 }}>{plain(s.description)}</div>
               </td>
               <td>
                 {s.customerId
@@ -153,7 +154,7 @@ function Evidence({ s }: { s: Suggestion }) {
         {r.ladder && <li>پله {faInt(r.ladder.step + 1)} از نردبان پیگیری ({LADDER[r.ladder.step]})؛ {faInt(r.ladder.previous_failures)} اقدام ناموفق قبلی</li>}
         {'days_no_sale' in r && <li>{faInt(r.days_no_sale as number)} روز بدون فروش · موجودی {faInt(r.on_hand as number)} · ارزش {faTomanCompact(r.stock_value as number)}</li>}
         {nba && (
-          <li>بهترین اقدام از میان گزینه‌ها (بیشترین سود افزایشی):{' '}
+          <li>بهترین اقدام از میان گزینه‌ها (بیشترین سود اضافه):{' '}
             {nba.candidates.map((c) => `${INCENTIVE_LABEL[c.action] ?? c.action}: ${c.allowed ? (c.expected_net_profit == null ? '—' : faTomanCompact(c.expected_net_profit)) : 'مجاز نیست'}`).join(' · ')}
           </li>
         )}

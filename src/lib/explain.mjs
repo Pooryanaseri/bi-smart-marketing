@@ -89,7 +89,7 @@ export function explainSales(cur, prev, { period = 'هفته', vs = 'هفته ق
   let next = null, link = null;
   if (tone === 'bad') {
     if (lo >= la) { next = 'مشتریان کمتری خرید کرده‌اند: تصمیم‌های «امروز» برای برگرداندن مشتریان را ببینید.'; link = '/'; }
-    else { next = 'سبد خرید کوچک‌تر شده: کالاهایی که با هم خریده می‌شوند را در «سبد و باندل» ببینید.'; link = '/basket'; }
+    else { next = 'سبد خرید کوچک‌تر شده: کالاهایی که با هم خریده می‌شوند را در «سبد و بسته» ببینید.'; link = '/basket'; }
   }
   return { tone, headline, reasons, next, link };
 }

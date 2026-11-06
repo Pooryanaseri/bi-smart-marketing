@@ -33,8 +33,8 @@ export const DEFAULT_CYCLE = Object.fromEntries(Object.entries(KITS).map(([k, v]
 /** @type {Record<string, string>} */
 export const SETTING_LABELS = {
   r_recent_days: 'مشتری فعال تا (روز از آخرین خرید)',
-  r_at_risk_days: 'در خطر ریزش از (روز)',
-  r_churned_days: 'ریزش‌کرده از (روز)',
+  r_at_risk_days: 'در حال رفتن از (روز)',
+  r_churned_days: 'رفته از (روز)',
   rfm_window_days: 'بازه تحلیل مشتری (روز)',
   f_high: 'خرید زیاد از (تعداد در بازه)',
   dead_stock_days: 'کالای راکد پس از (روز بدون فروش)',
@@ -53,7 +53,7 @@ export const SETTING_DEFAULTS = {
 /** @type {Record<string, string>} */
 const PAGE_LABELS = {
   '/carts': 'سبد نیمه‌کاره سایت', '/models': 'مدل‌های پیش‌بینی', '/replenishment': 'خرید دوباره', '/calendar': 'تقویم مناسبت‌ها',
-  '/competitors': 'قیمت رقبا', '/wholesale': 'قیمت عمده', '/gifts': 'هدیه و استوری', '/content': 'پیشنهاد و محتوای هفته', '/basket': 'سبد و باندل',
+  '/competitors': 'قیمت رقبا', '/wholesale': 'قیمت عمده', '/gifts': 'هدیه و استوری', '/content': 'پیشنهاد و محتوای هفته', '/basket': 'سبد و بسته',
 };
 
 /**

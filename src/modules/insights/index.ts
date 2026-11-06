@@ -62,7 +62,7 @@ export function explain(i: Insight): Explained {
         analysis: `پس از کم کردن مرجوعی (${tm(d.return_costs)})، نگهداری (${tm(d.holding_cost)}) و گرانی خرید (${tm(d.replacement_gap)})، نتیجه ${tm(d.profit_after_all)} است.`,
         action: 'دیگر در فهرست خرید نیاید', value: `جلوگیری از زیان ${value}` };
     case 'pause_action_kind':
-      return { title: `پیام «${TYPE_LABEL[i.subject_key] ?? i.subject_key}» سود نداده`, data: `${faInt(num(d.measured))} کمپین با گروه کنترل سنجیده شد`,
+      return { title: `پیام «${TYPE_LABEL[i.subject_key] ?? i.subject_key}» سود نداده`, data: `${faInt(num(d.measured))} کمپین با گروه مقایسه سنجیده شد`,
         analysis: 'مشتری‌هایی که این پیام را گرفتند، از آن‌هایی که نگرفتند سود کمتری دادند.', action: 'این نوع پیام خاموش شد', value: `جلوگیری از زیان ${value}` };
     case 'buy_list':
       return { title: 'فهرست خرید این هفته', data: `${faInt(num(d.products))} کالا تا رسیدن خرید بعدی کم می‌آید`,

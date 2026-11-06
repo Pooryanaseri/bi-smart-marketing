@@ -96,11 +96,11 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
 
       <QualityNotice q={data.quality} />
 
-      <section className="kpis" aria-label="شاخص‌های کلیدی">
-        <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از آستانه و تقاضای غیرنزولی" />
+      <section className="kpis" aria-label="عددهای مهم">
+        <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از مرز و تقاضای غیرنزولی" />
         <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد، ${inv.deadStockValue === null ? 'ارزش نامشخص' : `به ارزش ${faTomanCompact(inv.deadStockValue)}`}`} />
         <Kpi tone="primary" label="مشتریان ویژه" value={faInt(segCount('VIP'))} note={`از ${faInt(data.rfmResult.total)} مشتری خریدار`} />
-        <Kpi tone="info" label="در معرض ریزش" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
+        <Kpi tone="info" label="در حال رفتن" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
 
       <Findings id="find-h" title="مهم‌ترین یافته‌ها" empty="امروز تصمیمی از تحلیل‌ها منتظر شما نیست.">
@@ -193,7 +193,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       <section className="section" aria-labelledby="cust-link-h">
         <div className="card"><div className="card-body">
           <h2 id="cust-link-h" className="details-title" style={{ margin: 0 }}>مشتریان و گروه‌ها</h2>
-          <p className="muted" style={{ margin: '4px 0 8px' }}>{faInt(data.rfmResult.total)} مشتری خریدار · مشتریان ویژه {faInt(segCount('VIP'))} · در معرض ریزش {faInt(segCount('At Risk'))}</p>
+          <p className="muted" style={{ margin: '4px 0 8px' }}>{faInt(data.rfmResult.total)} مشتری خریدار · مشتریان ویژه {faInt(segCount('VIP'))} · در حال رفتن {faInt(segCount('At Risk'))}</p>
           <Link href="/customers" className="btn">دیدن مشتریان</Link>
         </div></div>
       </section>

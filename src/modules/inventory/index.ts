@@ -84,12 +84,12 @@ export const SIGNAL_META: Record<InventorySignal, { label: string; tone: 'danger
   restock: {
     label: 'نیاز به تأمین',
     tone: 'danger',
-    action: 'موجودی کمتر از آستانه پوشش است و تقاضا رو به افزایش یا ثابت است؛ سفارش تأمین را بررسی کنید.',
+    action: 'موجودی کمتر از مرز پوشش است و تقاضا رو به افزایش یا ثابت است؛ سفارش تأمین را بررسی کنید.',
   },
   dead_stock: {
     label: 'موجودی راکد',
     tone: 'warning',
-    action: 'کالا مدتی فروش نداشته است. کمپین تخلیه فقط در صورتی که سود خالص افزایشی مثبت باشد.',
+    action: 'کالا مدتی فروش نداشته است. کمپین تخلیه فقط در صورتی که سود اضافه مثبت باشد.',
   },
   low_velocity: {
     label: 'گردش کند',
@@ -125,9 +125,9 @@ export function explainInventory(r: InventoryRow, fmt: (n: number | null) => str
     `فروش ${fmt(r.unitsSoldWindow)} واحد در ${fmt(r.windowDays)} روز گذشته ← سرعت ${fmt(r.velocity)} واحد در روز.`,
     r.daysOfCover === null
       ? 'بدون فروش در بازه؛ روزهای پوشش تعریف‌نشده است.'
-      : `موجودی ${fmt(r.onHand)} ÷ سرعت ${fmt(r.velocity)} = ${fmt(r.daysOfCover)} روز پوشش (آستانه تأمین: ${fmt(t.restock_cover_days)} روز).`,
+      : `موجودی ${fmt(r.onHand)} ÷ سرعت ${fmt(r.velocity)} = ${fmt(r.daysOfCover)} روز پوشش (مرز تأمین: ${fmt(t.restock_cover_days)} روز).`,
     `فروش نیمه دوم بازه ${fmt(Number(r.evidence.values.units_recent_half))} در برابر نیمه اول ${fmt(Number(r.evidence.values.units_earlier_half))} ← روند ${TREND_LABEL[r.trend]}.`,
-    `${fmt(r.daysNoSale)} روز از آخرین فروش (آستانه راکد: ${fmt(t.dead_stock_days)} روز).`,
+    `${fmt(r.daysNoSale)} روز از آخرین فروش (مرز راکد: ${fmt(t.dead_stock_days)} روز).`,
   ];
   if (t.reorder_point !== undefined && t.reorder_point !== null) {
     lines.push(`نقطه سفارش ${fmt(t.reorder_point)} واحد؛ موجودی ${fmt(r.onHand)} ${r.onHand <= t.reorder_point ? '← به نقطه سفارش رسیده است' : 'بالاتر از آن است'}.`);

@@ -217,7 +217,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
                     {l.breakEvenDrop != null && ` · اگر تعداد فروش بیش از ${pct(l.breakEvenDrop * 100)} کم شود، این سود از بین می‌رود`}</span></li>
               ))}
             </ul>
-            <div className="muted">تخمین است، نه قول؛ با اقدام‌های «قدم‌های امروز» و کمپین‌های با گروه کنترل، نتیجه واقعی اندازه گرفته می‌شود.</div>
+            <div className="muted">تخمین است، نه قول؛ با اقدام‌های «قدم‌های امروز» و کمپین‌های با گروه مقایسه، نتیجه واقعی اندازه گرفته می‌شود.</div>
           </div></article>
         )}
       </section>

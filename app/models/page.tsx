@@ -86,9 +86,9 @@ export default async function ModelsPage() {
       <header className="topbar">
         <div>
           <h1>مدل‌های پیش‌بینی</h1>
-          <div className="muted">ریزش، خرید ۳۰ روز آینده و ارزش ۱۸۰ روزه · قهرمان/چالشگر در برابر قاعده · بدون قهرمان، قاعده جایگزین است</div>
+          <div className="muted">رفتن مشتری، خرید ۳۰ روز آینده و ارزش ۱۸۰ روزه · قهرمان/چالشگر در برابر قاعده · بدون قهرمان، قاعده جایگزین است</div>
         </div>
-        <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link></div>
+        <div className="topbar-actions"><Link href="/kpi" className="btn">عددهای مهم</Link></div>
       </header>
       <Findings id="find-h" empty="">
         {MODEL_KEYS.map((k) => {
@@ -106,7 +106,7 @@ export default async function ModelsPage() {
           );
           return (
             <Finding key={k} title={`${MODEL_FA[k].title}: هنوز با قاعده`} data={need || 'داده هست، ولی مدل هنوز از قاعده بهتر نشده'}
-              analysis={ready.state === 'rules_better' ? 'مدل آموزش دید ولی از قاعده ساده (RFM و فاصله خرید) بهتر نبود.' : 'برای مدلی که بشود به آن اعتماد کرد، داده کافی نیست.'}
+              analysis={ready.state === 'rules_better' ? 'مدل آموزش دید ولی از قاعده ساده (تازگی، دفعات و مبلغ خرید و فاصله خریدها) بهتر نبود.' : 'برای مدلی که بشود به آن اعتماد کرد، داده کافی نیست.'}
               action="کاری لازم نیست؛ تا آن زمان قاعده کار می‌کند و آموزش هر هفته خودکار دوباره امتحان می‌شود" />
           );
         })}
@@ -171,7 +171,7 @@ export default async function ModelsPage() {
           </table></div></div>
         </Details>
       )}
-      <p className="muted">ویژگی‌ها در SQL و نقطه‌به‌نقطه از فاکتورهای معتبر ساخته می‌شوند. مدل فقط وقتی جایگزین قاعده می‌شود که روی داده اعتبارسنجی زمانی در همه معیارها بهتر باشد؛ مدل CLV باید پرارزش‌ترین ۱۰٪ مشتریان را هم دست‌کم به خوبی قاعده پیدا کند.</p>
+      <p className="muted">ویژگی‌ها در SQL و نقطه‌به‌نقطه از فاکتورهای معتبر ساخته می‌شوند. مدل فقط وقتی جایگزین قاعده می‌شود که روی داده اعتبارسنجی زمانی در همه معیارها بهتر باشد؛ مدل ارزش مشتری در طول زمان باید پرارزش‌ترین ۱۰٪ مشتریان را هم دست‌کم به خوبی قاعده پیدا کند.</p>
     </main>
   );
 }

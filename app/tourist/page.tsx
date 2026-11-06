@@ -67,7 +67,7 @@ export default async function TouristPage() {
             ))}
           </ol>
         )}
-        <p className="muted" style={{ margin: 0 }}>بدون تخفیف؛ فقط کنار هم چیدن و پیشنهاد سر صندوق. اگر بسته تخفیف‌دار می‌خواهید، از «سبد و باندل» با سنجش سود بسازید.</p>
+        <p className="muted" style={{ margin: 0 }}>بدون تخفیف؛ فقط کنار هم چیدن و پیشنهاد سر صندوق. اگر بسته تخفیف‌دار می‌خواهید، از «سبد و بسته» با سنجش سود بسازید.</p>
       </section>
 
       <section aria-labelledby="tags-h" style={{ marginBlockStart: 16 }}>

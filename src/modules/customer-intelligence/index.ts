@@ -169,18 +169,18 @@ export const ERASE_NOTICE: Record<string, string> = {
 export const SEGMENT_META: Record<Segment, { label: string; action: string; tone: string }> = {
   VIP: {
     label: 'مشتری ویژه',
-    action: 'نگهداری و تجربه ویژه؛ تخفیف فقط با سود خالص افزایشی مثبت.',
+    action: 'نگهداری و تجربه ویژه؛ تخفیف فقط با سود اضافه مثبت.',
     tone: 'primary',
   },
   Opportunity: { label: 'فرصت رشد', action: 'پیشنهاد مرتبط و فروش مکمل (cross-sell).', tone: 'info' },
   New: { label: 'تازه‌وارد', action: 'خوشامد و معرفی دسته‌های محصول.', tone: 'success' },
   'At Risk': {
-    label: 'در معرض ریزش',
+    label: 'در حال رفتن',
     action: 'کمپین بازگشت با سنجش گروه آزمون/کنترل.',
     tone: 'warning',
   },
   Churned: {
-    label: 'ریزش‌کرده',
+    label: 'رفته',
     action: 'فعال‌سازی مجدد سنجیده؛ تکرار کورکورانه ممنوع.',
     tone: 'danger',
   },

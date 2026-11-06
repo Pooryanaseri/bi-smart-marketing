@@ -1,0 +1,93 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { GLOSSARY } from '@/lib/plain-words.mjs';
+
+export const dynamic = 'force-dynamic';
+
+type Step = [string, string, string];                  // what to do, where, why (one short line)
+const ROLES: { key: string; title: string; who: string; parts: { when: string; steps: Step[] }[] }[] = [
+  { key: 'owner', title: 'مالک فروشگاه', who: 'شما تصمیم می‌گیرید؛ اپ پیشنهاد می‌دهد و هیچ پیام یا تخفیف مهمی را بدون تأیید شما نمی‌فرستد.', parts: [
+    { when: 'روز اول (یک بار)', steps: [
+      ['نوع فروشگاه را انتخاب کنید', '/settings#profile-h', 'منو و پیشنهادها برای صنف شما چیده می‌شود'],
+      ['کالاها را وارد کنید', '/products', 'یکی‌یکی، یا یکجا با فایل از «ورود داده»'],
+      ['فروش‌های گذشته را وارد کنید', '/import', 'فایل فروش از نرم‌افزار حسابداری؛ اپ از فردا تحلیل می‌کند'],
+    ] },
+    { when: 'هر روز (۵ دقیقه)', steps: [
+      ['فروش‌ها را ثبت کنید', '/sell', 'هر فروش، با نام یا موبایل مشتری اگر می‌دانید'],
+      ['«برنامه امروز» را تأیید کنید', '/#plan-h', 'کارهایی که امروز سود می‌آورند، با یک لمس'],
+      ['به مشتری‌های دیرکرده پیام بدهید', '/#calls-h', 'فهرست آماده است؛ پیامک یا واتساپ با یک لمس'],
+      ['به پیشنهادهای منتظر جواب بدهید', '/#dec-h', 'تأیید یا رد؛ هر پیشنهاد دلیلش را می‌گوید'],
+    ] },
+    { when: 'هر هفته', steps: [
+      ['هدف سود را ببینید', '/goal', 'چقدر رسیده‌اید و چه کاری بیشترین سود را دارد'],
+      ['گزارش فروشگاه را ببینید', '/report', 'فروش، سود، مشتری‌ها و کالاها در یک صفحه'],
+    ] },
+    { when: 'هر ماه', steps: [
+      ['فایل خرید و هزینه را وارد کنید', '/import#booksfile-h', 'تا سود دقیق حساب شود، نه تخمینی'],
+      ['اثر پیام‌ها و کمپین‌ها را ببینید', '/uplift', 'کدام کار واقعاً سود اضافه آورد'],
+    ] },
+  ] },
+  { key: 'staff', title: 'کارمند فروش', who: 'شما فروش را ثبت می‌کنید و با مشتری در تماسید؛ تصمیم‌های پولی با مالک است.', parts: [
+    { when: 'هر روز', steps: [
+      ['هر فروش را ثبت کنید', '/sell', 'با نام یا موبایل مشتری، تا یادآوری‌ها به او برسد'],
+      ['پیشنهاد سر صندوق را بگویید', '/sell', 'اپ کالای مکمل را همان لحظه نشان می‌دهد'],
+      ['به مشتری‌های دیرکرده پیام بدهید', '/#calls-h', 'بعد از تماس، نتیجه را بزنید'],
+    ] },
+  ] },
+  { key: 'support', title: 'پشتیبان', who: 'وقتی فروشنده گیر کرد، به ترتیب این‌ها را ببینید؛ هر صفحه علت را به زبان ساده می‌گوید.', parts: [
+    { when: 'اگر مشکلی بود', steps: [
+      ['وارد نمی‌شود', '/login', 'صفحه ورود علت را می‌گوید (رمز، اتصال دیتابیس، تنظیم‌های Vercel)'],
+      ['عددها صفر یا قدیمی است', '/import', '«تازگی داده»: آخرین ورود و آخرین تحلیل شبانه کی بوده'],
+      ['فایل وارد نشد', '/import', 'فهرست ورودها: هر ردیف ردشده با دلیلش'],
+      ['پیام نرفت', '/settings', 'پیامک روشن است؟ مشتری رضایت داده؟ ساعت مجاز است؟'],
+      ['وضعیت کل سامانه', '/status', 'کارهای شبانه، خطاها و صف پیام‌ها (فقط مالک)'],
+    ] },
+  ] },
+];
+
+/** «راهنما»: who does what, when, and where; and the few words the app uses, said simply. */
+export default async function GuidePage() {
+  if (!(await getSessionClaims())) redirect('/');
+  return (
+    <main className="shell guide">
+      <header className="topbar">
+        <div>
+          <h1>راهنمای کار با اپ</h1>
+          <div className="muted">هر نفر، چه کاری، کِی و کجا. هر روز از «مسیر امروز» بالای صفحه اول شروع کنید.</div>
+        </div>
+        <div className="topbar-actions"><Link href="/" className="btn btn-primary">امروز</Link></div>
+      </header>
+      <nav className="goal-tabs" aria-label="نقش">
+        {ROLES.map((r) => <a key={r.key} href={`#${r.key}`} className="btn">{r.title}</a>)}
+        <a href="#words" className="btn">واژه‌ها</a>
+      </nav>
+      {ROLES.map((r) => (
+        <section key={r.key} id={r.key} className="card" aria-labelledby={`${r.key}-h`} style={{ marginBlockEnd: 16 }}>
+          <div className="card-body" style={{ display: 'grid', gap: 10 }}>
+            <h2 id={`${r.key}-h`} style={{ margin: 0 }}>{r.title}</h2>
+            <p className="muted" style={{ margin: 0 }}>{r.who}</p>
+            {r.parts.map((part) => (
+              <div key={part.when} style={{ display: 'grid', gap: 6 }}>
+                <h3 style={{ margin: 0, fontSize: 15 }}>{part.when}</h3>
+                <ol className="today-steps">
+                  {part.steps.map(([what, href, why]) => (
+                    <li key={what}><Link href={href}><span className="step-mark" aria-hidden />{what}</Link><span className="muted">{why}</span></li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+      <section id="words" className="card" aria-labelledby="words-h">
+        <div className="card-body" style={{ display: 'grid', gap: 8 }}>
+          <h2 id="words-h" style={{ margin: 0 }}>واژه‌ها به زبان ساده</h2>
+          <dl className="glossary">
+            {GLOSSARY.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}
+          </dl>
+        </div>
+      </section>
+    </main>
+  );
+}

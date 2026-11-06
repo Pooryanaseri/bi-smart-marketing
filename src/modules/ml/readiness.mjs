@@ -17,7 +17,7 @@ export function modelReadiness(rows, kind) {
       const m = t.minimums ?? {};
       return { state: 'waiting_data', progress: [
         { label: 'مشتری در گروه آزمون (آموزش)', have: t.train_treated ?? 0, need: m.treated ?? 200 },
-        { label: 'مشتری در گروه کنترل (آموزش)', have: t.train_control ?? 0, need: m.control ?? 100 },
+        { label: 'مشتری در گروه مقایسه (آموزش)', have: t.train_control ?? 0, need: m.control ?? 100 },
       ] };
     }
     const rows_ = t.train_rows ?? 0, pos = t.train_positives ?? 0, need = t.min_train_rows ?? 200, cls = t.min_class ?? 20;

@@ -110,7 +110,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                       <th className="num">آخرین خرید</th>
                       <th className="num">دفعات (سال)</th>
                       <th className="num">مبلغ (سال)</th>
-                      <th className="num">احتمال ریزش</th>
+                      <th className="num">احتمال رفتن</th>
                       <th>چرا؟</th>
                     </tr>
                   </thead>

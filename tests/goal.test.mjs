@@ -19,7 +19,7 @@ const proposal = {
 test('steps: every tool that adds profit, ranked (one-offs by their amount), tools without data left out, dead stock last', () => {
   const s = goalSteps(proposal, { callsToday: 3 });
   assert.deepEqual(s.map((x) => x.key), ['winback', 'markdown', 'price', 'calls', 'dead']);
-  assert.match(s[0].why, /گروه کنترل/);
+  assert.match(s[0].why, /پیام نگرفتند/);
   assert.equal(s[1].once, 900000);
   assert.match(s.find((x) => x.key === 'calls').title, /۳ مشتری/);
   assert.equal(s.at(-1).monthly, 0);

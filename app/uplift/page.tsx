@@ -42,10 +42,10 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
           <h1>اثر واقعی کمپین‌ها</h1>
           <div className="muted">تا {faDate(asOf)} · فقط کمپین‌هایی که پنجره سنجششان تمام شده · گروه آزمون در برابر کنترل</div>
         </div>
-        <div className="topbar-actions"><Link href="/kpi" className="btn">شاخص‌ها</Link></div>
+        <div className="topbar-actions"><Link href="/kpi" className="btn">عددهای مهم</Link></div>
       </header>
 
-      <Findings id="find-h" empty="هنوز کمپینی با گروه کنترل آن‌قدر سنجیده نشده که بشود درباره‌اش نتیجه گرفت.">
+      <Findings id="find-h" empty="هنوز کمپینی با گروه مقایسه آن‌قدر سنجیده نشده که بشود درباره‌اش نتیجه گرفت.">
         {[
           ...insightCards(d.insights, ['scoreboard'], owner, '/uplift'),
           // "pays" only when the whole 95% range is above zero (0107): established, not an estimate
@@ -53,7 +53,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             const name = TYPE_LABEL[r.kind] ?? (r.kind.startsWith('manual_') ? `کمپین دستی (${r.kind.slice(7)})` : r.kind);
             return (
               <Finding key={r.kind} tone="good" title={`«${name}» سود می‌دهد`}
-                data={`${faInt(r.positive + r.not_positive)} کمپین با گروه کنترل سنجیده شد · ${faInt(r.treated)} مشتری پیام گرفتند`}
+                data={`${faInt(r.positive + r.not_positive)} کمپین با گروه مقایسه سنجیده شد · ${faInt(r.treated)} مشتری پیام گرفتند`}
                 analysis="مشتری‌هایی که پیام گرفتند، حتی با بدبینانه‌ترین برآورد، از آن‌هایی که نگرفتند سود بیشتری دادند."
                 action={r.kind.startsWith('manual_') ? 'این نوع کمپین را تکرار کنید' : 'ادامه دارد؛ کاری لازم نیست'}
                 value={`دست‌کم ${faTomanCompact(r.low_95)} سود افزوده در سال گذشته`} />
@@ -65,7 +65,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
       <Details id="score-h" title="کارنامه سود هر نوع اقدام" extra={<><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></>}>
         {d.score.length === 0 ? <p className="notice">هنوز کمپینی سنجیده نشده است. هر کمپین پس از پایان پنجره سنجش اینجا می‌آید.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
-            <thead><tr><th>نوع اقدام</th><th className="num">کمپین سنجیده</th><th className="num">سود خالص افزایشی (بازه ۹۵٪)</th><th className="num">هزینه</th><th>نتیجه</th><th>وضعیت</th></tr></thead>
+            <thead><tr><th>نوع اقدام</th><th className="num">کمپین سنجیده</th><th className="num">سود اضافه (بازه ۹۵٪)</th><th className="num">هزینه</th><th>نتیجه</th><th>وضعیت</th></tr></thead>
             <tbody>{d.score.map((r) => (
               <tr key={r.kind}>
                 <td>{TYPE_LABEL[r.kind] ?? (r.kind.startsWith('manual_') ? `کمپین دستی (${r.kind.slice(7)})` : r.kind)}</td>
@@ -93,13 +93,13 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
       </Details>
 
       <Details id="ov-h" title="همه کمپین‌ها" extra={<><span><Help term="uplift" /> <Help term="ci95" /></span></>}>
-        {!o ? <p className="notice">هنوز کمپینی با پنجره سنجش کامل نیست؛ بدون گروه کنترل هیچ اثری ادعا نمی‌شود.</p> : (
+        {!o ? <p className="notice">هنوز کمپینی با پنجره سنجش کامل نیست؛ بدون گروه مقایسه هیچ اثری ادعا نمی‌شود.</p> : (
           <div className="kpi-grid">
             <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید</div>
               {sure ? <div className="kpi-value">{pp(o.uplift_pp)} واحد درصد</div>
                 : <div className="kpi-value muted">هنوز معلوم نیست</div>}
               <div className="kpi-note">{sure ? '' : `برآورد نقطه‌ای ${pp(o.uplift_pp)} واحد درصد؛ `}بازه ۹۵٪: {pp(o.uplift_pp_lo)} تا {pp(o.uplift_pp_hi)}</div></div>
-            <div className="kpi kpi-tile"><div className="kpi-label">سود خالص افزایشی هر مشتری آزمون</div>
+            <div className="kpi kpi-tile"><div className="kpi-label">سود اضافه هر مشتری آزمون</div>
               {sure ? <div className="kpi-value">{faTomanCompact(o.net_per_treated)}</div>
                 : <div className="kpi-value muted">هنوز معلوم نیست</div>}
               <div className="kpi-note">پس از هزینه پیام؛ {sure ? '' : `برآورد نقطه‌ای ${faTomanCompact(o.net_per_treated)}؛ `}بازه {faTomanCompact(o.net_lo)} تا {faTomanCompact(o.net_hi)}</div></div>
@@ -114,28 +114,28 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
       {/* a store with a few hundred customers rarely gets a clear answer from it, and it withholds every message from
           a share of customers: folded away while off */}
       <details className="advanced" open={d.hold.status !== 'off' || undefined}>
-        <summary><h2 id="hold-h">پیشرفته: اثر کل بازاریابی (گروه کنترل سراسری)</h2></summary>
+        <summary><h2 id="hold-h">پیشرفته: اثر کل بازاریابی (گروه مقایسه همیشگی)</h2></summary>
         <div className="section-head"><Help term="holdout" />
           <span className="muted">{d.hold.status === 'off' ? 'خاموش' : `${faDec(d.hold.holdout_pct)}٪ مشتریان هیچ پیام بازاریابی نمی‌گیرند`}</span></div>
-        {d.hold.status === 'off' && <p className="notice">گروه کنترل هر کمپین کوچک است و نتیجه‌ها اغلب قطعی نمی‌شوند. با کنار گذاشتن سهمی ثابت و تصادفی از مشتریان (پیشنهاد: ۵٪) از همه کمپین‌ها، اثر واقعی کل بازاریابی روی خرید و سود خالص سنجیده می‌شود.</p>}
-        {d.hold.status === 'too_early' && <p className="notice">از شروع گروه کنترل سراسری {faDec(d.hold.days_observed ?? 0)} روز گذشته است؛ نتیجه پس از دست‌کم {faInt(d.hold.min_days ?? 7)} روز نمایش داده می‌شود.</p>}
+        {d.hold.status === 'off' && <p className="notice">گروه مقایسه هر کمپین کوچک است و نتیجه‌ها اغلب قطعی نمی‌شوند. با کنار گذاشتن سهمی ثابت و تصادفی از مشتریان (پیشنهاد: ۵٪) از همه کمپین‌ها، اثر واقعی کل بازاریابی روی خرید و سود خالص سنجیده می‌شود.</p>}
+        {d.hold.status === 'too_early' && <p className="notice">از شروع گروه مقایسه همیشگی {faDec(d.hold.days_observed ?? 0)} روز گذشته است؛ نتیجه پس از دست‌کم {faInt(d.hold.min_days ?? 7)} روز نمایش داده می‌شود.</p>}
         {d.hold.status === 'insufficient' && <p className="notice">مشتری کافی در دو گروه نیست.</p>}
         {d.hold.status === 'measured' && (
           <div className="kpi-grid">
             <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید به‌خاطر بازاریابی</div>
               <div className="kpi-value">{d.hold.verdict === 'profitable' ? `${pp(d.hold.uplift_pp ?? null)} واحد درصد` : 'هنوز معلوم نیست'}</div>
               <div className="kpi-note">بازه ۹۵٪: {pp(d.hold.uplift_pp_lo ?? null)} تا {pp(d.hold.uplift_pp_hi ?? null)} · خرید: بازاریابی‌شده {faPct(d.hold.conv_marketed)}، کنترل {faPct(d.hold.conv_holdout)}</div></div>
-            <div className="kpi kpi-tile"><div className="kpi-label">سود خالص افزایشی هر مشتری (پس از هزینه پیام)</div>
+            <div className="kpi kpi-tile"><div className="kpi-label">سود اضافه هر مشتری (پس از هزینه پیام)</div>
               <div className="kpi-value">{d.hold.verdict === 'profitable' ? faTomanCompact(d.hold.net_per_marketed) : 'هنوز معلوم نیست'}</div>
               <div className="kpi-note">برآورد {faTomanCompact(d.hold.net_per_marketed)}؛ بازه {faTomanCompact(d.hold.net_lo)} تا {faTomanCompact(d.hold.net_hi)}</div></div>
-            <div className="kpi kpi-tile"><div className="kpi-label">مجموع سود افزایشی ۳۰ روز اخیر</div>
+            <div className="kpi kpi-tile"><div className="kpi-label">مجموع سود اضافه ۳۰ روز اخیر</div>
               <div className="kpi-value">{faTomanCompact(d.hold.total_incremental_net)}</div>
               <div className="kpi-note">{faInt(d.hold.marketed)} مشتری بازاریابی‌شده، {faInt(d.hold.holdout)} در کنترل · نتیجه: {VERDICT_FA[d.hold.verdict ?? ''] ?? '—'}</div></div>
           </div>
         )}
         {owner && (
           <form action={holdoutAction} className="inline-form" style={{ marginBlockStart: 12 }}>
-            <label htmlFor="hold-pct">سهم گروه کنترل سراسری (۰ تا ۲۰٪؛ ۰ = خاموش)</label>
+            <label htmlFor="hold-pct">سهم گروه مقایسه همیشگی (۰ تا ۲۰٪؛ ۰ = خاموش)</label>
             <input id="hold-pct" name="pct" inputMode="numeric" defaultValue={String(d.hold.holdout_pct ?? 0)} />
             <button type="submit" className="btn">ذخیره</button>
             <span className="muted">هر تغییر دوره سنجش را از نو شروع می‌کند.</span>
@@ -151,7 +151,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         {d.rows.length === 0 ? <p className="notice">داده‌ای برای این تفکیک نیست.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>{DIMENSION_FA[dim]}</th><th className="num">کمپین</th><th className="num">آزمون / کنترل</th><th className="num">افزایش نرخ خرید (واحد درصد)</th>
-              <th className="num">سود خالص افزایشی هر مشتری</th><th>نتیجه</th></tr></thead>
+              <th className="num">سود اضافه هر مشتری</th><th>نتیجه</th></tr></thead>
             <tbody>{d.rows.map((r) => (
               <tr key={r.stratum}><td>{stratumFa(r.stratum)}</td><td className="num">{faInt(r.campaigns)}</td><td className="num">{faInt(r.treated)} / {faInt(r.control)}</td>
                 <td className="num">{pp(r.uplift_pp)} <span className="muted">({pp(r.uplift_pp_lo)} تا {pp(r.uplift_pp_hi)})</span></td>
@@ -160,13 +160,13 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
             ))}</tbody>
           </table></div></div>
         )}
-        <p className="muted">در هر کمپین، گروه آزمون با گروه کنترل همان کمپین مقایسه شده و نتیجه کمپین‌ها با وزن n آزمون × n کنترل ÷ مجموع ترکیب شده است؛ خرید ارگانیک به کمپین نسبت داده نمی‌شود. «سودآور» یعنی هم سود خالص پس از هزینه پیام و هم افزایش نرخ خرید با اطمینان ۹۵٪ بالای صفر است؛ «زیان‌ده» یعنی سود خالص با اطمینان ۹۵٪ زیر صفر است. کمتر از حداقل اندازه گروه = «نمونه کم».</p>
+        <p className="muted">در هر کمپین، گروه آزمون با گروه مقایسه همان کمپین مقایسه شده و نتیجه کمپین‌ها با وزن n آزمون × n کنترل ÷ مجموع ترکیب شده است؛ خرید ارگانیک به کمپین نسبت داده نمی‌شود. «سودآور» یعنی هم سود خالص پس از هزینه پیام و هم افزایش نرخ خرید با اطمینان ۹۵٪ بالای صفر است؛ «زیان‌ده» یعنی سود خالص با اطمینان ۹۵٪ زیر صفر است. کمتر از حداقل اندازه گروه = «نمونه کم».</p>
       </Details>
 
       <Details id="exp-h" title="انتظار در برابر واقعیت" extra={<><span className="muted">کمپین‌های مشوق‌دار سنجیده‌شده</span></>}>
         {d.exp.length === 0 ? <p className="notice">هنوز کمپین مشوق‌داری سنجیده نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
-            <thead><tr><th>کمپین</th><th className="num">افزایش فرض‌شده</th><th className="num">افزایش سنجیده</th><th className="num">سود خالص افزایشی مورد انتظار</th><th className="num">سود خالص افزایشی واقعی</th></tr></thead>
+            <thead><tr><th>کمپین</th><th className="num">افزایش فرض‌شده</th><th className="num">افزایش سنجیده</th><th className="num">سود اضافه مورد انتظار</th><th className="num">سود اضافه واقعی</th></tr></thead>
             <tbody>{d.exp.map((e) => (
               <tr key={e.campaign_id}><td>{e.name}</td><td className="num">{pp(e.assumed_uplift_pp)}</td><td className="num">{pp(e.realized_uplift_pp)}</td>
                 <td className="num">{faTomanCompact(e.expected_delta)}</td><td className="num">{faTomanCompact(e.realized_delta)}</td></tr>

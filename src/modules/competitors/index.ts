@@ -5,7 +5,7 @@ export const ALERT_FA: Record<string, string> = {
   competitor_lower: 'رقیب ارزان‌تر', significant_change: 'تغییر معنادار قیمت رقیب', stale: 'قیمت قدیمی', none: '—',
 };
 export const RECOMMENDATION_FA: Record<string, string> = {
-  price_review: 'بازبینی قیمت (تصمیم مالک)', bundle: 'باندل به‌جای کاهش قیمت', service_perk: 'مزیت خدماتی (کاهش قیمت زیان‌ده است)',
+  price_review: 'بازبینی قیمت (تصمیم مالک)', bundle: 'بسته به‌جای کاهش قیمت', service_perk: 'مزیت خدماتی (کاهش قیمت زیان‌ده است)',
   no_action: 'بدون اقدام', refresh_price: 'اول قیمت را به‌روز کنید',
 };
 export const AVAILABILITY_FA: Record<string, string> = { in_stock: 'موجود', out_of_stock: 'ناموجود', unknown: 'نامعلوم' };

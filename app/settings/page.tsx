@@ -58,7 +58,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <span className="muted">{profile ? `${kitOf(profile.industry_key)?.icon ?? ''} ${INDUSTRIES[profile.industry_key]}` : 'هنوز مشخص نشده'}</span></div>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <p className="muted" style={{ margin: 0 }}>
-            با این چند پاسخ، آستانه‌های تحلیل (مثلاً بعد از چند روز بی‌خریدی مشتری «ریزش‌کرده» است یا کالا «راکد»)، منو و لحن پیام‌ها
+            با این چند پاسخ، مرزهای تحلیل (مثلاً بعد از چند روز بی‌خریدی مشتری «رفته» است یا کالا «راکد»)، منو و لحن پیام‌ها
             متناسب با فروشگاه شما می‌شود. این مقادیر شروع کار است؛ وقتی داده کافی جمع شد، سامانه از روی فروش خود شما مقدار دقیق‌تر پیشنهاد می‌دهد
             (<a href="#calib-h">پیشنهادهای تنظیم خودکار</a>) و تصمیم با شماست.
           </p>
@@ -111,7 +111,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <>
               <div className="table-wrap">
                 <table className="table-stack">
-                  <caption className="muted">آستانه‌های فعلی و مقدار پیشنهادی برای «{INDUSTRIES[profile.industry_key]}، خرید دوباره {CYCLES[profile.purchase_cycle]}»
+                  <caption className="muted">مرزهای فعلی و مقدار پیشنهادی برای «{INDUSTRIES[profile.industry_key]}، خرید دوباره {CYCLES[profile.purchase_cycle]}»
                     {profile.purchase_cycle === DEFAULT_CYCLE[profile.industry_key] ? ' (معمول این صنف)' : ''}</caption>
                   <thead><tr><th scope="col">تنظیم</th><th scope="col">الان</th><th scope="col">پیشنهاد این صنف</th></tr></thead>
                   <tbody>
@@ -146,7 +146,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <span>ارسال پیام: {s.messaging_enabled ? 'روشن' : 'خاموش (کلید قطع اضطراری)'}</span>
               <span>سقف روزانه هر مشتری: {faInt(s.daily_message_cap)} پیام</span>
               <span>ساعت سکوت: {time(s.quiet_hours_start)} تا {time(s.quiet_hours_end)}</span>
-              <span>گروه کنترل سراسری: {s.global_holdout_pct > 0 ? `${faDec(s.global_holdout_pct)}٪ از ${s.global_holdout_since ? faDate(s.global_holdout_since.slice(0, 10)) : '—'}` : 'خاموش'} (<Link href="/uplift#hold-h">تنظیم</Link>)</span>
+              <span>گروه مقایسه همیشگی: {s.global_holdout_pct > 0 ? `${faDec(s.global_holdout_pct)}٪ از ${s.global_holdout_since ? faDate(s.global_holdout_since.slice(0, 10)) : '—'}` : 'خاموش'} (<Link href="/uplift#hold-h">تنظیم</Link>)</span>
             </div>
           </section>
 
@@ -178,7 +178,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <input id="budget" name="budget" inputMode="numeric" defaultValue={s.monthly_marketing_budget == null ? '' : String(s.monthly_marketing_budget)} disabled={!owner} />
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
-              <p className="muted" style={{ marginBlockEnd: 0 }}>با سقف بودجه، پیشنهادهای تأییدشده به ترتیب «سود خالص افزایشی مورد انتظار به ازای هر تومان هزینه» اجرا می‌شوند تا بودجه تمام شود؛ بقیه تأییدشده می‌مانند و در اجرای بعدی یا ماه بعد بررسی می‌شوند. هزینه = پیام + اعتبار خرید یا تخفیف.</p>
+              <p className="muted" style={{ marginBlockEnd: 0 }}>با سقف بودجه، پیشنهادهای تأییدشده به ترتیب «سود اضافه مورد انتظار به ازای هر تومان هزینه» اجرا می‌شوند تا بودجه تمام شود؛ بقیه تأییدشده می‌مانند و در اجرای بعدی یا ماه بعد بررسی می‌شوند. هزینه = پیام + اعتبار خرید یا تخفیف.</p>
             </div></div>
           </section>
 
@@ -199,7 +199,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <p className="muted" style={{ margin: 0 }}>
                   سایت، صفحه اینستاگرام یا پیوند واتس‌اپ (مثلاً https://wa.me/989121234567). هر پیام یک پیوند کوتاه جداگانه می‌گیرد؛ با زدن آن
                   کلیک همان پیام ثبت می‌شود و مشتری به همین نشانی می‌رود. چیزی از مشتری به آن نشانی فرستاده نمی‌شود. پیش‌نمایش‌گرهای پیام‌رسان‌ها و
-                  ربات‌ها کلیک حساب نمی‌شوند. کلیک زودتر از خرید نشان می‌دهد پیام دیده و جذاب بوده است و در «شاخص‌ها» (نرخ کلیک) و نتیجه کمپین‌ها می‌آید.
+                  ربات‌ها کلیک حساب نمی‌شوند. کلیک زودتر از خرید نشان می‌دهد پیام دیده و جذاب بوده است و در «عددهای مهم» (نرخ کلیک) و نتیجه کمپین‌ها می‌آید.
                   پیوند حدود {faInt(30)} نویسه به پیامک اضافه می‌کند؛ پیش‌نمایش هر کمپین شمار بخش‌ها و هزینه را با آن نشان می‌دهد.
                 </p>
               </div></div>
@@ -243,7 +243,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   فقط به مشتری با رضایت پیامک، حداکثر هر ۹۰ روز یک بار، با همان کلید قطع، ساعت سکوت و سقف روزانه پیام‌ها. پیام یک پیوند کوتاه دارد:
                   پنج گزینه و یک توضیح اختیاری، و دکمه لغو دریافت پیام. برای پاسخ هیچ هدیه‌ای داده نمی‌شود تا نظرها واقعی بمانند.
                   با پیوند صفحه نظر عمومی، فقط از کسی که «خیلی راضی» بوده دعوت می‌شود همان را آنجا هم بنویسد (بدون هدیه).
-                  نتیجه در <Link href="/kpi#k-fb">شاخص‌ها</Link> و نظرهای ناراضی در «امروز» می‌آید. هر پرسش یک پیامک (معمولاً دوبخشی) هزینه دارد.
+                  نتیجه در <Link href="/kpi#k-fb">عددهای مهم</Link> و نظرهای ناراضی در «امروز» می‌آید. هر پرسش یک پیامک (معمولاً دوبخشی) هزینه دارد.
                 </p>
               </div></div>
             </section>
@@ -277,9 +277,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 </form>
                 <p className="muted" style={{ margin: 0 }}>
                   همیشه با پیامک (حتی برای مشتری وصل به بله). اگر تخفیف بگذارید، پیام تخفیف و مهلت واقعی ۷ روزه‌اش را می‌گوید؛ ولی مثل هر کمپین تخفیفی
-                  فقط وقتی فرستاده می‌شود که سود خالص افزایشی مورد انتظارش مثبت باشد، و تخفیف بزرگ منتظر تأیید شما می‌ماند. اگر سودده نباشد، همان روز
+                  فقط وقتی فرستاده می‌شود که سود اضافه مورد انتظارش مثبت باشد، و تخفیف بزرگ منتظر تأیید شما می‌ماند. اگر سودده نباشد، همان روز
                   دلیلش در پیشنهادها ثبت می‌شود. سالی یک بار، فقط به مشتری با رضایت پیامک که دست‌کم یک خرید دارد و در دوره استراحت پیام نیست.
-                  همه تبریک‌های یک روز یک کمپین با گروه کنترل ۲۰٪ می‌شوند تا اثرشان سنجیده شود، نه فرض.
+                  همه تبریک‌های یک روز یک کمپین با گروه مقایسه ۲۰٪ می‌شوند تا اثرشان سنجیده شود، نه فرض.
                 </p>
               </div></div>
             </section>
@@ -292,7 +292,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <input type="checkbox" name="sendTime" defaultChecked={s.send_time_optimization} disabled={!owner} />
                     ارسال در ساعت معمول خرید هر مشتری
                   </label>
-                  <p className="muted" style={{ margin: 0 }}>اگر مشتری دست‌کم ۳ خرید دارد، پیام در پرتکرارترین ساعت خریدش (حداکثر ۲۴ ساعت بعد، هرگز در ساعت سکوت) فرستاده می‌شود؛ وگرنه همان لحظه. گروه کنترل تغییری نمی‌کند، پس سنجش اثر درست می‌ماند.</p>
+                  <p className="muted" style={{ margin: 0 }}>اگر مشتری دست‌کم ۳ خرید دارد، پیام در پرتکرارترین ساعت خریدش (حداکثر ۲۴ ساعت بعد، هرگز در ساعت سکوت) فرستاده می‌شود؛ وگرنه همان لحظه. گروه مقایسه تغییری نمی‌کند، پس سنجش اثر درست می‌ماند.</p>
                   <div className="inline-form">
                     <label htmlFor="fatigueMax">استراحت پس از چند پیام بی‌پاسخ پشت‌سرهم (۰ = خاموش)</label>
                     <input id="fatigueMax" name="fatigueMax" inputMode="numeric" defaultValue={String(s.fatigue_max_unanswered)} disabled={!owner} />
@@ -367,7 +367,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       )}
 
       <details className="settings-group" id="g-analysis">
-        <summary><strong>تحلیل و هزینه‌ها</strong><span className="muted"> · تورم، تنظیم خودکار آستانه‌ها، هزینه خدمت‌رسانی{calib.some((c) => c.status === 'pending') ? ` · ${faInt(calib.filter((c) => c.status === 'pending').length)} پیشنهاد منتظر تصمیم` : ''}</span></summary>
+        <summary><strong>تحلیل و هزینه‌ها</strong><span className="muted"> · تورم، تنظیم خودکار مرزها، هزینه خدمت‌رسانی{calib.some((c) => c.status === 'pending') ? ` · ${faInt(calib.filter((c) => c.status === 'pending').length)} پیشنهاد منتظر تصمیم` : ''}</span></summary>
         <section className="section" aria-labelledby="infl-h">
           <div className="section-head"><h2 id="infl-h">حذف اثر تورم در تحلیل مشتری</h2><span className="muted">{infl ? 'روشن' : 'خاموش'}</span></div>
           <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
@@ -378,7 +378,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <p className="muted" style={{ margin: 0 }}>
               با تورم، خرید پارسال مشتری با همان سبد امروز کمتر به نظر می‌آید و امتیاز مبلغ (M) و ارزش عمر مشتری به نفع مشتریان تازه کج می‌شود.
               وقتی روشن است، مبلغ و سود هر فاکتور با شاخص قیمت خود فروشگاه به تومان امروز برده می‌شود (شاخص و رشد واقعی در
-              {' '}<Link href="/kpi#k-real">شاخص‌ها</Link>). بلافاصله در صفحه‌ها و از شب بعد در پیشنهادها اعمال می‌شود؛ خود فاکتورها و سود ثبت‌شده تغییر نمی‌کنند. هر تغییر در سابقه ممیزی ثبت می‌شود.
+              {' '}<Link href="/kpi#k-real">عددهای مهم</Link>). بلافاصله در صفحه‌ها و از شب بعد در پیشنهادها اعمال می‌شود؛ خود فاکتورها و سود ثبت‌شده تغییر نمی‌کنند. هر تغییر در سابقه ممیزی ثبت می‌شود.
             </p>
           </div></div>
         </section>

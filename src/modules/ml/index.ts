@@ -4,9 +4,9 @@ import type { PoolClient } from 'pg';
 export type ModelKey = 'churn_logreg' | 'next_purchase_30d' | 'clv_180d';
 export const MODEL_KEYS: ModelKey[] = ['churn_logreg', 'next_purchase_30d', 'clv_180d'];
 export const MODEL_FA: Record<ModelKey, { title: string; target: string; rule: string; kind: 'logistic' | 'linear_log' }> = {
-  churn_logreg: { title: 'ریزش ۹۰ روزه', target: 'نبود خرید معتبر تکمیل‌شده در ۹۰ روز پس از روز برش', rule: 'قاعده RFM: clip(روز از آخرین خرید ÷ (k × فاصله خرید) − ۱، ۰، ۱)', kind: 'logistic' },
+  churn_logreg: { title: 'رفتن مشتری ۹۰ روزه', target: 'نبود خرید معتبر تکمیل‌شده در ۹۰ روز پس از روز برش', rule: 'قاعده تازگی، دفعات و مبلغ خرید: clip(روز از آخرین خرید ÷ (k × فاصله خرید) − ۱، ۰، ۱)', kind: 'logistic' },
   next_purchase_30d: { title: 'خرید در ۳۰ روز آینده', target: 'دست‌کم یک خرید معتبر تکمیل‌شده در ۳۰ روز پس از روز برش', rule: 'min(۱، ۳۰ ÷ فاصله خرید)؛ همان احتمال خرید ارگانیک دروازه‌های کمپین', kind: 'logistic' },
-  clv_180d: { title: 'ارزش ۱۸۰ روزه (CLV)', target: 'جمع سود خالص (پس از تخفیف و اعتبار خرید) خریدهای معتبر تکمیل‌شده در ۱۸۰ روز پس از روز برش', rule: 'AOV × ۱۸۰ ÷ فاصله خرید × حاشیه (CLV قاعده‌محور در ۱۸۰ روز)', kind: 'linear_log' },
+  clv_180d: { title: 'ارزش ۱۸۰ روزه مشتری', target: 'جمع سود خالص (پس از تخفیف و اعتبار خرید) خریدهای معتبر تکمیل‌شده در ۱۸۰ روز پس از روز برش', rule: 'AOV × ۱۸۰ ÷ فاصله خرید × حاشیه (ارزش مشتری از روی قاعده در ۱۸۰ روز)', kind: 'linear_log' },
 };
 
 export interface Contribution { feature: string; contribution: number; direction: string }

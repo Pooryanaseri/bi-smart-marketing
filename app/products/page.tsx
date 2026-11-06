@@ -40,9 +40,9 @@ const toman = (n: number | null | undefined) => (n == null ? '—' : `${faInt(Ma
 function offerVerdict(o: VipOfferRow): string {
   if (!o.starts_at) return o.status === 'pending_approval' ? 'منتظر تأیید شما' : 'اجرا نشد';
   if (o.ends_at && new Date(o.ends_at) > new Date()) return `در جریان؛ نتیجه پس از ${faDate(o.ends_at)}`;
-  if (o.control < 10 || o.np_per_offered == null || o.np_per_control == null) return 'گروه کنترل کوچک است؛ نتیجه قطعی نیست';
+  if (o.control < 10 || o.np_per_offered == null || o.np_per_control == null) return 'گروه مقایسه کوچک است؛ نتیجه قطعی نیست';
   const d = o.np_per_offered - o.np_per_control;
-  return d > 0 ? `سود آورد: هر مشتری مشمول ${toman(d)} سود بیشتر از گروه کنترل داد` : `سود نیاورد: هر مشتری مشمول ${toman(-d)} سود کمتر از گروه کنترل داد؛ تکرارش نکنید`;
+  return d > 0 ? `سود آورد: هر مشتری مشمول ${toman(d)} سود بیشتر از گروه مقایسه داد` : `سود نیاورد: هر مشتری مشمول ${toman(-d)} سود کمتر از گروه مقایسه داد؛ تکرارش نکنید`;
 }
 
 /** The estimate behind a VIP offer: both sides, the total, and the % at which it pays for itself (GR-06, GR-09). */
@@ -70,14 +70,14 @@ function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: str
         )}
         {sp.vip === 'refused' && (
           <div className="notice danger-notice" role="alert">
-            این تخفیف ارائه نشد: {sp.why === 'non_incremental_profit' || !sp.why ? 'طبق پیش‌بینی، هزینه تخفیف بیشتر از سود اضافه‌ای است که می‌آورد (قاعده: تخفیف فقط با سود خالص افزایشی مثبت).' : (REASON_LABEL[sp.why] ?? 'متن یا مخاطبان مشکل دارند.')}
+            این تخفیف ارائه نشد: {sp.why === 'non_incremental_profit' || !sp.why ? 'طبق پیش‌بینی، هزینه تخفیف بیشتر از سود اضافه‌ای است که می‌آورد (قاعده: تخفیف فقط با سود اضافه مثبت).' : (REASON_LABEL[sp.why] ?? 'متن یا مخاطبان مشکل دارند.')}
             {just?.quote && <Quote q={just.quote} />}
           </div>
         )}
         <p className="muted" style={{ margin: 0 }}>
           همه مشتریان ویژه، چه رضایت پیامک داده باشند چه نه، سر صندوق تخفیف می‌گیرند. در «ثبت فروش» تخفیف خودکار روی کالاهای مشمول کم می‌شود؛
           در فاکتور کامل، صفحه مشتری درصد را نشان می‌دهد. به کسانی که رضایت داده‌اند پیامک هم فرستاده می‌شود.
-          ۲۰٪ مشتریان ویژه (گروه کنترل) تخفیف نمی‌گیرند تا معلوم شود تخفیف واقعاً چقدر سود آورده است.
+          ۲۰٪ مشتریان ویژه (گروه مقایسه) تخفیف نمی‌گیرند تا معلوم شود تخفیف واقعاً چقدر سود آورده است.
           پیش از تأیید، سود و زیان پیش‌بینی‌شده نشان داده می‌شود؛ تخفیفی که سود خالص اضافه نیاورد ارائه نمی‌شود.
         </p>
         <form action={vipOfferAction} className="sell-form" style={{ maxInlineSize: 640 }}>
@@ -163,7 +163,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <form action={newArrivalsAction} className="card-body sell-form" style={{ paddingBlockStart: 0, maxInlineSize: 640 }}>
             <p className="muted" style={{ margin: 0 }}>
               مشتریان ویژه پیش از دیگران از کالاهای تازه خبردار می‌شوند. پیام فقط بعد از تأیید مالک فرستاده می‌شود؛ فقط به کسانی که رضایت پیامک داده‌اند؛
-              با رعایت سقف پیام روزانه و ساعت سکوت؛ و ۲۰٪ مشتریان ویژه (گروه کنترل) پیام نمی‌گیرند تا اثر واقعی آن روی فروش سنجیده شود.
+              با رعایت سقف پیام روزانه و ساعت سکوت؛ و ۲۰٪ مشتریان ویژه (گروه مقایسه) پیام نمی‌گیرند تا اثر واقعی آن روی فروش سنجیده شود.
               ادعای «محدود» یا «فقط امروز» بدون مبنای واقعی پذیرفته نمی‌شود.
             </p>
             <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}>

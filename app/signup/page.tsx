@@ -34,7 +34,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
             <label htmlFor="store">نام فروشگاه</label>
             <input id="store" name="store" className="input" required minLength={2} maxLength={80} autoComplete="organization" autoFocus />
             <IndustryPicker />
-            <p className="muted" style={{ margin: 0 }}>منو، آستانه‌های تحلیل، دسته‌بندی کالا و لحن پیام‌ها برای همین صنف چیده می‌شود؛ بعداً از تنظیمات عوض می‌شود.</p>
+            <p className="muted" style={{ margin: 0 }}>منو، مرزهای تحلیل، دسته‌بندی کالا و لحن پیام‌ها برای همین صنف چیده می‌شود؛ بعداً از تنظیمات عوض می‌شود.</p>
             <label htmlFor="phone">شماره همراه شما (مالک)</label>
             <input id="phone" name="phone" type="tel" inputMode="tel" className="input" autoComplete="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" dir="ltr" />
             <label htmlFor="email">ایمیل (اختیاری اگر شماره را داده‌اید)</label>

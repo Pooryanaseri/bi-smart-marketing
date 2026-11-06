@@ -22,7 +22,7 @@ export const TOOLS = {
   inquiries: { label: '❓ پیگیری استعلام‌های بی‌نتیجه', href: '/inquiries' },
   carts: { label: '🧺 یادآوری سبدهای نیمه‌کاره سایت', href: '/carts' },
   acquisition: { label: '🎁 مشتری تازه از لینک هدیه، استوری و همکار فروش', href: '/gifts' },
-  campaigns: { label: '📣 کمپین‌هایی که سودشان با گروه کنترل ثابت شده (ویژه، تولد، فروش مکمل…)', href: '/uplift' },
+  campaigns: { label: '📣 کمپین‌هایی که سودشان با گروه مقایسه ثابت شده (ویژه، تولد، فروش مکمل…)', href: '/uplift' },
   markdown: { label: '📦 تخفیف پله‌ای سودآور برای کالای راکد', href: '/pricing' },
 };
 
@@ -51,7 +51,7 @@ export function goalVerdict(s) {
 }
 
 const BASIS = {
-  measured: 'سنجیده با گروه کنترل', observed: 'از نتیجه کارهای قبلی شما (بدون گروه کنترل)',
+  measured: 'سنجیده با گروه مقایسه', observed: 'از نتیجه کارهای قبلی شما (بدون گروه مقایسه)',
   estimated: 'برآورد از داده فروش خودتان', assumed: 'فرض محتاطانه تا داده کافی جمع شود', none: 'هنوز داده‌ای نیست؛ با استفاده از این ابزار شمرده می‌شود',
 };
 export const basisText = (b) => BASIS[b] ?? '';
@@ -63,7 +63,7 @@ function why(l, callsToday) {
       ? `از تماس‌های قبلی، ${pctFmt(l.rate)} ظرف ۱۴ روز خرید کردند، هر کدام با ${toman(l.per_buyer)} سود.`
       : `فرض محتاطانه: ${pctFmt(l.rate)} دوباره بخرند، با سود معمول هر فاکتور (${toman(l.per_buyer)}).`}${callsToday != null ? ` امروز ${n(callsToday)} نفر در فهرست تماس‌اند.` : ''}`;
     case 'winback': return l.basis === 'measured'
-      ? `پیام‌های بازگشت قبلی شما، در مقایسه با گروه کنترل، به ازای هر نفر ${toman(l.per_person)} سود اضافه آوردند (${n(l.treated)} نفر).`
+      ? `پیام‌های بازگشت قبلی شما، در مقایسه با کسانی که پیام نگرفتند، به ازای هر نفر ${toman(l.per_person)} سود اضافه آوردند (${n(l.treated)} نفر).`
       : `فرض محتاطانه: ${pctFmt(l.rate)} برگردند، با سود معمول هر فاکتور (${toman(l.per_order)}). پیام فقط با تأیید شما فرستاده می‌شود.`;
     case 'till': return `${pctFmt(l.share)} فاکتورها کالایی دارند که کالای مکملش شناخته شده است؛ ${l.basis === 'observed'
       ? `تا امروز ${pctFmt(l.acceptance)} پیشنهادها پذیرفته شد` : `فرض محتاطانه: ${pctFmt(l.acceptance)} بپذیرند`}، هر کدام با حدود ${toman(l.unit_profit)} سود.`;
@@ -71,8 +71,8 @@ function why(l, callsToday) {
     case 'replenish': return `${n(l.people)} مشتری به موعد خرید دوباره کالایی رسیده‌اند که مرتب می‌خرند. فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند، با سود معمول هر فاکتور (${toman(l.per_order)}).`;
     case 'inquiries': return `${n(l.people)} نفر پرسیدند و هنوز نخریده‌اند (۹۰ روز اخیر). ${l.basis === 'observed' ? `${pctFmt(l.rate)} استعلام‌های شما به خرید رسیده است` : `فرض محتاطانه: ${pctFmt(l.rate)} با پیگیری بخرند`}.`;
     case 'carts': return `${n(l.people)} سفارش سایت شروع شد و پرداخت نشد (۳۰ روز اخیر)، میانگین هر سبد ${toman(l.avg_cart)}. ${l.basis === 'observed' ? `یادآوری‌های قبلی ${pctFmt(l.rate)} را برگرداند` : `فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند`}.`;
-    case 'acquisition': return `${n(l.people)} مشتری تازه از لینک‌های هدیه، استوری و همکار فروش در ۹۰ روز اخیر خرید کردند؛ سود خالصشان پس از پورسانت حساب شده (بدون گروه کنترل).`;
-    case 'campaigns': return `در یک سال گذشته این نوع کمپین‌ها در مقایسه با گروه کنترل سود اضافه آوردند: ${(l.kinds ?? []).map((k) => toman(k.year)).join('، ')} در سال.`;
+    case 'acquisition': return `${n(l.people)} مشتری تازه از لینک‌های هدیه، استوری و همکار فروش در ۹۰ روز اخیر خرید کردند؛ سود خالصشان پس از پورسانت حساب شده (بدون گروه مقایسه).`;
+    case 'campaigns': return `در یک سال گذشته این نوع کمپین‌ها در مقایسه با کسانی که پیام نگرفتند سود اضافه آوردند: ${(l.kinds ?? []).map((k) => toman(k.year)).join('، ')} در سال.`;
     case 'markdown': return `برنامه تخفیف پله‌ای برای ${n(l.products)} کالای راکد، در مقایسه با نگه‌داشتنشان، حدود ${toman(l.once)} سود یک‌باره دارد.`;
     default: return '';
   }

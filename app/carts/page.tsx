@@ -65,7 +65,7 @@ export default async function CartsPage({ searchParams }: { searchParams: Promis
         <div className="card"><div className="card-body">
           <p style={{ marginBlock: 0 }}>
             با یادآوری: {faInt(r.reminded_recovered)} از {faInt(r.reminded)} خرید کردند ({rate(r.reminded_recovered, r.reminded)}) ·
-            گروه کنترل (بدون پیام): {faInt(r.held_out_recovered)} از {faInt(r.held_out)} ({rate(r.held_out_recovered, r.held_out)})
+            گروه مقایسه (بدون پیام): {faInt(r.held_out_recovered)} از {faInt(r.held_out)} ({rate(r.held_out_recovered, r.held_out)})
           </p>
           {(() => {
             // the difference in words; with few carts on either side it is not yet a result
@@ -86,7 +86,7 @@ export default async function CartsPage({ searchParams }: { searchParams: Promis
 
       <p className="muted">
         یادآوری صبح روز بعد و فقط یک بار برای هر سبد می‌رود: فقط به مشتری‌ای که فروشگاه از قبل می‌شناسد و رضایت پیامک داده (رضایت هرگز از
-        فروشگاه گرفته نمی‌شود)، وقتی همه اقلام سبد هنوز فعال و موجود است، مشتری پیام دیگری در صف ندارد و سود خالص افزایشی مورد انتظار مثبت است.
+        فروشگاه گرفته نمی‌شود)، وقتی همه اقلام سبد هنوز فعال و موجود است، مشتری پیام دیگری در صف ندارد و سود اضافه مورد انتظار مثبت است.
         پیام بدون تخفیف، مهلت یا ادعای کمبود است. خریدار ناشناس اصلاً ذخیره نمی‌شود و سبدها پس از ۶۰ روز پاک می‌شوند.
       </p>
     </main>

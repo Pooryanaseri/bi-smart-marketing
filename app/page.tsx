@@ -9,6 +9,7 @@ import { getInbox } from '@/modules/today';
 import { getMoneyOnTable } from '@/modules/money';
 import { MoneyCard } from './money-card';
 import { InstallApp } from './install-app';
+import { TodayPath } from './today-path';
 import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
 import { getDailyTarget } from '@/modules/target';
@@ -83,6 +84,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <InstallApp />
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <QualityNotice q={data.quality} />
+
+      <TodayPath owner={owner} todayRevenue={Number(data.target.today_revenue)} planItems={data.plan.items.length}
+        planApproved={data.plan.approved != null} calls={data.calls.list.length} waiting={waiting} />
 
       <section className="kpis home-kpis" aria-label="این هفته">
         <div className="kpi primary">

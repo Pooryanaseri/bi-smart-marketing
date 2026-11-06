@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { plain } from '@/lib/plain-words.mjs';
 
 /**
  * One finding in four plain lines — data, analysis, action, value — so the owner understands it without help.
@@ -19,12 +20,12 @@ export interface FindingProps {
 export function Finding({ title, data, analysis, action, value, tone, link, children }: FindingProps) {
   return (
     <li className={`card finding${tone ? ` finding-${tone}` : ''}`}><div className="card-body">
-      <strong>{title}</strong>
+      <strong>{plain(title)}</strong>
       <dl className="cycle-steps">
-        <dt>داده</dt><dd>{data}</dd>
-        <dt>تحلیل</dt><dd>{analysis}{link && <> <Link href={link} className="muted">جزئیات</Link></>}</dd>
-        <dt>اقدام</dt><dd><b>{action}</b></dd>
-        {value != null && <><dt>ارزش</dt><dd>{value}</dd></>}
+        <dt>داده</dt><dd>{plain(data)}</dd>
+        <dt>تحلیل</dt><dd>{plain(analysis)}{link && <> <Link href={link} className="muted">جزئیات</Link></>}</dd>
+        <dt>اقدام</dt><dd><b>{plain(action)}</b></dd>
+        {value != null && <><dt>ارزش</dt><dd>{plain(value)}</dd></>}
       </dl>
       {children && <div style={{ marginBlockStart: 10 }}>{children}</div>}
     </div></li>

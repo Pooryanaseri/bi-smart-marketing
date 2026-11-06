@@ -69,7 +69,7 @@ export async function getMoneyOnTable(db: PoolClient, asOf: string, owner: boole
 }
 
 /**
- * One tap on «برگردانش» for the leaving customers: an ordinary win-back campaign to the «در معرض ریزش» group,
+ * One tap on «برگردانش» for the leaving customers: an ordinary win-back campaign to the «در حال رفتن» group,
  * no discount, a 20% control group, sent only after the owner approves it in «امروز» (the campaign gates apply).
  * The same campaign still waiting is returned instead of a second one.
  */

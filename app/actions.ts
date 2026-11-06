@@ -214,12 +214,12 @@ async function proposeBundleAction_(formData: FormData) {
 /** The owner approves, rejects (with a reason) or retires (with a reason) a bundle (GR-07). */
 async function decideBundleAction_(formData: FormData) {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره باندل تصمیم می‌گیرد.');
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره بسته تصمیم می‌گیرد.');
   const id = String(formData.get('bundleId') ?? '');
   const decision = String(formData.get('decision') ?? '');
   const note = String(formData.get('note') ?? '').trim() || null;
   if (!UUID_RE.test(id) || !['approve', 'reject', 'retire'].includes(decision)) throw new Error('درخواست نامعتبر');
-  if (decision !== 'approve' && !note) throw new Error('رد یا پایان باندل دلیل لازم دارد.');
+  if (decision !== 'approve' && !note) throw new Error('رد یا پایان بسته دلیل لازم دارد.');
   await withTenant(claims, (db) => decideBundle(db, id, decision as 'approve' | 'reject' | 'retire', note));
   revalidatePath('/basket');
   backToToday(formData);
@@ -260,7 +260,7 @@ async function businessProfileAction_(formData: FormData) {
 /** Owner: a threshold change measured from the store's own sales (migration 0094); a rejection needs a reason. */
 async function decideCalibrationAction_(formData: FormData) {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره تغییر آستانه‌ها تصمیم می‌گیرد.');
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره تغییر مرزها تصمیم می‌گیرد.');
   const id = String(formData.get('calibrationId') ?? '');
   const approve = String(formData.get('decision') ?? '') === 'approve';
   const note = String(formData.get('note') ?? '').trim().slice(0, 500) || null;
@@ -492,7 +492,7 @@ async function shiftEventAction_(formData: FormData) {
 /** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */
 async function holdoutAction_(formData: FormData) {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه گروه کنترل سراسری را تنظیم می‌کند.');
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه گروه مقایسه همیشگی را تنظیم می‌کند.');
   const raw = String(formData.get('pct') ?? '').trim();
   const pct = raw ? parseAmount(raw) : 0;
   if (!Number.isInteger(pct) || pct < 0 || pct > 20) throw new Error('درصد باید عدد صحیح بین ۰ و ۲۰ باشد.');

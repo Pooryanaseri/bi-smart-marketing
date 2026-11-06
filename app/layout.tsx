@@ -3,6 +3,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { readFlash } from '@/lib/flash';
 import { foldedPages } from '@/lib/business-profile.mjs';
+import { businessToday } from '@/lib/as-of';
 import { AppShell, type Billing, type SetupStep } from './app-shell';
 import { FlashNotice } from './flash-notice';
 import { SwRegister } from './sw-register';
@@ -49,6 +50,13 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: s
   }
 }
 
+/** A production deployment whose analysis date is pinned by ANALYTICS_AS_OF (the demo setting of old) to another day:
+ *  the owner is told why the app's dates are not today's. */
+function pinnedAsOf(): string | null {
+  const pinned = process.env.ANALYTICS_AS_OF?.trim();
+  return process.env.NODE_ENV === 'production' && pinned && pinned !== businessToday() ? pinned : null;
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [f, flash] = await Promise.all([frame(), readFlash()]);
   return (
@@ -61,7 +69,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

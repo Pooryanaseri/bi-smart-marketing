@@ -3,7 +3,7 @@ export function businessToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(now);
 }
 
-/** Analysis date (YYYY-MM-DD). ANALYTICS_AS_OF pins it (demo data is anchored to 2026-10-01). */
+/** Analysis date (YYYY-MM-DD): today in Tehran. ANALYTICS_AS_OF pins it (tests and local sample data at 2026-10-01). */
 export function analyticsAsOf(): string {
   const pinned = process.env.ANALYTICS_AS_OF?.trim();
   if (pinned && /^\d{4}-\d{2}-\d{2}$/.test(pinned)) return pinned;

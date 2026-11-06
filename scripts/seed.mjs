@@ -17,7 +17,9 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { assertLocalOrOverride, databaseUrl } from './lib/db-guard.mjs';
 
-export const SEED_ANCHOR = '2026-10-01';
+// The day the sample history ends: fixed for the tests and CI; a demo is anchored to the day it is built
+// (SEED_ANCHOR=YYYY-MM-DD, set by demo:setup and db:demo-file), so its dates are today's.
+export const SEED_ANCHOR = /^\d{4}-\d{2}-\d{2}$/.test(process.env.SEED_ANCHOR?.trim() ?? '') ? process.env.SEED_ANCHOR.trim() : '2026-10-01';
 const ANCHOR_MS = Date.parse(`${SEED_ANCHOR}T00:00:00Z`);
 const DAY = 86_400_000;
 const HISTORY_DAYS = 540;

@@ -15,8 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import pg from 'pg';
-import { SEED_ANCHOR } from './seed.mjs';
-import { DEMO_STEPS } from './lib/demo-steps.mjs';
+import { demoAnchor, demoSteps } from './lib/demo-steps.mjs';
 import { dbErrorKind } from '../src/lib/db-errors.mjs';
 
 const ADVICE = {
@@ -47,8 +46,10 @@ if (!url) {
 }
 
 // 1-2. structure, sample stores, analyses (the existing scripts, with this connection)
-const env = { ...process.env, DATABASE_URL: url, JOBS_DATABASE_URL: url, NODE_ENV: 'development' };
-const steps = [['ساختار دیتابیس', ['scripts/migrate.mjs', 'up']], ...DEMO_STEPS];
+// the sample history ends today (or --anchor=YYYY-MM-DD): the app shows current dates without ANALYTICS_AS_OF
+const anchor = demoAnchor();
+const env = { ...process.env, DATABASE_URL: url, JOBS_DATABASE_URL: url, NODE_ENV: 'development', SEED_ANCHOR: anchor };
+const steps = [['ساختار دیتابیس', ['scripts/migrate.mjs', 'up']], ...demoSteps(anchor)];
 for (const [name, args] of steps) {
   process.stdout.write(`… ${name}`);
   const r = spawnSync(process.execPath, args, { env, encoding: 'utf8' });
@@ -89,7 +90,6 @@ console.log(`✓ اتصال اپ آزمایش شد (${proven})`);
 const lines = [
   `RUNTIME_DATABASE_URL=${runtimeUrl}`,
   'DEMO_LOGIN=open',
-  `ANALYTICS_AS_OF=${SEED_ANCHOR}`,
 ];
 writeFileSync('demo-vercel-env.txt', `${lines.join('\n')}\n`);
 console.log(`
@@ -102,4 +102,5 @@ ${lines.join('\n')}
 
 (همین‌ها در فایل demo-vercel-env.txt هم ذخیره شد.)
 JWT_SECRET یا SESSION_SECRET (۳۲+ نویسه) هم باید در Vercel باشد.
+اگر ANALYTICS_AS_OF در Vercel هست، پاکش کنید: داده نمونه تا امروز است و تاریخ اپ همان امروز می‌شود.
 ==============================================================`);

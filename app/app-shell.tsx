@@ -237,8 +237,8 @@ function labelStackTables() {
   }
 }
 
-export function AppShell({ storeName, isOwner, folded, industry = null, askProfile, billing, setup, isOperator = false, notice, children }: {
-  storeName: string; isOwner: boolean; folded: string[]; industry?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; notice?: ReactNode; children: ReactNode;
+export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, notice, children }: {
+  storeName: string; isOwner: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
@@ -291,6 +291,12 @@ export function AppShell({ storeName, isOwner, folded, industry = null, askProfi
             {billing && <BillingBanner b={billing} isOwner={isOwner} />}
             {setup && path === '/' && <SetupCard steps={setup} industry={industry} />}
           </div>
+        )}
+        {pinnedAsOf && isOwner && path === '/' && (
+          <p className="notice danger-notice">
+            تاریخ تحلیل‌ها روی {new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${pinnedAsOf}T00:00:00Z`))} ثابت مانده است
+            (تنظیم ANALYTICS_AS_OF). برای اینکه اپ تاریخ امروز را نشان دهد، آن را در Vercel → Settings → Environment Variables پاک کنید و Redeploy بزنید.
+          </p>
         )}
         {askProfile && path === '/' && (
           <p className="notice profile-ask">

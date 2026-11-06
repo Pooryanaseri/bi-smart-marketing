@@ -50,7 +50,6 @@ function SetupChecklist() {
     [demoOpen() || (process.env.DEMO_ACCESS_CODE ?? '').trim().length >= 6, 'DEMO_LOGIN=open', 'ورود نمایشی بدون رمز (یا DEMO_ACCESS_CODE: رمز دست‌کم ۶ نویسه)'],
     [jwtSecretOf().length >= 32, 'JWT_SECRET', 'یک رشته تصادفی دست‌کم ۳۲ نویسه (SESSION_SECRET هم پذیرفته می‌شود)'],
     [!prod || Boolean(process.env.RUNTIME_DATABASE_URL?.trim()), 'RUNTIME_DATABASE_URL', 'اتصال اپ با کاربر app_runtime (نه postgres)'],
-    [Boolean(process.env.ANALYTICS_AS_OF?.trim()), 'ANALYTICS_AS_OF', 'برای داده نمونه: 2026-10-01'],
   ];
   return (
     <div className="notice" style={{ margin: 0, display: 'grid', gap: 6 }}>

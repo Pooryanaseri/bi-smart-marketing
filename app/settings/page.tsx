@@ -6,6 +6,7 @@ import { faDate, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
 import { optOutKeyword } from '@/lib/sms.mjs';
 import { baleEnabled, baleInviteLink } from '@/lib/bale.mjs';
+import { industryOptions, kitOf } from '@/lib/industry-kits.mjs';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
 import { calibrationText, getActualAov, getBaleLinked, getBirthdayCoverage, getClickStats, getInflationAdjust, getSmsReachability, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
 import { balePreferredAction, birthdayAction, budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
@@ -65,7 +66,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <label style={{ display: 'grid', gap: 4 }}>چه می‌فروشید؟
               <select name="industry" defaultValue={profile?.industry_key ?? ''} required disabled={!owner}>
                 <option value="" disabled>انتخاب کنید</option>
-                {Object.entries(INDUSTRIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {industryOptions().map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </optgroup>
+                ))}
               </select>
             </label>
             <fieldset style={{ display: 'grid', gap: 4, border: 0, padding: 0, margin: 0 }}>
@@ -122,6 +127,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 {profile.preset_applied_at && <> آخرین اعمال: {faDate(profile.preset_applied_at.slice(0, 10))}.</>}
                 {' '}مقادیر پیشنهادی برآورد مهندسی برای این نوع فروشگاه است، نه اندازه‌گیری؛ هر تغییر در سابقه ممیزی ثبت می‌شود.
               </p>
+              {kitOf(profile.industry_key)?.note && <p className="notice" style={{ margin: 0 }}>{kitOf(profile.industry_key)?.note}</p>}
               {foldedPages(profile).length > 0 && (
                 <p className="muted" style={{ margin: 0 }}>در منو زیر «پیشرفته» رفته‌اند (حذف نشده‌اند): {foldedPages(profile).map((f) => `${f.label} (${f.why})`).join('، ')}.</p>
               )}

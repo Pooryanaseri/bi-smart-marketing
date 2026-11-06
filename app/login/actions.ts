@@ -9,6 +9,10 @@ import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mj
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
 import { requestLocalCode, requestSignup, signupEnabled, verifyLocalCode } from '@/lib/local-session';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
+import { starterProfile } from '@/lib/industry-kits.mjs';
+import { applyBusinessProfile } from '@/modules/settings';
+
+const INDUSTRY_COOKIE = 'bi_industry';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const CODE_RE = /^\d{6,10}$/;
@@ -30,12 +34,16 @@ async function signupAction_(formData: FormData) {
   if (rawPhone && phone?.kind !== 'phone') redirect('/signup?error=phone');
   if (rawEmail && email?.kind !== 'email') redirect('/signup?error=email');
   if (store.length < 2 || store.length > 80) redirect('/signup?error=store');
+  const industry = String(formData.get('industry') ?? '');
+  if (!starterProfile(industry)) redirect('/signup?error=industry');
   if (formData.get('terms') !== 'yes') redirect('/signup?error=terms');
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
   const { r, to } = await requestSignup(phone?.value ?? null, email?.value ?? null, store, ip);
   if (r === 'rate') redirect('/signup?error=rate');
   if (r === 'unavailable') redirect('/signup?error=unavailable');
-  (await cookies()).set(LOGIN_EMAIL_COOKIE, to, cookieOptions(15 * 60));
+  const jar = await cookies();
+  jar.set(LOGIN_EMAIL_COOKIE, to, cookieOptions(15 * 60));
+  jar.set(INDUSTRY_COOKIE, industry, cookieOptions(15 * 60));   // applied once the code makes the store (verifyCodeAction_)
   redirect('/login?step=code');
 }
 
@@ -77,6 +85,16 @@ async function verifyCodeAction_(formData: FormData) {
     jar.set(SESSION_COOKIE, s.accessToken, cookieOptions(s.expiresIn));
     jar.set(REFRESH_COOKIE, s.refreshToken, cookieOptions(REFRESH_MAX_AGE_S));
     jar.delete(LOGIN_EMAIL_COOKIE);
+    // the kind of store picked at signup (0157): its menu, thresholds and wording from the first page; never blocks the login
+    const starter = s.newStore ? starterProfile(jar.get(INDUSTRY_COOKIE)?.value ?? '') : null;
+    if (starter) {
+      const claims = await verifySessionToken(s.accessToken);
+      if (claims) {
+        await withTenant(claims, (db) => applyBusinessProfile(db, starter, true))
+          .catch((e) => console.error(`business profile not applied at signup: ${e?.message}`));
+      }
+    }
+    jar.delete(INDUSTRY_COOKIE);
     // a store that came from another store's page or invitation (0138); never blocks the login
     const ref = jar.get('bi_ref')?.value;
     if (s.newStore && ref && /^[sgipmf]:[0-9A-Za-z]{10}$/.test(ref)) {

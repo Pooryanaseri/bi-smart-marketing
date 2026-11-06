@@ -20,7 +20,7 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean } | null> {
+async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean } | null> {
   const claims = await getSessionClaims();
   if (!claims) return null;
   try {
@@ -39,7 +39,7 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: s
       { key: 'invoices', done: r.has_invoices, text: 'فروش‌ها را ثبت کنید: هر فروش از «ثبت فروش»، یا فروش‌های گذشته از فایل', href: '/sell' },
     ];
     return {
-      storeName: r.name, isOwner, folded: foldedPages(r.profile).map((f) => f.href), hasProfile: r.profile != null,
+      storeName: r.name, isOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
       billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
       isOperator: r.operator === true,
@@ -61,7 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

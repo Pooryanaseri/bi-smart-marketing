@@ -1,17 +1,11 @@
 // The store's business profile (migration 0093): the onboarding questions' choices, and what the menu shows for the
 // kind of store. Pure functions, shared by the pages and the tests.
 import { FA_DIGITS, latinDigit } from './digits.mjs';
+import { KITS } from './industry-kits.mjs';
 
+/** the kinds of store (0093, 0157): src/lib/industry-kits.mjs holds what each one gets */
 /** @type {Record<string, string>} */
-export const INDUSTRIES = {
-  fashion: 'پوشاک و کیف و کفش',
-  grocery: 'سوپرمارکت و مواد غذایی',
-  beauty: 'آرایشی، بهداشتی و عطر',
-  electronics: 'لوازم الکترونیکی و دیجیتال',
-  cafe: 'کافه، رستوران و شیرینی',
-  wholesale: 'عمده‌فروشی و پخش',
-  other: 'سایر',
-};
+export const INDUSTRIES = Object.fromEntries(Object.entries(KITS).map(([k, v]) => [k, v.label]));
 /** @type {Record<string, string>} */
 export const CHANNELS = {
   in_store: 'فروشگاه حضوری',
@@ -33,7 +27,7 @@ export const CUSTOMER_TYPES = { consumer: 'مصرف‌کننده', business: 'ک
 
 /** How often a customer of this industry usually buys again: the default answer (same as the database's). */
 /** @type {Record<string, string>} */
-export const DEFAULT_CYCLE = { fashion: 'quarterly', grocery: 'weekly', beauty: 'monthly', electronics: 'yearly', cafe: 'weekly', wholesale: 'monthly', other: 'quarterly' };
+export const DEFAULT_CYCLE = Object.fromEntries(Object.entries(KITS).map(([k, v]) => [k, v.cycle]));
 
 /** analytics_settings columns a preset sets, with their Persian names (evidence of a change) */
 /** @type {Record<string, string>} */
@@ -57,7 +51,10 @@ export const SETTING_DEFAULTS = {
 };
 
 /** @type {Record<string, string>} */
-const PAGE_LABELS = { '/carts': 'سبد نیمه‌کاره سایت', '/models': 'مدل‌های پیش‌بینی', '/replenishment': 'خرید دوباره', '/calendar': 'تقویم مناسبت‌ها', '/competitors': 'قیمت رقبا' };
+const PAGE_LABELS = {
+  '/carts': 'سبد نیمه‌کاره سایت', '/models': 'مدل‌های پیش‌بینی', '/replenishment': 'خرید دوباره', '/calendar': 'تقویم مناسبت‌ها',
+  '/competitors': 'قیمت رقبا', '/wholesale': 'قیمت عمده', '/gifts': 'هدیه و استوری', '/content': 'پیشنهاد و محتوای هفته', '/basket': 'سبد و باندل',
+};
 
 /**
  * Pages that go into the folded «پیشرفته» group for this store, each with why. Without a profile: the old default
@@ -72,6 +69,7 @@ export function foldedPages(p) {
 function folded(p) {
   const out = [{ href: '/models', why: 'جزئیات فنی مدل‌ها' }];
   if (!p) return [{ href: '/carts', why: 'سایت فروشگاهی ثبت نشده' }, ...out];
+  const kit = KITS[p.industry_key];
   if (!p.sales_channels.includes('website')) out.unshift({ href: '/carts', why: 'سایت فروشگاهی ندارید' });
   // buying again at a product's cycle: consumables bought every week or month; not a TV bought every few years
   if (['half_yearly', 'yearly'].includes(p.purchase_cycle) && !['grocery', 'beauty', 'cafe'].includes(p.industry_key)) {
@@ -79,9 +77,13 @@ function folded(p) {
   }
   // occasion campaigns (Nowruz, Yalda) are for consumers; a store that sells only to businesses rarely uses them
   if (p.customer_type === 'business' && !p.seasonal) out.push({ href: '/calendar', why: 'فروش فقط به همکار و بدون فصل' });
-  // competitor price checks read web shops' pages; a cafe or a wholesaler's prices are not listed there
-  if (['cafe', 'wholesale'].includes(p.industry_key)) out.push({ href: '/competitors', why: 'قیمت این صنف در سایت‌ها نیست' });
-  return out;
+  // what this kind of store rarely uses (industry-kits.mjs): competitor prices are not online for a cafe, …
+  for (const href of kit?.fold ?? []) {
+    if (!out.some((f) => f.href === href)) out.push({ href, why: `کمتر به کار «${kit.label}» می‌آید` });
+  }
+  // a tool the kind features is never folded (an optician's yearly cycle still wants lens reminders)
+  const featured = new Set(kit?.featured ?? []);
+  return out.filter((f) => !featured.has(f.href));
 }
 
 /**

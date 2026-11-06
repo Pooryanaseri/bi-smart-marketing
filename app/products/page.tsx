@@ -6,6 +6,8 @@ import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt } from '@/lib/format';
 import { listCategories, listProducts, newArrivalsPreview, vipOfferResults, type ProductRow, type VipOfferRow } from '@/modules/products';
 import { REASON_LABEL } from '@/modules/action-engine';
+import { getBusinessProfile } from '@/modules/settings';
+import { suggestedCategories } from '@/lib/industry-kits.mjs';
 import { newArrivalsAction, productSaveAction, vipOfferAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -128,7 +130,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 80) || null;
   const all = sp.all === '1';
-  const { rows, categories, arrivals, store, offers } = await withTenant(claims, async (db) => ({
+  const { rows, categories, arrivals, store, offers, profile } = await withTenant(claims, async (db) => ({
+    profile: await getBusinessProfile(db),
     rows: await listProducts(db, q, all), categories: await listCategories(db), arrivals: await newArrivalsPreview(db),
     store: (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name as string,
     offers: owner ? await vipOfferResults(db) : [] as VipOfferRow[],
@@ -185,7 +188,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
       {owner && <VipOffer sp={sp} offers={offers} store={store} products={rows.filter((p) => p.is_active && p.on_hand > 0).slice(0, 200)} />}
 
-      <datalist id="cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+      {/* the store's categories, then its kind's usual ones it does not have yet (industry-kits.mjs) */}
+      <datalist id="cats">{[...categories, ...suggestedCategories(profile?.industry_key, categories)].map((c) => <option key={c} value={c} />)}</datalist>
 
       {owner && (
         <details className="card" open={rows.length === 0 && !q || undefined} style={{ marginBlockEnd: 16 }}>

@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { kitOf, vocabOf } from '@/lib/industry-kits.mjs';
 
 type IconName = 'home' | 'today' | 'kpi' | 'inquiry' | 'cart' | 'return' | 'users' | 'trend' | 'uplift' | 'basket' | 'repeat'
   | 'calendar' | 'tag' | 'scale' | 'model' | 'book' | 'upload' | 'settings' | 'status' | 'logout' | 'menu' | 'close';
@@ -100,14 +101,27 @@ const FOOT: NavItem[] = [
   { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
 ];
 
-/** The tools for this store: folded pages move from their group into «پیشرفته»; a group left empty is not shown. */
-function toolsFor(folded: string[]) {
-  const fold = new Set(folded);
-  const moved = TOOLS.flatMap((g) => (g.advanced ? [] : g.items.filter((i) => fold.has(i.href))));
+/** The tools this kind of store uses most (industry-kits.mjs), in its order: shown on their own, above the rest. */
+function featuredFor(featured: string[]) {
+  const all = TOOLS.flatMap((g) => g.items);
+  return featured.map((h) => all.find((i) => i.href === h)).filter((i): i is NavItem => i != null);
+}
+
+/** The tools for this store: featured pages leave their group (they are shown above), folded pages move into
+ *  «پیشرفته»; a group left empty is not shown. */
+function toolsFor(folded: string[], featured: string[]) {
+  const fold = new Set(folded), top = new Set(featured);
+  const moved = TOOLS.flatMap((g) => (g.advanced ? [] : g.items.filter((i) => fold.has(i.href) && !top.has(i.href))));
   return TOOLS.map((g) => (g.advanced
-    ? { ...g, items: [...moved, ...g.items.filter((i) => !moved.includes(i))] }
-    : { ...g, items: g.items.filter((i) => !fold.has(i.href)) }))
+    ? { ...g, items: [...moved, ...g.items.filter((i) => !moved.includes(i) && !top.has(i.href))] }
+    : { ...g, items: g.items.filter((i) => !fold.has(i.href) && !top.has(i.href)) }))
     .filter((g) => g.items.length > 0);
+}
+
+/** The five main items in this kind of store's words («منو» for a cafe, «خدمات» for a salon). */
+function mainFor(industry: string | null) {
+  const v = vocabOf(industry);
+  return MAIN.map((i) => (i.href === '/products' ? { ...i, label: v.items } : i.href === '/customers' ? { ...i, label: v.customers } : i));
 }
 
 const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
@@ -121,13 +135,21 @@ function NavLink({ i, path }: { i: NavItem; path: string }) {
   );
 }
 
-function Nav({ path, isOwner, folded, isOperator = false }: { path: string; isOwner: boolean; folded: string[]; isOperator?: boolean }) {
+function Nav({ path, isOwner, folded, industry, isOperator = false }: { path: string; isOwner: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
   const mine = (items: NavItem[]) => items.filter((i) => !i.ownerOnly || isOwner);
-  const tools = toolsFor(folded).map((g) => ({ ...g, items: mine(g.items) })).filter((g) => g.items.length > 0);
+  const kit = kitOf(industry);
+  const featured = mine(featuredFor(kit?.featured ?? []));
+  const tools = toolsFor(folded, featured.map((i) => i.href)).map((g) => ({ ...g, items: mine(g.items) })).filter((g) => g.items.length > 0);
   const inTools = tools.some((g) => g.items.some((i) => isActive(path, i.href)));
   return (
     <nav aria-label="منوی اصلی" className="nav">
-      <div className="nav-group">{mine(MAIN).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
+      <div className="nav-group">{mine(mainFor(industry)).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
+      {kit && featured.length > 0 && (
+        <div className="nav-group nav-featured">
+          <div className="nav-title">ویژه {kit.label}</div>
+          {featured.map((i) => <NavLink key={i.href} i={i} path={path} />)}
+        </div>
+      )}
       <details className="nav-group nav-tools" open={inTools || undefined}>
         <summary className="nav-title">گزارش‌ها و ابزارها</summary>
         {tools.map((g) => (
@@ -175,8 +197,10 @@ function BillingBanner({ b, isOwner }: { b: Billing; isOwner: boolean }) {
   return <p className="notice">{b.state === 'trial' ? 'دوره رایگان' : 'اشتراک'} {d === 0 ? 'امروز' : `${faNum(d)} روز دیگر`} تمام می‌شود.{pay}</p>;
 }
 
-/** A store that just signed up: the steps that make the analyses possible, until each is done. */
-function SetupCard({ steps }: { steps: SetupStep[] }) {
+/** A store that just signed up: the steps that make the analyses possible, until each is done; then the first
+ *  things its kind of store gets the most from (industry-kits.mjs). */
+function SetupCard({ steps, industry }: { steps: SetupStep[]; industry: string | null }) {
+  const kit = kitOf(industry);
   return (
     <section className="card setup-card" aria-labelledby="setup-h">
       <div className="card-body">
@@ -188,6 +212,15 @@ function SetupCard({ steps }: { steps: SetupStep[] }) {
             </li>
           ))}
         </ol>
+        {kit && (
+          <>
+            <h3 style={{ marginBlock: 0, fontSize: 15 }}>برای {kit.label}، بعد از این‌ها:</h3>
+            <ul className="setup-steps setup-tips">
+              {kit.tips.map((t) => <li key={t.text}><Link href={t.href}>{t.text}</Link></li>)}
+            </ul>
+            {kit.note && <p className="notice" style={{ margin: 0 }}>{kit.note}</p>}
+          </>
+        )}
         <p className="muted" style={{ margin: 0 }}>تحلیل‌ها از شب بعد از ورود فروش‌ها ساخته می‌شوند؛ هر پیشنهاد فقط وقتی نشان داده می‌شود که داده کافی پشتش باشد.</p>
       </div>
     </section>
@@ -204,8 +237,8 @@ function labelStackTables() {
   }
 }
 
-export function AppShell({ storeName, isOwner, folded, askProfile, billing, setup, isOperator = false, notice, children }: {
-  storeName: string; isOwner: boolean; folded: string[]; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; notice?: ReactNode; children: ReactNode;
+export function AppShell({ storeName, isOwner, folded, industry = null, askProfile, billing, setup, isOperator = false, notice, children }: {
+  storeName: string; isOwner: boolean; folded: string[]; industry?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
@@ -234,7 +267,7 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
     <div className="app">
       <aside className="sidebar">
         <Brand storeName={storeName} />
-        <Nav path={path} isOwner={isOwner} folded={folded} isOperator={isOperator} />
+        <Nav path={path} isOwner={isOwner} folded={folded} industry={industry} isOperator={isOperator} />
       </aside>
       <header className="appbar">
         <Brand storeName={storeName} />
@@ -249,14 +282,14 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
         </div>
-        <Nav path={path} isOwner={isOwner} folded={folded} isOperator={isOperator} />
+        <Nav path={path} isOwner={isOwner} folded={folded} industry={industry} isOperator={isOperator} />
       </div>
       <div className="app-main">
         {notice}
         {(billing || setup) && (
           <div className="shell-top">
             {billing && <BillingBanner b={billing} isOwner={isOwner} />}
-            {setup && path === '/' && <SetupCard steps={setup} />}
+            {setup && path === '/' && <SetupCard steps={setup} industry={industry} />}
           </div>
         )}
         {askProfile && path === '/' && (
@@ -268,7 +301,7 @@ export function AppShell({ storeName, isOwner, folded, askProfile, billing, setu
         {children}
       </div>
       <nav className="tabbar" aria-label="کارهای اصلی">
-        {MAIN.map((i) => {
+        {mainFor(industry).map((i) => {
           const active = isActive(path, i.href);
           return (
             <Link key={i.href} href={i.href} className={`tab${active ? ' active' : ''}${i.href === '/sell' ? ' tab-sell' : ''}`} aria-current={active ? 'page' : undefined}>

@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
 import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
-import { foldedPages, parseProfileForm } from '../src/lib/business-profile.mjs';
+import { foldedPages, INDUSTRIES, parseProfileForm } from '../src/lib/business-profile.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -47,7 +47,7 @@ test('a store without stock keeps its stock thresholds; the cycle defaults from 
 
 test('every preset satisfies the settings constraints', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    for (const industry of ['fashion', 'grocery', 'beauty', 'electronics', 'cafe', 'wholesale', 'other']) {
+    for (const industry of Object.keys(INDUSTRIES)) {
       for (const cycle of ['weekly', 'monthly', 'quarterly', 'half_yearly', 'yearly']) {
         await apply({ industry_key: industry, purchase_cycle: cycle }, true);
       }
@@ -94,7 +94,7 @@ test('menu: pages a store rarely needs fold away, each with its reason; nothing 
   const tv = { ...shop, industry_key: 'electronics', sales_channels: ['in_store'], purchase_cycle: 'yearly' };
   assert.deepEqual(foldedPages(tv).map((f) => f.href), ['/carts', '/models', '/replenishment']);
   const wholesale = { industry_key: 'wholesale', sales_channels: ['wholesale'], purchase_cycle: 'monthly', customer_type: 'business', seasonal: false };
-  assert.deepEqual(foldedPages(wholesale).map((f) => f.href), ['/carts', '/models', '/calendar', '/competitors']);
+  assert.deepEqual(foldedPages(wholesale).map((f) => f.href), ['/carts', '/models', '/calendar', '/competitors', '/gifts']);
   assert.ok(foldedPages(wholesale).every((f) => f.why.length > 0));
 });
 

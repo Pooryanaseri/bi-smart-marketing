@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { signupEnabled } from '@/lib/local-session';
 import { signupAction } from '../login/actions';
+import { industryOptions } from '@/lib/industry-kits.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,7 @@ const ERRORS: Record<string, string> = {
   phone: 'شماره همراه درست نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).',
   contact: 'شماره همراه یا ایمیل (یا هر دو) را وارد کنید.',
   store: 'نام فروشگاه باید ۲ تا ۸۰ نویسه باشد.',
+  industry: 'صنف فروشگاه را انتخاب کنید (اگر در فهرست نیست، «سایر»).',
   terms: 'برای ساختن حساب، شرایط استفاده و حریم خصوصی را بخوانید و بپذیرید.',
   rate: 'تعداد تلاش‌ها زیاد بود. کمی بعد دوباره امتحان کنید.',
   unavailable: 'فرستادن ایمیل الان ممکن نشد. کمی بعد دوباره امتحان کنید.',
@@ -31,6 +33,16 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
           <form action={signupAction} className="login-form">
             <label htmlFor="store">نام فروشگاه</label>
             <input id="store" name="store" className="input" required minLength={2} maxLength={80} autoComplete="organization" autoFocus />
+            <label htmlFor="industry">صنف فروشگاه</label>
+            <select id="industry" name="industry" className="input" required defaultValue="">
+              <option value="" disabled>انتخاب کنید</option>
+              {industryOptions().map((g) => (
+                <optgroup key={g.group} label={g.group}>
+                  {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <p className="muted" style={{ margin: 0 }}>منو، آستانه‌های تحلیل، دسته‌بندی کالا و لحن پیام‌ها برای همین صنف چیده می‌شود؛ بعداً از تنظیمات عوض می‌شود.</p>
             <label htmlFor="phone">شماره همراه شما (مالک)</label>
             <input id="phone" name="phone" type="tel" inputMode="tel" className="input" autoComplete="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" dir="ltr" />
             <label htmlFor="email">ایمیل (اختیاری اگر شماره را داده‌اید)</label>

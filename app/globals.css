@@ -525,6 +525,7 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .setup-card { border-inline-start: 4px solid var(--primary, #0f766e); }
 .setup-steps { list-style-type: persian; margin: 12px 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 .setup-steps li.done { color: var(--text-secondary, #475569); }
+.setup-tips { list-style-type: disc; margin-block: 6px 10px; }
 .legal h2 { font-size: 17px; margin-block: 8px 0; }
 
 /* quick sale from the phone (0117) */

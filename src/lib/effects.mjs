@@ -19,7 +19,7 @@ export function actionEffects({ kinds, messages, goal }) {
   const pct = goal && goal > 0 && measured.length ? Math.round((total / goal) * 100) : null;
   const headline = measured.length
     ? total > 0
-      ? `کارهای سنجیده‌شده ۳۰ روز اخیر ${toman(total)} سود اضافه آوردند${pct != null ? ` (${fa(pct)}٪ هدف این ماه)` : ''}.`
+      ? `کارهای سنجیده‌شده ۳۰ روز اخیر ${toman(total)} سود اضافه آوردند${pct != null ? ` (${fa(pct)}٪ هدف)` : ''}.`
       : `کارهای سنجیده‌شده ۳۰ روز اخیر سود اضافه‌ای نیاوردند (${toman(total)}).`
     : 'هنوز کاری با گروه مقایسه سنجیده نشده است؛ نتیجه پیام‌ها پایین آمده.';
   const sorted = [...measured].sort((a, b) => b.profit - a.profit);

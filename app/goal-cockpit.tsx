@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { toman } from '@/lib/explain.mjs';
 import { faDateTime, faInt } from '@/lib/format';
-import { goalSteps, goalVerdict, pct, proposalLine } from '@/lib/goal.mjs';
+import { goalSteps, goalVerdict, HORIZON_FA, pct, proposalLine } from '@/lib/goal.mjs';
 import { courseCorrection, courseLine } from '@/lib/course.mjs';
 import { todayPath } from '@/lib/today-path.mjs';
 import { actionEffects } from '@/lib/effects.mjs';
@@ -56,14 +56,14 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
     <section className={`card goal-card cockpit${v ? ` ${v.tone}` : ''}`} aria-labelledby="goal-h">
       <div className="card-body" style={{ display: 'grid', gap: 10 }}>
         <div className="today-path-head">
-          <h2 id="goal-h">🎯 هدف {s.name}{s.goal && <>: {toman(s.goal.target)}</>}</h2>
+          <h2 id="goal-h">🎯 هدف {HORIZON_FA[s.horizon]} ({s.name}){s.goal && <>: {toman(s.goal.target)}</>}</h2>
           <Link href="/goal" className="muted">جزئیات</Link>
         </div>
         {flash === 'set' && <p className="notice" role="status" style={{ margin: 0 }}>هدف ثبت شد. هر روز همین‌جا می‌بینید کجای راه هستید.</p>}
         {flash === 'high' && <p className="notice" role="status" style={{ margin: 0 }}>هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است.</p>}
         {s.goal && v ? (
           <>
-            <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف ماه">
+            <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف">
               <span style={{ inlineSize: `${v.pct}%` }} />
             </div>
             <p style={{ margin: 0 }}><strong>{v.percent}</strong> {v.headline}</p>
@@ -73,12 +73,12 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
           </>
         ) : owner && p.proposed != null ? (
           <>
-            <p style={{ margin: 0 }}>{proposalLine(p)} پیشنهاد ما برای این ماه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</p>
+            <p style={{ margin: 0 }}>{proposalLine(p)} پیشنهاد ما برای این {faInt(s.horizon)} ماه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</p>
             <form action={profitGoalAction} className="inline-form">
               <input type="hidden" name="target" value={String(p.proposed)} />
-              <input type="hidden" name="horizon" value="1" />
+              <input type="hidden" name="horizon" value={String(s.horizon)} />
               <button type="submit" className="btn btn-primary">همین را هدف بگذار</button>
-              <Link href="/goal" className="btn">عدد دیگر</Link>
+              <Link href={`/goal?h=${s.horizon}`} className="btn">دوره یا عدد دیگر</Link>
             </form>
           </>
         ) : (
@@ -91,16 +91,16 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
             <p style={{ margin: 0 }}>{courseLine(course)}</p>
             {course.kind === 'behind' ? (
               <ol className="goal-steps">
-                {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا آخر ماه</span></li>)}
+                {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا پایان دوره</span></li>)}
               </ol>
             ) : (
               <>
                 {course.fit && <p className="muted" style={{ margin: 0 }}>{course.fit.title}: {course.fit.detail}</p>}
                 <form action={profitGoalAction} className="inline-form">
                   <input type="hidden" name="target" value={String(course.raise)} />
-                  <input type="hidden" name="horizon" value="1" />
+                  <input type="hidden" name="horizon" value={String(s.horizon)} />
                   <button type="submit" className="btn">هدف را {toman(course.raise)} کن</button>
-                  <Link href="/goal?h=1" className="muted">عدد دیگر</Link>
+                  <Link href={`/goal?h=${s.horizon}`} className="muted">عدد دیگر</Link>
                 </form>
               </>
             )}
@@ -132,10 +132,10 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
         )}
 
         <details>
-          <summary>کف هزینه‌های ثابت و هدف‌های ۳، ۶ و ۱۲ ماهه</summary>
+          <summary>کف هزینه‌های ثابت این ماه و دوره‌های دیگر هدف</summary>
           <div style={{ display: 'grid', gap: 8, marginBlockStart: 8 }}>
             <TargetCard t={target} owner={owner} embedded />
-            <p style={{ margin: 0 }}><Link href="/goal">هدف‌های بلندتر و شواهد هر عدد در «هدف سود»</Link></p>
+            <p style={{ margin: 0 }}><Link href="/goal">هدف‌های ۳، ۶ و ۱۲ ماهه و شواهد هر عدد در «هدف سود»</Link></p>
           </div>
         </details>
       </div>

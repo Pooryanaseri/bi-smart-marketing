@@ -29,8 +29,8 @@ test('the proposed period: the longest the history has shown at least three time
   const young = horizonFacts({ buckets: flat(6), first_sale: '2026-05-01' });
   assert.equal(young.recommended, 3, 'one window seen: medium, still the longest shown');
   const none = horizonFacts({ buckets: flat(2), first_sale: '2026-09-01' });
-  assert.equal(none.recommended, 1);
-  assert.match(none.why, /ماهانه/);
+  assert.equal(none.recommended, 3, 'never a single month');
+  assert.match(none.why, /کوتاه‌ترین دوره/);
   assert.match(horizonFacts({ buckets: [1, 30, 2, 40, 1, 35], first_sale: 'x' }).volatility, /نوسان/);
 });
 

@@ -11,7 +11,7 @@ test('measured actions: their extra profit as a share of the goal, the best to r
     { kind: 'winback', label: 'پیام بازگشت', measured: 2, profit: 800_000 },
     { kind: 'vip', label: 'پیشنهاد ویژه', measured: 1, profit: -300_000 }] });
   assert.equal(x.pct, 9, '(1.2M + 0.8M - 0.3M) / 20M');
-  assert.match(x.headline, /سود اضافه آوردند \(۹٪ هدف این ماه\)/);
+  assert.match(x.headline, /سود اضافه آوردند \(۹٪ هدف\)/);
   assert.match(x.best, /تبریک تولد/);
   assert.match(x.worst, /پیشنهاد ویژه/);
   assert.equal(x.messages, null);

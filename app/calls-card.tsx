@@ -8,10 +8,10 @@ import { callAction } from './actions';
  * ready personal message opened in the seller's own SMS or WhatsApp with the text written (0155); nothing is sent until
  * they press send. One tap records it, and the answer if one comes. No phone calls: a message is easier for the seller.
  */
-export function CallsCard({ list, results, store }: { list: CallRow[]; results: CallResults; store: string }) {
+export function CallsCard({ list, results, store, own = null }: { list: CallRow[]; results: CallResults; store: string; own?: string | null }) {
   if (list.length === 0 && results.calls === 0 && results.messages === 0) return null;
   const row = (c: CallRow) => {
-    const msg = messageLinks(c.phone, messageScript(c.name, store, c.favourite));
+    const msg = messageLinks(c.phone, messageScript(c.name, store, c.favourite, own));
     return (<li key={c.customer_id}>
               <div className="calls-row">
                 <div>
@@ -27,7 +27,7 @@ export function CallsCard({ list, results, store }: { list: CallRow[]; results: 
               </div>
               <details>
                 <summary>متن پیام</summary>
-                <p className="story-text">{messageScript(c.name, store, c.favourite)}</p>
+                <p className="story-text">{messageScript(c.name, store, c.favourite, own)}</p>
               </details>
               <form action={callAction} className="calls-outcomes">
                 <input type="hidden" name="customer" value={c.customer_id} />

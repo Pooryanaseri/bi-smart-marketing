@@ -27,10 +27,18 @@ export async function recordCall(db: PoolClient, customerId: string, outcome: Ou
   await db.query('SELECT public.record_call($1, $2, NULL, $3)', [customerId, outcome, `${outcome === 'messaged' ? 'msg' : 'call'}:${customerId}:${asOf}`]);
 }
 
-/** The same, written to be sent: short, personal, true facts only; no discount, no deadline (GR-05, GR-06). */
-export function messageScript(name: string, store: string, favourite: string | null): string {
+/** The app's personal message, with its placeholders (the owner can write their own: settings «متن پیام‌ها», 0159). */
+export const PERSONAL_DEFAULT = 'سلام {نام} عزیز، از {فروشگاه} پیام می‌دهم. مدتی است خدمت نرسیده‌اید؛ خواستم حالتان را بپرسم. اگر از {کالا} چیزی لازم داشتید، بگویید برایتان کنار می‌گذاریم.';
+
+/**
+ * The personal message to send: the owner's text if any, else the app's; short, personal, true facts only, no
+ * discount, no deadline (GR-05, GR-06; the owner's text passed the same check). Without a favourite, the app's text
+ * drops its last sentence and the owner's says «خرید قبلی‌تان».
+ */
+export function messageScript(name: string, store: string, favourite: string | null, own: string | null = null): string {
   const first = name.split(' ')[0];
-  return `سلام ${first} عزیز، از ${store} پیام می‌دهم. مدتی است خدمت نرسیده‌اید؛ خواستم حالتان را بپرسم.${favourite ? ` اگر از ${favourite} چیزی لازم داشتید، بگویید برایتان کنار می‌گذاریم.` : ''}`;
+  const base = own ?? (favourite ? PERSONAL_DEFAULT : PERSONAL_DEFAULT.replace(/ اگر از \{کالا\}.*$/, ''));
+  return base.replaceAll('{نام}', first).replaceAll('{فروشگاه}', store).replaceAll('{کالا}', favourite ?? 'خرید قبلی‌تان');
 }
 
 /** Links that open the seller's own messaging app with the text ready; nothing is sent until they press send. */

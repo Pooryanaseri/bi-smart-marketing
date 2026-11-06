@@ -31,7 +31,8 @@ import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/mod
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
 import { setFixedCosts } from '@/modules/target';
-import { getGoalPlan, setProfitGoal } from '@/modules/goals';
+import { getActiveGoal, setProfitGoal } from '@/modules/goals';
+import { setMessageTemplate } from '@/modules/messages';
 import { getDayPlan } from '@/modules/dayplan';
 import { setProductNames } from '@/modules/tourist';
 import { setWholesaleSettings } from '@/modules/wholesale';
@@ -255,6 +256,18 @@ async function businessProfileAction_(formData: FormData) {
   await withTenant(claims, (db) => applyBusinessProfile(db, r.profile, formData.get('apply') === 'preset'));
   revalidatePath('/', 'layout');
   redirect('/settings#profile-h');
+}
+
+/** Owner: a message in the store's own words (0159); empty = back to the app's wording. The database checks honesty. */
+async function messageTemplateAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه متن پیام‌ها را تغییر می‌دهد.');
+  const [type, step] = String(formData.get('kind') ?? '').split(':');
+  const body = formData.get('reset') ? '' : String(formData.get('body') ?? '');
+  await withTenant(claims, (db) => setMessageTemplate(db, type, Number(step) || 0, body));
+  revalidatePath('/settings');
+  revalidatePath('/');
+  redirect(`/settings?msg=${encodeURIComponent(`${type}:${step}`)}#msg-h`);
 }
 
 /** Owner: a threshold change measured from the store's own sales (migration 0094); a rejection needs a reason. */
@@ -1022,8 +1035,8 @@ async function profitGoalAction_(formData: FormData) {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هدف سود را تعیین می‌کند.');
   const target = parseAmount(String(formData.get('target') ?? '').trim());
   if (!Number.isFinite(target) || target <= 0) throw new Error('هدف سود را به تومان و با عدد مثبت وارد کنید.');
-  const horizon = Number(formData.get('horizon') ?? 1);
-  if (![1, 3, 6, 12].includes(horizon)) throw new Error('دوره هدف نامعتبر است.');
+  const horizon = Number(formData.get('horizon') ?? 3);
+  if (![3, 6, 12].includes(horizon)) throw new Error('هدف سود برای ۳، ۶ یا ۱۲ ماه تعیین می‌شود.');
   const r = await withTenant(claims, (db) => setProfitGoal(db, analyticsAsOf(), horizon, target));
   revalidatePath('/');
   revalidatePath('/goal');
@@ -1041,9 +1054,9 @@ async function dayPlanAction_() {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه برنامه روز را تأیید می‌کند.');
   const asOf = analyticsAsOf();
   await withTenant(claims, async (db) => {
-    const [month] = await getGoalPlan(db, asOf);
+    const goal = await getActiveGoal(db, asOf, 3);
     const calls = (await getCalls(db, asOf)).list.length;
-    const plan = await getDayPlan(db, asOf, month, calls);
+    const plan = await getDayPlan(db, asOf, goal, calls);
     const done: { kind: string; id?: string; title: string; expected: number }[] = [];
     for (const i of plan.items.filter((x) => x.bulk)) {
       if (i.kind === 'suggestion' && i.id) {
@@ -1200,6 +1213,7 @@ export async function deliverySettingsAction(formData: FormData) { return guarde
 export async function budgetAction(formData: FormData) { return guarded(() => budgetAction_(formData)); }
 export async function costSettingsAction(formData: FormData) { return guarded(() => costSettingsAction_(formData)); }
 export async function businessProfileAction(formData: FormData) { return guarded(() => businessProfileAction_(formData)); }
+export async function messageTemplateAction(formData: FormData) { return guarded(() => messageTemplateAction_(formData)); }
 export async function decideCalibrationAction(formData: FormData) { return guarded(() => decideCalibrationAction_(formData)); }
 export async function clickUrlAction(formData: FormData) { return guarded(() => clickUrlAction_(formData)); }
 export async function inflationAdjustAction(formData: FormData) { return guarded(() => inflationAdjustAction_(formData)); }

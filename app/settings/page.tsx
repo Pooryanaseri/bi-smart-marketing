@@ -7,9 +7,12 @@ import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
 import { optOutKeyword } from '@/lib/sms.mjs';
 import { baleEnabled, baleInviteLink } from '@/lib/bale.mjs';
 import { industryOptions, kitOf } from '@/lib/industry-kits.mjs';
+import { MESSAGE_KINDS } from '@/lib/message-kinds.mjs';
+import { listMessageTemplates, type MessageTemplate } from '@/modules/messages';
+import { PERSONAL_DEFAULT } from '@/modules/calls';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
 import { calibrationText, getActualAov, getBaleLinked, getBirthdayCoverage, getClickStats, getInflationAdjust, getSmsReachability, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { balePreferredAction, birthdayAction, budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { balePreferredAction, birthdayAction, messageTemplateAction, budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,16 +27,20 @@ const COST_ERR: Record<string, string> = {
   hold: 'هزینه نگهداری موجودی باید درصدی از ۰ تا ۲۰ در ماه باشد؛ برای «وارد نشده» خالی بگذارید.',
 };
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ cost_err?: string }> }) {
+const MESSAGE_ORDER = Object.keys(MESSAGE_KINDS);
+
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ cost_err?: string; msg?: string }> }) {
   const claims = await getSessionClaims();
-  const costErr = COST_ERR[(await searchParams).cost_err ?? ''] ?? null;
+  const sp = await searchParams;
+  const costErr = COST_ERR[sp.cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday } = await withTenant(claims, async (db) => {
+  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
       s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
       profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db), infl: await getInflationAdjust(db), reach: await getSmsReachability(db), bale: await getBaleLinked(db), bday: await getBirthdayCoverage(db),
+      messages: await listMessageTemplates(db), store: (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name as string,
     };
   });
   const pending = compare.filter((c) => c.current !== c.preset);
@@ -133,6 +140,38 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               )}
             </>
           )}
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="msg-h">
+        <div className="section-head"><h2 id="msg-h">متن پیام‌ها</h2><span className="muted">به زبان خود فروشگاه</span></div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 10 }}>
+          <p className="muted" style={{ margin: 0 }}>
+            هر پیامی که اپ برای مشتری‌ها می‌نویسد را می‌توانید با کلمه‌های خودتان بنویسید. جای‌خالی‌ها خودکار پر می‌شوند: {'{فروشگاه}'} نام فروشگاه،
+            {' {کالا}'} نام کالا. متن‌ها مثل هر کمپینی بررسی می‌شوند: مهلت، کمبود یا ادعای ساختگی پذیرفته نمی‌شود. پیوند لغو پیام خودکار به آخر هر پیامک اضافه می‌شود.
+          </p>
+          {MESSAGE_ORDER.map((k) => messages.find((m) => `${m.msg_type}:${m.step}` === k)).filter((m): m is MessageTemplate => !!m).map((m) => {
+            const key = `${m.msg_type}:${m.step}`;
+            const app = m.msg_type === 'personal' ? PERSONAL_DEFAULT : (m.app_text ?? '');
+            return (
+              <details key={key} className="msg-kind" open={sp.msg === key || undefined}>
+                <summary><strong>{MESSAGE_KINDS[key]?.label ?? key}</strong>{m.own_text ? <span className="badge success"> متن خودتان</span> : <span className="muted"> · متن اپ</span>}</summary>
+                <p className="muted" style={{ margin: '6px 0' }}>{MESSAGE_KINDS[key]?.when}</p>
+                <form action={messageTemplateAction} style={{ display: 'grid', gap: 6 }}>
+                  <input type="hidden" name="kind" value={key} />
+                  <textarea name="body" rows={3} maxLength={400} defaultValue={m.own_text ?? app} disabled={!owner} aria-label={MESSAGE_KINDS[key]?.label ?? key} />
+                  <p className="muted" style={{ margin: 0 }}>نمونه: {(m.own_text ?? app).replaceAll('{فروشگاه}', store).replaceAll('{کالا}', 'شال نخی').replaceAll('{رده}', 'طلایی').replaceAll('{نام}', 'مریم').replaceAll('{referral_code}', 'AB12')}</p>
+                  {owner && (
+                    <div className="inline-form">
+                      <button type="submit" className="btn btn-primary">ذخیره</button>
+                      {m.own_text && <button type="submit" name="reset" value="1" className="btn">برگشت به متن اپ</button>}
+                    </div>
+                  )}
+                </form>
+              </details>
+            );
+          })}
+          {!owner && <p className="muted" style={{ margin: 0 }}>متن پیام‌ها را مالک فروشگاه تغییر می‌دهد.</p>}
         </div></div>
       </section>
 

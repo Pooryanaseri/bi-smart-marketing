@@ -58,10 +58,10 @@ export function horizonFacts(h) {
   });
   // the longest period the history has shown often enough; else the longest it has shown at all; else this month
   const pick = [...horizons].reverse().find((x) => x.level === 'high') ?? [...horizons].reverse().find((x) => x.level === 'medium');
-  const recommended = pick?.months ?? 1;
+  const recommended = pick?.months ?? 3;                      // never a single month: too short to judge
   const why = pick
     ? `${HORIZON_FA[recommended]}؛ بلندترین دوره‌ای که سابقه فروشگاه ${pick.level === 'high' ? `دست‌کم ${intFmt.format(MIN_WINDOWS)} بار جدا از هم` : 'دست‌کم یک بار'} نشانش داده است.`
-    : `این ماه: سابقه فروش (${intFmt.format(monthsOfData)} ماه) هنوز برای سنجیدن دوره ۳ ماهه کافی نیست؛ با هدف ماهانه شروع کنید.`;
+    : `۳ ماهه: سابقه فروش (${intFmt.format(monthsOfData)} ماه) هنوز دوره ۳ ماهه کاملی را نشان نداده؛ کوتاه‌ترین دوره را بگیرید و عدد را نزدیک پیشنهاد اپ نگه دارید.`;
   const volatility = cv == null ? null
     : cv > 0.5 ? `سود ماه‌به‌ماه شما زیاد نوسان دارد (ضریب تغییر ${pct(cv)})؛ هدف دوره بلندتر از هدف یک ماه قابل‌اتکاتر است.`
       : cv > 0.25 ? `سود ماه‌به‌ماه شما نوسان متوسطی دارد (ضریب تغییر ${pct(cv)})؛ هدف ۳ ماهه یا بلندتر از هدف یک ماه قابل‌اتکاتر است.`

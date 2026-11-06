@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 const keysAsked = (sp: Record<string, string | undefined>) => Object.keys(sp).some((k) => k.startsWith('w_') && sp[k]);
 
 /**
- * «هدف سود» (0140, 0141): this month, 3, 6 and 12 months. Per horizon: the goal in % reached against % of time gone,
+ * «هدف سود» (0140, 0141): 3, 6 and 12 months (a single month is too short to judge). Per horizon: the goal in % reached against % of time gone,
  * the growth aimed and at today's pace, against last year; where the proposal comes from (every tool of the app with
  * its basis, GR-09); the owner's own figure; today's steps; past periods with their achievement %.
  */
@@ -37,7 +37,8 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
     const hist = await getGoalHistory(db, asOf);
     return { hist, facts: horizonFacts(hist) };
   });
-  const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : facts.recommended;
+  // the goal is 3, 6 or 12 months: what the store's history can carry (a young store starts with 3)
+  const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : HORIZONS.includes(facts.recommended) ? facts.recommended : 3;
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
@@ -64,8 +65,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const latin = (x: string) => x.replace(FA_DIGITS, latinDigit).replace('٫', '.');
   const asked = Object.fromEntries(keys.map((k) => [k, Number(latin(String(sp[`w_${k}`] ?? '').trim())) || 0]));
   const wi = whatIf(wBase, asked, s.goal ? Number(s.goal.target) / h : null);
-  const monthGoal = plan.find((x) => x.horizon === 1);
-  const ww = whyWeek(drivers, monthGoal?.goal && monthGoal.per_day_needed != null ? Number(monthGoal.per_day_needed) * 7 : null);
+  const ww = whyWeek(drivers, s.goal && s.per_day_needed != null ? Number(s.per_day_needed) * 7 : null);
   const term = (t: WhatIfTerm) => `${t.label} ${t.kind === 'toman' ? toman(t.value) : t.kind === 'pct' ? pct(t.value * 100) : faInt(t.value)}`;
 
   return (

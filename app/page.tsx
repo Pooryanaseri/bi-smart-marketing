@@ -13,10 +13,11 @@ import { MoneyCard } from './money-card';
 import { InstallApp } from './install-app';
 import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
+import { getOwnTemplate } from '@/modules/messages';
 import { getDailyTarget } from '@/modules/target';
 import { GoalCockpit } from './goal-cockpit';
-import { getActionEffects, getGoalHistory, getMonthGoal } from '@/modules/goals';
-import { pastWindows } from '@/lib/goal-realism.mjs';
+import { getActionEffects, getActiveGoal, getGoalHistory } from '@/modules/goals';
+import { horizonFacts, pastWindows } from '@/lib/goal-realism.mjs';
 import { TYPE_LABEL } from '@/modules/suggestions';
 import { getDayPlan } from '@/modules/dayplan';
 import { getLeaks } from '@/modules/leaks';
@@ -53,12 +54,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     items: await getInbox(db, asOf, 'decisions'),
     quality: await getDataQuality(db),
     calls: await getCalls(db, asOf),
+    personal: await getOwnTemplate(db, 'personal'),
     target: await getDailyTarget(db, asOf),
-    goals: [await getMonthGoal(db, asOf)],
     effects: owner ? await getActionEffects(db, TYPE_LABEL) : null,
-    history: owner ? await getGoalHistory(db, asOf, 15) : null,
+    history: owner ? await getGoalHistory(db, asOf) : null,
     };
-    return { ...d, plan: await getDayPlan(db, asOf, d.goals[0], d.calls.list.length) };
+    // the goal set (3, 6 or 12 months), else the horizon the store's history can carry (never a single month)
+    const goal = await getActiveGoal(db, asOf, d.history ? horizonFacts(d.history).recommended : 3);
+    return { ...d, goals: [goal], plan: await getDayPlan(db, asOf, goal, d.calls.list.length) };
   });
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
@@ -109,9 +112,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           planApproved: data.plan.approved != null, calls: data.calls.list.length, waiting }}
         effects={{ ...(data.effects ?? { kinds: [], messages: { count: 0, buyers: 0, net_profit: 0 } }),
           goal: data.goals[0].goal ? Number(data.goals[0].goal.target) : null }}
-        windows={data.history ? pastWindows(data.history.buckets, 1) : null} />
+        windows={data.history ? pastWindows(data.history.buckets, data.goals[0].horizon) : null} />
 
-      <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} />
+      <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
 
       <Inbox items={data.items} owner={owner} part="decisions" />
 

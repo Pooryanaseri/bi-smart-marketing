@@ -18,7 +18,7 @@ export function courseCorrection(s, steps, windows) {
   const target = Number(s.goal.target), projection = Number(s.projection);
   if (projection < target * 0.97) {
     const gap = target - projection;
-    const share = Number(s.days_left) / 30;                    // what a monthly tool can still bring this month
+    const share = Number(s.days_left) / 30;                    // what a monthly tool can still bring in the days left
     const picks = [];
     let covered = 0;
     for (const x of steps) {
@@ -41,7 +41,7 @@ export function courseCorrection(s, steps, windows) {
 /** The correction in one line, for the card's title. */
 export function courseLine(c) {
   if (!c) return null;
-  if (c.kind === 'ahead') return `با همین روند تا آخر ماه حدود ${toman(c.projection)} سود می‌ماند؛ بیشتر از هدف. هدف را بالاتر ببرید؟`;
+  if (c.kind === 'ahead') return `با همین روند تا پایان دوره حدود ${toman(c.projection)} سود می‌ماند؛ بیشتر از هدف. هدف را بالاتر ببرید؟`;
   return c.rest > 0
     ? `با همین روند ${toman(c.gap)} از هدف کم می‌آید. کارهای زیر حدود ${toman(c.covered)} آن را جبران می‌کنند؛ ${toman(c.rest)} می‌ماند.`
     : `با همین روند ${toman(c.gap)} از هدف کم می‌آید. ${fa(c.picks.length)} کار زیر آن را جبران می‌کند.`;

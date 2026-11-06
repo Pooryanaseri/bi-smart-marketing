@@ -9,7 +9,8 @@ const pctFmt = (v) => `${intFmt.format(Math.round(v * 100))}٪`;
 /** a percentage already in % (12.5 -> «۱۲٫۵٪»), with its sign said in words */
 export const pct = (v) => (v == null ? '—' : Number(v) < 0 ? `منفی ${decFmt.format(-Number(v))}٪` : `${decFmt.format(Number(v))}٪`);
 export const MONTHS_FA = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
-export const HORIZONS = [1, 3, 6, 12];
+// a goal is 3, 6 or 12 months: a single month is too short to judge (one slow week decides it); the month stays in history only
+export const HORIZONS = [3, 6, 12];
 export const HORIZON_FA = { 1: 'این ماه', 3: '۳ ماهه', 6: '۶ ماهه', 12: 'یک ساله' };
 
 /** Every tool of the app that can add profit, where it lives, and what it is called. */

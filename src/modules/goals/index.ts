@@ -43,16 +43,33 @@ export function goalPeriod(asOf: string, horizon: number) {
   return { horizon, start, end, name };
 }
 
-/** Every horizon at once (the levers are computed once). */
-export async function getGoalPlan(db: PoolClient, asOf: string): Promise<GoalStatus[]> {
-  const periods = HORIZONS.map((h) => goalPeriod(asOf, h));
+/** A period's name from its own dates («آبان تا دی ۱۴۰۵»). */
+function periodName(start: string, end: string) {
+  const a = isoToJalali(start), b = isoToJalali(end);
+  return `${MONTHS_FA[a.jm - 1]}${a.jy !== b.jy ? ` ${faYear(a.jy)}` : ''} تا ${MONTHS_FA[b.jm - 1]} ${faYear(b.jy)}`;
+}
+
+/**
+ * The period of a horizon today: the goal already set for it that runs through asOf (a 3-month goal set in Aban is
+ * still Aban-Dey in Azar), else a new one from this month.
+ */
+async function periodFor(db: PoolClient, asOf: string, horizon: number) {
+  const r = (await db.query(`SELECT month_start::text AS start, month_end::text AS end FROM public.profit_goals
+    WHERE horizon_months = $1 AND $2::date BETWEEN month_start AND month_end ORDER BY month_start DESC LIMIT 1`, [horizon, asOf])).rows[0];
+  return r ? { horizon, start: r.start as string, end: r.end as string, name: periodName(r.start, r.end) } : goalPeriod(asOf, horizon);
+}
+
+/** The horizons at once (the levers are computed once): 3, 6 and 12 months; a goal is never a single month. */
+export async function getGoalPlan(db: PoolClient, asOf: string, horizons: number[] = HORIZONS): Promise<GoalStatus[]> {
+  const periods: { horizon: number; start: string; end: string; name: string }[] = [];
+  for (const h of horizons) periods.push(await periodFor(db, asOf, h));
   const r = (await db.query('SELECT public.goal_plan($1::date, $2::jsonb) AS r', [asOf, JSON.stringify(periods.map((p) => ({ horizon: p.horizon, start: p.start, end: p.end })))])).rows[0].r;
   return r.periods.map((s: GoalStatus, i: number) => ({ ...s, name: periods[i].name }));
 }
 
 /** Owner: the goal of a horizon (the proposal is recomputed on the server and kept as evidence). */
 export async function setProfitGoal(db: PoolClient, asOf: string, horizon: number, target: number) {
-  const p = goalPeriod(asOf, horizon);
+  const p = await periodFor(db, asOf, horizon);
   return (await db.query('SELECT public.set_profit_goal($1, $2::date, $3::date, $4::date, $5) AS r', [horizon, p.start, p.end, asOf, target])).rows[0].r as {
     horizon: number; target: number; baseline: number; proposed: number | null; growth_pct: number | null; too_high: boolean };
 }
@@ -90,19 +107,23 @@ export async function getActionEffects(db: PoolClient, labels: Record<string, st
  * today (valid invoices only, GR-08), and what is left per day, today included. Null without a month goal.
  */
 export async function getTodayNeed(db: PoolClient, asOf: string): Promise<{ target: number; before: number; daysLeft: number; need: number } | null> {
-  const p = goalPeriod(asOf, 1);
-  const r = (await db.query(`SELECT g.target_profit::float8 AS target,
+  const r = (await db.query(`SELECT g.target_profit::float8 AS target, g.month_end::text AS end,
       coalesce((SELECT sum(i.net_profit) FROM public.v_valid_invoices i WHERE i.status = 'completed'
-        AND i.purchased_at >= app.day_start($1::date) AND i.purchased_at < app.day_start($2::date)), 0)::float8 AS before
-    FROM public.profit_goals g WHERE g.horizon_months = 1 AND g.month_start = $1::date LIMIT 1`, [p.start, asOf])).rows[0];
+        AND i.purchased_at >= app.day_start(g.month_start) AND i.purchased_at < app.day_start($1::date)), 0)::float8 AS before
+    FROM public.profit_goals g WHERE g.horizon_months IN (3, 6, 12) AND $1::date BETWEEN g.month_start AND g.month_end
+    ORDER BY g.updated_at DESC LIMIT 1`, [asOf])).rows[0];
   if (!r) return null;
-  const daysLeft = Math.round((Date.parse(p.end) - Date.parse(asOf)) / 86_400_000) + 1;
+  const daysLeft = Math.round((Date.parse(r.end) - Date.parse(asOf)) / 86_400_000) + 1;
   return { target: r.target, before: r.before, daysLeft, need: Math.max(0, (r.target - r.before) / Math.max(1, daysLeft)) };
 }
 
-/** This month only (the home page shows the month; the longer horizons are on /goal): the same SQL, one period. */
-export async function getMonthGoal(db: PoolClient, asOf: string): Promise<GoalStatus> {
-  const p = goalPeriod(asOf, 1);
-  const r = (await db.query('SELECT public.goal_plan($1::date, $2::jsonb) AS r', [asOf, JSON.stringify([{ horizon: 1, start: p.start, end: p.end }])])).rows[0].r;
-  return { ...r.periods[0], name: p.name };
+/**
+ * The goal the store works toward: the one set most recently among 3, 6 and 12 months that runs through asOf; without
+ * one, the horizon the store's history can carry (`fallback`, lib/goal-realism.mjs), with its proposal.
+ */
+export async function getActiveGoal(db: PoolClient, asOf: string, fallback: number): Promise<GoalStatus> {
+  const r = (await db.query(`SELECT horizon_months AS h FROM public.profit_goals WHERE horizon_months IN (3, 6, 12)
+    AND $1::date BETWEEN month_start AND month_end ORDER BY updated_at DESC LIMIT 1`, [asOf])).rows[0];
+  const h = r?.h ?? (HORIZONS.includes(fallback) ? fallback : 3);
+  return (await getGoalPlan(db, asOf, [h]))[0];
 }

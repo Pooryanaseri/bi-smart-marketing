@@ -961,3 +961,14 @@ input[type='checkbox'], input[type='radio'] { inline-size: 20px; block-size: 20p
 [data-clamp='open']::after { content: ' کمتر ▴'; font-weight: 600; font-size: 13px; color: var(--primary); }
 .shell > p[data-clamp], .shell > header p[data-clamp], .topbar [data-clamp] { --clamp-bg: var(--bg); }
 @media print { [data-clamp='closed'] { display: block; -webkit-line-clamp: unset; overflow: visible; } [data-clamp]::after { content: none; } }
+
+/* «شماره مشتری» (app/sell): the line to say, and the counter card to print (app/sell/counter) */
+.sell-pitch { padding: 8px 10px; border-radius: var(--radius-md); background: var(--primary-soft); font-weight: 600; }
+.counter-card { max-inline-size: 520px; margin-inline: auto; padding: 28px 24px; border: 2px solid var(--primary); border-radius: var(--radius-lg);
+  background: var(--surface); text-align: center; display: grid; gap: 14px; }
+.counter-store { font-size: 18px; color: var(--text-2); }
+.counter-ask { font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.5; }
+.counter-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 17px; }
+.counter-card li::before { content: '✓ '; color: var(--primary); font-weight: 700; }
+.counter-note { font-size: 13px; color: var(--text-2); }
+@media print { .counter-print .counter-card { border-color: #000; } .counter-print .notice { display: none; } }

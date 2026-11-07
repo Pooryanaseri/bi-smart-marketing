@@ -28,7 +28,7 @@ function Submit({ total }: { total: number }) {
   return <button className="btn btn-primary sell-submit" type="submit" disabled={pending || total <= 0}>{pending ? 'در حال ثبت…' : `ثبت فروش: ${fa(total)} تومان`}</button>;
 }
 
-export function QuickSaleForm({ products, addons = [], preselect, defaultChannel }: { products: SellOpt[]; addons?: AddonOpt[]; preselect?: string; defaultChannel: string }) {
+export function QuickSaleForm({ products, addons = [], preselect, defaultChannel, pitch = null }: { products: SellOpt[]; addons?: AddonOpt[]; preselect?: string; defaultChannel: string; pitch?: string | null }) {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const first = preselect && byId.has(preselect) ? preselect : '';
   const [key] = useState(newKey);
@@ -176,6 +176,8 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={!phone} />
           <span>مشتری خودش گفت پیامک خبر و تخفیف بگیرد</span>
         </label>
+        {/* what the store really gives for the number (lib/counter-pitch.mjs): the customer's own reason to say it */}
+        {pitch && !phone && <p className="sell-pitch" style={{ margin: 0 }}>💬 بگویید: «{pitch}»</p>}
         <p className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
       </fieldset>
 

@@ -7,7 +7,8 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { getTodayNeed } from '@/modules/goals';
 import { getScoreboard } from '@/modules/team';
 import { faInt } from '@/lib/format';
-import { listSellProducts, listTillAddons, tillAddonResults } from '@/modules/quick-sale';
+import { getCounterFacts, listSellProducts, listTillAddons, tillAddonResults } from '@/modules/quick-sale';
+import { counterPitch, phoneShareLine } from '@/lib/counter-pitch.mjs';
 import { toman } from '@/lib/explain.mjs';
 import { quickProductAction } from '../actions';
 import { QuickSaleForm } from './form';
@@ -23,12 +24,14 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
   const owner = claims.seller_role === 'owner';
   const q = await searchParams;
   const asOf = analyticsAsOf();
-  const { products, addons, results, need, mine } = await withTenant(claims, async (db) => ({
-    products: await listSellProducts(db), addons: await listTillAddons(db), results: await tillAddonResults(db),
+  const { products, addons, results, need, mine, facts } = await withTenant(claims, async (db) => ({
+    facts: await getCounterFacts(db), products: await listSellProducts(db), addons: await listTillAddons(db), results: await tillAddonResults(db),
     // «سهم من از هدف امروز»: today's need for the month's goal, and what this person recorded today (their own row only)
     need: await getTodayNeed(db, asOf), mine: (await getScoreboard(db, asOf, asOf)).find((r) => r.is_me) ?? null,
   }));
   const ok = q.ok && /^[A-Z]-\d{6}$/.test(q.ok) ? q.ok : null;
+  const pitch = counterPitch(facts);
+  const share = phoneShareLine(facts.with_phone, facts.total);
   // 0163: the member's own link to the store's bot, to record sales by message (only when Bale is on)
   const bale = baleEnabled() ? await myBaleSaleLink(claims).catch(() => null) : null;
   const baleLink = bale && !bale.linked ? baleInviteLink(bale.code) : null;
@@ -64,8 +67,23 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {products.length === 0 ? (
         <p className="notice">هنوز کالایی تعریف نشده است. {owner ? 'اولین کالا را از پایین اضافه کنید، یا فهرست را از ' : 'از مالک بخواهید کالاها را اضافه کند ('}<Link href="/import">ورود داده</Link>{owner ? ' وارد کنید.' : ').'}</p>
       ) : (
-        <QuickSaleForm key={ok ?? 'new'} products={products} addons={addons} preselect={q.product} defaultChannel="offline" />
+        <QuickSaleForm key={ok ?? 'new'} products={products} addons={addons} preselect={q.product} defaultChannel="offline" pitch={pitch.say} />
       )}
+
+      <details className="card sell-number">
+        <summary className="card-body"><strong>شماره مشتری</strong>{share && <span className="muted"> · {share}</span>}</summary>
+        <div className="card-body" style={{ paddingBlockStart: 0, display: 'grid', gap: 8 }}>
+          {pitch.say
+            ? <>
+              <p style={{ margin: 0 }}>مشتری وقتی شماره می‌دهد که برای خودش فایده داشته باشد. آنچه این فروشگاه واقعاً می‌دهد:</p>
+              <ul style={{ margin: 0 }}>{pitch.benefits.map((b) => <li key={b}>{b}</li>)}</ul>
+              <p style={{ margin: 0 }}><Link href="/sell/counter" className="btn">برگه پیشخوان برای چاپ</Link></p>
+            </>
+            : <p style={{ margin: 0 }}>{owner
+              ? <>هنوز چیزی برای مشتری در برابر شماره‌اش روشن نیست. با روشن کردن <Link href="/settings">رسید دیجیتال</Link> یا باشگاه مشتریان، مشتری دلیل دارد شماره بدهد.</>
+              : 'هنوز چیزی برای مشتری در برابر شماره‌اش روشن نیست؛ از مالک بخواهید رسید دیجیتال یا باشگاه را روشن کند.'}</p>}
+        </div>
+      </details>
 
       {bale && (
         <details className="card sell-bale">

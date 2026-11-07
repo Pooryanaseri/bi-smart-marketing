@@ -9,7 +9,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { decideBundleAction, proposeBundleAction } from '../actions';
 import {
-  BUNDLE_STATUS_FA, getBundleCandidates, getBundleOffers, getBundlePerformance, getCategoryRules, getSignificantRules,
+  BUNDLE_STATUS_FA, getBundleCandidates, getBundleOffers, getBundlePerformance, getBasketPairs, getCategoryRules,
 } from '@/modules/recommender/bundles';
 
 export const dynamic = 'force-dynamic';
@@ -23,22 +23,18 @@ export default async function BasketPage() {
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
   const d = await withTenant(claims, async (db) => ({
-    rules: await getSignificantRules(db, asOf), cats: await getCategoryRules(db, asOf), cands: await getBundleCandidates(db, asOf),
+    basket: await getBasketPairs(db, asOf), cats: await getCategoryRules(db, asOf), cands: await getBundleCandidates(db, asOf),
     offers: await getBundleOffers(db), perf: await getBundlePerformance(db, asOf),
     resp: (await db.query('SELECT * FROM public.category_discount_response($1::date)', [asOf])).rows as {
       category_id: string; category_name: string; weeks: number; discounted_weeks: number; avg_discount_pct: string;
       slope_lo: string; slope_hi: string; units_change_per_10pp: string; verdict: 'responsive' | 'unresponsive' | 'unknown' }[],
   }));
   // one row per unordered pair with at least the minimum co-purchases, strongest first
-  const seen = new Set<string>();
-  const pairs = d.rules.filter((r) => r.pair_count >= 2).filter((r) => {
-    const k = [r.antecedent_product_id, r.consequent_product_id].sort().join();
-    if (seen.has(k)) return false; seen.add(k); return true;
-  }).sort((a, b) => Number(a.q_value) - Number(b.q_value) || Number(b.lift) - Number(a.lift)).slice(0, 15);
+  const pairs = d.basket.pairs;
   const live = new Set(d.offers.filter((o) => ['proposed', 'approved'].includes(o.status)).map((o) => `${o.antecedent_product_id}|${o.consequent_product_id}`));
   const perf = new Map(d.perf.map((p) => [p.bundle_id, p]));
-  const sig = d.rules.filter((r) => r.significant).length / 2;
-  const tested = d.rules[0]?.evidence?.test?.match(/over (\d+) pairs/)?.[1];
+  const sig = d.basket.significant;
+  const tested = d.basket.evidence?.test?.match(/over (\d+) pairs/)?.[1];
   // only pairs that pass the test (5+ together, q ≤ 0.05, lower bound of lift above 1) and hold in both halves of the window
   const real = pairs.filter((r) => r.significant && r.stable).sort((a, b) => b.pair_count - a.pair_count).slice(0, 3);
   const noDiscountCats = d.resp.filter((r) => r.verdict === 'unresponsive');
@@ -48,7 +44,7 @@ export default async function BasketPage() {
       <header className="topbar">
         <div>
           <h1>سبد خرید و بسته</h1>
-          <div className="muted">{faDate(asOf)} · پنجره {faInt(d.rules[0]?.evidence?.window_days ?? 180)} روز · فقط فاکتورهای معتبر</div>
+          <div className="muted">{faDate(asOf)} · پنجره {faInt(d.basket.evidence?.window_days ?? 180)} روز · فقط فاکتورهای معتبر</div>
         </div>
         <div className="topbar-actions"><Link href="/forecast" className="btn">پیش‌بینی فروش</Link></div>
       </header>

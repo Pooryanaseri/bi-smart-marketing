@@ -17,7 +17,7 @@ export function Delta({ cur, prev, invert = false, points = false, vs = 'دور�
   const good = invert ? d < 0 : d > 0;
   return (
     <span className={`delta ${d === 0 ? '' : good ? 'up' : 'down'}`}>
-      {d > 0 ? '▲' : d < 0 ? '▼' : '■'} {faPct(Math.abs(d))} نسبت به {vs}
+      {d > 0 ? '▲' : d < 0 ? '▼' : '■'} {faPct(Math.abs(d))} <span className="delta-vs">نسبت به {vs}</span>
     </span>
   );
 }

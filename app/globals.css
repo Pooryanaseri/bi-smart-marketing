@@ -932,3 +932,21 @@ input[type='checkbox'], input[type='radio'] { inline-size: 20px; block-size: 20p
 .skeleton-block { block-size: 180px; border-radius: var(--radius-lg); margin-block-end: 12px; }
 @keyframes skeleton-wave { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* home on the phone: the three numbers of the week side by side, the install hint in two short lines */
+@media (max-width: 640px) {
+  .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .home-kpis .kpi { padding: 10px 10px 8px; }
+  .home-kpis .kpi-label { font-size: 11.5px; line-height: 1.5; }
+  .home-kpis .kpi-value { font-size: 17px; margin-block: 4px 2px; }
+  .home-kpis .kpi-note, .home-kpis .delta { font-size: 11px; }
+  .home-kpis .kpi:first-child { grid-column: auto; }
+  .home-kpis .kpi:first-child .kpi-value { font-size: 17px; }
+  .install-app { padding: 8px 12px; gap: 10px; }
+  .install-icon { font-size: 22px; }
+}
+.plan-items > summary, .why-fold > summary { cursor: pointer; color: var(--text-2); font-size: 13.5px; }
+.plan-items[open] > summary { margin-block-end: 6px; }
+/* three numbers side by side: «نسبت به هفته قبل» once, under them, not in each card */
+@media (max-width: 640px) { .home-kpis .delta-vs { display: none; } .home-kpis + .kpis-vs { display: block; } }
+.kpis-vs { display: none; margin: 4px 2px 0; font-size: 11.5px; color: var(--text-2); }

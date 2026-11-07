@@ -88,7 +88,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <QualityNotice q={data.quality} />
 
 
-      <section className="kpis home-kpis" aria-label="این هفته">
+      <section className="kpis home-kpis" aria-label="این هفته، در برابر هفته قبل">
         <div className="kpi primary">
           <div className="kpi-label">فروش ۷ روز اخیر</div>
           <div className="kpi-value">{faTomanCompact(c.revenue)}</div>
@@ -105,6 +105,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="kpi-note">{waiting ? 'پایین همین صفحه' : 'کاری منتظر نیست'}</div>
         </div>
       </section>
+      <p className="kpis-vs">▲▼ نسبت به هفته قبل</p>
 
       {/* one card: where the goal stands, today's steps with today's plan, and what the actions brought */}
       <GoalCockpit plan={data.goals} owner={owner} flash={goal} target={data.target} day={data.plan}

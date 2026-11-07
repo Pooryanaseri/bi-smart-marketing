@@ -37,8 +37,8 @@ export function InstallApp() {
       <div style={{ flex: 1, minInlineSize: 0 }}>
         <strong>این اپ را روی گوشی نصب کنید</strong>
         <div className="muted">
-          {prompt ? 'با یک لمس، مثل یک اپ روی صفحه اصلی گوشی؛ بدون فروشگاه اپ.'
-            : <>در Safari دکمه اشتراک‌گذاری <span aria-hidden>⬆︎</span> را بزنید و بعد «Add to Home Screen» (افزودن به صفحه اصلی).</>}
+          {prompt ? 'با یک لمس روی صفحه اصلی گوشی؛ بدون فروشگاه اپ.'
+            : <>در Safari: دکمه اشتراک‌گذاری <span aria-hidden>⬆︎</span>، بعد «Add to Home Screen».</>}
         </div>
       </div>
       {prompt && (

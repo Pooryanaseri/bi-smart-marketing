@@ -35,16 +35,19 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
   const planStep = (
     <div className="cockpit-plan">
       {day.items.length > 0 && (
-        <ol className="goal-steps">
-          {day.items.map((i, k) => (
-            <li key={`${i.kind}-${i.id ?? k}`}>
-              {i.bulk ? <strong>{i.title}</strong> : <Link href={HREF[i.kind] ?? '/'}><strong>{i.title}</strong></Link>}
-              <span className="muted"> · حدود {toman(i.expected)} سود{i.bulk ? '' : ' · کار دستی'}</span>
-            </li>
-          ))}
-        </ol>
+        // folded: the count and what they bring stay in sight, each item and its profit one tap away
+        <details className="plan-items">
+          <summary>{faInt(day.items.length)} کار، حدود {toman(day.items.reduce((t, i) => t + Number(i.expected), 0))} سود{cover != null && <> · {faInt(cover)}٪ سود لازم امروز</>}</summary>
+          <ol className="goal-steps">
+            {day.items.map((i, k) => (
+              <li key={`${i.kind}-${i.id ?? k}`}>
+                {i.bulk ? <strong>{i.title}</strong> : <Link href={HREF[i.kind] ?? '/'}><strong>{i.title}</strong></Link>}
+                <span className="muted"> · حدود {toman(i.expected)} سود{i.bulk ? '' : ' · کار دستی'}</span>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
-      {cover != null && <p className="muted" style={{ margin: 0 }}>این کارها حدود {faInt(cover)}٪ سود لازم امروز را می‌پوشانند.</p>}
       {day.approved ? (
         <p className="muted" style={{ margin: 0 }}>تأیید شد ({faDateTime(day.approved.at)}).</p>
       ) : owner && day.bulkCount > 0 ? (
@@ -73,7 +76,8 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
           </>
         ) : owner && p.proposed != null ? (
           <>
-            <p style={{ margin: 0 }}>{proposalLine(p)} پیشنهاد ما برای این {faInt(s.horizon)} ماه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</p>
+            <p style={{ margin: 0 }}>پیشنهاد ما برای این {faInt(s.horizon)} ماه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</p>
+            <details className="why-fold"><summary>این عدد از کجا آمده؟</summary><p style={{ margin: '6px 0 0' }}>{proposalLine(p)}</p></details>
             <form action={profitGoalAction} className="inline-form">
               <input type="hidden" name="target" value={String(p.proposed)} />
               <input type="hidden" name="horizon" value={String(s.horizon)} />

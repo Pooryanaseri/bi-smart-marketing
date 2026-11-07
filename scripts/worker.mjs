@@ -41,6 +41,8 @@ export const TIMETABLE = [
   { job: 'nightly', daily: '00:40', steps: NIGHTLY, attempts: 3, timeout: 180, backoff: 20 },
   // a digest that could not go out by noon waits for tomorrow (never an SMS at night)
   { job: 'notify-owner', daily: '09:00', window: 180, steps: ['notify-owner'], attempts: 3, timeout: 10, backoff: 20 },
+  // 0163: members who record sales on Bale, on an evening with no sale recorded (once each; not after 22:00)
+  { job: 'remind-sales', daily: '20:30', window: 90, steps: ['remind-sales'], attempts: 2, timeout: 10, backoff: 15 },
   { job: 'train-models', weekly: { dow: 5, at: '03:00' }, steps: ['train-models'], attempts: 2, timeout: 240, backoff: 60 },
   { job: 'train-uplift', weekly: { dow: 5, at: '05:00' }, steps: ['train-uplift'], attempts: 2, timeout: 120, backoff: 60 },
   { job: 'purge-runs', daily: '05:30', builtin: 'purge', attempts: 2, timeout: 5, backoff: 30 },

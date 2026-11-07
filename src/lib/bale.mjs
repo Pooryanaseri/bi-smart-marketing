@@ -6,8 +6,9 @@ const CODE = /^[0-9A-Za-z]{10}$/;
 const STOP = /^\s*(\/stop|لغو(?:[0-9۰-۹]*)|stop)\s*$/i;
 
 /**
- * What a bot update asks: link (/start <code>), stop («لغو», /stop), or nothing we act on.
- * @returns {{ kind: 'start', chatId: string, code: string } | { kind: 'stop', chatId: string } | { kind: 'ignore', chatId: string | null }}
+ * What a bot update asks: link (/start <code>), stop («لغو», /stop), any other text (0163: a member may be writing a
+ * sale; the webhook decides by the chat), or nothing we act on.
+ * @returns {{ kind: 'start', chatId: string, code: string } | { kind: 'stop', chatId: string } | { kind: 'text', chatId: string, text: string, messageId: string } | { kind: 'ignore', chatId: string | null }}
  */
 export function parseBaleUpdate(update) {
   const msg = update?.message;
@@ -18,6 +19,10 @@ export function parseBaleUpdate(update) {
   const start = text.match(/^\/start(?:@\w+)?\s+(\S+)$/);
   if (start && CODE.test(start[1])) return { kind: 'start', chatId: id, code: start[1] };
   if (STOP.test(text)) return { kind: 'stop', chatId: id };
+  const mid = msg?.message_id;
+  if (text && text.length <= 500 && (typeof mid === 'number' || (typeof mid === 'string' && /^\d{1,20}$/.test(mid)))) {
+    return { kind: 'text', chatId: id, text, messageId: String(mid) };
+  }
   return { kind: 'ignore', chatId: id };
 }
 
@@ -36,11 +41,12 @@ export function baleProvider({ token, fetchImpl = fetch, baseUrl = 'https://tapi
   if (!token) throw new Error('BALE_BOT_TOKEN is required');
   return {
     name: 'bale',
-    async send({ chatId, text }) {
+    /** replyMarkup (0163): Bale's reply keyboard, e.g. { keyboard: [[{ text: 'ثبت' }]], resize_keyboard: true } */
+    async send({ chatId, text, replyMarkup = undefined }) {
       try {
         const res = await fetchImpl(`${baseUrl}/bot${encodeURIComponent(token)}/sendMessage`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, text }), signal: AbortSignal.timeout(15_000),
+          body: JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }), signal: AbortSignal.timeout(15_000),
         });
         const json = await res.json().catch(() => null);
         const mid = json?.result?.message_id;

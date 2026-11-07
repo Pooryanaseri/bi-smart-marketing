@@ -17,7 +17,7 @@ import { addCompetitorSite, disableCrawler, getConnectors, recordPrice, setConne
 import { analyticsAsOf } from '@/lib/as-of';
 import { productIdBySku as pricingProductBySku, setReplacementCost } from '@/modules/pricing';
 import { parseProfileForm } from '@/lib/business-profile.mjs';
-import { applyBusinessProfile, createShopIntegration, clearSmsUndeliverable, decideCalibration, setBalePreferred, setBirthdayEnabled, setClickUrl, setFeedbackSettings, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setShopIntegration } from '@/modules/settings';
+import { applyBusinessProfile, createShopIntegration, clearSmsUndeliverable, decideCalibration, setBalePreferred, setBirthdayEnabled, setClickUrl, setFeedbackSettings, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setSaleReminder, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
 import { setReplenishDays } from '@/modules/replenishment';
@@ -448,6 +448,15 @@ async function ownerNotifyAction_(formData: FormData) {
   const baleLinked = formData.get('baleLinked') === '1';
   if (enabled && !raw && !baleLinked) throw new Error('برای روشن کردن اعلان، شماره همراه یا اتصال بله لازم است.');
   await withTenant(claims, (db) => setOwnerNotify(db, enabled, raw || null, formData.get('brief') === 'on'));
+  revalidatePath('/settings');
+  redirect('/settings#notify-h');
+}
+
+/** Owner: the evening reminder on Bale for members who record sales there (0163). */
+async function saleReminderAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
+  await withTenant(claims, (db) => setSaleReminder(db, formData.get('enabled') === 'on'));
   revalidatePath('/settings');
   redirect('/settings#notify-h');
 }
@@ -1224,6 +1233,7 @@ export async function feedbackSettingsAction(formData: FormData) { return guarde
 export async function balePreferredAction(formData: FormData) { return guarded(() => balePreferredAction_(formData)); }
 export async function birthdayAction(formData: FormData) { return guarded(() => birthdayAction_(formData)); }
 export async function ownerNotifyAction(formData: FormData) { return guarded(() => ownerNotifyAction_(formData)); }
+export async function saleReminderAction(formData: FormData) { return guarded(() => saleReminderAction_(formData)); }
 export async function createShopAction(formData: FormData) { return guarded(() => createShopAction_(formData)); }
 export async function shopIntegrationAction(formData: FormData) { return guarded(() => shopIntegrationAction_(formData)); }
 export async function addOccasionsAction(formData: FormData) { return guarded(() => addOccasionsAction_(formData)); }

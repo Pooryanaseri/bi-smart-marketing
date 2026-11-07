@@ -101,6 +101,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'feedback_page(text)', 'submit_feedback(text,integer,text,timestamp with time zone)', 'opt_out_by_feedback(text)',
     // the Bale bot's webhook (0101): /start <code> links one customer's chat (their consent); «لغو» unlinks the chat
     'bale_link(text,text)', 'bale_unlink(text)',
+    // 0163: which active member of an active store a linked chat belongs to (ids, role and the store's name only), so the
+    // webhook can work as that member under RLS; app_public_actions only, never a tenant
+    'bale_member(text)',
     // the local email login (0115): before any claim exists; app_public_actions only; codes and tokens arrive hashed,
     // and only the HMAC of the right code (≤ 5 tries, 10 minutes) or a live refresh token yields a session
     'local_auth_request_code(text,text,text,text)', 'local_auth_verify_code(text,text,text,integer)',

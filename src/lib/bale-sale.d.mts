@@ -1,0 +1,11 @@
+export const PAY_FA: Record<'cash' | 'pos' | 'bank' | 'credit', string>;
+export function baleSaleIntent(text: string): 'confirm' | 'cancel' | 'help' | 'today' | 'sale';
+export const DRAFT_KEYBOARD: unknown;
+export const NO_KEYBOARD: unknown;
+export function helpText(store: string): string;
+type Parsed = { items: { product_id: string; name: string; qty: number; price: number }[]; pay: 'cash' | 'pos' | 'bank' | 'credit' | null; phone: string | null; unmatched: string[] };
+export function draftText(parsed: Parsed): string;
+export function noMatchText(parsed: Parsed): string;
+export function savedText(r: { order_number: string; total: number | string; due: number | string; new_customer: boolean }): string;
+export function todayText(d: { orders: number | string; revenue: number | string; net_profit: number | string }): string;
+export function reminderText(store: string): string;

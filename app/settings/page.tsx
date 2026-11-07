@@ -12,7 +12,7 @@ import { listMessageTemplates, type MessageTemplate } from '@/modules/messages';
 import { PERSONAL_DEFAULT } from '@/modules/calls';
 import { CHANNELS, CUSTOMER_TYPES, CYCLES, DEFAULT_CYCLE, foldedPages, INDUSTRIES, SETTING_LABELS } from '@/lib/business-profile.mjs';
 import { calibrationText, getActualAov, getBaleLinked, getBirthdayCoverage, getClickStats, getInflationAdjust, getSmsReachability, getBudgetStatus, getBusinessProfile, getCostSettings, getMarketingSettings, getPresetComparison, listCalibrations, listShopIntegrations, type ShopIntegration } from '@/modules/settings';
-import { balePreferredAction, birthdayAction, messageTemplateAction, budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, shopIntegrationAction } from '../actions';
+import { balePreferredAction, birthdayAction, messageTemplateAction, budgetAction, businessProfileAction, clickUrlAction, feedbackSettingsAction, inflationAdjustAction, costSettingsAction, decideCalibrationAction, createShopAction, deliverySettingsAction, ownerNotifyAction, saleReminderAction, shopIntegrationAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -198,6 +198,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <input type="hidden" name="baleLinked" value={s.owner_bale_linked ? '1' : '0'} />
                 <label htmlFor="phone">شماره همراه مالک</label>
                 <input id="phone" name="phone" inputMode="tel" dir="ltr" defaultValue={owner ? s.owner_notify_phone ?? '' : ''} disabled={!owner} placeholder="09121234567" />
+                {owner && <button type="submit" className="btn">ذخیره</button>}
+              </form>
+              <form action={saleReminderAction} className="inline-form" style={{ marginBlockStart: 8 }}>
+                <label><input type="checkbox" name="enabled" defaultChecked={s.sale_reminder_enabled} disabled={!owner} /> یادآوری شبانه در بله: شب‌هایی که فروشی ثبت نشده، به اعضایی که بله‌شان را برای ثبت فروش وصل کرده‌اند</label>
                 {owner && <button type="submit" className="btn">ذخیره</button>}
               </form>
               <p className="muted" style={{ marginBlockEnd: 0 }}>پیامک فقط شمار موارد و پیوند صفحه «امروز» را دارد و هیچ اطلاعاتی از مشتریان در آن نیست؛ روزی یک بار. تأیید از گوشی در همان صفحه انجام می‌شود.</p>

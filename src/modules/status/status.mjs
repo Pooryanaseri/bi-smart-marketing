@@ -8,6 +8,7 @@ export const JOBS = {
   'competitor-checks': { fa: 'بررسی قیمت رقبا', when: 'هر ساعت', attempts: 1, lateAfterMin: 180 },
   nightly: { fa: 'تحلیل شبانه، پیشنهادها و حسابداری خودکار', when: 'هر شب ۰۰:۴۰', attempts: 3, lateAfterMin: 26 * 60 },
   'notify-owner': { fa: 'پیامک صبح برای شما', when: 'هر روز ۰۹:۰۰', attempts: 3, lateAfterMin: 26 * 60 },
+  'remind-sales': { fa: 'یادآوری شبانه ثبت فروش در بله', when: 'هر روز ۲۰:۳۰', attempts: 2, lateAfterMin: 26 * 60 },
   'train-models': { fa: 'آموزش مدل‌های پیش‌بینی', when: 'جمعه‌ها ۰۳:۰۰', attempts: 2, lateAfterMin: 8 * 1440 },
   'train-uplift': { fa: 'سنجش اثر کمپین‌ها برای هدف‌گیری', when: 'جمعه‌ها ۰۵:۰۰', attempts: 2, lateAfterMin: 8 * 1440 },
   'purge-runs': { fa: 'پاک‌سازی گزارش اجراهای قدیمی', when: 'هر روز ۰۵:۳۰', attempts: 2, lateAfterMin: 26 * 60 },

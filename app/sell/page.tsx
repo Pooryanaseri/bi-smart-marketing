@@ -11,6 +11,8 @@ import { listSellProducts, listTillAddons, tillAddonResults } from '@/modules/qu
 import { toman } from '@/lib/explain.mjs';
 import { quickProductAction } from '../actions';
 import { QuickSaleForm } from './form';
+import { baleEnabled, baleInviteLink } from '@/lib/bale.mjs';
+import { myBaleSaleLink } from '@/modules/bale-sales';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +29,9 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
     need: await getTodayNeed(db, asOf), mine: (await getScoreboard(db, asOf, asOf)).find((r) => r.is_me) ?? null,
   }));
   const ok = q.ok && /^[A-Z]-\d{6}$/.test(q.ok) ? q.ok : null;
+  // 0163: the member's own link to the store's bot, to record sales by message (only when Bale is on)
+  const bale = baleEnabled() ? await myBaleSaleLink(claims).catch(() => null) : null;
+  const baleLink = bale && !bale.linked ? baleInviteLink(bale.code) : null;
 
   return (
     <main className="shell sell">
@@ -60,6 +65,20 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
         <p className="notice">هنوز کالایی تعریف نشده است. {owner ? 'اولین کالا را از پایین اضافه کنید، یا فهرست را از ' : 'از مالک بخواهید کالاها را اضافه کند ('}<Link href="/import">ورود داده</Link>{owner ? ' وارد کنید.' : ').'}</p>
       ) : (
         <QuickSaleForm key={ok ?? 'new'} products={products} addons={addons} preselect={q.product} defaultChannel="offline" />
+      )}
+
+      {bale && (
+        <details className="card sell-bale">
+          <summary className="card-body"><strong>ثبت فروش از بله</strong> <span className="muted">{bale.linked ? '· وصل است' : '· بدون باز کردن اپ'}</span></summary>
+          <div className="card-body" style={{ paddingBlockStart: 0, display: 'grid', gap: 8 }}>
+            {bale.linked
+              ? <p style={{ margin: 0 }}>✅ بله شما وصل است. فروش را در گفت‌وگو با ربات در یک جمله بنویسید، مثلاً «۲ شال نخی نقد»؛ پیش‌نویس می‌آید و با «ثبت» فاکتور ساخته می‌شود. «امروز» فروش امروز را می‌گوید؛ «لغو» اتصال را قطع می‌کند.</p>
+              : <>
+                <p style={{ margin: 0 }}>فروش را در بله، در یک جمله، بنویسید؛ پیش‌نویس می‌آید و با «ثبت» همین فاکتور ساخته می‌شود، به نام خود شما. شب‌هایی که فروشی ثبت نشده، یک یادآوری هم می‌آید.</p>
+                {baleLink && <p style={{ margin: 0 }}><a className="btn btn-primary" href={baleLink} target="_blank" rel="noopener noreferrer">وصل کردن بله من</a> <span className="muted">پیوند را باز کنید و «شروع» را بزنید.</span></p>}
+              </>}
+          </div>
+        </details>
       )}
 
       {results.shown > 0 && (

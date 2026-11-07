@@ -11,8 +11,8 @@ import { BRAND } from '@/lib/brand.mjs';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: `${BRAND.name} | ${BRAND.tagline}`,
-  description: `${BRAND.name}: ${BRAND.tagline}. ثبت فروش، شناخت مشتری و پیشنهادهای سودآور.`,
+  title: `${BRAND.name} | ${BRAND.short}`,
+  description: `${BRAND.tagline}. ثبت فروش، شناخت مشتری و پیشنهادهای سودآور.`,
   applicationName: BRAND.name,
   appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: 'default' },
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },

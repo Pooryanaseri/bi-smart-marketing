@@ -4,7 +4,7 @@ import { BRAND } from '@/lib/brand.mjs';
 /** Installable on the phone's home screen (Android, and iPhone via "Add to Home Screen"). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: `${BRAND.name}: ${BRAND.tagline}`,
+    name: `${BRAND.name}: ${BRAND.short}`,
     short_name: BRAND.name,
     description: `${BRAND.tagline}. ثبت فروش، شناخت مشتری و پیشنهادهای سودآور.`,
     lang: 'fa',

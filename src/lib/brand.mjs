@@ -4,5 +4,7 @@ export const BRAND = {
   name: 'کیمیا',
   latin: 'Kimia',
   mark: 'ک',
-  tagline: 'هوش مصنوعی و تحلیل هوشمند که داده‌های فروشگاهت را به سود تبدیل می‌کند',
+  // the image behind the name: the old alchemy that turned dust into gold
+  tagline: 'همان‌طور که کیمیا خاک را طلا می‌کند، هوش مصنوعی و تحلیل هوشمند داده‌های فروشگاهت را به سود تبدیل می‌کند',
+  short: 'داده‌های فروشگاهت را به سود تبدیل می‌کند، مثل خاک به طلا',
 };

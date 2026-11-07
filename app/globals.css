@@ -950,3 +950,14 @@ input[type='checkbox'], input[type='radio'] { inline-size: 20px; block-size: 20p
 /* three numbers side by side: «نسبت به هفته قبل» once, under them, not in each card */
 @media (max-width: 640px) { .home-kpis .delta-vs { display: none; } .home-kpis + .kpis-vs { display: block; } }
 .kpis-vs { display: none; margin: 4px 2px 0; font-size: 11.5px; color: var(--text-2); }
+
+/* a long paragraph folded to two lines (app-shell.tsx clampLongText): «ادامه ▾» at its end opens it, a tap folds it back */
+[data-clamp] { cursor: pointer; position: relative; border-radius: 4px; }
+[data-clamp]:focus-visible { outline: none; box-shadow: var(--ring); }
+[data-clamp='closed'] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+[data-clamp='closed']::after { content: '… ادامه ▾'; position: absolute; inset-inline-end: 0; inset-block-end: 0; padding-inline-start: 18px;
+  font-weight: 600; font-size: 13px; color: var(--primary);
+  background: linear-gradient(to left, transparent, var(--clamp-bg, var(--surface)) 14px); }
+[data-clamp='open']::after { content: ' کمتر ▴'; font-weight: 600; font-size: 13px; color: var(--primary); }
+.shell > p[data-clamp], .shell > header p[data-clamp], .topbar [data-clamp] { --clamp-bg: var(--bg); }
+@media print { [data-clamp='closed'] { display: block; -webkit-line-clamp: unset; overflow: visible; } [data-clamp]::after { content: none; } }

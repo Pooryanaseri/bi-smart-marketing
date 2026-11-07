@@ -160,7 +160,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <form action={messageTemplateAction} style={{ display: 'grid', gap: 6 }}>
                   <input type="hidden" name="kind" value={key} />
                   <textarea name="body" rows={3} maxLength={400} defaultValue={m.own_text ?? app} disabled={!owner} aria-label={MESSAGE_KINDS[key]?.label ?? key} />
-                  <p className="muted" style={{ margin: 0 }}>نمونه: {(m.own_text ?? app).replaceAll('{فروشگاه}', store).replaceAll('{کالا}', 'شال نخی').replaceAll('{رده}', 'طلایی').replaceAll('{نام}', 'مریم').replaceAll('{referral_code}', 'AB12')}</p>
+                  <p className="muted" style={{ margin: 0 }} data-no-clamp>نمونه: {(m.own_text ?? app).replaceAll('{فروشگاه}', store).replaceAll('{کالا}', 'شال نخی').replaceAll('{رده}', 'طلایی').replaceAll('{نام}', 'مریم').replaceAll('{referral_code}', 'AB12')}</p>
                   {owner && (
                     <div className="inline-form">
                       <button type="submit" className="btn btn-primary">ذخیره</button>

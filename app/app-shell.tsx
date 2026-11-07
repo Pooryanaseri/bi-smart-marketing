@@ -229,6 +229,33 @@ function SetupCard({ steps, industry }: { steps: SetupStep[]; industry: string |
   );
 }
 
+/**
+ * A long paragraph (an explanation, a method note) shows its first two lines and «ادامه ▾»; a tap shows all of it and
+ * another folds it back. Nothing is removed: the whole text stays in the page (screen readers and search read it all).
+ * Left as they are: notices and alerts, anything inside a form's labels, table cells, the legal pages, short text, what
+ * sits in a small fold the person opened (a «why» or the evidence: they asked for it; a page's folded groups still fold), a goal's verdict (.goal-fit), and the texts a seller sends or copies (.story-text; [data-no-clamp] on anything else that must stay whole).
+ */
+const CLAMP_MIN = 160;
+function clampLongText() {
+  for (const el of document.querySelectorAll<HTMLElement>('main.shell:not(.legal) p:not([data-clamp-seen])')) {
+    if (el.offsetParent === null) continue;                     // inside a closed section: checked when it opens
+    el.setAttribute('data-clamp-seen', '');
+    if ((el.textContent ?? '').trim().length < CLAMP_MIN || el.closest('.notice, [role=alert], [role=status], label, td, .kpi, [data-no-clamp], details:not(.details-block, .settings-group, .msg-kind, .fold-more)') || el.matches('.story-text, .goal-fit')
+      || el.querySelector('input, select, textarea, button')) continue;
+    el.setAttribute('data-clamp', 'closed');
+    if (el.scrollHeight <= el.clientHeight + 2) { el.removeAttribute('data-clamp'); continue; }   // two lines already hold it
+    el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.setAttribute('aria-expanded', 'false');
+  }
+}
+function toggleClamp(e: Event) {
+  const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-clamp]');
+  if (!el || (e.target as HTMLElement).closest('a')) return;    // a link inside still works as a link
+  if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  const open = el.getAttribute('data-clamp') !== 'open';
+  el.setAttribute('data-clamp', open ? 'open' : 'closed'); el.setAttribute('aria-expanded', String(open));
+}
+
 /** Each cell of a `.table-stack` table gets its column's name (data-label), shown before it when the row becomes a card. */
 function labelStackTables() {
   for (const t of document.querySelectorAll<HTMLTableElement>('table.table-stack')) {
@@ -246,12 +273,14 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
   useEffect(() => {                                             // phone: wide tables read as cards (globals.css .table-stack)
-    labelStackTables();
-    // a table that arrives later (a streamed section, a page after its loading screen) is labelled when it lands
+    labelStackTables(); clampLongText();
+    // a table or a paragraph that arrives later (a streamed section, a page after its loading screen, a section opened)
+    // is handled when it lands
     let queued = false;
-    const obs = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; labelStackTables(); }); } });
-    obs.observe(document.body, { childList: true, subtree: true });
-    return () => obs.disconnect();
+    const obs = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; labelStackTables(); clampLongText(); }); } });
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    document.addEventListener('click', toggleClamp); document.addEventListener('keydown', toggleClamp);
+    return () => { obs.disconnect(); document.removeEventListener('click', toggleClamp); document.removeEventListener('keydown', toggleClamp); };
   }, [path]);
   useEffect(() => {                                             // a link to #section opens the folded group around it
     const reveal = () => {

@@ -47,8 +47,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
   const { done, goal } = await searchParams;
-  const data = await withTenant(claims, async (db) => {
-    const d = {
+  const main = withTenant(claims, async (db) => ({
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getSalesSummary(db, asOf, 7),
     items: await getInbox(db, asOf, 'decisions'),
@@ -56,13 +55,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     calls: await getCalls(db, asOf),
     personal: await getOwnTemplate(db, 'personal'),
     target: await getDailyTarget(db, asOf),
-    effects: owner ? await getActionEffects(db, TYPE_LABEL) : null,
-    history: owner ? await getGoalHistory(db, asOf) : null,
-    };
-    // the goal set (3, 6 or 12 months), else the horizon the store's history can carry (never a single month)
-    const goal = await getActiveGoal(db, asOf, d.history ? horizonFacts(d.history).recommended : 3);
-    return { ...d, goals: [goal], plan: await getDayPlan(db, asOf, goal, d.calls.list.length) };
-  });
+  }));
+  // the goal card is the slow part on a large store without a nightly worker (what each tool can add): started at
+  // once on its own connection and streamed into its place; the rest of the page does not wait for it
+  // (no transaction waits on another while holding its connection: the day plan, which needs the calls, runs after)
+  const goalCard = (async () => {
+    const g = await withTenant(claims, async (db) => {
+      const effects = owner ? await getActionEffects(db, TYPE_LABEL) : null;
+      const history = owner ? await getGoalHistory(db, asOf) : null;
+      // the goal set (3, 6 or 12 months), else the horizon the store's history can carry (never a single month)
+      return { effects, history, active: await getActiveGoal(db, asOf, history ? horizonFacts(history).recommended : 3) };
+    });
+    const calls = (await main).calls.list.length;
+    const plan = await withTenant(claims, (db) => getDayPlan(db, asOf, g.active, calls));
+    return { effects: g.effects, history: g.history, goals: [g.active], plan };
+  })();
+  goalCard.catch(() => undefined);                              // awaited (and its error shown) by GoalSection
+  const data = await main;
   // a valid token without an active membership (revoked user / suspended seller) sees no seller row at all
   if (data.sellerName === '—') return <AccessInactive />;
   const c = data.week.current, p = data.week.previous;
@@ -108,12 +117,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <p className="kpis-vs">▲▼ نسبت به هفته قبل</p>
 
       {/* one card: where the goal stands, today's steps with today's plan, and what the actions brought */}
-      <GoalCockpit plan={data.goals} owner={owner} flash={goal} target={data.target} day={data.plan}
-        path={{ owner, todayRevenue: Number(data.target.today_revenue), planItems: data.plan.items.length,
-          planApproved: data.plan.approved != null, calls: data.calls.list.length, waiting }}
-        effects={{ ...(data.effects ?? { kinds: [], messages: { count: 0, buyers: 0, net_profit: 0 } }),
-          goal: data.goals[0].goal ? Number(data.goals[0].goal.target) : null }}
-        windows={data.history ? pastWindows(data.history.buckets, data.goals[0].horizon) : null} />
+      <Suspense fallback={<GoalWaiting />}>
+        <GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting} />
+      </Suspense>
 
       <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
 
@@ -150,5 +156,36 @@ async function HomeMore({ claims, asOf, owner, week }: { claims: TenantClaims; a
         <p className="muted" style={{ margin: 0 }}><Link href="/goal?tab=week">سود این هفته در برابر یک هفته معمول، و سهم تعداد فاکتور، سبد و حاشیه سود</Link></p>
       </PlainSummary>
     </details>
+  );
+}
+
+/** The goal card: where the goal stands, today's steps with today's plan, and what the actions brought. */
+async function GoalSection({ goalCard, owner, flash, target, calls, waiting }: {
+  goalCard: Promise<{ effects: Awaited<ReturnType<typeof getActionEffects>> | null; history: Awaited<ReturnType<typeof getGoalHistory>> | null;
+    goals: Awaited<ReturnType<typeof getActiveGoal>>[]; plan: Awaited<ReturnType<typeof getDayPlan>> }>;
+  owner: boolean; flash?: string; target: Awaited<ReturnType<typeof getDailyTarget>>; calls: number; waiting: number;
+}) {
+  const g = await goalCard;
+  return (
+    <GoalCockpit plan={g.goals} owner={owner} flash={flash} target={target} day={g.plan}
+      path={{ owner, todayRevenue: Number(target.today_revenue), planItems: g.plan.items.length,
+        planApproved: g.plan.approved != null, calls, waiting }}
+      effects={{ ...(g.effects ?? { kinds: [], messages: { count: 0, buyers: 0, net_profit: 0 } }),
+        goal: g.goals[0].goal ? Number(g.goals[0].goal.target) : null }}
+      windows={g.history ? pastWindows(g.history.buckets, g.goals[0].horizon) : null} />
+  );
+}
+
+/** Where the goal card will be, while it is worked out. */
+function GoalWaiting() {
+  return (
+    <section className="card goal-card cockpit" aria-busy="true">
+      <div className="card-body" style={{ display: 'grid', gap: 10 }}>
+        <h2 style={{ margin: 0 }}>🎯 هدف و کار امروز</h2>
+        <p className="muted" role="status" style={{ margin: 0 }}>در حال آماده کردن هدف و کارهای امروز…</p>
+        <div className="skeleton skeleton-line" style={{ inlineSize: '100%' }} />
+        <div className="skeleton skeleton-block" style={{ blockSize: 120 }} />
+      </div>
+    </section>
   );
 }

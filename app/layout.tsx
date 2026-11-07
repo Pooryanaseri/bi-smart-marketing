@@ -7,13 +7,14 @@ import { businessToday } from '@/lib/as-of';
 import { AppShell, type Billing, type SetupStep } from './app-shell';
 import { FlashNotice } from './flash-notice';
 import { SwRegister } from './sw-register';
+import { BRAND } from '@/lib/brand.mjs';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'هوش تجاری فروشگاه',
-  description: 'ثبت فروش، تحلیل و پیشنهادهای سودآور برای فروشگاه',
-  applicationName: 'هوش تجاری فروشگاه',
-  appleWebApp: { capable: true, title: 'فروشگاه', statusBarStyle: 'default' },
+  title: `${BRAND.name} | ${BRAND.tagline}`,
+  description: `${BRAND.name}: ${BRAND.tagline}. ثبت فروش، شناخت مشتری و پیشنهادهای سودآور.`,
+  applicationName: BRAND.name,
+  appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: 'default' },
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
 };
 export const viewport: Viewport = {

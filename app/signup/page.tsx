@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { signupEnabled } from '@/lib/local-session';
+import { BRAND } from '@/lib/brand.mjs';
 import { signupAction } from '../login/actions';
 import { IndustryPicker } from '../industry-picker';
 
@@ -27,7 +28,8 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
     <main className="shell">
       <div className="card login">
         <div className="card-body">
-          <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ساختن حساب فروشگاه</h1>
+          <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ساختن حساب فروشگاه در {BRAND.name}</h1>
+          <p className="muted" style={{ margin: 0 }}>{BRAND.tagline}.</p>
           <p className="muted">۱۴ روز رایگان، بدون کارت بانکی. بعد از آن اگر بخواهید ادامه دهید، اشتراک را پرداخت می‌کنید. اگر نه، داده‌تان پاک نمی‌شود و کار خودکار متوقف می‌شود.</p>
           {error && ERRORS[error] && <p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}
           <form action={signupAction} className="login-form">

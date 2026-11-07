@@ -1,11 +1,12 @@
 import type { MetadataRoute } from 'next';
+import { BRAND } from '@/lib/brand.mjs';
 
 /** Installable on the phone's home screen (Android, and iPhone via "Add to Home Screen"). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'هوش تجاری فروشگاه',
-    short_name: 'فروشگاه',
-    description: 'ثبت فروش، تحلیل و پیشنهادهای سودآور برای فروشگاه شما',
+    name: `${BRAND.name}: ${BRAND.tagline}`,
+    short_name: BRAND.name,
+    description: `${BRAND.tagline}. ثبت فروش، شناخت مشتری و پیشنهادهای سودآور.`,
     lang: 'fa',
     dir: 'rtl',
     start_url: '/',

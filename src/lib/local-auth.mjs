@@ -7,6 +7,7 @@ import { signHs256 } from './session-tokens.mjs';
 import { sendMail } from './smtp.mjs';
 import { providerFromEnv } from '../../scripts/lib/sms-providers.mjs';
 import { FA_DIGITS, latinDigit } from './digits.mjs';
+import { BRAND } from './brand.mjs';
 
 export const LOCAL_ISSUER = 'local-auth';
 export const ACCESS_TTL_S = 3600;
@@ -70,7 +71,7 @@ export function accessTokenFor(userId, claims, env = process.env) {
 }
 
 /** The login email, in Persian; the 10 minutes are the code's real lifetime. */
-export function loginEmail(code, store = 'هوش تجاری فروشگاه') {
+export function loginEmail(code, store = BRAND.name) {
   return {
     subject: `کد ورود: ${code}`,
     text: `کد ورود شما به ${store}: ${code}\n\nاین کد ۱۰ دقیقه اعتبار دارد و فقط یک بار به کار می‌رود.\nاگر شما درخواست نکرده‌اید، این ایمیل را نادیده بگیرید؛ بدون کد کسی وارد نمی‌شود.`,

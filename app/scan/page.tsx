@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { signupEnabled } from '@/lib/local-session';
 import { ScanForm } from './scan-form';
+import { BRAND } from '@/lib/brand.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ export default function ScanPage() {
   return (
     <main className="shell">
       <nav className="scan-top" aria-label="حساب">
-        <span className="scan-brand"><span className="brand-mark" aria-hidden>ه</span> هوش تجاری فروشگاه</span>
+        <span className="scan-brand"><span className="brand-mark" aria-hidden>{BRAND.mark}</span> {BRAND.name}</span>
         <span className="inline-form">
           <Link href="/" className="btn">ورود</Link>
           {signupEnabled() && <Link href="/signup" className="btn btn-primary">ساختن حساب</Link>}

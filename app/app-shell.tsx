@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { kitOf, vocabOf } from '@/lib/industry-kits.mjs';
+import { BRAND } from '@/lib/brand.mjs';
 
 type IconName = 'home' | 'today' | 'kpi' | 'inquiry' | 'cart' | 'return' | 'users' | 'trend' | 'uplift' | 'basket' | 'repeat'
   | 'calendar' | 'tag' | 'scale' | 'model' | 'book' | 'upload' | 'settings' | 'status' | 'logout' | 'menu' | 'close';
@@ -176,8 +177,8 @@ function Nav({ path, isOwner, folded, industry, isOperator = false }: { path: st
 function Brand({ storeName }: { storeName: string }) {
   return (
     <Link href="/" className="app-brand">
-      <span className="brand-mark" aria-hidden>ه</span>
-      <span className="app-brand-text"><strong>{storeName}</strong><small>هوش تجاری فروشگاه</small></span>
+      <span className="brand-mark" aria-hidden>{BRAND.mark}</span>
+      <span className="app-brand-text"><strong>{storeName}</strong><small>{BRAND.name} · هوش مصنوعی فروشگاه</small></span>
     </Link>
   );
 }

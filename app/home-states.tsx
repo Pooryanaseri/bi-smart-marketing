@@ -6,6 +6,7 @@ import { signupEnabled } from '@/lib/local-session';
 import { demoLoginEnabled, demoOpen } from '@/lib/auth';
 import { jwtSecretOf } from '@/lib/local-auth.mjs';
 import { InstallApp } from './install-app';
+import { BRAND } from '@/lib/brand.mjs';
 import type { DataQuality } from '@/modules/ingestion';
 
 // Shared by the home page («امروز») and the store report (/report).
@@ -98,7 +99,7 @@ export function SignedOut({ demo, why }: { demo?: string; why?: string } = {}) {
       <div className="card login">
         <div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <InstallApp />
-          <h1 style={{ margin: 0, fontSize: 20 }}>ورود به هوش تجاری فروشگاه</h1>
+          <div className="brand-hero"><span className="brand-mark" aria-hidden>{BRAND.mark}</span><div><h1 style={{ margin: 0, fontSize: 22 }}>{BRAND.name}</h1><p className="muted" style={{ margin: 0 }}>{BRAND.tagline}</p></div></div>
           <DemoLogin state={demo} why={why} />
           {(local || supabase) && (
             <>

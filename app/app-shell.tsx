@@ -245,7 +245,14 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
-  useEffect(() => { labelStackTables(); }, [path]);             // phone: wide tables read as cards (globals.css .table-stack)
+  useEffect(() => {                                             // phone: wide tables read as cards (globals.css .table-stack)
+    labelStackTables();
+    // a table that arrives later (a streamed section, a page after its loading screen) is labelled when it lands
+    let queued = false;
+    const obs = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; labelStackTables(); }); } });
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, [path]);
   useEffect(() => {                                             // a link to #section opens the folded group around it
     const reveal = () => {
       const el = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;

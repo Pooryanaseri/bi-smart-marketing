@@ -202,10 +202,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </details>
       )}
 
-      <form method="get" className="inline-form" style={{ marginBlockEnd: 12 }}>
-        <input name="q" defaultValue={q ?? ''} placeholder="جست‌وجوی نام یا کد" aria-label="جست‌وجوی کالا" style={{ inlineSize: 240, flex: 'none' }} />
-        <label className="sell-check"><input type="checkbox" name="all" value="1" defaultChecked={all} /> <span>غیرفعال‌ها هم</span></label>
-        <button type="submit" className="btn">جست‌وجو</button>
+      <form method="get" role="search" className="search-bar">
+        <div className="search-row">
+          <input type="search" name="q" defaultValue={q ?? ''} placeholder="جست‌وجوی نام یا کد کالا" aria-label="جست‌وجوی کالا" />
+          <button type="submit" className="btn">جست‌وجو</button>
+        </div>
+        <label className="sell-check"><input type="checkbox" name="all" value="1" defaultChecked={all} /> <span>کالاهای غیرفعال را هم نشان بده</span></label>
       </form>
 
       {rows.length === 0 ? <p className="notice">{q ? 'کالایی پیدا نشد.' : 'هنوز کالایی تعریف نشده است.'}</p> : (

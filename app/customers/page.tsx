@@ -123,7 +123,6 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                         </td>
                         <td>
                           <span className={`badge ${SEGMENT_META[c.segment].tone}`}>{SEGMENT_META[c.segment].label}</span>
-                          {Number.isFinite(c.rScore) && <div className="muted" style={{ fontSize: 12 }} title="امتیاز از ۵: تازگی خرید، دفعات، مبلغ">تازگی {faInt(c.rScore)} · دفعات {faInt(c.fScore)} · مبلغ {faInt(c.mScore)}</div>}
                         </td>
                         <td className="num">{faInt(c.recencyDays)} روز پیش</td>
                         <td className="num">{faInt(c.frequency)}</td>

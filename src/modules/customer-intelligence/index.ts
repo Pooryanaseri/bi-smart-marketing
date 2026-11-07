@@ -209,16 +209,17 @@ export function explainSegment(
   r: Pick<RfmRow, 'segment' | 'rScore' | 'fScore' | 'mScore' | 'recencyDays' | 'frequency'>,
   fmt: (n: number | null) => string,
 ): string {
-  const scores = `R=${fmt(r.rScore)}، F=${fmt(r.fScore)}، M=${fmt(r.mScore)}`;
+  // plain words for the seller (GR-09): the scores out of 5 are named, never R/F/M
+  const scores = `تازگی خرید ${fmt(r.rScore)} از ۵، دفعات ${fmt(r.fScore)} از ۵، مبلغ ${fmt(r.mScore)} از ۵`;
   const rule: Record<Segment, string> = {
-    VIP: 'هر سه امتیاز ۴ یا بیشتر',
-    Opportunity: 'ارزش خرید در بالاترین پنجک (M=۵)، خرید اخیر و فقط یک خرید در بازه',
-    'At Risk': 'ارزش و دفعات متوسط تا بالا (۳ تا ۵) اما مدتی است خرید نکرده (R=۲ یا ۳)',
-    Churned: 'ارزش بالا (M≥۴) ولی دیرتر از همه خرید کرده (R=۱)',
-    New: 'خرید بسیار اخیر (R=۵) و فقط یک خرید در بازه',
-    Others: 'با هیچ قاعده گروه جور نیست',
+    VIP: 'هر سه بالاست: تازه خریده، زیاد می‌خرد و خرید سنگین دارد',
+    Opportunity: 'خرید سنگین و تازه، ولی فقط یک بار؛ جای خرید دوم دارد',
+    'At Risk': 'قبلاً زیاد و خوب می‌خرید ولی مدتی است نیامده',
+    Churned: 'خرید سنگین داشت ولی خیلی وقت است نیامده',
+    New: 'تازه آمده و فقط یک بار خریده',
+    Others: 'با هیچ گروهی جور نیست',
   };
-  return `${scores}: ${rule[r.segment]} (${fmt(r.recencyDays)} روز از آخرین خرید، ${fmt(r.frequency)} خرید در بازه).`;
+  return `${rule[r.segment]} (${fmt(r.recencyDays)} روز از آخرین خرید، ${fmt(r.frequency)} خرید در سال؛ ${scores}).`;
 }
 
 /** Find a customer by name, code or phone (the customers page): at most 25, with their latest segment if any. */

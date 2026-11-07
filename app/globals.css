@@ -899,3 +899,36 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 /* the product's name and one line on the sign-in card */
 .brand-hero { display: flex; align-items: center; gap: 12px; }
 .brand-hero .muted { font-size: 13.5px; line-height: 1.6; }
+
+/* a long option (an industry with its hint) never widens its form past the screen: a select or a fieldset in a
+   grid takes its column's width, the text inside it is cut by the control itself */
+select { max-inline-size: 100%; text-overflow: ellipsis; }
+form label, form fieldset { min-inline-size: 0; }
+form[style*='grid'] > label > select, form[style*='grid'] > label > input:not([type='checkbox']):not([type='radio']) { inline-size: 100%; }
+
+/* search on a list page: the box and its button on one row, the filter under them (app/products) */
+.search-bar { display: grid; gap: 8px; margin-block-end: 12px; max-inline-size: 560px; }
+.search-row { display: flex; gap: 8px; }
+.search-row input { flex: 1 1 auto; min-inline-size: 0; }
+
+/* today's steps: the step's words read as a heading, not a row of underlined links */
+.today-steps a { text-decoration: none; }
+.today-steps a:hover, .today-steps a:focus-visible { text-decoration: underline; }
+
+/* a finger, not a mouse: every button at least 40px high, boxes and circles big enough to hit */
+input[type='checkbox'], input[type='radio'] { inline-size: 20px; block-size: 20px; accent-color: var(--primary); flex: none; }
+@media (pointer: coarse) {
+  .btn { min-block-size: 40px; }
+  .install-close { min-inline-size: 40px; }
+}
+
+/* while a page loads (app/loading.tsx): grey shapes where its cards will be */
+.skeleton { border-radius: var(--radius-md); background: linear-gradient(90deg, var(--surface-muted) 25%, var(--border) 50%, var(--surface-muted) 75%);
+  background-size: 200% 100%; animation: skeleton-wave 1.4s ease-in-out infinite; }
+.skeleton-title { inline-size: 40%; block-size: 28px; margin-block: 8px 10px; }
+.skeleton-line { inline-size: 70%; block-size: 14px; margin-block-end: 20px; }
+.skeleton-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-block-end: 12px; }
+.skeleton-card { block-size: 110px; border-radius: var(--radius-lg); }
+.skeleton-block { block-size: 180px; border-radius: var(--radius-lg); margin-block-end: 12px; }
+@keyframes skeleton-wave { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

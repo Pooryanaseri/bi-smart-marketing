@@ -23,7 +23,8 @@ import { getDayPlan } from '@/modules/dayplan';
 import { getLeaks } from '@/modules/leaks';
 import { getTourist } from '@/modules/tourist';
 import { TouristCard } from './tourist-card';
-import { AccessInactive, QualityNotice, SignedOut } from './home-states';
+import { AccessInactive, QualityNotice, SignedOut, StaleNotice } from './home-states';
+import { baleEnabled } from '@/lib/bale.mjs';
 import { Inbox } from './inbox';
 import { Delta } from './sales-section';
 import { greeting, PlainSummary } from './plain-summary';
@@ -94,6 +95,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <InstallApp />
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
+      <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />
 
 

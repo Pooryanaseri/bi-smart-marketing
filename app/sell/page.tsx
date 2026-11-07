@@ -86,7 +86,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       </details>
 
       {bale && (
-        <details className="card sell-bale">
+        <details className="card sell-bale" id="bale">
           <summary className="card-body"><strong>ثبت فروش از بله</strong> <span className="muted">{bale.linked ? '· وصل است' : '· بدون باز کردن اپ'}</span></summary>
           <div className="card-body" style={{ paddingBlockStart: 0, display: 'grid', gap: 8 }}>
             {bale.linked

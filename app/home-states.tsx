@@ -6,6 +6,7 @@ import { signupEnabled } from '@/lib/local-session';
 import { demoLoginEnabled, demoOpen } from '@/lib/auth';
 import { jwtSecretOf } from '@/lib/local-auth.mjs';
 import { InstallApp } from './install-app';
+import { staleSales } from '@/lib/freshness.mjs';
 import { BRAND } from '@/lib/brand.mjs';
 import type { DataQuality } from '@/modules/ingestion';
 
@@ -159,6 +160,25 @@ export function QualityNotice({ q }: { q: DataQuality }) {
       <strong>کیفیت داده:</strong> تحلیل‌ها با این داده‌ها محاسبه شده‌اند؛ پیش از تصمیم بررسی کنید.
       <ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{items.map((t) => <li key={t}>{t}</li>)}</ul>
       <Link href="/import">مشاهده ورودها و خطاها</Link>
+    </div>
+  );
+}
+
+/**
+ * No sale for 2+ days (lib/freshness.mjs): what that does to the page, and the three quickest ways to record sales.
+ * Said once, at the top of «امروز»; a store that never sold sees the setup steps instead.
+ */
+export function StaleNotice({ lastPurchaseAt, asOf, bale }: { lastPurchaseAt: string | null; asOf: string; bale: boolean }) {
+  const s = staleSales(lastPurchaseAt, asOf);
+  if (!s) return null;
+  return (
+    <div className="notice warn-notice stale-notice" role="status" style={{ marginBlockEnd: 16 }}>
+      <p style={{ margin: 0 }}><strong>{s.text}</strong></p>
+      <div className="inline-form" style={{ marginBlockStart: 8 }}>
+        <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
+        {bale && <Link href="/sell#bale" className="btn">ثبت از بله</Link>}
+        <Link href="/import" className="btn">فایل فروش از نرم‌افزار حسابداری</Link>
+      </div>
     </div>
   );
 }

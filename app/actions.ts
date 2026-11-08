@@ -1290,6 +1290,7 @@ async function customerGroupsAction_(formData: FormData) {
   const b = { atRisk: n('ar'), churned: n('ch'), fHigh: n('fh'), newMax: n('nm'), topPct: n('tp') };
   await withTenant(claims, (db) => customerGroups(db, b, true));
   revalidatePath('/customers');
-  redirect('/customers?groups=saved#groups');
+  revalidatePath('/customers/groups');
+  redirect('/customers/groups?saved=1');
 }
 export async function customerGroupsAction(formData: FormData) { return guarded(() => customerGroupsAction_(formData)); }

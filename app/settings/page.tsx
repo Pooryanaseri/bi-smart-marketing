@@ -134,7 +134,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 {profile.preset_applied_at && <> آخرین اعمال: {faDate(profile.preset_applied_at.slice(0, 10))}.</>}
                 {' '}مقادیر پیشنهادی برآورد مهندسی برای این نوع فروشگاه است، نه اندازه‌گیری؛ هر تغییر در سابقه ممیزی ثبت می‌شود.
               </p>
-              <p className="muted" style={{ margin: 0 }}>مرز گروه‌های مشتری (رفته، در حال رفتن، ویژه، تازه‌وارد) را مستقیم و با دیدن تعداد هر گروه پیش از ذخیره، در <Link href="/customers#groups">مشتریان ← تنظیم گروه‌ها با خودتان</Link> تعیین کنید.</p>
+              <p className="muted" style={{ margin: 0 }}>مرز گروه‌های مشتری (رفته، در حال رفتن، ویژه، تازه‌وارد) را مستقیم و با دیدن تعداد هر گروه پیش از ذخیره، در <Link href="/customers/groups">مشتریان ← تنظیم گروه‌ها با خودتان</Link> تعیین کنید.</p>
               {kitOf(profile.industry_key)?.note && <p className="notice" style={{ margin: 0 }}>{kitOf(profile.industry_key)?.note}</p>}
               {foldedPages(profile).length > 0 && (
                 <p className="muted" style={{ margin: 0 }}>در منو زیر «پیشرفته» رفته‌اند (حذف نشده‌اند): {foldedPages(profile).map((f) => `${f.label} (${f.why})`).join('، ')}.</p>
@@ -191,7 +191,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </section>
 
           <section className="section" aria-labelledby="notify-h">
-            <div className="section-head"><h2 id="notify-h">اعلان تصمیم‌ها به مالک</h2><span className="muted">{s.owner_notify_enabled ? 'روشن' : 'خاموش'}</span></div>
+            <div className="section-head"><h2 id="notify-h">خلاصه صبح و اعلان‌ها به مالک</h2><span className="muted">{s.owner_notify_enabled ? 'روشن' : 'خاموش'}</span></div>
             <div className="card"><div className="card-body">
               <form action={ownerNotifyAction} className="inline-form">
                 <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، و همان موقع اگر مشکلی در سامانه پیش آمد، پیامک بده</label>

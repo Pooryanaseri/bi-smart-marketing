@@ -57,6 +57,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     calls: await getCalls(db, asOf),
     personal: await getOwnTemplate(db, 'personal'),
     target: await getDailyTarget(db, asOf),
+    // the morning brief (0136) is off until the owner turns it on: offered here, one line, until it is
+    briefOn: owner ? Boolean((await db.query<{ on: boolean }>('SELECT owner_notify_enabled AND owner_brief_enabled AS on FROM public.messaging_settings')).rows[0]?.on) : true,
   }));
   // the goal card is the slow part on a large store without a nightly worker (what each tool can add): started at
   // once on its own connection and streamed into its place; the rest of the page does not wait for it
@@ -99,6 +101,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <span className="ha-q"><strong>{BRAND.assistant}</strong><small>{BRAND.assistantLine}: «امروز چی بفروشم؟»، «به کی زنگ بزنم؟»، «چی سفارش بدم؟»</small></span>
         <span className="ha-go">بپرس</span>
       </Link>
+      {!data.briefOn && (
+        <p className="brief-offer"><span aria-hidden>📩</span> هر صبح فروش و سود دیروز و کار امروز را در {baleEnabled() ? 'بله یا پیامک' : 'پیامک'} بگیرید.{' '}
+          <Link href="/settings#notify-h">روشن کردن خلاصه صبح</Link></p>
+      )}
       <InstallApp />
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />

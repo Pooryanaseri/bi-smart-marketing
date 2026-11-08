@@ -5,10 +5,8 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import {
-  customerGroups, ERASE_NOTICE, explainSegment, getCustomerOverview, searchCustomers, SEGMENT_META, SEGMENT_ORDER,
-  type GroupBounds, type GroupsPreview,
+  ERASE_NOTICE, explainSegment, getCustomerOverview, searchCustomers, SEGMENT_META, SEGMENT_ORDER,
 } from '@/modules/customer-intelligence';
-import { GroupsForm } from './groups-form';
 import { eraseCustomerAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -16,16 +14,11 @@ export const dynamic = 'force-dynamic';
 const fmt = (n: number | null) => faDec(n);
 
 /** Customers (moved from the dashboard): find one by name, code or phone; the groups (RFM) and who is in each, with why. */
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ segment?: string; notice?: string; q?: string; all?: string; groups?: string; pv?: string; ar?: string; ch?: string; fh?: string; nm?: string; tp?: string }> }) {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ segment?: string; notice?: string; q?: string; all?: string}> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const sp = await searchParams;
-  const { segment: segParam, notice, q: qParam, all } = sp;
-  // «ببین چه می‌شود» (0167): the boundaries typed in the groups form, previewed before the owner saves them
-  const int = (v?: string) => { const n = Number((v ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))); return Number.isInteger(n) ? n : NaN; };
-  const asked: GroupBounds | null = sp.pv === '1'
-    ? { atRisk: int(sp.ar), churned: int(sp.ch), fHigh: int(sp.fh), newMax: int(sp.nm), topPct: int(sp.tp) } : null;
+  const { segment: segParam, notice, q: qParam, all } = await searchParams;
   const activeSegment = SEGMENT_ORDER.find((s) => s === segParam) ?? null;
   const q = qParam?.trim().slice(0, 60) || null;
   const data = await withTenant(claims, async (db) => ({
@@ -37,15 +30,6 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         coalesce(a.new_max_orders, 2) AS new_max, round((1 - coalesce(a.m_high_percentile, 0.75)) * 100)::int AS top
       FROM (SELECT 1) one LEFT JOIN public.analytics_settings a ON true`)).rows[0],
   }));
-  let preview: GroupsPreview | null = null, groupsError: string | null = null;
-  if (asked) {
-    if (Object.values(asked).some((v) => Number.isNaN(v))) groupsError = 'عددها را کامل و بدون اعشار بنویسید.';
-    else {
-      try { preview = await withTenant(claims, (db) => customerGroups(db, asked, false)); }
-      catch (e) { const m = (e as Error).message ?? ''; groupsError = /[آ-ی]/.test(m) ? m : 'این مرزها پذیرفته نشد.'; }
-    }
-  }
-  const current: GroupBounds = { atRisk: data.bounds.at_risk, churned: data.bounds.churned, fHigh: data.bounds.f_high, newMax: data.bounds.new_max, topPct: data.bounds.top };
   const segs = data.rfmResult.segments;
   const maxSeg = Math.max(1, ...segs.map((s) => s.customers));
   // ten at first: a phone shows each as a card; the rest one tap away
@@ -107,8 +91,11 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <p className="muted" style={{ margin: 0 }}>
               {activeSegment ? SEGMENT_META[activeSegment].action : 'روی هر گروه بزنید تا مشتریانش و دلیل قرارگیری‌شان را ببینید.'}
             </p>
-            <GroupsForm bounds={asked && !Object.values(asked).some((v) => Number.isNaN(v)) ? asked : current} preview={preview} owner={claims.seller_role === 'owner'}
-              saved={sp.groups === 'saved'} error={groupsError} />
+            <p className="muted" style={{ margin: 0 }} data-no-clamp>
+              مرزهای فروشگاه شما: «در حال رفتن» بعد از {faInt(data.bounds.at_risk)} روز بی‌خریدی، «رفته» بعد از {faInt(data.bounds.churned)} روز؛
+              «مشتری ویژه» از {faInt(data.bounds.f_high)} خرید و جزو {faInt(data.bounds.top)}٪ بالای خرید؛ «تازه‌وارد» تا {faInt(data.bounds.new_max)} خرید.
+              {' '}<Link href="/customers/groups">تنظیم گروه‌ها با خودتان</Link>
+            </p>
           </div></div>
         </div>
 

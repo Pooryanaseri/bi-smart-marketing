@@ -29,17 +29,23 @@ export const dynamic = 'force-dynamic';
 
 const SIGNAL_RANK: Record<InventorySignal, number> = { restock: 0, dead_stock: 1, low_velocity: 2, healthy: 3 };
 const fmt = (n: number | null) => faDec(n);
+// the most urgent first (restock, dead stock, slow): a large store's every product (500 rows, most of the page's
+// weight on a phone) is one tap away
+const INV_FIRST = 40;
 
 /** The store report (/report): everything the dashboard showed — sales, suggestions, campaigns, stock, basket, audit.
  *  The daily page is the home («امروز»); customers have their own page (/customers). */
-export default async function ReportPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
+export default async function ReportPage({ searchParams }: { searchParams: Promise<{ notice?: string; inv?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
 
   const asOf = analyticsAsOf();
-  const { notice } = await searchParams;
+  const { notice, inv: invParam } = await searchParams;
 
-  const data = await withTenant(claims, async (db) => {
+  // the two slowest reads (the benchmark, the second-purchase journey) on their own connection, at the same time as the rest
+  const slow = withTenant(claims, async (db) => ({ benchmark: await getBenchmark(db, asOf), journey: await getJourney(db, asOf) }));
+  slow.catch(() => undefined);                                    // awaited below (its error shown like any other)
+  const main = withTenant(claims, async (db) => {
     const seller = await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1');
     return {
       sellerName: seller.rows[0]?.name ?? '—',
@@ -54,14 +60,13 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       audit: claims.seller_role === 'owner' ? await getAuditTrail(db) : null,
       quality: await getDataQuality(db),
       sales: await getSalesSummary(db, asOf, 30),
-      benchmark: await getBenchmark(db, asOf),
       suggestions: await getOpenSuggestions(db),
       suggestionSummary: await getSuggestionSummary(db),
       suggestionOutcomes: await getOutcomeSummary(db),
-      journey: await getJourney(db, asOf),
       insights: await getOpenInsights(db),
     };
   });
+  const data = { ...(await main), ...(await slow) };
 
   // A valid token without an active membership (revoked user / suspended seller)
   // sees no seller row at all: say so instead of rendering an empty dashboard.
@@ -135,9 +140,14 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
                   </tr>
                 </thead>
                 <tbody>
-                  {inventoryRows.map((r) => <InventoryTr key={r.productId} r={r} />)}
+                  {(invParam === 'all' ? inventoryRows : inventoryRows.slice(0, INV_FIRST)).map((r) => <InventoryTr key={r.productId} r={r} />)}
                 </tbody>
               </table>
+              {invParam !== 'all' && inventoryRows.length > INV_FIRST && (
+                <p className="muted" style={{ margin: 12 }}>
+                  {faInt(INV_FIRST)} کالای فوری‌تر نشان داده شد. <Link href="/report?inv=all#sec-1">نمایش همه {faInt(inventoryRows.length)} کالا</Link>
+                </p>
+              )}
             </div>
           )}
         </div>

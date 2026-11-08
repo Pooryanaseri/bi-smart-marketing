@@ -9,19 +9,11 @@ export const getSignificantRules = async (db: PoolClient, asOf: string) =>
  * What /basket shows of the significance table, worked out where the rows are (110k on a large store) instead of
  * sending them all: the 15 strongest unordered pairs with 2+ co-purchases (the first direction in the function's own
  * order, then q ascending, lift descending, that order breaking ties), the significant pairs, and the first row's
- * evidence (window, number of pairs tested). The same as filtering getSignificantRules in the page.
+ * evidence (window, number of pairs tested). The same as filtering getSignificantRules in the page (public.basket_pairs_summary).
  */
 export async function getBasketPairs(db: PoolClient, asOf: string) {
-  const { rows } = await db.query(`
-    WITH r AS MATERIALIZED (SELECT * FROM public.basket_rule_significance($1::date) WITH ORDINALITY),
-    one AS (SELECT DISTINCT ON (least(r.antecedent_product_id, r.consequent_product_id), greatest(r.antecedent_product_id, r.consequent_product_id)) r.*
-              FROM r WHERE r.pair_count >= 2
-             ORDER BY least(r.antecedent_product_id, r.consequent_product_id), greatest(r.antecedent_product_id, r.consequent_product_id), r.ordinality),
-    top AS (SELECT * FROM one ORDER BY coalesce(one.q_value, 0), coalesce(one.lift, 0) DESC, one.ordinality LIMIT 15),
-    summary AS (SELECT count(*) FILTER (WHERE r.significant) AS significant_rows, (SELECT r1.evidence FROM r r1 WHERE r1.ordinality = 1) AS first_evidence FROM r)
-    SELECT s.significant_rows, s.first_evidence, t.*
-      FROM summary s LEFT JOIN top t ON true
-     ORDER BY coalesce(t.q_value, 0), coalesce(t.lift, 0) DESC, t.ordinality`, [asOf]);
+  // 0169: the same rows, worked out without building the evidence of every pair (2.4 s instead of 3.4 s on a large store)
+  const { rows } = await db.query('SELECT * FROM public.basket_pairs_summary($1::date)', [asOf]);
   const head = rows[0];
   return {
     pairs: rows.filter((r) => r.ordinality != null).map(({ significant_rows: _s, first_evidence: _e, ordinality: _o, ...rule }) => rule),

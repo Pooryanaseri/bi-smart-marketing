@@ -75,10 +75,13 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const days = PERIODS.includes(Number(d)) ? Number(d) : 30;
   const asOf = analyticsAsOf();
   const prevAsOf = new Date(Date.parse(`${asOf}T12:00:00Z`) - days * 864e5).toISOString().slice(0, 10);
-  const { k, kp, idr, real, fb } = await withTenant(claims, async (db) => ({
-    k: await getKpiSummary(db, asOf, days), kp: await getKpiSummary(db, prevAsOf, days, true),
-    idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf), fb: await getFeedbackSummary(db),
-  }));
+  // three independent reads on their own connections, at the same time (none waits on another while holding its
+  // connection): the period, the period before, and the rest — the page takes the longest of them, not their sum
+  const [k, kp, { idr, real, fb }] = await Promise.all([
+    withTenant(claims, (db) => getKpiSummary(db, asOf, days)),
+    withTenant(claims, (db) => getKpiSummary(db, prevAsOf, days, true)),
+    withTenant(claims, async (db) => ({ idr: await getIdentifiedRate(db, asOf), real: await getRealSales(db, asOf), fb: await getFeedbackSummary(db) })),
+  ]);
   const vs = `${faInt(days)} روز قبل از آن`;
   // per group: each number judged, then the group's verdict in one line (how many better, how many worse, the biggest)
   const judged = Object.fromEntries(SECTIONS.map((sec) => [sec, Object.fromEntries(Object.entries(k[sec]).map(([name, v]) =>

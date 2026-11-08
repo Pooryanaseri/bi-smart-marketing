@@ -25,7 +25,9 @@ export default async function BasketPage() {
   const owner = claims.seller_role === 'owner';
   // the statistics (all pairs, significance, bundles) are the slow part when no nightly copy exists: started first, on
   // their own connection, and streamed into their three sections; the rest of the page is on screen meanwhile
-  const heavy = withTenant(claims, async (db) => ({ basket: await getBasketPairs(db, asOf), cands: await getBundleCandidates(db, asOf) }));
+  // (the pairs and the bundle candidates on two connections at the same time: the slower of the two, not their sum)
+  const heavy = Promise.all([withTenant(claims, (db) => getBasketPairs(db, asOf)), withTenant(claims, (db) => getBundleCandidates(db, asOf))])
+    .then(([basket, cands]) => ({ basket, cands }));
   heavy.catch(() => undefined);                                  // awaited (and its error shown) by the sections below
   const d = await withTenant(claims, async (db) => ({
     cats: await getCategoryRules(db, asOf), offers: await getBundleOffers(db), perf: await getBundlePerformance(db, asOf),

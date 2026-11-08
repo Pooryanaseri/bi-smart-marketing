@@ -6,7 +6,7 @@ import { guarded } from '@/lib/flash';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
-import { eraseCustomer, setChannelConsent } from '@/modules/customer-intelligence';
+import { customerGroups, eraseCustomer, setChannelConsent } from '@/modules/customer-intelligence';
 import { decideSuggestion } from '@/modules/suggestions';
 import { creditWallet, parseAmount, reverseWalletTx } from '@/modules/wallet';
 import { redeemPoints } from '@/modules/loyalty';
@@ -1277,3 +1277,19 @@ export async function dayPlanAction() { return guarded(() => dayPlanAction_()); 
 export async function productNamesAction(formData: FormData) { return guarded(() => productNamesAction_(formData)); }
 export async function wholesaleSettingsAction(formData: FormData) { return guarded(() => wholesaleSettingsAction_(formData)); }
 export async function storefrontAction(formData: FormData) { return guarded(() => storefrontAction_(formData)); }
+
+/** The customer groups' boundaries (0167): the owner's call; the groups change at once. The database re-checks the role. */
+async function customerGroupsAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه مرز گروه‌های مشتری را تعیین می‌کند.');
+  const n = (k: string) => {
+    const v = Number(toLatinDigits(formData.get(k)));
+    if (!Number.isInteger(v)) throw new Error('عددها را کامل و بدون اعشار بنویسید.');
+    return v;
+  };
+  const b = { atRisk: n('ar'), churned: n('ch'), fHigh: n('fh'), newMax: n('nm'), topPct: n('tp') };
+  await withTenant(claims, (db) => customerGroups(db, b, true));
+  revalidatePath('/customers');
+  redirect('/customers?groups=saved#groups');
+}
+export async function customerGroupsAction(formData: FormData) { return guarded(() => customerGroupsAction_(formData)); }

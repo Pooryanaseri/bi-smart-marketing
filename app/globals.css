@@ -418,6 +418,20 @@ table.ab th, table.ab td { white-space: normal; }
 .nav-link:hover { background: var(--surface-2); color: var(--text); }
 .nav-link .icon { flex: none; opacity: .85; }
 .nav-link.active { background: var(--primary-soft); color: var(--primary-ink); font-weight: 700; }
+.nav-ask { display: flex; align-items: center; gap: 10px; margin-block: 2px 4px; padding: 10px 12px; border-radius: var(--radius-md);
+  background: var(--primary-soft); color: var(--primary-ink); text-decoration: none; border: 1px solid transparent; }
+.nav-ask span { display: grid; gap: 1px; line-height: 1.4; }
+.nav-ask small { font-size: 12px; opacity: .85; }
+.nav-ask:hover, .nav-ask.active { border-color: var(--primary, #0f766e); }
+.nav-ask:focus-visible { outline: none; box-shadow: var(--ring); }
+.appbar-ask { display: none; }
+.home-ask { display: flex; align-items: center; gap: 12px; margin-block: 0 16px; padding: 12px 16px; border-radius: var(--radius-lg, 16px);
+  background: var(--primary-grad); color: #fff; text-decoration: none; box-shadow: 0 8px 20px -12px rgba(15, 118, 110, 0.8); }
+.home-ask .ha-q { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
+.home-ask .ha-q strong { font-size: 16px; }
+.home-ask .ha-q small { opacity: .92; font-size: 13px; }
+.home-ask .ha-go { flex: none; padding: 6px 12px; border-radius: 9999px; background: rgba(255, 255, 255, 0.2); font-weight: 700; }
+.home-ask:focus-visible { outline: none; box-shadow: var(--ring); }
 .nav-link.active .icon { opacity: 1; color: var(--primary); }
 .nav-link.active::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 9px; inline-size: 3px; border-radius: 999px;
   background: var(--primary-grad); }
@@ -433,6 +447,9 @@ table.ab th, table.ab td { white-space: normal; }
   .appbar .app-brand { flex: 1; min-inline-size: 0; }
   .appbar .brand-mark { inline-size: 36px; block-size: 36px; font-size: 16px; }
   .appbar-today { padding: 7px 12px; }
+  .appbar-ask { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9999px; font-weight: 700;
+    background: var(--primary-soft); color: var(--primary-ink); text-decoration: none; white-space: nowrap; }
+  .appbar-ask:focus-visible { outline: none; box-shadow: var(--ring); }
   .appbar-menu { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--radius-md);
     border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; }
   .appbar-menu:focus-visible { outline: none; box-shadow: var(--ring); }
@@ -708,7 +725,7 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .target-bar.thin { block-size: 6px; }
 .goal-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px 12px; }
 .goal-tabs a[aria-current="page"] { background: var(--primary, #0f766e); color: #fff; border-color: transparent; }
-/* «دستیار پیشخوان» */
+/* «از کیمیا بپرس» */
 .assistant-quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .assistant-turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .assistant-turns li { padding: 10px 12px; border-radius: var(--radius-md, 10px); white-space: pre-line; max-inline-size: 90%; }

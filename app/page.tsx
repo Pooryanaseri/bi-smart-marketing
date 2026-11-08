@@ -29,6 +29,7 @@ import { Inbox } from './inbox';
 import { Delta } from './sales-section';
 import { greeting, PlainSummary } from './plain-summary';
 import { explainSales } from '@/lib/explain.mjs';
+import { BRAND } from '@/lib/brand.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,6 +94,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
+      <Link href="/assistant" className="home-ask">
+        <span aria-hidden style={{ fontSize: 24 }}>💬</span>
+        <span className="ha-q"><strong>از {BRAND.name} بپرس</strong><small>«امروز چی بفروشم؟»، «به کی زنگ بزنم؟»، «چی سفارش بدم؟» — جواب کوتاه از داده خود فروشگاه</small></span>
+        <span className="ha-go">بپرس</span>
+      </Link>
       <InstallApp />
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />

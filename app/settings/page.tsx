@@ -134,6 +134,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 {profile.preset_applied_at && <> آخرین اعمال: {faDate(profile.preset_applied_at.slice(0, 10))}.</>}
                 {' '}مقادیر پیشنهادی برآورد مهندسی برای این نوع فروشگاه است، نه اندازه‌گیری؛ هر تغییر در سابقه ممیزی ثبت می‌شود.
               </p>
+              <p className="muted" style={{ margin: 0 }}>مرز گروه‌های مشتری (رفته، در حال رفتن، ویژه، تازه‌وارد) را مستقیم و با دیدن تعداد هر گروه پیش از ذخیره، در <Link href="/customers#groups">مشتریان ← تنظیم گروه‌ها با خودتان</Link> تعیین کنید.</p>
               {kitOf(profile.industry_key)?.note && <p className="notice" style={{ margin: 0 }}>{kitOf(profile.industry_key)?.note}</p>}
               {foldedPages(profile).length > 0 && (
                 <p className="muted" style={{ margin: 0 }}>در منو زیر «پیشرفته» رفته‌اند (حذف نشده‌اند): {foldedPages(profile).map((f) => `${f.label} (${f.why})`).join('، ')}.</p>

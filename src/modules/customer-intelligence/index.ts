@@ -248,3 +248,16 @@ export async function searchCustomers(db: PoolClient, q: string): Promise<Custom
     ORDER BY cu.erased_at IS NOT NULL, name NULLS LAST, cu.code LIMIT 25`, [q]);
   return rows.map((r) => ({ id: r.id, code: r.code, name: r.name, erased: r.erased, segment: r.segment, lastPurchase: r.last_purchase }));
 }
+
+/** The customer groups' boundaries, in the owner's words (0167): days to «at risk» and «churned», purchases and the top
+ *  share by spend for VIP, purchases while «new». */
+export interface GroupBounds { atRisk: number; churned: number; fHigh: number; newMax: number; topPct: number }
+export interface GroupsPreview { as_of: string | null; saved: boolean; now: Partial<Record<Segment, number>>; new: Partial<Record<Segment, number>>;
+  values: { m_high_threshold: number | null } }
+
+/** How many customers each group would get with these boundaries (the latest nightly snapshot); with save (owner only,
+ *  the database checks) the boundaries are kept and the groups change at once. Bad values come back as a Persian error. */
+export async function customerGroups(db: PoolClient, b: GroupBounds, save: boolean): Promise<GroupsPreview> {
+  return (await db.query('SELECT public.customer_groups($1, $2, $3, $4, $5, $6) AS r',
+    [b.atRisk, b.churned, b.fHigh, b.newMax, b.topPct, save])).rows[0].r;
+}

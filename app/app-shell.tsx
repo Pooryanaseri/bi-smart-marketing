@@ -54,6 +54,8 @@ const MAIN: NavItem[] = [
   { href: '/customers', label: 'مشتریان', icon: 'users' },
   { href: '/accounting', label: 'حسابداری', icon: 'book' },
 ];
+// «از کیمیا بپرس» (the store's own data in plain answers): always in view, under the main items and in the phone's top bar
+const ASK: NavItem = { href: '/assistant', label: `از ${BRAND.name} بپرس`, icon: 'inquiry' };
 // Everything else, under «گزارش‌ها و ابزارها» (closed until opened, or while one of its pages is open).
 // `advanced`: pages this kind of store rarely needs (the layout's `folded`, from the business profile, 0093);
 // folded away, still one click off
@@ -63,7 +65,6 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
     { href: '/goal', label: 'هدف سود', icon: 'trend' },
     { href: '/leaks', label: 'نشتی سود', icon: 'tag' },
     { href: '/hours', label: 'ساعت‌های شلوغ', icon: 'calendar' },
-    { href: '/assistant', label: 'دستیار پیشخوان', icon: 'inquiry' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
     { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
     { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
@@ -146,6 +147,9 @@ function Nav({ path, isOwner, folded, industry, isOperator = false }: { path: st
   return (
     <nav aria-label="منوی اصلی" className="nav">
       <div className="nav-group">{mine(mainFor(industry)).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
+      <Link href={ASK.href} className={`nav-ask${isActive(path, ASK.href) ? ' active' : ''}`} aria-current={isActive(path, ASK.href) ? 'page' : undefined}>
+        <Icon name={ASK.icon} /><span><strong>{ASK.label}</strong><small>چی بفروشم؟ به کی زنگ بزنم؟</small></span>
+      </Link>
       {kit && featured.length > 0 && (
         <div className="nav-group nav-featured">
           <div className="nav-title"><span aria-hidden>{kit.icon}</span> ویژه {kit.label}</div>
@@ -310,6 +314,7 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
       <header className="appbar">
         <Brand storeName={storeName} />
         <Link href="/sell" className="btn btn-primary appbar-today"><Icon name="cart" size={18} /><span>ثبت فروش</span></Link>
+        <Link href={ASK.href} className="appbar-ask" aria-label={ASK.label}><Icon name={ASK.icon} size={18} /><span>بپرس</span></Link>
         <button type="button" className="appbar-menu" aria-expanded={open} aria-controls="drawer" onClick={() => setOpen(true)}>
           <Icon name="menu" /><span className="sr-only">منو</span>
         </button>

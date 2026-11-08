@@ -6,7 +6,7 @@ import { FLAG_FA } from '@/lib/ml/calendar.mjs';
 import { ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
 
 /**
- * «دستیار پیشخوان» (POST /api/v1/assistant/chat): a question in, a short Persian answer out. The tools read what the app
+ * «از کیمیا بپرس» (POST /api/v1/assistant/chat): a question in, a short Persian answer out. The tools read what the app
  * already computed (today's inbox, the call list, till add-ons, dead stock, reorder points, segments) under the caller's
  * tenant; each runs in its own short transaction, so no database connection waits on the model. Nothing is written or
  * sent. Customers reach the model by first name only (no phone, no code); the rule mode stays on the server and shows

@@ -85,6 +85,8 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
         </div>
       </details>
 
+      <p className="muted" style={{ marginBlock: 4 }}><Link href="/sell/printer">رسیدهای چاپگر</Link> · رسیدهایی که نرم‌افزار فروش شما چاپ کرده، با یک لمس فاکتور می‌شوند.</p>
+
       {bale && (
         <details className="card sell-bale" id="bale">
           <summary className="card-body"><strong>ثبت فروش از بله</strong> <span className="muted">{bale.linked ? '· وصل است' : '· بدون باز کردن اپ'}</span></summary>

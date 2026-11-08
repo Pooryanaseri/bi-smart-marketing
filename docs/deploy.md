@@ -93,7 +93,7 @@
 | `APP_BASE_URL` | آدرس https اپ |
 | `OPT_OUT_SECRET` | رشته تصادفی ۳۲+ نویسه (همان در worker) |
 | `SMS_WEBHOOK_SECRET` | رشته تصادفی ۳۲+ نویسه (اگر پیام می‌فرستید) |
-| `MESSAGING_ENABLED`، `BALE_ENABLED`، `SHOP_WEBHOOKS_ENABLED` | اول `false`؛ بعد از آزمون روشن کنید |
+| `MESSAGING_ENABLED`، `BALE_ENABLED`، `SHOP_WEBHOOKS_ENABLED`، `PRINTER_AGENT_ENABLED` | اول `false`؛ بعد از آزمون روشن کنید |
 
 4. **worker روی Render**
    - Render → New → Blueprint → همین مخزن (`render.yaml`).

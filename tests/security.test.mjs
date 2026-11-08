@@ -104,6 +104,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // 0163: which active member of an active store a linked chat belongs to (ids, role and the store's name only), so the
     // webhook can work as that member under RLS; app_public_actions only, never a tenant
     'bale_member(text)',
+    // 0164: the shop computer's printer agent sends a receipt before any claim: a live agent of an active store and the
+    // SHA-256 of its token; it only stores the receipt as pending (a person records it); app_public_actions only
+    'receive_printed_receipt(uuid,text,text,boolean,timestamp with time zone,text)',
     // the local email login (0115): before any claim exists; app_public_actions only; codes and tokens arrive hashed,
     // and only the HMAC of the right code (≤ 5 tries, 10 minutes) or a live refresh token yields a session
     'local_auth_request_code(text,text,text,text)', 'local_auth_verify_code(text,text,text,integer)',

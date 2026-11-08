@@ -29,7 +29,7 @@ function payOf(t) {
  * The product the words point to: the most of its name's words heard (one of them 3+ letters); among equals, the one
  * with the larger share of its name heard; still equal = ambiguous, so none (the seller picks it by hand).
  */
-function bestProduct(words, products) {
+export function bestProduct(words, products) {
   const scored = [];
   for (const p of products) {
     const name = tokens(p.name).filter((w) => !/^\d+$/.test(w));

@@ -96,7 +96,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <Link href="/assistant" className="home-ask">
         <span aria-hidden style={{ fontSize: 24 }}>💬</span>
-        <span className="ha-q"><strong>از {BRAND.name} بپرس</strong><small>«امروز چی بفروشم؟»، «به کی زنگ بزنم؟»، «چی سفارش بدم؟» — جواب کوتاه از داده خود فروشگاه</small></span>
+        <span className="ha-q"><strong>{BRAND.assistant}</strong><small>{BRAND.assistantLine}: «امروز چی بفروشم؟»، «به کی زنگ بزنم؟»، «چی سفارش بدم؟»</small></span>
         <span className="ha-go">بپرس</span>
       </Link>
       <InstallApp />

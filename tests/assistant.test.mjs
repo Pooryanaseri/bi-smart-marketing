@@ -1,4 +1,4 @@
-// «از کیمیا بپرس»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
+// «کیمیاگر»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanMessage, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';

@@ -1,4 +1,4 @@
-// «از کیمیا بپرس» (was «دستیار پیشخوان»): short, colloquial Persian advice for an owner standing at the counter ("چی بفروشم؟", "به کی زنگ
+// «کیمیاگر» (was «دستیار پیشخوان»): short, colloquial Persian advice for an owner standing at the counter ("چی بفروشم؟", "به کی زنگ
 // بزنم؟"). Pure (tested in tests/assistant.test.mjs): the tools' definitions, the system prompt, the rule-based intent
 // router that answers without a language model (the default, and the fallback when the model is off, unreachable or
 // declines), and the composer of those answers. Every number comes from a tool result; nothing here invents one.
@@ -24,7 +24,7 @@ export const TOOLS = [
   { name: 'customer_segments', description: 'خلاصه گروه‌های مشتری: ویژه، در خطر، ازدست‌رفته، تازه؛ و محلی، گردشگر، عمده‌فروش. برای «مشتری‌هام چطورن؟».' },
 ].map((t) => ({ ...t, parameters: { type: 'object', properties: {}, additionalProperties: false } }));
 
-export const SYSTEM_PROMPT = `تو «کیمیا»، دستیار هوشمند یک مغازه در بازار جنوب ایران هستی و با صاحب مغازه حرف می‌زنی که پشت پیشخوان ایستاده و وقت ندارد.
+export const SYSTEM_PROMPT = `تو «کیمیاگر»، مشاور هوشمند یک مغازه در بازار جنوب ایران هستی و با صاحب مغازه حرف می‌زنی که پشت پیشخوان ایستاده و وقت ندارد.
 - فقط فارسی محاوره‌ای، کوتاه: حداکثر سه جمله یا سه مورد شماره‌دار. بدون مقدمه و تعارف.
 - هر عدد و اسم فقط از نتیجه ابزارها بیاید؛ اگر ابزار چیزی نداد، همین را ساده بگو. حدس نزن و عدد نساز.
 - تخفیف پیشنهاد نکن مگر ابزار آن را با سود خالص مثبت آورده باشد. فوریت یا کمبود ساختگی نگو.

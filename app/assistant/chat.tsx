@@ -67,7 +67,7 @@ export function AssistantChat() {
   }
 
   return (
-    <section className="card assistant" aria-label="گفت‌وگو با کیمیا">
+    <section className="card assistant" aria-label="گفت‌وگو با کیمیاگر">
       <div className="card-body" style={{ display: 'grid', gap: 10 }}>
         <div className="assistant-quick">
           {QUICK.map((q) => <button key={q} type="button" className="btn" disabled={busy} onClick={() => ask(q, { mode: 'text' })}>{q}</button>)}
@@ -86,7 +86,7 @@ export function AssistantChat() {
         <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} /> جواب را بلند بخوان
         </label>
-        <p className="muted" style={{ margin: 0 }}>کیمیا فقط می‌خواند و پیشنهاد می‌دهد؛ چیزی نمی‌فرستد و چیزی را تغییر نمی‌دهد. صدا در مرورگر خودتان به متن تبدیل می‌شود و فقط متن فرستاده می‌شود.</p>
+        <p className="muted" style={{ margin: 0 }}>کیمیاگر فقط می‌خواند و پیشنهاد می‌دهد؛ چیزی نمی‌فرستد و چیزی را تغییر نمی‌دهد. صدا در مرورگر خودتان به متن تبدیل می‌شود و فقط متن فرستاده می‌شود.</p>
       </div>
     </section>
   );

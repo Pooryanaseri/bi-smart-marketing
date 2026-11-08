@@ -54,8 +54,8 @@ const MAIN: NavItem[] = [
   { href: '/customers', label: 'مشتریان', icon: 'users' },
   { href: '/accounting', label: 'حسابداری', icon: 'book' },
 ];
-// «از کیمیا بپرس» (the store's own data in plain answers): always in view, under the main items and in the phone's top bar
-const ASK: NavItem = { href: '/assistant', label: `از ${BRAND.name} بپرس`, icon: 'inquiry' };
+// «کیمیاگر» (BRAND.assistant: the store's own data in plain answers): always in view, under the main items and in the phone's top bar
+const ASK: NavItem = { href: '/assistant', label: BRAND.assistant, icon: 'inquiry' };
 // Everything else, under «گزارش‌ها و ابزارها» (closed until opened, or while one of its pages is open).
 // `advanced`: pages this kind of store rarely needs (the layout's `folded`, from the business profile, 0093);
 // folded away, still one click off
@@ -148,7 +148,7 @@ function Nav({ path, isOwner, folded, industry, isOperator = false }: { path: st
     <nav aria-label="منوی اصلی" className="nav">
       <div className="nav-group">{mine(mainFor(industry)).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
       <Link href={ASK.href} className={`nav-ask${isActive(path, ASK.href) ? ' active' : ''}`} aria-current={isActive(path, ASK.href) ? 'page' : undefined}>
-        <Icon name={ASK.icon} /><span><strong>{ASK.label}</strong><small>چی بفروشم؟ به کی زنگ بزنم؟</small></span>
+        <Icon name={ASK.icon} /><span><strong>{ASK.label}</strong><small>بپرس: چی بفروشم؟ به کی زنگ بزنم؟</small></span>
       </Link>
       {kit && featured.length > 0 && (
         <div className="nav-group nav-featured">

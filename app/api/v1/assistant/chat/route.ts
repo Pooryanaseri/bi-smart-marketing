@@ -6,7 +6,7 @@ import { answer, type ChatTurn } from '@/modules/assistant';
 export const runtime = 'nodejs';   // the database driver (pg over TCP) is not available on the edge runtime
 
 /**
- * POST /api/v1/assistant/chat — «از کیمیا بپرس»: a question ("چی بفروشم؟"، "به کی زنگ بزنم؟") in, a short Persian answer
+ * POST /api/v1/assistant/chat — «کیمیاگر»: a question ("چی بفروشم؟"، "به کی زنگ بزنم؟") in, a short Persian answer
  * out, from what the app already computed. Read-only; nothing is written or sent.
  *
  * Body: { message: string (≤ 500), history?: [{ role: 'user'|'assistant', text }] (last 6 used),

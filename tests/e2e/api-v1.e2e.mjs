@@ -89,7 +89,7 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   const tour = (await call('GET', '/analytics/segments?market=local&limit=5')).json.data;
   assert.ok(Array.isArray(tour.customers) && tour.customers.every((c) => c.market_segment === 'local' && c.evidence));
   assert.equal((await call('GET', '/analytics/segments?market=nomad')).status, 422);
-  // «از کیمیا بپرس»: without a model (the default) the rule mode answers from the same tools; read-only, no key needed
+  // «کیمیاگر»: without a model (the default) the rule mode answers from the same tools; read-only, no key needed
   const chat = await call('POST', '/assistant/chat', { body: { message: 'به کی زنگ بزنم؟', input: { mode: 'voice', transcript_confidence: 0.9 } }, key: null });
   assert.equal(chat.status, 200);
   assert.equal(chat.json.data.mode, 'rules');

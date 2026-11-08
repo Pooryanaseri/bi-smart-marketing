@@ -4,10 +4,10 @@ import type { PoolClient } from 'pg';
 import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
 import { pgDateToIso } from '@/lib/as-of';
 
-/** 'Others' only in history (campaign assignments before migration 0165); every customer now has one of the other seven. */
+/** Five groups (0166). 'Others', 'Regular', 'Dormant' only in history (campaign assignments before 0166). */
 export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned' | 'Regular' | 'Dormant' | 'Others';
 
-export const SEGMENT_ORDER: Segment[] = ['VIP', 'Opportunity', 'New', 'Regular', 'At Risk', 'Dormant', 'Churned'];
+export const SEGMENT_ORDER: Segment[] = ['VIP', 'Opportunity', 'New', 'At Risk', 'Churned'];
 
 export interface RfmRow {
   customerId: string;
@@ -173,7 +173,7 @@ export const SEGMENT_META: Record<Segment, { label: string; action: string; tone
     action: 'نگهداری و تجربه ویژه؛ تخفیف فقط با سود اضافه مثبت.',
     tone: 'primary',
   },
-  Opportunity: { label: 'فرصت رشد', action: 'پیشنهاد مرتبط و فروش مکمل (cross-sell).', tone: 'info' },
+  Opportunity: { label: 'فرصت رشد', action: 'فعال است ولی هنوز پرتکرار و پرخرید نیست: پیشنهاد مرتبط، فروش مکمل و خرید بعدی؛ بدون تخفیف بی‌دلیل.', tone: 'info' },
   New: { label: 'تازه‌وارد', action: 'خوشامد و معرفی دسته‌های محصول.', tone: 'success' },
   'At Risk': {
     label: 'در حال رفتن',
@@ -185,14 +185,14 @@ export const SEGMENT_META: Record<Segment, { label: string; action: string; tone
     action: 'فعال‌سازی مجدد سنجیده؛ تکرار کورکورانه ممنوع.',
     tone: 'danger',
   },
-  // 0165: what used to be «سایر», split by how lately the customer bought
+  // history only: groups before 0166 (campaign assignments keep the group they had)
   Regular: {
-    label: 'خریدار معمولی',
+    label: 'خریدار معمولی (گروه‌بندی قبلی)',
     action: 'اخیراً خریده ولی هنوز پرتکرار یا پرخرید نیست؛ پیشنهاد مرتبط و خرید دوم، بدون تخفیف.',
     tone: 'info',
   },
   Dormant: {
-    label: 'دورمانده',
+    label: 'دورمانده (گروه‌بندی قبلی)',
     action: 'مدتی است نیامده و در هیچ گروه ارزشمندی نیست؛ هزینه زیاد نکنید: حداکثر یک یادآوری بدون تخفیف.',
     tone: 'muted',
   },
@@ -221,19 +221,18 @@ export function explainSegment(
   r: Pick<RfmRow, 'segment' | 'rScore' | 'fScore' | 'mScore' | 'recencyDays' | 'frequency'>,
   fmt: (n: number | null) => string,
 ): string {
-  // plain words for the seller (GR-09): the scores out of 5 are named, never R/F/M
-  const scores = `تازگی خرید ${fmt(r.rScore)} از ۵، دفعات ${fmt(r.fScore)} از ۵، مبلغ ${fmt(r.mScore)} از ۵`;
+  // 0166: the store's own boundaries decide (its kind of store, then its own sales)
   const rule: Record<Segment, string> = {
-    VIP: 'هر سه بالاست: تازه خریده، زیاد می‌خرد و خرید سنگین دارد',
-    Opportunity: 'خرید سنگین و تازه، ولی فقط یک بار؛ جای خرید دوم دارد',
-    'At Risk': 'قبلاً زیاد و خوب می‌خرید ولی مدتی است نیامده',
-    Churned: 'خرید سنگین داشت ولی خیلی وقت است نیامده',
-    New: 'تازه آمده و فقط یک بار خریده',
-    Regular: 'در هیچ گروه بالا نیست ولی اخیراً خریده',
-    Dormant: 'در هیچ گروه بالا نیست و مدتی است نیامده',
+    VIP: 'زیاد و سنگین می‌خرد (به اندازه مشتریان پرتکرار صنف شما و در بالای خرید فروشگاه) و هنوز دیر نکرده',
+    Opportunity: 'فعال است ولی هنوز پرتکرار و پرخرید نیست؛ جای رشد دارد',
+    'At Risk': 'بیشتر از مرز «در خطر» فروشگاه شما گذشته و نیامده',
+    Churned: 'بیشتر از مرز «رفته» فروشگاه شما گذشته و نیامده',
+    New: 'اولین یا دومین خرید را کرده و هنوز دیر نکرده',
+    Regular: 'گروه‌بندی قبلی',
+    Dormant: 'گروه‌بندی قبلی',
     Others: 'با هیچ گروهی جور نبود (گروه‌بندی قدیمی)',
   };
-  return `${rule[r.segment]} (${fmt(r.recencyDays)} روز از آخرین خرید، ${fmt(r.frequency)} خرید در سال؛ ${scores}).`;
+  return `${rule[r.segment]} (${fmt(r.recencyDays)} روز از آخرین خرید، ${fmt(r.frequency)} خرید در دوره تحلیل).`;
 }
 
 /** Find a customer by name, code or phone (the customers page): at most 25, with their latest segment if any. */

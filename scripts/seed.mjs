@@ -93,8 +93,8 @@ const SELLERS = [
     campaigns: [
       {
         key: 'winback', name: 'بازگشت مشتریان در معرض ریزش', objective: 'winback',
-        // the PDF §5 groups leave many customers outside them (0165: Regular / Dormant); a win-back reaches them too
-        audience: { segments: ['At Risk', 'Churned', 'Regular', 'Dormant'] }, channel: 'sms', control_group_pct: 30,
+        // a win-back: customers past the store's at-risk and churned boundaries (0166)
+        audience: { segments: ['At Risk', 'Churned'] }, channel: 'sms', control_group_pct: 30,
         attribution_window_days: 21, incentive_type: 'none', incentive_discount_pct: 0, expected_uplift_pct: 0,
         message: 'سلام، مدتی است از شما خبری نداریم. مجموعه پاییزه نگارین رسیده است؛ هر وقت فرصت داشتید خوشحال می‌شویم سری بزنید.',
         // synthetic post-campaign behaviour used ONLY to give the measurement something real to measure

@@ -25,6 +25,16 @@ const generousUplift = async () => {
   await db.query('UPDATE public.messaging_settings SET unproven_discount_uplift_pp = 10, unproven_uplift_cap_pp = 10 WHERE seller_id = $1', [A]);
   await db.query('SET LOCAL ROLE authenticated');
 };
+// the VIP group follows the store's own boundaries (0166) and can be small with few SMS consents: give all but one of
+// the current VIPs with a phone a recorded opt-in (with its evidence), so some get the message whatever the random
+// control draw is, and one VIP is still left without the message (to get it at the till)
+const consentAllButOneVip = async () => {
+  await db.query(`SELECT count(public.record_consent_opt_in(id, 'فرم رضایت امضاشده در فروشگاه'))
+    FROM (SELECT cu.id FROM public.customer_metrics_daily m JOIN public.customers cu ON cu.id = m.customer_id
+          WHERE m.segment = 'VIP' AND m.as_of = (SELECT max(as_of) FROM public.customer_metrics_daily)
+            AND NOT cu.consent_sms AND cu.phone IS NOT NULL AND cu.erased_at IS NULL AND NOT cu.archived_for_marketing
+          ORDER BY cu.code OFFSET 1) v`);
+};
 
 test('only the owner sets it; the amount is checked', async () => {
   await asClaims(db, tenant(A), () => expectSqlError(db, 'SELECT public.vip_offer_create(5, NULL, 7, $1)', [MSG], '42501'));
@@ -49,7 +59,19 @@ test('a discount that does not pay for itself is not offered, with the break-eve
 test('approved by the owner: every eligible VIP gets it at the till, consent or not; the control group does not', async () => {
   await asClaims(db, ownerOf(A), async () => {
     await generousUplift();
-    const r = (await q1('SELECT public.vip_offer_create(1, NULL, 7, $1) AS r', [MSG])).r;
+    await consentAllButOneVip();
+    // the control group is a random draw per campaign: on a small store every VIP of one kind can land in it, so
+    // draw again (a new campaign, the earlier one undone) until both a messaged VIP and an unmessaged one are outside it
+    let r;
+    for (let i = 0; i < 25; i += 1) {
+      await db.query('SAVEPOINT vip_draw');
+      r = (await q1('SELECT public.vip_offer_create(1, NULL, 7, $1) AS r', [MSG])).r;
+      const both = r.accepted !== false && (await q1(`SELECT bool_or(a.group_name = 'treatment') AND bool_or(a.group_name = 'excluded'
+          AND a.exclusion_reason IN ('no_consent', 'no_phone') AND a.bucket >= c.control_group_pct) AS ok
+        FROM public.campaign_assignments a JOIN public.campaigns c ON c.id = a.campaign_id WHERE a.campaign_id = $1`, [r.campaign_id])).ok;
+      if (both) break;
+      await db.query('ROLLBACK TO SAVEPOINT vip_draw');
+    }
     assert.notEqual(r.accepted, false, JSON.stringify(r));
     assert.equal(r.status, 'pending_approval');
     assert.ok(Number(r.quote.expected_delta_net_profit) > 0);

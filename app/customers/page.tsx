@@ -24,6 +24,11 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const data = await withTenant(claims, async (db) => ({
     rfmResult: await getCustomerOverview(db, asOf, activeSegment),
     hits: q ? await searchCustomers(db, q) : null,
+    // 0166: the store's own boundaries decide the groups (from its kind of store, then its own sales)
+    bounds: (await db.query<{ at_risk: number; churned: number; f_high: number; new_max: number; top: number }>(`SELECT
+        coalesce(a.r_at_risk_days, 90) AS at_risk, coalesce(a.r_churned_days, 180) AS churned, coalesce(a.f_high, 4) AS f_high,
+        coalesce(a.new_max_orders, 2) AS new_max, round((1 - coalesce(a.m_high_percentile, 0.75)) * 100)::int AS top
+      FROM (SELECT 1) one LEFT JOIN public.analytics_settings a ON true`)).rows[0],
   }));
   const segs = data.rfmResult.segments;
   const maxSeg = Math.max(1, ...segs.map((s) => s.customers));
@@ -85,6 +90,11 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             })}
             <p className="muted" style={{ margin: 0 }}>
               {activeSegment ? SEGMENT_META[activeSegment].action : 'روی هر گروه بزنید تا مشتریانش و دلیل قرارگیری‌شان را ببینید.'}
+            </p>
+            <p className="muted" style={{ margin: 0 }} data-no-clamp>
+              مرزهای فروشگاه شما: «در حال رفتن» بعد از {faInt(data.bounds.at_risk)} روز بی‌خریدی، «رفته» بعد از {faInt(data.bounds.churned)} روز؛
+              «مشتری ویژه» از {faInt(data.bounds.f_high)} خرید و جزو {faInt(data.bounds.top)}٪ بالای خرید؛ «تازه‌وارد» تا {faInt(data.bounds.new_max)} خرید.
+              {' '}از نوع کسب‌وکار شما آمده و با فروش خودتان دقیق‌تر می‌شود (<Link href="/settings#profile-h">تنظیمات</Link>).
             </p>
           </div></div>
         </div>

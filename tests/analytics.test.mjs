@@ -88,12 +88,11 @@ test('inventory: every flag is reproducible from its own evidence', () => {
 });
 
 test('RFM (PDF §5): archetypes land where the prompt\'s rules put them', () => {
-  // Under the PDF rules a customer matching no rule is Regular (bought lately) or Dormant (not for a while) — 0165.
-  const O = ['Regular', 'Dormant'];
+  // 0166: every customer in one of the five groups, on the store's day boundaries
   const allowed = {
-    vip: ['VIP'], big_first: ['Opportunity', 'New'], at_risk: ['At Risk', ...O],
-    churned: ['Churned', 'At Risk', ...O], oneoff_old: [...O, 'Churned'], new: ['New', ...O],
-    opportunity: ['VIP', 'At Risk', ...O],
+    vip: ['VIP', 'Opportunity'], big_first: ['Opportunity', 'New', 'VIP'], at_risk: ['At Risk', 'Churned', 'Opportunity'],
+    churned: ['Churned', 'At Risk'], oneoff_old: ['Churned', 'At Risk'], new: ['New', 'Opportunity'],
+    opportunity: ['Opportunity', 'VIP', 'At Risk', 'New'],
   };
   for (const key of Object.keys(SELLERS)) {
     for (const row of rfm[key]) {
@@ -149,12 +148,12 @@ test('RFM (PDF §5): scores and segment are reproducible from the rows alone', (
       const f = 1 + t.f_score_breaks.filter((b) => r.frequency >= b).length;
       assert.deepEqual([r.r_score, r.f_score, r.m_score], [score(prR), f, score(prM)], r.customer_code);
       const [R, F, M] = [r.r_score, r.f_score, r.m_score];
-      const seg = R >= 4 && F >= 4 && M >= 4 ? 'VIP'
-        : M === 5 && R >= 4 && F === 1 ? 'Opportunity'
-        : M >= 3 && F >= 3 && R >= 2 && R <= 3 ? 'At Risk'
-        : M >= 4 && R === 1 ? 'Churned'
-        : R === 5 && F === 1 ? 'New'
-        : R >= 3 ? 'Regular' : 'Dormant';
+      // 0166: the store's own boundaries, first match wins; every customer in one of the five groups
+      const seg = r.recency_days >= t.r_churned_days ? 'Churned'
+        : r.recency_days >= t.r_at_risk_days ? 'At Risk'
+        : r.frequency >= t.f_high && Number(r.monetary) >= Number(t.m_high_threshold) ? 'VIP'
+        : r.lifetime_orders <= t.new_max_orders ? 'New'
+        : 'Opportunity';
       assert.equal(r.segment, seg, r.customer_code);
       assert.equal(r.evidence.segment.name, r.segment);
       assert.ok(r.evidence.segment.rule.startsWith(`R=${R} F=${F} M=${M}`));

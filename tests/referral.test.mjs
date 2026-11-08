@@ -83,7 +83,7 @@ test('the invite text carries no claim, and each recipient gets their own code w
     await asRole(db, 'none', () => db.query(
       "UPDATE public.customers SET referral_code = 'RT' || upper(substr(md5(id::text), 1, 6)) WHERE seller_id = $1 AND referral_code IS NULL AND erased_at IS NULL", [A]));
     const cid = (await q1(`INSERT INTO public.campaigns (name, objective, audience, message, channel, control_group_pct, attribution_window_days)
-      VALUES ('کد آزمون', 'retention', '{"segments":["At Risk","Churned","VIP","Regular","Dormant","New","Opportunity"]}', $1, 'sms', 5, 7) RETURNING id`,
+      VALUES ('کد آزمون', 'retention', '{"segments":["At Risk","Churned","VIP","New","Opportunity"]}', $1, 'sms', 5, 7) RETURNING id`,
       [msg.replace('{referral_code}', '{referral_code}')])).id;
     assert.ok((await asWorker(() => r("SELECT app.submit_campaign_at($1, $2::date) AS r", [cid, today()]))).accepted);
     await asRole(db, 'none', () => db.query("UPDATE public.campaigns SET status = 'approved' WHERE id = $1 AND status = 'pending_approval'", [cid]));

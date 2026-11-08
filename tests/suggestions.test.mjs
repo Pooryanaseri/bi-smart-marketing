@@ -63,8 +63,8 @@ test('each segment maps to the prompt\'s action and tone; every row carries its 
     }
     // VIP: service, never a discount (GR-06)
     assert.ok(rows.filter((s) => s.suggestion_type === 'vip_care').every((s) => s.recommended_incentive === 'none'));
-    // the customers outside the PDF groups (Regular / Dormant, 0165) get nothing but the second-purchase nudge
-    assert.ok(!rows.some((s) => s.customer_id && s.suggestion_type !== 'second_purchase' && ['Regular', 'Dormant'].includes(segOf.get(s.customer_id)?.segment)));
+    // every customer is in one of the five groups (0166): none outside them
+    assert.ok(![...segOf.values()].some((x) => !['VIP', 'Opportunity', 'New', 'At Risk', 'Churned'].includes(x.segment)));
   }, 'app_worker');
 });
 

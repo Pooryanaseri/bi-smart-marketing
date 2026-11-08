@@ -63,8 +63,8 @@ test('each segment maps to the prompt\'s action and tone; every row carries its 
     }
     // VIP: service, never a discount (GR-06)
     assert.ok(rows.filter((s) => s.suggestion_type === 'vip_care').every((s) => s.recommended_incentive === 'none'));
-    // Others get nothing
-    assert.ok(!rows.some((s) => s.customer_id && s.suggestion_type !== 'second_purchase' && segOf.get(s.customer_id)?.segment === 'Others'));
+    // the customers outside the PDF groups (Regular / Dormant, 0165) get nothing but the second-purchase nudge
+    assert.ok(!rows.some((s) => s.customer_id && s.suggestion_type !== 'second_purchase' && ['Regular', 'Dormant'].includes(segOf.get(s.customer_id)?.segment)));
   }, 'app_worker');
 });
 

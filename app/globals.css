@@ -972,3 +972,7 @@ input[type='checkbox'], input[type='radio'] { inline-size: 20px; block-size: 20p
 .counter-card li::before { content: '✓ '; color: var(--primary); font-weight: 700; }
 .counter-note { font-size: 13px; color: var(--text-2); }
 @media print { .counter-print .counter-card { border-color: #000; } .counter-print .notice { display: none; } }
+
+/* «دورمانده» (0165): a quiet grey, neither a warning nor good news */
+.seg-fill.muted { background: var(--border-strong); }
+.badge.muted { background: var(--surface-muted); color: var(--text-2); border: 1px solid var(--border); }

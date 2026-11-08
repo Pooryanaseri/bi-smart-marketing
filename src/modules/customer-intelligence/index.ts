@@ -4,9 +4,10 @@ import type { PoolClient } from 'pg';
 import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
 import { pgDateToIso } from '@/lib/as-of';
 
-export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned' | 'Others';
+/** 'Others' only in history (campaign assignments before migration 0165); every customer now has one of the other seven. */
+export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned' | 'Regular' | 'Dormant' | 'Others';
 
-export const SEGMENT_ORDER: Segment[] = ['VIP', 'Opportunity', 'New', 'At Risk', 'Churned', 'Others'];
+export const SEGMENT_ORDER: Segment[] = ['VIP', 'Opportunity', 'New', 'Regular', 'At Risk', 'Dormant', 'Churned'];
 
 export interface RfmRow {
   customerId: string;
@@ -184,9 +185,20 @@ export const SEGMENT_META: Record<Segment, { label: string; action: string; tone
     action: 'فعال‌سازی مجدد سنجیده؛ تکرار کورکورانه ممنوع.',
     tone: 'danger',
   },
+  // 0165: what used to be «سایر», split by how lately the customer bought
+  Regular: {
+    label: 'خریدار معمولی',
+    action: 'اخیراً خریده ولی هنوز پرتکرار یا پرخرید نیست؛ پیشنهاد مرتبط و خرید دوم، بدون تخفیف.',
+    tone: 'info',
+  },
+  Dormant: {
+    label: 'دورمانده',
+    action: 'مدتی است نیامده و در هیچ گروه ارزشمندی نیست؛ هزینه زیاد نکنید: حداکثر یک یادآوری بدون تخفیف.',
+    tone: 'muted',
+  },
   Others: {
-    label: 'سایر',
-    action: 'با هیچ قاعده گروه‌بندی جور نیست؛ پایش بدون اقدام خاص.',
+    label: 'سایر (گروه‌بندی قدیمی)',
+    action: 'گروه پیش از تغییر گروه‌بندی؛ امروز این مشتری «خریدار معمولی» یا «دورمانده» است.',
     tone: 'info',
   },
 };
@@ -217,7 +229,9 @@ export function explainSegment(
     'At Risk': 'قبلاً زیاد و خوب می‌خرید ولی مدتی است نیامده',
     Churned: 'خرید سنگین داشت ولی خیلی وقت است نیامده',
     New: 'تازه آمده و فقط یک بار خریده',
-    Others: 'با هیچ گروهی جور نیست',
+    Regular: 'در هیچ گروه بالا نیست ولی اخیراً خریده',
+    Dormant: 'در هیچ گروه بالا نیست و مدتی است نیامده',
+    Others: 'با هیچ گروهی جور نبود (گروه‌بندی قدیمی)',
   };
   return `${rule[r.segment]} (${fmt(r.recencyDays)} روز از آخرین خرید، ${fmt(r.frequency)} خرید در سال؛ ${scores}).`;
 }

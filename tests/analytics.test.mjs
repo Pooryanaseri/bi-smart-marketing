@@ -88,11 +88,12 @@ test('inventory: every flag is reproducible from its own evidence', () => {
 });
 
 test('RFM (PDF §5): archetypes land where the prompt\'s rules put them', () => {
-  // Under the PDF rules a customer matching no rule is "Others".
+  // Under the PDF rules a customer matching no rule is Regular (bought lately) or Dormant (not for a while) — 0165.
+  const O = ['Regular', 'Dormant'];
   const allowed = {
-    vip: ['VIP'], big_first: ['Opportunity', 'New'], at_risk: ['At Risk', 'Others'],
-    churned: ['Churned', 'At Risk', 'Others'], oneoff_old: ['Others', 'Churned'], new: ['New', 'Others'],
-    opportunity: ['VIP', 'At Risk', 'Others'],
+    vip: ['VIP'], big_first: ['Opportunity', 'New'], at_risk: ['At Risk', ...O],
+    churned: ['Churned', 'At Risk', ...O], oneoff_old: [...O, 'Churned'], new: ['New', ...O],
+    opportunity: ['VIP', 'At Risk', ...O],
   };
   for (const key of Object.keys(SELLERS)) {
     for (const row of rfm[key]) {
@@ -153,7 +154,7 @@ test('RFM (PDF §5): scores and segment are reproducible from the rows alone', (
         : M >= 3 && F >= 3 && R >= 2 && R <= 3 ? 'At Risk'
         : M >= 4 && R === 1 ? 'Churned'
         : R === 5 && F === 1 ? 'New'
-        : 'Others';
+        : R >= 3 ? 'Regular' : 'Dormant';
       assert.equal(r.segment, seg, r.customer_code);
       assert.equal(r.evidence.segment.name, r.segment);
       assert.ok(r.evidence.segment.rule.startsWith(`R=${R} F=${F} M=${M}`));

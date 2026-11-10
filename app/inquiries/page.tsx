@@ -12,6 +12,7 @@ import {
 import { inquiryAction, inquiryConsentAction, inquiryOfferAction, inquiryUpdateAction, storefrontAction } from '../actions';
 import { getStorefront } from '@/modules/storefront';
 import { ShareButtons } from '../i/[code]/share-buttons';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -226,7 +227,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
 
       <Details id="rep-h" title="تبدیل به مشتری" extra={<><nav className="seg-control" aria-label="بازه">
             {DAYS.map((d) => (
-              <Link key={d} href={`/inquiries?days=${d}#rep-h`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
+              <FilterLink key={d} href={`/inquiries?days=${d}#rep-h`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</FilterLink>
             ))}
           </nav></>}>
         <div className="card"><div className="card-body">

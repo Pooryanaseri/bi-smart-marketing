@@ -8,6 +8,7 @@ import {
   ERASE_NOTICE, explainSegment, getCustomerOverview, searchCustomers, SEGMENT_META, SEGMENT_ORDER,
 } from '@/modules/customer-intelligence';
 import { eraseCustomerAction } from '../actions';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <form method="get" className="inline-form" style={{ marginBlockEnd: 16 }} role="search">
         <input name="q" defaultValue={q ?? ''} placeholder="نام، کد یا شماره همراه" aria-label="جست‌وجوی مشتری" style={{ inlineSize: 260, flex: 'none' }} />
         <button type="submit" className="btn">جست‌وجو</button>
-        {q && <Link href="/customers" className="muted">پاک کردن</Link>}
+        {q && <FilterLink href="/customers" className="muted">پاک کردن</FilterLink>}
       </form>
       {data.hits && (
         <section className="section" aria-labelledby="hits-h">
@@ -70,13 +71,13 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         <div>
           <div className="section-head">
             <h2>گروه‌های مشتری</h2>
-            {activeSegment && <Link href="/customers" className="muted">نمایش همه</Link>}
+            {activeSegment && <FilterLink href="/customers" className="muted">نمایش همه</FilterLink>}
           </div>
           <div className="card"><div className="card-body seg-bars">
             {segs.map((s) => {
               const meta = SEGMENT_META[s.segment];
               return (
-                <Link
+                <FilterLink
                   key={s.segment}
                   href={`/customers?segment=${encodeURIComponent(s.segment)}`}
                   className={`seg-row${activeSegment === s.segment ? ' active' : ''}`}
@@ -85,7 +86,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                   <span>{meta.label}</span>
                   <span className="seg-track"><span className={`seg-fill ${meta.tone}`} style={{ inlineSize: `${(s.customers / maxSeg) * 100}%`, display: 'block' }} /></span>
                   <span className="seg-count">{faInt(s.customers)} نفر</span>
-                </Link>
+                </FilterLink>
               );
             })}
             <p className="muted" style={{ margin: 0 }}>
@@ -168,7 +169,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             )}
           </div>
           {more > 0 && (
-            <p><Link href={`/customers?all=1${activeSegment ? `&segment=${encodeURIComponent(activeSegment)}` : ''}`}>نمایش {faInt(more)} مشتری دیگر</Link></p>
+            <p><FilterLink href={`/customers?all=1${activeSegment ? `&segment=${encodeURIComponent(activeSegment)}` : ''}`}>نمایش {faInt(more)} مشتری دیگر</FilterLink></p>
           )}
         </div>
       </div>

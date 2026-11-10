@@ -24,6 +24,7 @@ import { PlainSummary } from '../plain-summary';
 import { explainSales } from '@/lib/explain.mjs';
 import { getJourney, getOpenSuggestions, getOutcomeSummary, getSuggestionSummary } from '@/modules/suggestions';
 import { SuggestionsSection } from '../suggestions-section';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -145,7 +146,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
               </table>
               {invParam !== 'all' && inventoryRows.length > INV_FIRST && (
                 <p className="muted" style={{ margin: 12 }}>
-                  {faInt(INV_FIRST)} کالای فوری‌تر نشان داده شد. <Link href="/report?inv=all#sec-1">نمایش همه {faInt(inventoryRows.length)} کالا</Link>
+                  {faInt(INV_FIRST)} کالای فوری‌تر نشان داده شد. <FilterLink href="/report?inv=all#sec-1">نمایش همه {faInt(inventoryRows.length)} کالا</FilterLink>
                 </p>
               )}
             </div>

@@ -9,6 +9,7 @@ import { getBatchIssues, getDataFreshness, getDataQuality, getRecentBatches, ISS
 import { ImportWizard } from './wizard';
 import { SalesFileWizard } from './sales-wizard';
 import { BooksFileWizard } from './books-wizard';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -156,7 +157,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
                     <td className="num">{faInt(b.summary?.rows ?? 0)}</td>
                     <td className="num">{faInt(b.summary?.rejected ?? 0)}</td>
                     <td className="num">{faInt(b.summary?.warnings ?? 0)}</td>
-                    <td><Link href={`/import?batch=${b.id}`}>جزئیات</Link></td>
+                    <td><FilterLink href={`/import?batch=${b.id}`}>جزئیات</FilterLink></td>
                   </tr>
                 ))}
               </tbody>

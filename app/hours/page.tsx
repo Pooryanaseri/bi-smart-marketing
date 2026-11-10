@@ -7,6 +7,7 @@ import { toman } from '@/lib/explain.mjs';
 import { faDec, faInt } from '@/lib/format';
 import { pct } from '@/lib/goal.mjs';
 import { DAYS_FA, heatmap, type HeatCell } from '@/lib/heatmap.mjs';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +36,7 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
         </div>
       </header>
       <nav className="goal-tabs" aria-label="بازه">
-        {PERIODS.map((d) => <Link key={d} href={`/hours?d=${d}`} className="btn" aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>)}
+        {PERIODS.map((d) => <FilterLink key={d} href={`/hours?d=${d}`} className="btn" aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</FilterLink>)}
       </nav>
 
       {h.hours.length === 0 ? <p className="muted">در این بازه فروشی ثبت نشده است.</p> : (

@@ -15,6 +15,7 @@ import { whyWeek, money as wMoney, type WeekDrivers } from '@/lib/whyweek.mjs';
 import { WHATIF_LEVERS, whatIf, type WhatIfBase, type WhatIfKey, type WhatIfTerm } from '@/lib/whatif.mjs';
 import { profitGoalAction } from '../actions';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,9 +80,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       </header>
       <nav className="goal-tabs" aria-label="دوره هدف">
         {plan.map((x) => (
-          <Link key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>
+          <FilterLink key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>
             {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.goal ? ` · ${pct(x.achieved_pct)}` : ''}
-          </Link>
+          </FilterLink>
         ))}
       </nav>
       <details className="card" style={{ marginBlockEnd: 16 }}>
@@ -91,7 +92,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4 }}>
             {facts.horizons.map((x) => (
               <li key={x.months}>
-                <Link href={`/goal?h=${x.months}`}>{HORIZON_FA[x.months]}</Link>{' '}
+                <FilterLink href={`/goal?h=${x.months}`}>{HORIZON_FA[x.months]}</FilterLink>{' '}
                 <span className={`badge ${LEVEL[x.level][0]}`}>{LEVEL[x.level][1]}</span>{' '}
                 <span className="muted">{x.evidence}.</span>
               </li>
@@ -144,7 +145,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
 
       <nav className="goal-tabs goal-subtabs" aria-label="بخش‌های هدف">
         {TABS.map(([k, label]) => (
-          <Link key={k} href={`/goal?h=${h}&tab=${k}`} className="btn" aria-current={k === tab ? 'page' : undefined}>{label}</Link>
+          <FilterLink key={k} href={`/goal?h=${h}&tab=${k}`} className="btn" aria-current={k === tab ? 'page' : undefined}>{label}</FilterLink>
         ))}
       </nav>
 

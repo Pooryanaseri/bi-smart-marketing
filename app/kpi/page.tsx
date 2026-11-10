@@ -7,6 +7,7 @@ import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { Details, Finding, Findings } from '../finding';
 import { getFeedbackSummary, getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, LOWER_IS_BETTER, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
 import { judge, type Tone } from '@/lib/explain.mjs';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,9 +114,9 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="topbar-actions">
           <nav className="seg-control" aria-label="بازه">
             {PERIODS.map((p) => (
-              <Link key={p} href={`/kpi?days=${p}`} className={`btn${p === days ? ' btn-primary' : ''}`} aria-current={p === days ? 'page' : undefined}>
+              <FilterLink key={p} href={`/kpi?days=${p}`} className={`btn${p === days ? ' btn-primary' : ''}`} aria-current={p === days ? 'page' : undefined}>
                 {faInt(p)} روز
-              </Link>
+              </FilterLink>
             ))}
           </nav>
           <Link href="/acquisition" className="btn">جذب مشتری</Link>

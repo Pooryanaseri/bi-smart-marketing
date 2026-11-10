@@ -22,6 +22,7 @@ import { Findings } from '../finding';
 import { insightCards } from '../insight-findings';
 import { getOpenInsights } from '@/modules/insights';
 import { AmountField, ConfirmSubmit, ExpenseForm, JalaliDateField, RecurringForm, TransferForm } from './inputs';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,7 +121,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
 
       <nav className="acc-tabs" aria-label="بخش‌های حسابداری">
         {TABS.filter(([t]) => owner || !OWNER_TABS.has(t)).map(([t, label]) => (
-          <Link key={t} href={`/accounting?tab=${t}`} className={`btn${t === tab ? ' btn-primary' : ''}`} aria-current={t === tab ? 'page' : undefined}>{label}</Link>
+          <FilterLink key={t} href={`/accounting?tab=${t}`} className={`btn${t === tab ? ' btn-primary' : ''}`} aria-current={t === tab ? 'page' : undefined}>{label}</FilterLink>
         ))}
       </nav>
 
@@ -401,7 +402,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
                   <td>{p.name}{p.phone && <span className="muted" dir="ltr"> {p.phone}</span>}</td>
                   <td>{p.party === 'customer' ? (p.balance > 0 ? 'طلب از مشتری' : 'بستانکار (به مشتری بدهکاریم)') : (p.balance > 0 ? 'بدهی به تأمین‌کننده' : 'طلب از تأمین‌کننده')}</td>
                   <td className="num">{faInt(Math.abs(p.balance))}</td><td>{faDate(p.last_entry)}</td>
-                  <td><Link href={`/accounting?tab=reports&from=${jalaliText(from)}&to=${jalaliText(to)}&ledger=${p.party}:${p.party_id}`}>صورت‌حساب</Link></td>
+                  <td><FilterLink href={`/accounting?tab=reports&from=${jalaliText(from)}&to=${jalaliText(to)}&ledger=${p.party}:${p.party_id}`}>صورت‌حساب</FilterLink></td>
                 </tr>
               ))}
             </tbody>

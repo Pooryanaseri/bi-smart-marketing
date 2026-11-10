@@ -7,6 +7,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { CHANNEL_FA, CHANNELS, getAcquisitionReport, listSpend, recentJalaliMonths } from '@/modules/acquisition';
 import { acquisitionSpendAction, deleteAcquisitionSpendAction } from '../actions';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +57,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
         <div className="topbar-actions">
           <nav className="seg-control" aria-label="بازه">
             {DAYS.map((d) => (
-              <Link key={d} href={`/acquisition?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
+              <FilterLink key={d} href={`/acquisition?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</FilterLink>
             ))}
           </nav>
           <Link href="/kpi" className="btn">عددهای مهم</Link>

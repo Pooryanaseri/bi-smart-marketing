@@ -10,6 +10,7 @@ import { TYPE_LABEL } from '@/modules/suggestions';
 import { getOpenInsights } from '@/modules/insights';
 import { Details, Finding, Findings } from '../finding';
 import { insightCards } from '../insight-findings';
+import { FilterLink } from '../filter-link';
 import {
   DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getScoreboard, getUplift, SCORE_VERDICT_FA, stratumFa, VERDICT_FA,
 } from '@/modules/uplift';
@@ -145,7 +146,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
 
       <Details id="by-h" title="برای چه کسی کار کرد؟" extra={<><nav className="seg-control" aria-label="تفکیک">
             {DIMENSIONS.filter((x) => x !== 'overall').map((x) => (
-              <Link key={x} href={`/uplift?by=${x}`} className={`btn${x === dim ? ' btn-primary' : ''}`} aria-current={x === dim ? 'page' : undefined}>{DIMENSION_FA[x]}</Link>
+              <FilterLink key={x} href={`/uplift?by=${x}`} className={`btn${x === dim ? ' btn-primary' : ''}`} aria-current={x === dim ? 'page' : undefined}>{DIMENSION_FA[x]}</FilterLink>
             ))}
           </nav></>}>
         {d.rows.length === 0 ? <p className="notice">داده‌ای برای این تفکیک نیست.</p> : (

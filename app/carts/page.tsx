@@ -4,6 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +36,7 @@ export default async function CartsPage({ searchParams }: { searchParams: Promis
         <div className="topbar-actions">
           <nav className="seg-control" aria-label="بازه">
             {DAYS.map((d) => (
-              <Link key={d} href={`/carts?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
+              <FilterLink key={d} href={`/carts?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</FilterLink>
             ))}
           </nav>
           <Link href="/settings" className="btn">اتصال فروشگاه</Link>

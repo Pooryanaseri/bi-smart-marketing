@@ -7,6 +7,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { CHANNEL_FA, isChannel } from '@/modules/acquisition';
 import { getReturnRates, REASON_FA, REASON_HINT, REASONS, topReason, type Dimension, type RateRow } from '@/modules/returns';
+import { FilterLink } from '../filter-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,7 +86,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
         <div className="topbar-actions">
           <nav className="seg-control" aria-label="بازه">
             {DAYS.map((d) => (
-              <Link key={d} href={`/returns?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</Link>
+              <FilterLink key={d} href={`/returns?days=${d}`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</FilterLink>
             ))}
           </nav>
           <Link href="/kpi" className="btn">عددهای مهم</Link>

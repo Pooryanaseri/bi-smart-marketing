@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { faInt } from '@/lib/format';
 import { SEGMENT_META, SEGMENT_ORDER, type GroupBounds, type GroupsPreview } from '@/modules/customer-intelligence';
 import { customerGroupsAction } from '../../actions';
+import { FilterLink } from '../../filter-link';
 
 /**
  * «گروه‌بندی مشتری‌های شما» (0167): the owner sets the groups' boundaries in plain words, sees how many customers each
@@ -36,7 +37,7 @@ export function GroupsForm({ bounds, preview, owner, saved, error, measured = nu
           <p className="notice" style={{ margin: 0 }} data-no-clamp>
             از فروش خودتان: {faInt(measured.gaps)} بار خرید دوباره از {faInt(measured.customers)} مشتری نشان می‌دهد ۸۰٪ مشتری‌ها تا {faInt(measured.p80)} روز
             و ۹۵٪ تا {faInt(measured.p95)} روز دوباره خریده‌اند؛ پس پیشنهاد: «در حال رفتن» بعد از {faInt(measured.at_risk)} روز و «رفته» بعد از {faInt(measured.churned)} روز.{' '}
-            <Link href={`/customers/groups?pv=1&ar=${measured.at_risk}&ch=${measured.churned}&fh=${bounds.fHigh}&nm=${bounds.newMax}&tp=${bounds.topPct}`}>ببین با این عددها چه می‌شود</Link>
+            <FilterLink href={`/customers/groups?pv=1&ar=${measured.at_risk}&ch=${measured.churned}&fh=${bounds.fHigh}&nm=${bounds.newMax}&tp=${bounds.topPct}`}>ببین با این عددها چه می‌شود</FilterLink>
           </p>
         )}
         <form method="get" action="/customers/groups" style={{ display: 'grid', gap: 12 }}>
@@ -52,7 +53,7 @@ export function GroupsForm({ bounds, preview, owner, saved, error, measured = nu
             <div className="inline-form">
               <button type="submit" className="btn">ببین چه می‌شود</button>
               <button type="submit" formAction={customerGroupsAction} className="btn btn-primary">ذخیره</button>
-              {preview && <Link href="/customers/groups" className="muted">برگشت به مقدار فعلی</Link>}
+              {preview && <FilterLink href="/customers/groups" className="muted">برگشت به مقدار فعلی</FilterLink>}
             </div>
           ) : <p className="muted" style={{ margin: 0 }}>مرز گروه‌ها را مالک فروشگاه تعیین می‌کند.</p>}
         </form>

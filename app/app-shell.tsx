@@ -270,8 +270,8 @@ function labelStackTables() {
   }
 }
 
-export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, notice, children }: {
-  storeName: string; isOwner: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; notice?: ReactNode; children: ReactNode;
+export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
+  storeName: string; isOwner: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
@@ -329,6 +329,12 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
       </div>
       <div className="app-main">
         {notice}
+        {workerStopped != null && path !== '/status' && (
+          <p className="notice danger-notice" role="alert">
+            کارهای خودکار {workerStopped >= 120 ? `${faNum(Math.floor(workerStopped / 60))} ساعت` : `${faNum(workerStopped)} دقیقه`} است متوقف‌اند:
+            تحلیل شبانه، ارسال پیام‌ها و هشدارها انجام نمی‌شوند. <Link href="/status">وضعیت سامانه و راه حل</Link>
+          </p>
+        )}
         {(billing || setup) && (
           <div className="shell-top">
             {billing && <BillingBanner b={billing} isOwner={isOwner} />}

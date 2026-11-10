@@ -52,3 +52,59 @@ test('claim: critical problems once per day each, a failed SMS is retried, silen
     assert.ok(Number((await q1("SELECT count(*) AS n FROM public.owner_notifications WHERE kind = 'alert'")).n) >= 1);
   });
 });
+
+// 0172: an owner who linked only Bale is alerted too, in Bale first; SMS when Bale fails or is not linked
+test('Bale-only owner: claimed with the chat; sent to Bale first, SMS when Bale fails', async () => {
+  const { alertOwner } = await import('../scripts/jobs/health-check.mjs');
+  const at = '2026-10-23T06:30:00Z';   // 10:00 in Tehran
+  const sent = [];
+  const fake = (name, ok) => ({ name, send: async (m) => { sent.push([name, m.chatId ?? m.to]); return ok ? { ok: true, providerMessageId: 'x' } : { ok: false, error: 'down' }; } });
+  await db.query('BEGIN');
+  try {
+    await db.query(`UPDATE public.messaging_settings SET owner_notify_enabled = true, owner_notify_phone = NULL, owner_bale_chat_id = '123456789' WHERE seller_id = $1`, [A]);
+    await db.query(`INSERT INTO public.job_runs (seller_id, job_type, idempotency_key, status, started_at) VALUES ($1, 'market_basket', $2, 'failed', $3::timestamptz - interval '1 hour')`,
+      [A, `t-${randomUUID()}`, at]);
+    await db.query('SAVEPOINT a');
+    // the job's own transactions (BEGIN/COMMIT inside alertOwner) become savepoint-less statements here: run them on this client
+    const tx = { query: (sql, p) => (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql) ? db.query(sql === 'BEGIN' ? 'SAVEPOINT j' : sql === 'COMMIT' ? 'RELEASE SAVEPOINT j' : 'ROLLBACK TO SAVEPOINT j') : db.query(sql, p)) };
+    const r = await alertOwner(tx, A, at, { provider: fake('sms', true), baseUrl: 'https://shop.example.ir', bale: fake('bale', true) });
+    assert.equal(r.sent, true);
+    assert.equal(r.via, 'bale');
+    assert.deepEqual(sent, [['bale', '123456789']], 'Bale only: no phone, no SMS');
+    await db.query('RESET ROLE');   // the job's SET LOCAL ROLE app_worker outlives its savepoint
+    const row = (await db.query(`SELECT status, provider FROM public.owner_notifications WHERE seller_id = $1 AND kind = 'alert' AND day = '2026-10-23'`, [A])).rows;
+    assert.ok(row.length >= 1 && row.every((x) => x.status === 'sent' && x.provider === 'bale'), JSON.stringify(row));
+    // with a phone as well and Bale down: SMS takes over (a later problem the same day)
+    await db.query('ROLLBACK TO SAVEPOINT a');
+    sent.length = 0;
+    await db.query(`UPDATE public.messaging_settings SET owner_notify_phone = '09120000000' WHERE seller_id = $1`, [A]);
+    const r2 = await alertOwner(tx, A, at, { provider: fake('sms', true), baseUrl: 'https://shop.example.ir', bale: fake('bale', false) });
+    assert.equal(r2.via, 'sms');
+    assert.deepEqual(sent, [['bale', '123456789'], ['sms', '09120000000']]);
+  } finally {
+    await db.query('ROLLBACK');
+  }
+});
+
+// 0172: the scheduler stopped (the health check cannot alert then): the owner's frame says so on every page
+test('worker_stopped_minutes: only once a running scheduler stopped; owner only', async () => {
+  const { tenant } = await import('./helpers.mjs');
+  const beat = (ago, note = 'tick:1') => asRole(db, 'none', () => db.query(`INSERT INTO public.scheduler_runs (job, slot, status, finished_at, note)
+      VALUES ('_worker', 'heartbeat', 'succeeded', now() - $1::interval, $2)
+      ON CONFLICT (job, slot) DO UPDATE SET finished_at = EXCLUDED.finished_at, note = EXCLUDED.note, status = 'succeeded'`, [ago, note]));
+  const stopped = async () => (await q1('SELECT public.worker_stopped_minutes() AS m')).m;
+  await asClaims(db, ownerOf(A), async () => {
+    await asRole(db, 'none', () => db.query("DELETE FROM public.scheduler_runs WHERE job = '_worker'"));
+    assert.equal(await stopped(), null, 'never ran: the status page explains the set-up; no alarm on every page');
+    await beat('5 minutes');
+    assert.equal(await stopped(), null, 'running');
+    await beat('3 hours');
+    assert.equal(Number(await stopped()), 180);
+    await beat('30 minutes', 'tick:10');
+    assert.equal(await stopped(), null, 'a scheduler started every 10 minutes is stopped after 35');
+  });
+  await asClaims(db, tenant(A), async () => {
+    await beat('3 hours');
+    assert.equal(await stopped(), null, 'staff: the owner\'s concern');
+  });
+});

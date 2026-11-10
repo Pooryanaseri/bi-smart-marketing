@@ -73,9 +73,9 @@ export default async function StatusPage() {
               analysis="بعضی فروش‌ها یا هزینه‌ها خودکار در دفاتر ثبت نشدند." action="در گزارش‌های حسابداری «ثبت دوباره» را بزنید" link="/accounting?tab=reports" />
           ),
           !s.owner_notify_enabled && (
-            <Finding key="notify" tone="warn" title="پیامک صبح خاموش است" data="شماره همراه شما برای خبر دادن تنظیم نشده"
-              analysis="بدون این پیامک، از تصمیم‌های منتظر و مشکل‌ها فقط وقتی باخبر می‌شوید که به این صفحه سر بزنید."
-              action="در تنظیمات شماره همراه را بدهید و پیامک صبح را روشن کنید" link="/settings" />
+            <Finding key="notify" tone="warn" title="خبر صبح و هشدارها خاموش است" data="نه بله وصل است و نه شماره همراه برای خبر دادن"
+              analysis="بدون آن، از تصمیم‌های منتظر و مشکل‌ها فقط وقتی باخبر می‌شوید که به این صفحه سر بزنید."
+              action="در تنظیمات بله را وصل کنید یا شماره همراه بدهید و خبر صبح را روشن کنید" link="/settings#notify-h" />
           ),
           !s.messaging_enabled && (
             <Finding key="msg" title="ارسال پیام به مشتریان خاموش است" data="تنظیم فروشگاه"

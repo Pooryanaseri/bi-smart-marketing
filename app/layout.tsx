@@ -22,7 +22,7 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean } | null> {
+async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null } | null> {
   const claims = await getSessionClaims();
   if (!claims) return null;
   try {
@@ -31,7 +31,8 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: s
     const r = await withTenant(claims, async (db) => (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
         app.subscription_state(s.id) AS sub, app.is_operator() AS operator,
         EXISTS (SELECT 1 FROM public.products) AS has_products,
-        EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices
+        EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices,
+        public.worker_stopped_minutes() AS worker_stopped
       FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0]);
     if (!r?.name) return null;
     const isOwner = claims.seller_role === 'owner';
@@ -45,6 +46,8 @@ async function frame(): Promise<{ storeName: string; isOwner: boolean; folded: s
       billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
       isOperator: r.operator === true,
+      // 0172: a scheduler that was running and stopped (the owner only): nothing else can alert then
+      workerStopped: r.worker_stopped == null ? null : Number(r.worker_stopped),
     };
   } catch {
     return null;                                             // the page itself reports a database problem
@@ -70,7 +73,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

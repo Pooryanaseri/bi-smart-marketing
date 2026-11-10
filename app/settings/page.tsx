@@ -194,7 +194,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="section-head"><h2 id="notify-h">خلاصه صبح و اعلان‌ها به مالک</h2><span className="muted">{s.owner_notify_enabled ? 'روشن' : 'خاموش'}</span></div>
             <div className="card"><div className="card-body">
               <form action={ownerNotifyAction} className="inline-form">
-                <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، و همان موقع اگر مشکلی در سامانه پیش آمد، پیامک بده</label>
+                <label><input type="checkbox" name="enabled" defaultChecked={s.owner_notify_enabled} disabled={!owner} /> هر صبح اگر تصمیمی منتظر است، و همان موقع اگر مشکلی در سامانه پیش آمد، خبر بده (در بله اگر وصل است، وگرنه پیامک)</label>
                 <label><input type="checkbox" name="brief" defaultChecked={s.owner_brief_enabled} disabled={!owner} /> خلاصه صبح: هر روز فروش و سود دیروز و تماس‌های امروز را هم بفرست</label>
                 <input type="hidden" name="baleLinked" value={s.owner_bale_linked ? '1' : '0'} />
                 <label htmlFor="phone">شماره همراه مالک</label>

@@ -28,6 +28,7 @@ export const TOOLS = {
   preorders: { label: '📝 پیش‌فروش: کالای تازه‌ای که رزرو شده', href: '/preorders' },
   bundles: { label: '🧩 بسته‌های پیشنهادی منتظر تأیید شما', href: '/basket' },
   wholesale: { label: '🏬 قیمت عمده پله‌ای به‌جای تخفیف دستی', href: '/wholesale' },
+  leaks: { label: '🚰 جلوی نشتی سود را بگیرید (قیمت عقب‌مانده، تخفیف دستی زیاد)', href: '/leaks' },
 };
 
 /** Where a period stands: one line, a tone, the % reached against the % of time gone, and the projection. */
@@ -71,7 +72,7 @@ function why(l, callsToday) {
       : `فرض محتاطانه: ${pctFmt(l.rate)} برگردند، با سود معمول هر فاکتور (${toman(l.per_order)}). پیام فقط با تأیید شما فرستاده می‌شود.`;
     case 'till': return `${pctFmt(l.share)} فاکتورها کالایی دارند که کالای مکملش شناخته شده است؛ ${l.basis === 'observed'
       ? `تا امروز ${pctFmt(l.acceptance)} پیشنهادها پذیرفته شد` : `فرض محتاطانه: ${pctFmt(l.acceptance)} بپذیرند`}، هر کدام با حدود ${toman(l.unit_profit)} سود.`;
-    case 'price': return `${n(l.products)} کالا از روی واکنش فروش خودتان به قیمت جای افزایش دارند. نیمه‌راه بدترین حالت و حالت مورد انتظار حساب شده؛ هر تغییر قیمت با تأیید شماست.`;
+    case 'price': return `${n(l.products)} کالا از روی واکنش فروش خودتان به قیمت جای افزایش دارند. نیمه‌راه بدترین حالت و حالت مورد انتظار حساب شده؛ ${Number(l.with_competitors) > 0 ? `برای ${n(l.with_competitors)} کالا قیمت پیشنهادی از میانه قیمت رقبا بالاتر نمی‌رود؛ ` : ''}هر تغییر قیمت با تأیید شماست.`;
     case 'replenish': return `${n(l.people)} مشتری به موعد خرید دوباره کالایی رسیده‌اند که مرتب می‌خرند. فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند، با سود معمول هر فاکتور (${toman(l.per_order)}).`;
     case 'inquiries': return `${n(l.people)} نفر پرسیدند و هنوز نخریده‌اند (۹۰ روز اخیر). ${l.basis === 'observed' ? `${pctFmt(l.rate)} استعلام‌های شما به خرید رسیده است` : `فرض محتاطانه: ${pctFmt(l.rate)} با پیگیری بخرند`}.`;
     case 'carts': return `${n(l.people)} سفارش سایت شروع شد و پرداخت نشد (۳۰ روز اخیر)، میانگین هر سبد ${toman(l.avg_cart)}. ${l.basis === 'observed' ? `یادآوری‌های قبلی ${pctFmt(l.rate)} را برگرداند` : `فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند`}.`;
@@ -81,6 +82,11 @@ function why(l, callsToday) {
     case 'preorders': return `${n(l.units)} عدد از ${n(l.items)} کالای پیش‌فروش را ${n(l.people)} نفر رزرو کرده‌اند. با حاشیه سود ۹۰ روز اخیر فروشگاه (${pctFmt(l.margin)}) و فرض محتاطانه که ${pctFmt(l.rate)} رزروها به خرید برسند (تحویل رزرو ثبت نمی‌شود)، حدود ${toman(l.once)} سود یک‌باره دارد.`;
     case 'bundles': return `${n(l.proposed)} بسته پیشنهادی منتظر تأیید شماست. سود اضافه هر کدام با نصف سقف افزایش اثبات‌نشده (${decFmt.format(Number(l.uplift_pp))} واحد درصد) حساب شده، نه با سقف کامل؛ بسته‌های تأییدشده (${n(l.live)}) در سود خود فروشگاه دیده می‌شوند.`;
     case 'wholesale': return `${n(l.buyers)} مشتری عمده در ۱۸۰ روز اخیر ${toman(l.hand_discount)} تخفیف دستی گرفته‌اند${l.share != null ? ` (${pctFmt(l.share)} مبلغ)` : ''}. بیش از پله اول ${l.tiers_set ? 'قیمت عمده شما' : 'پیشنهادی'} (${decFmt.format(Number(l.tier_pct))}٪) در ماه حساب شده و فرض محتاطانه: نیمی از آن با پله‌های ثابت به‌جای چانه‌زنی بماند.`;
+    case 'leaks': return [
+      Number(l.stale_products) > 0 ? `${n(l.stale_products)} کالا با گران شدن خرید، گران نشده‌اند: ${toman(l.stale_amount)} در ۳۰ روز${Number(l.below_cost) > 0 ? ` (${n(l.below_cost)} کالا حالا زیر قیمت خرید فروخته می‌شود)` : ''}؛ کالاهایی که ابزار قیمت پیشنهاد داده جدا حساب شده‌اند.` : '',
+      Number(l.discount_amount) > 0 ? `${n(l.discount_members)} نفر بیش از دو برابر معمول فروشگاه تخفیف دستی داده‌اند: ${toman(l.discount_amount)} بیش از سهم معمول در ۳۰ روز${Number(l.discount_net) < Number(l.discount_amount) ? `؛ سهم مشتری‌های عمده (ابزار عمده) کم شده` : ''}.` : '',
+      `فرض محتاطانه: نیمی از آن با بازبینی برگردد. فروش زیر قیمت تمام‌شده و نسیه مانده در صفحه نشتی سود هستند ولی اینجا دوباره شمرده نمی‌شوند.`,
+    ].filter(Boolean).join(' ');
     default: return '';
   }
 }
@@ -97,6 +103,7 @@ const TITLE = {
   markdown: (l) => `تخفیف پله‌ای سودآور برای ${n(l.products)} کالای راکد`,
   preorders: (l) => `کالای پیش‌فروش را برای ${n(l.people)} نفری که رزرو کرده‌اند آماده و خبر کنید`,
   bundles: (l) => `${n(l.proposed)} بسته پیشنهادی را بررسی و تأیید کنید`,
+  leaks: () => 'جلوی نشتی سود را بگیرید: قیمت‌های عقب‌مانده و تخفیف دستی بیش از معمول',
   wholesale: (l) => (l.tiers_set ? 'به عمده‌خرها فقط با پله‌های قیمت عمده تخفیف بدهید' : 'قیمت عمده پله‌ای بگذارید و تخفیف دستی را کنار بگذارید'),
 };
 

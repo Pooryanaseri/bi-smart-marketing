@@ -28,7 +28,7 @@ test('steps: every tool that adds profit, ranked (one-offs by their amount), too
   assert.deepEqual(goalSteps(proposal, { callsToday: 0 }).map((x) => x.key), ['winback', 'markdown', 'price', 'dead']);
   // every lever the database returns has a place in the app
   for (const k of ['calls', 'winback', 'till', 'price', 'replenish', 'inquiries', 'carts', 'acquisition', 'campaigns', 'markdown',
-    'preorders', 'bundles', 'wholesale']) assert.ok(TOOLS[k], k);
+    'preorders', 'bundles', 'wholesale', 'leaks']) assert.ok(TOOLS[k], k);
 });
 
 test('0170: pre-orders, bundles and wholesale as steps, each saying where its number comes from', () => {
@@ -75,4 +75,21 @@ test('the proposal line says where the number comes from, season included', () =
   assert.match(proposalLine({ ...proposal, horizon_months: 3, season_basis: 'flat' }), /۳ ماه.*روند ۹۰ روز اخیر/);
   assert.doesNotMatch(proposalLine({ ...proposal, extra: 0 }), /اضافه/);
   assert.equal(pct(-3), 'منفی ۳٪');
+});
+
+test('0171: the leaks tool says what it counts and what it leaves to other tools', () => {
+  const [s] = goalSteps({ levers: [{ key: 'leaks', monthly: 900000, basis: 'assumed', stale_products: 2, stale_amount: 1200000, below_cost: 1,
+    discount_members: 1, discount_amount: 800000, discount_net: 600000, rate: 0.5 }] });
+  assert.equal(s.href, '/leaks');
+  assert.match(s.why, /۲ کالا با گران شدن خرید/);
+  assert.match(s.why, /زیر قیمت خرید/);
+  assert.match(s.why, /سهم مشتری‌های عمده/);
+  assert.match(s.why, /دوباره شمرده نمی‌شوند/);
+});
+
+test('0171: the price tool says when competitors\' prices cap its steps', () => {
+  const [a] = goalSteps({ levers: [{ key: 'price', monthly: 500000, basis: 'estimated', products: 4, with_competitors: 2 }] });
+  assert.match(a.why, /برای ۲ کالا قیمت پیشنهادی از میانه قیمت رقبا بالاتر نمی‌رود/);
+  const [b] = goalSteps({ levers: [{ key: 'price', monthly: 500000, basis: 'estimated', products: 4, with_competitors: 0 }] });
+  assert.doesNotMatch(b.why, /رقبا/);
 });

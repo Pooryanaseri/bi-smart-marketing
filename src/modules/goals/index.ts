@@ -15,6 +15,9 @@ export interface GoalLever {
   // 0170: pre-orders, bundles, wholesale
   units?: number; items?: number; margin?: number; proposed?: number; live?: number; uplift_pp?: number;
   buyers?: number; orders?: number; hand_discount?: number; tier_pct?: number; tiers_set?: boolean;
+  // 0171: profit leaks; the price tool's products with competitor prices
+  with_competitors?: number;
+  stale_products?: number; stale_amount?: number; below_cost?: number; discount_members?: number; discount_amount?: number; discount_net?: number;
 }
 export interface GoalProposal {
   as_of: string; start: string; end: string; days: number; horizon_months: number; run_rate: number; season_index: number;

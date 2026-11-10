@@ -25,6 +25,9 @@ export const TOOLS = {
   acquisition: { label: '🎁 مشتری تازه از لینک هدیه، استوری و همکار فروش', href: '/gifts' },
   campaigns: { label: '📣 کمپین‌هایی که سودشان با گروه مقایسه ثابت شده (ویژه، تولد، فروش مکمل…)', href: '/uplift' },
   markdown: { label: '📦 تخفیف پله‌ای سودآور برای کالای راکد', href: '/pricing' },
+  preorders: { label: '📝 پیش‌فروش: کالای تازه‌ای که رزرو شده', href: '/preorders' },
+  bundles: { label: '🧩 بسته‌های پیشنهادی منتظر تأیید شما', href: '/basket' },
+  wholesale: { label: '🏬 قیمت عمده پله‌ای به‌جای تخفیف دستی', href: '/wholesale' },
 };
 
 /** Where a period stands: one line, a tone, the % reached against the % of time gone, and the projection. */
@@ -75,6 +78,9 @@ function why(l, callsToday) {
     case 'acquisition': return `${n(l.people)} مشتری تازه از لینک‌های هدیه، استوری و همکار فروش در ۹۰ روز اخیر خرید کردند؛ سود خالصشان پس از پورسانت حساب شده (بدون گروه مقایسه).`;
     case 'campaigns': return `در یک سال گذشته این نوع کمپین‌ها در مقایسه با کسانی که پیام نگرفتند سود اضافه آوردند: ${(l.kinds ?? []).map((k) => toman(k.year)).join('، ')} در سال.`;
     case 'markdown': return `برنامه تخفیف پله‌ای برای ${n(l.products)} کالای راکد، در مقایسه با نگه‌داشتنشان، حدود ${toman(l.once)} سود یک‌باره دارد.`;
+    case 'preorders': return `${n(l.units)} عدد از ${n(l.items)} کالای پیش‌فروش را ${n(l.people)} نفر رزرو کرده‌اند. با حاشیه سود ۹۰ روز اخیر فروشگاه (${pctFmt(l.margin)}) و فرض محتاطانه که ${pctFmt(l.rate)} رزروها به خرید برسند (تحویل رزرو ثبت نمی‌شود)، حدود ${toman(l.once)} سود یک‌باره دارد.`;
+    case 'bundles': return `${n(l.proposed)} بسته پیشنهادی منتظر تأیید شماست. سود اضافه هر کدام با نصف سقف افزایش اثبات‌نشده (${decFmt.format(Number(l.uplift_pp))} واحد درصد) حساب شده، نه با سقف کامل؛ بسته‌های تأییدشده (${n(l.live)}) در سود خود فروشگاه دیده می‌شوند.`;
+    case 'wholesale': return `${n(l.buyers)} مشتری عمده در ۱۸۰ روز اخیر ${toman(l.hand_discount)} تخفیف دستی گرفته‌اند${l.share != null ? ` (${pctFmt(l.share)} مبلغ)` : ''}. بیش از پله اول ${l.tiers_set ? 'قیمت عمده شما' : 'پیشنهادی'} (${decFmt.format(Number(l.tier_pct))}٪) در ماه حساب شده و فرض محتاطانه: نیمی از آن با پله‌های ثابت به‌جای چانه‌زنی بماند.`;
     default: return '';
   }
 }
@@ -89,6 +95,9 @@ const TITLE = {
   acquisition: () => 'لینک هدیه و همکار فروش را فعال نگه دارید و در استوری بگذارید',
   campaigns: () => 'کمپین‌هایی که سودشان ثابت شده را تکرار کنید',
   markdown: (l) => `تخفیف پله‌ای سودآور برای ${n(l.products)} کالای راکد`,
+  preorders: (l) => `کالای پیش‌فروش را برای ${n(l.people)} نفری که رزرو کرده‌اند آماده و خبر کنید`,
+  bundles: (l) => `${n(l.proposed)} بسته پیشنهادی را بررسی و تأیید کنید`,
+  wholesale: (l) => (l.tiers_set ? 'به عمده‌خرها فقط با پله‌های قیمت عمده تخفیف بدهید' : 'قیمت عمده پله‌ای بگذارید و تخفیف دستی را کنار بگذارید'),
 };
 
 /**

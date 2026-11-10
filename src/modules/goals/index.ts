@@ -12,6 +12,9 @@ export interface GoalLever {
   key: string; monthly: number; once?: number; basis: 'measured' | 'observed' | 'estimated' | 'assumed' | 'none'; people?: number;
   rate?: number | null; per_person?: number | null; per_buyer?: number; per_order?: number; treated?: number; products?: number;
   share?: number; acceptance?: number; unit_profit?: number; avg_cart?: number; kinds?: { kind: string; year: number; treated: number }[];
+  // 0170: pre-orders, bundles, wholesale
+  units?: number; items?: number; margin?: number; proposed?: number; live?: number; uplift_pp?: number;
+  buyers?: number; orders?: number; hand_discount?: number; tier_pct?: number; tiers_set?: boolean;
 }
 export interface GoalProposal {
   as_of: string; start: string; end: string; days: number; horizon_months: number; run_rate: number; season_index: number;

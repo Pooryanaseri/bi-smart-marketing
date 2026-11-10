@@ -27,7 +27,26 @@ test('steps: every tool that adds profit, ranked (one-offs by their amount), too
   for (const x of s) assert.ok(x.href.startsWith('/'));
   assert.deepEqual(goalSteps(proposal, { callsToday: 0 }).map((x) => x.key), ['winback', 'markdown', 'price', 'dead']);
   // every lever the database returns has a place in the app
-  for (const k of ['calls', 'winback', 'till', 'price', 'replenish', 'inquiries', 'carts', 'acquisition', 'campaigns', 'markdown']) assert.ok(TOOLS[k], k);
+  for (const k of ['calls', 'winback', 'till', 'price', 'replenish', 'inquiries', 'carts', 'acquisition', 'campaigns', 'markdown',
+    'preorders', 'bundles', 'wholesale']) assert.ok(TOOLS[k], k);
+});
+
+test('0170: pre-orders, bundles and wholesale as steps, each saying where its number comes from', () => {
+  const s = goalSteps({ levers: [
+    { key: 'preorders', monthly: 0, once: 600000, basis: 'assumed', units: 5, people: 2, items: 1, rate: 0.5, margin: 0.4 },
+    { key: 'bundles', monthly: 250000, basis: 'assumed', proposed: 2, live: 1, uplift_pp: 5 },
+    { key: 'wholesale', monthly: 400000, basis: 'assumed', buyers: 3, orders: 11, hand_discount: 4800000, share: 0.12, tier_pct: 5, tiers_set: false, rate: 0.5 },
+    { key: 'wholesale_none', monthly: 0, basis: 'none' },
+  ] });
+  assert.deepEqual(s.map((x) => x.key), ['preorders', 'wholesale', 'bundles']);
+  const by = Object.fromEntries(s.map((x) => [x.key, x]));
+  assert.match(by.preorders.why, /۵۰٪ رزروها/);
+  assert.match(by.preorders.title, /۲ نفری که رزرو/);
+  assert.match(by.bundles.why, /نصف سقف/);
+  assert.match(by.bundles.title, /۲ بسته/);
+  assert.match(by.wholesale.why, /پله اول پیشنهادی \(۵٪\)/);
+  assert.match(by.wholesale.title, /قیمت عمده پله‌ای بگذارید/);
+  assert.equal(by.preorders.href, '/preorders');
 });
 
 test('verdict: % reached against % of time gone, growth aimed and at the current pace; no projection in the first days', () => {

@@ -8,6 +8,9 @@ export interface GoalLeverIn {
   key: string; monthly: number | string; once?: number | string; basis: string; people?: number; rate?: number | null; per_person?: number | null;
   per_buyer?: number; per_order?: number; treated?: number; share?: number; acceptance?: number; unit_profit?: number; products?: number;
   avg_cart?: number; kinds?: { kind: string; year: number; treated: number }[];
+  // 0170: pre-orders, bundles, wholesale
+  units?: number; items?: number; margin?: number; proposed?: number; live?: number; uplift_pp?: number | string;
+  buyers?: number; orders?: number; hand_discount?: number | string; tier_pct?: number | string; tiers_set?: boolean;
 }
 export interface GoalProposalIn {
   baseline: number | string; extra: number | string; run_rate?: number | string; season_index?: number | string; season_basis?: string;

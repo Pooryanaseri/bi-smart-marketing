@@ -1,7 +1,7 @@
 // «کیمیاگر»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanMessage, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
+import { actionsFor, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
 
 test('the counter questions go to the right tool', () => {
   assert.equal(ruleIntent('چی بفروشم؟'), 'what_to_sell');
@@ -45,4 +45,19 @@ test('input cleaning and the spoken form', () => {
   assert.equal(cleanMessage(''), null);
   assert.equal(cleanMessage('x'.repeat(501)), null);
   assert.equal(speakable('کارهای امروز:\n۱. اول\n۲. دوم'), 'کارهای امروز:. اول. دوم');
+});
+
+test('actions: where to act on an answer, from the tool results (never the model\'s text)', () => {
+  const calls = actionsFor('who_to_call', { customers: [
+    { name: 'مریم احمدی', phone: '09121111111' }, { name: 'علی رضایی', phone: '09122222222' }, { name: 'بی‌شماره', phone: null }] });
+  assert.deepEqual(calls.map((a) => a.href), ['tel:09121111111', 'tel:09122222222', '/#calls-h']);
+  assert.match(calls[0].label, /مریم احمدی/);
+  assert.deepEqual(actionsFor('who_to_call', { customers: [] }), [], 'nobody to call: no links');
+  assert.deepEqual(actionsFor('what_to_sell', { addons: [{}], dead_stock: [{}] }).map((a) => a.href), ['/sell/counter', '/pricing']);
+  assert.deepEqual(actionsFor('what_to_order', { products: [{}] }).map((a) => a.href), ['/forecast']);
+  assert.deepEqual(actionsFor('today_tasks', { tasks: [{ title: 'کمپین', link: '/report#campaigns-h' }, { title: 'بی‌پیوند' }] }),
+    [{ label: 'کمپین', href: '/report#campaigns-h' }]);
+  const merged = mergeActions([calls, actionsFor('customer_segments', {}), calls]);
+  assert.equal(merged.length, 4, 'no repeats');
+  assert.equal(mergeActions([Array.from({ length: 10 }, (_, i) => ({ label: String(i), href: `/x${i}` }))]).length, 7);
 });

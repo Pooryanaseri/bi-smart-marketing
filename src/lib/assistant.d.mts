@@ -5,3 +5,6 @@ export function cleanMessage(text: unknown, max?: number): string | null;
 export function ruleIntent(text: string): string;
 export function ruleAnswer(tool: string, result: unknown): string;
 export function speakable(text: string): string;
+
+export function actionsFor(tool: string, r: Record<string, unknown> | null | undefined): { label: string; href: string }[];
+export function mergeActions(lists: { label: string; href: string }[][]): { label: string; href: string }[];

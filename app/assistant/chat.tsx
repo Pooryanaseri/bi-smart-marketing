@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 
-interface Turn { role: 'user' | 'assistant'; text: string }
+interface Action { label: string; href: string }
+interface Turn { role: 'user' | 'assistant'; text: string; actions?: Action[] }
 // the browser's speech recognition (Chrome/Edge/Safari; absent elsewhere): only what this page uses
 interface Recognition { lang: string; interimResults: boolean; maxAlternatives: number; start(): void; stop(): void;
   onresult: ((e: { results: { 0: { transcript: string; confidence: number } }[] }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null }
@@ -42,7 +43,7 @@ export function AssistantChat() {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j?.error?.message ?? 'خطا');
-      setTurns((t) => [...t, { role: 'assistant', text: j.data.reply }]);
+      setTurns((t) => [...t, { role: 'assistant', text: j.data.reply, actions: j.data.actions ?? [] }]);
       if (speak && 'speechSynthesis' in window) {
         const u = new SpeechSynthesisUtterance(j.data.speak.text);
         u.lang = j.data.speak.lang;
@@ -73,7 +74,18 @@ export function AssistantChat() {
           {QUICK.map((q) => <button key={q} type="button" className="btn" disabled={busy} onClick={() => ask(q, { mode: 'text' })}>{q}</button>)}
         </div>
         <ol className="assistant-turns" aria-live="polite">
-          {turns.map((t, i) => <li key={i} className={t.role}>{t.text}</li>)}
+          {turns.map((t, i) => (
+            <li key={i} className={t.role}>
+              {t.text}
+              {t.actions && t.actions.length > 0 && (
+                <span className="assistant-actions">
+                  {t.actions.map((a) => (a.href.startsWith('tel:')
+                    ? <a key={a.href} className="btn" href={a.href} dir="auto">{a.label}</a>
+                    : <a key={a.href} className="btn" href={a.href}>{a.label}</a>))}
+                </span>
+              )}
+            </li>
+          ))}
           {busy && <li className="assistant muted">…</li>}
         </ol>
         {error && <p className="notice" role="alert" style={{ margin: 0 }}>{error}</p>}

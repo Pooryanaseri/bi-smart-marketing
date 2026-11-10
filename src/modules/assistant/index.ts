@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCalls } from '@/modules/calls';
 import { FLAG_FA } from '@/lib/ml/calendar.mjs';
-import { ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
+import { actionsFor, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
 
 /**
  * «کیمیاگر» (POST /api/v1/assistant/chat): a question in, a short Persian answer out. The tools read what the app
@@ -19,7 +19,8 @@ import { ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } f
  */
 export type Run = <T>(fn: (db: PoolClient) => Promise<T>) => Promise<T>;
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
-export interface ChatAnswer { reply: string; speak: { text: string; lang: 'fa-IR' }; mode: 'llm' | 'rules'; tools: string[]; fallback_reason?: string }
+export interface ChatAction { label: string; href: string }
+export interface ChatAnswer { reply: string; speak: { text: string; lang: 'fa-IR' }; mode: 'llm' | 'rules'; tools: string[]; actions: ChatAction[]; fallback_reason?: string }
 
 const first = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || 'مشتری';
 const MAX_ROUNDS = 4;
@@ -29,11 +30,13 @@ export async function runTool(run: Run, name: string, asOf: string, forModel = f
   switch (name) {
     case 'today_tasks':
       return run(async (db) => ({
-        tasks: (await getInbox(db, asOf)).slice(0, 5).map((i) => ({ title: i.title, kind: i.kind, expected_net_profit: i.expectedProfit, needs_your_ok: i.decidable })),
+        tasks: (await getInbox(db, asOf)).slice(0, 5).map((i) => ({ title: i.title, kind: i.kind, expected_net_profit: i.expectedProfit, needs_your_ok: i.decidable, link: i.link })),
       }));
     case 'who_to_call':
       return run(async (db) => ({
-        customers: (await getCalls(db, asOf)).list.map((c) => ({ name: forModel ? first(c.name) : c.name, days_since: c.days_since, usual_days: c.usual_days, favourite: c.favourite, year_profit: c.year_profit })),
+        // the phone (for the «call» link) stays on the server: the model gets first names only
+        customers: (await getCalls(db, asOf)).list.map((c) => ({ name: forModel ? first(c.name) : c.name, days_since: c.days_since, usual_days: c.usual_days,
+          favourite: c.favourite, year_profit: c.year_profit, ...(forModel ? {} : { phone: c.phone }) })),
       }));
     case 'what_to_sell':
       return run(async (db) => {
@@ -67,10 +70,21 @@ export async function runTool(run: Run, name: string, asOf: string, forModel = f
   }
 }
 
+/** What leaves for the model: customers by first name only, without phone or links (the same as runTool(…, true)). */
+export function modelView(name: string, r: Record<string, unknown>): Record<string, unknown> {
+  if (name === 'who_to_call') {
+    return { customers: ((r.customers ?? []) as Record<string, unknown>[]).map(({ phone: _p, ...c }) => ({ ...c, name: first(c.name as string) })) };
+  }
+  if (name === 'today_tasks') return { tasks: ((r.tasks ?? []) as Record<string, unknown>[]).map(({ link: _l, ...t }) => t) };
+  return r;
+}
+
 async function answerByRules(run: Run, message: string, asOf: string, reason?: string): Promise<ChatAnswer> {
   const tool = ruleIntent(message);
-  const reply = ruleAnswer(tool, await runTool(run, tool, asOf));
-  return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: [tool], ...(reason ? { fallback_reason: reason } : {}) };
+  const r = await runTool(run, tool, asOf);
+  const reply = ruleAnswer(tool, r);
+  return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: [tool], actions: actionsFor(tool, r),
+    ...(reason ? { fallback_reason: reason } : {}) };
 }
 
 export const llmEnabled = (env = process.env) => env.ASSISTANT_LLM_ENABLED === 'true' && !!env.ASSISTANT_API_KEY;
@@ -112,6 +126,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
     { role: 'user', content: message },
   ];
   const used: string[] = [];
+  const acts: ChatAction[][] = [];
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const choice = (await complete(messages)).choices?.[0];
@@ -120,7 +135,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       if (!calls.length) {
         const reply = (choice.message.content ?? '').trim();
         if (!reply || choice.finish_reason === 'content_filter') return answerByRules(run, message, asOf, reply ? 'model_declined' : 'empty_answer');
-        return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'llm', tools: used };
+        return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'llm', tools: used, actions: mergeActions(acts) };
       }
       messages.push({ role: 'assistant', content: choice.message.content ?? null, tool_calls: calls });
       for (const call of calls) {
@@ -130,7 +145,10 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
           continue;
         }
         used.push(call.function.name);
-        messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(await runTool(run, call.function.name, asOf, true)) });
+        // read once: the links come from the full result (the phone stays on the server), the model gets its own view
+        const full = await runTool(run, call.function.name, asOf);
+        acts.push(actionsFor(call.function.name, full));
+        messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(modelView(call.function.name, full)) });
       }
     }
     return answerByRules(run, message, asOf, 'too_many_rounds');

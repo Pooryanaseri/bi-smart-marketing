@@ -91,5 +91,46 @@ export function ruleAnswer(tool, r) {
   }
 }
 
+/**
+ * Where to act on an answer (0172+): links built from the same tool results on the server, never from the model's text.
+ * who_to_call: a «call» link per customer the answer names (tel:, the seller's own phone) and the call list on the home page to record
+ * what happened; today's tasks: their pages; what to sell / order / the groups: the page that does it. At most 7.
+ */
+export function actionsFor(tool, r) {
+  const out = [];
+  switch (tool) {
+    case 'who_to_call':
+      for (const c of (r?.customers ?? []).slice(0, 3)) {   // the three the answer names
+        if (c.phone) out.push({ label: `📞 ${c.name}`, href: `tel:${c.phone}` });
+      }
+      if ((r?.customers ?? []).length) out.push({ label: 'پیام آماده و ثبت نتیجه تماس‌ها', href: '/#calls-h' });
+      break;
+    case 'what_to_sell':
+      if ((r?.addons ?? []).length) out.push({ label: 'برگه پیشخوان برای چاپ', href: '/sell/counter' });
+      if ((r?.dead_stock ?? []).length) out.push({ label: 'تخفیف پله‌ای کالای راکد', href: '/pricing' });
+      break;
+    case 'what_to_order':
+      if ((r?.products ?? []).length) out.push({ label: 'فهرست خرید و نقطه سفارش', href: '/forecast' });
+      break;
+    case 'customer_segments':
+      out.push({ label: 'گروه‌های مشتری', href: '/customers' });
+      break;
+    default:
+      for (const t of (r?.tasks ?? []).slice(0, 3)) if (t.link) out.push({ label: t.title, href: t.link });
+  }
+  return out;
+}
+
+/** The actions of every tool an answer used, without repeats (by link), at most 7. */
+export function mergeActions(lists) {
+  const seen = new Set(), out = [];
+  for (const a of lists.flat()) {
+    if (seen.has(a.href)) continue;
+    seen.add(a.href); out.push(a);
+    if (out.length === 7) break;
+  }
+  return out;
+}
+
 /** Text to read aloud (Web Speech API speechSynthesis on the client): the answer without list numbers. */
 export const speakable = (text) => String(text).replace(/^[۰-۹0-9]+\.\s*/gm, '').replace(/\n+/g, '. ');

@@ -13,7 +13,8 @@ export const runtime = 'nodejs';   // the database driver (pg over TCP) is not a
  *         input?: { mode: 'text'|'voice', transcript_confidence?: 0..1, lang?: 'fa-IR' },
  *         audio?: { mime, base64 } }  — the browser transcribes with the Web Speech API and sends the text; a raw
  *         audio payload is recognised but refused until a transcription provider is configured.
- * Answer: { reply, speak: { text, lang }, mode: 'llm'|'rules', tools, fallback_reason?, input_mode }.
+ * Answer: { reply, speak: { text, lang }, mode: 'llm'|'rules', tools, actions: [{ label, href }] (where to act on it: tel:
+ *         links to the call list's customers, the pages of today's tasks…, built on the server), fallback_reason?, input_mode }.
  * Limits: 10 questions a minute per user (ASSISTANT_RATE_PER_MIN).
  */
 export const POST = apiQuery(async ({ body, run }) => {
@@ -34,7 +35,7 @@ export const POST = apiQuery(async ({ body, run }) => {
   // a voice transcript the browser itself doubts: ask again rather than act on a misheard question
   if (mode === 'voice' && confidence !== null && confidence < 0.5) {
     const reply = 'خوب نشنیدم؛ یک بار دیگه بگو.';
-    return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
+    return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
   }
   return { ...(await answer(run, message, history, analyticsAsOf())), input_mode: mode };
 }, { perMin: Number(process.env.ASSISTANT_RATE_PER_MIN ?? 10) });

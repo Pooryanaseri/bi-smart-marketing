@@ -96,6 +96,9 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.deepEqual(chat.json.data.tools, ['who_to_call']);
   assert.equal(chat.json.data.input_mode, 'voice');
   assert.ok(chat.json.data.reply && chat.json.data.speak.lang === 'fa-IR');
+  // where to act: a call link per listed customer and the call list, built on the server
+  assert.ok(Array.isArray(chat.json.data.actions));
+  assert.ok(chat.json.data.actions.every((x) => x.href.startsWith('tel:') || x.href.startsWith('/')), JSON.stringify(chat.json.data.actions));
   assert.equal((await call('POST', '/assistant/chat', { body: { message: '' }, key: null })).status, 422);
   assert.equal((await call('POST', '/assistant/chat', { body: { message: 'سلام', audio: { mime: 'audio/webm', base64: 'AA==' } }, key: null })).json.error.code, 'transcription_not_configured');
   assert.equal((await call('POST', '/assistant/chat', { tok: null, body: { message: 'سلام' }, key: null })).status, 401);

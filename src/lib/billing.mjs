@@ -118,3 +118,16 @@ export function feeWhyText(f) {
   const capped = Number(f.evidence?.uncapped_toman ?? 0) > Number(f.fee_toman) ? ` (به سقف ${fa(f.cap_toman)} رسید)` : '';
   return `${head} سهم ${part}: ${faDec(f.rate_pct)}٪ × ${part === 'نصف' ? '½ × ' : ''}${fa(f.extra)} = ${fa(f.fee_toman)} تومان${capped}.`;
 }
+
+// ---- store size (0180) --------------------------------------------------------------------------------------------
+
+/** Why the store is in its size band, in one line (GR-09): the app's own count of valid invoices, never a typed figure. */
+export function sizeText(size) {
+  if (!size) return null;
+  const x = faDec(size.multiplier);
+  if (size.basis === 'new_store') {
+    return `اندازه فروشگاه: ${size.name_fa} (ضریب ${x}) — هنوز سابقه فروش کافی ثبت نشده است (${fa(size.invoices)} فاکتور).`;
+  }
+  const span = size.basis === 'short_history' ? `${fa(size.days)} روز گذشته` : '۹۰ روز گذشته';
+  return `اندازه فروشگاه: ${size.name_fa} (ضریب ${x}) — ${fa(size.invoices)} فاکتور معتبر در ${span}، یعنی ماهانه حدود ${fa(size.monthly_invoices)} فاکتور.`;
+}

@@ -5,7 +5,7 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { FEE_STATUS_FA, MONTHS, SUPPORT_FA } from '@/lib/billing.mjs';
 import { amOperator, operatorState, STATE_FA } from '@/modules/billing';
-import { operatorCouponAction, operatorDurationAction, operatorPlanAction, operatorWaiveFeeAction } from '../actions';
+import { operatorCouponAction, operatorDurationAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,8 +36,8 @@ export default async function AdminPage() {
       <section className="section" aria-labelledby="plan-h">
         <div className="section-head"><h2 id="plan-h">سطح‌های اشتراک</h2></div>
         <p className="muted">
-          سطح با سهم موفقیت کف دارد: ماهی ۵ میلیون تومان (۱۵ میلیون برای سه ماه). سهم موفقیت درصدی از سودِ بالاتر از روند خود فروشگاه است،
-          با پله ۸۰٪ و ۱۰۰٪ هدفِ پیشنهادی آپ و سقف چند برابرِ مبلغ ثابت. سطح بدون سهم (خالی) همان اشتراک قدیمی است.
+          قیمت ماهانه هر سطح، قیمت فروشگاه «کوچک» است و برای فروشگاه بزرگ‌تر در ضریب اندازه ضرب می‌شود (بخش بعد). سه سطح کف دارند: ماهی ۵ میلیون
+          (۱۵ میلیون سه‌ماهه). سهم موفقیت خاموش است (خالی) تا قیمت به عددهایی که فروشنده وارد می‌کند وابسته نباشد؛ فقط برای قرارداد خاص روشنش کنید.
         </p>
         {s.plans.map((plan) => (
           <div key={plan.key} className="card" style={{ marginBlockEnd: 12 }}><div className="card-body">
@@ -63,10 +63,34 @@ export default async function AdminPage() {
         ))}
       </section>
 
+      <section className="section" aria-labelledby="size-h">
+        <div className="section-head"><h2 id="size-h">اندازه فروشگاه</h2></div>
+        <p className="muted">
+          اندازه را خود آپ لحظه خرید می‌شمارد: فاکتورهای معتبر ۹۰ روز گذشته به ازای هر ماه (فروشگاه تازه با کمتر از ۵۰ فاکتور: کوچک‌ترین اندازه).
+          روی پرداخت قفل می‌شود؛ آخر دوره حسابی نیست و فقط تمدید بعدی با اندازه آن روز قیمت می‌خورد.
+        </p>
+        <div className="card"><div className="table-wrap"><table className="table-stack">
+          <thead><tr><th scope="col">اندازه</th><th scope="col">از چند فاکتور در ماه و ضریب قیمت</th></tr></thead>
+          <tbody>{(s.size_bands ?? []).map((b) => (
+            <tr key={b.key}>
+              <td>{b.name_fa}</td>
+              <td>
+                <form action={operatorSizeBandAction} className="inline-form">
+                  <input type="hidden" name="key" value={b.key} />
+                  <label>از<input name="min_monthly_invoices" defaultValue={b.min_monthly_invoices} inputMode="numeric" dir="ltr" readOnly={b.key === 'small'} style={{ inlineSize: 90, flex: 'none' }} /></label>
+                  <label>ضریب<input name="multiplier" defaultValue={b.multiplier} inputMode="decimal" dir="ltr" style={{ inlineSize: 70, flex: 'none' }} /></label>
+                  <button type="submit" className="btn">ثبت</button>
+                </form>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div></div>
+      </section>
+
       <section className="section" aria-labelledby="dur-h">
         <div className="section-head"><h2 id="dur-h">مدت‌ها و تخفیف هر مدت</h2></div>
         <div className="card"><div className="table-wrap"><table className="table-stack">
-          <thead><tr><th scope="col">مدت</th><th scope="col">قیمت بدون تخفیف</th><th scope="col">تخفیف (درصد) و فروش</th></tr></thead>
+          <thead><tr><th scope="col">مدت</th><th scope="col">قیمت بدون تخفیف (فروشگاه کوچک)</th><th scope="col">تخفیف (درصد) و فروش</th></tr></thead>
           <tbody>{s.durations.map((d) => (
             <tr key={d.months}>
               <td>{faInt(d.months)} ماه</td>

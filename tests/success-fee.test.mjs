@@ -15,12 +15,16 @@ before(async () => { db = client(); await db.connect(); });
 after(() => db.end());
 const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 const asSuper = async (fn, back = 'authenticated') => { await db.query('RESET ROLE'); try { return await fn(); } finally { await db.query(`SET LOCAL ROLE ${back}`); } };
+/** 0180 prices by store size and switches the success fee off: these tests pin the store small and turn the fee on. */
+const SMALL = "UPDATE public.billing_size_bands SET min_monthly_invoices = CASE key WHEN 'small' THEN 0 WHEN 'medium' THEN 1000000 ELSE 2000000 END";
+const FEES_ON = "UPDATE public.billing_plans SET success_rate_pct = CASE key WHEN 'base' THEN 10 WHEN 'support' THEN 12 ELSE 15 END WHERE key IN ('base', 'support', 'premium')";
 const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
 /** A paid term of `plan` covering [from, from + months) and a goal of the same length over [from, to]. */
 async function termAndGoal({ plan = 'support', months = 3, from, to, amountToman = 24_000_000, baseline, proposed, target, goal = true }) {
   return asSuper(async () => {
     await db.query("UPDATE public.billing_plans SET active = true WHERE key IN ('base', 'support', 'premium')");
+    await db.query(SMALL); await db.query(FEES_ON);
     const pay = (await q1(`INSERT INTO public.billing_payments (seller_id, plan_key, months, amount_rial, list_amount_rial, gateway, idempotency_key,
         status, ref_id, paid_at, covers_from, covers_until)
       VALUES ($1, $2, $3, $4, $4, 'sandbox', $5, 'paid', 'REF-T', now(), $6::date::timestamptz, ($6::date + make_interval(months => $3))::timestamptz) RETURNING id`,
@@ -55,12 +59,14 @@ test('the rule in the app matches the database: bands at 80% and 100%, the cap, 
 
 test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds against codes and the operator', async () => {
   const plans = (await db.query("SELECT key, monthly_toman::bigint AS m, active, support, success_rate_pct::float8 AS r, success_cap_multiple::float8 AS c FROM public.billing_plans WHERE key IN ('base', 'support', 'premium') ORDER BY monthly_toman")).rows;
+  // 0180: the success fee is off on the three tiers; the cap terms stay for a plan the operator turns it on for
   assert.deepEqual(plans.map((p) => [p.key, Number(p.m), p.support, p.r, p.c]),
-    [['base', 5_000_000, 'none', 10, 1], ['support', 8_000_000, 'standard', 12, 1.5], ['premium', 13_000_000, 'dedicated', 15, 2]]);
+    [['base', 5_000_000, 'none', null, 1], ['support', 8_000_000, 'standard', null, 1.5], ['premium', 13_000_000, 'dedicated', null, 2]]);
   await asClaims(db, ownerOf(A), async () => {
     assert.equal((await q1("SELECT public.billing_quote('base', 3) AS q")).q.reason, 'plan');           // off until the operator turns it on
     await asSuper(async () => {
       await db.query("UPDATE public.billing_plans SET active = true WHERE key = 'base'");
+      await db.query(SMALL);
       await db.query("INSERT INTO public.billing_coupons (code, percent_off) VALUES ('HALF5000', 50)");
       await db.query('UPDATE public.billing_durations SET discount_pct = 20, active = true WHERE months = 12');
       await expectSqlError(db, "UPDATE public.billing_plans SET monthly_toman = 4000000 WHERE key = 'base'", [], '23514');
@@ -70,7 +76,7 @@ test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds aga
     assert.equal(Number((await q(3, 'HALF5000')).amount_rial), 150_000_000);          // a code never under the floor
     assert.equal(Number((await q(12)).amount_rial), 480_000_000);                     // the duration discount may (12 months: 20%)
     assert.equal(Number((await q(12, 'HALF5000')).amount_rial), 480_000_000);
-    assert.deepEqual([(await q(3)).support, Number((await q(3)).success_rate_pct)], ['none', 10]);
+    assert.deepEqual([(await q(3)).support, (await q(3)).success_rate_pct], ['none', null]);
   });
   // the operator's form refuses a tier under the floor
   await asClaims(db, ownerOf(A), async () => {
@@ -174,7 +180,7 @@ test('0179: committing longer is cheaper — 6 months 5% off, 12 months 10% off 
   const d = (await db.query('SELECT months, discount_pct::float8 AS p FROM public.billing_durations ORDER BY months')).rows;
   assert.deepEqual(d.map((x) => [x.months, x.p]), [[3, 0], [6, 5], [12, 10]]);
   await asClaims(db, ownerOf(A), async () => {
-    await asSuper(() => db.query("UPDATE public.billing_plans SET active = true WHERE key IN ('base', 'support', 'premium')"));
+    await asSuper(async () => { await db.query("UPDATE public.billing_plans SET active = true WHERE key IN ('base', 'support', 'premium')"); await db.query(SMALL); });
     const amount = async (plan, m) => Number((await q1('SELECT public.billing_quote($1, $2) AS q', [plan, m])).q.amount_rial) / 10;
     assert.deepEqual([await amount('base', 3), await amount('base', 6), await amount('base', 12)], [15_000_000, 28_500_000, 54_000_000]);
     assert.deepEqual([await amount('support', 6), await amount('support', 12)], [45_600_000, 86_400_000]);

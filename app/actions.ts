@@ -25,7 +25,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetPlanTerms, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
+import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -1199,6 +1199,21 @@ async function feePayAction_(formData: FormData) {
   redirect(r.payUrl);
 }
 
+/** 0180: a store size band — from how many invoices a month, and its price multiplier (the database checks the order). */
+async function operatorSizeBandAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const key = String(formData.get('key') ?? '');
+  const min = money(formData.get('min_monthly_invoices'));
+  const mult = money(formData.get('multiplier'));
+  if (!/^[a-z][a-z0-9_]{1,30}$/.test(key) || min === null || !Number.isInteger(min) || min < 0 || mult === null || !(mult >= 1 && mult <= 10)) {
+    throw new Error('حداقل فاکتور ماهانه عدد صحیح و ضریب بین ۱ و ۱۰ باشد.');
+  }
+  await withTenant(claims, (db) => operatorSetSizeBand(db, key, min, mult));
+  revalidatePath('/admin');
+  redirect('/admin?bands=saved');
+}
+
 async function operatorWaiveFeeAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1309,6 +1324,7 @@ export async function customerTaxAction(formData: FormData) { return guarded(() 
 export async function operatorPlanAction(formData: FormData) { return guarded(() => operatorPlanAction_(formData)); }
 export async function feePayAction(formData: FormData) { return guarded(() => feePayAction_(formData)); }
 export async function operatorWaiveFeeAction(formData: FormData) { return guarded(() => operatorWaiveFeeAction_(formData)); }
+export async function operatorSizeBandAction(formData: FormData) { return guarded(() => operatorSizeBandAction_(formData)); }
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }

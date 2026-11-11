@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
-import { daysLeft, FEE_STATUS_FA, feeWhyText, gatewayName, MONTHS, SUPPORT_FA, successTermsText } from '@/lib/billing.mjs';
+import { daysLeft, FEE_STATUS_FA, feeWhyText, gatewayName, MONTHS, sizeText, SUPPORT_FA, successTermsText } from '@/lib/billing.mjs';
 import { analyticsAsOf } from '@/lib/as-of';
 import { getSubscription, listPayments, listPlans, quote, settleFees, STATE_FA, type Quote } from '@/modules/billing';
 import { billingStartAction, feePayAction } from '../actions';
@@ -50,6 +50,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite, fees };
   });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
+  // 0180: the store's size band, as the server priced it (the same for every tier)
+  const sizeLine = sizeText(Object.values(quotes).flat().find((q) => q.size)?.size);
   const left = daysLeft(sub.ends_at);
 
   return (
@@ -80,15 +82,16 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <div className="section-head"><h2 id="pay-h">پرداخت</h2></div>
           {plans.length === 0 || Object.values(quotes).every((q) => q.length === 0) ? <p className="notice">قیمت اشتراک هنوز تعیین نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
             : <>{!online && <p className="notice">پرداخت آنلاین هنوز راه‌اندازی نشده است. سطح‌ها و قیمت‌ها را ببینید؛ برای پرداخت با ارائه‌دهنده سرویس تماس بگیرید.</p>}
+            {sizeLine && (
+              <p className="notice" style={{ margin: 0 }}>
+                {sizeLine} قیمت‌های زیر با همین اندازه حساب شده و برای کل دوره ثابت است؛ آخر دوره حسابی نمی‌شود و فقط تمدید بعدی با اندازه آن روز قیمت می‌خورد.
+              </p>
+            )}
             {plans.map((p) => (
               <div key={p.key} className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-                <strong>{p.name_fa}{p.success_rate_pct != null ? ` (${SUPPORT_FA[p.support].title})` : ''}: ماهی {faInt(p.monthly_toman)} تومان</strong>
-                {p.success_rate_pct != null && (
-                  <>
-                    <ul style={{ margin: 0, paddingInlineStart: 20 }}>{SUPPORT_FA[p.support].includes.map((t) => <li key={t}>{t}</li>)}</ul>
-                    <p className="muted" style={{ margin: 0 }}>{successTermsText(p)}</p>
-                  </>
-                )}
+                <strong>{p.name_fa}{p.floor_monthly_toman != null ? ` (${SUPPORT_FA[p.support].title})` : ''}{p.floor_monthly_toman == null && `: ماهی ${faInt(p.monthly_toman)} تومان`}</strong>
+                {p.floor_monthly_toman != null && <ul style={{ margin: 0, paddingInlineStart: 20 }}>{SUPPORT_FA[p.support].includes.map((t) => <li key={t}>{t}</li>)}</ul>}
+                {p.success_rate_pct != null && <p className="muted" style={{ margin: 0 }}>{successTermsText(p)}</p>}
                 <form method="get" className="inline-form" aria-label="کد تخفیف">
                   <input name="coupon" defaultValue={coupon ?? ''} placeholder="کد تخفیف (اگر دارید)" maxLength={20} dir="ltr" style={{ inlineSize: 200, flex: 'none' }} aria-label="کد تخفیف" />
                   <button type="submit" className="btn">اعمال</button>

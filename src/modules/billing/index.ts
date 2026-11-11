@@ -9,6 +9,8 @@ export interface Plan {
   key: string; name_fa: string; monthly_toman: number;
   /** 0178: support level and success fee terms (rate NULL = no success fee) */
   support: 'none' | 'standard' | 'dedicated'; success_rate_pct: number | null; success_cap_multiple: number;
+  /** 0180: a tiered plan's floor (the small store's monthly price); NULL = not priced by size */
+  floor_monthly_toman: number | null;
 }
 export interface Payment { id: string; kind: 'subscription' | 'success_fee'; months: number; amount_rial: number; status: 'pending' | 'paid' | 'failed'; ref_id: string | null; created_at: string; paid_at: string | null }
 
@@ -20,7 +22,7 @@ export async function getSubscription(db: PoolClient): Promise<SubscriptionState
   return (await db.query('SELECT public.subscription_status() AS s')).rows[0].s;
 }
 export async function listPlans(db: PoolClient): Promise<Plan[]> {
-  return (await db.query('SELECT key, name_fa, monthly_toman::float8 AS monthly_toman, support, success_rate_pct::float8 AS success_rate_pct, success_cap_multiple::float8 AS success_cap_multiple FROM public.billing_plans ORDER BY monthly_toman')).rows;
+  return (await db.query('SELECT key, name_fa, monthly_toman::float8 AS monthly_toman, support, success_rate_pct::float8 AS success_rate_pct, success_cap_multiple::float8 AS success_cap_multiple, floor_monthly_toman::float8 AS floor_monthly_toman FROM public.billing_plans ORDER BY monthly_toman')).rows;
 }
 export async function listPayments(db: PoolClient): Promise<Payment[]> {
   return (await db.query(`SELECT id, kind, months, amount_rial::float8 AS amount_rial, status, ref_id, created_at, paid_at
@@ -54,7 +56,7 @@ export async function listDurations(db: PoolClient): Promise<Duration[]> {
   return (await db.query('SELECT months, discount_pct::float8 AS discount_pct FROM public.billing_durations ORDER BY months')).rows;
 }
 /** What the store would pay: the same computation as billing_start. */
-export interface Quote { ok: boolean; reason?: 'plan' | 'months' | 'coupon'; list_rial?: number; amount_rial?: number; duration_pct?: number; coupon_pct?: number | null; coupon?: string | null }
+export interface Quote { size?: import('@/lib/billing.mjs').StoreSize | null; ok: boolean; reason?: 'plan' | 'months' | 'coupon'; list_rial?: number; amount_rial?: number; duration_pct?: number; coupon_pct?: number | null; coupon?: string | null }
 export async function quote(db: PoolClient, plan: string, months: number, coupon: string | null): Promise<Quote> {
   const q = (await db.query('SELECT public.billing_quote($1, $2, $3) AS q', [plan, months, coupon])).rows[0].q;
   return { ...q, list_rial: Number(q.list_rial ?? 0), amount_rial: Number(q.amount_rial ?? 0), duration_pct: Number(q.duration_pct ?? 0), coupon_pct: q.coupon_pct == null ? null : Number(q.coupon_pct) };
@@ -64,6 +66,7 @@ export async function quote(db: PoolClient, plan: string, months: number, coupon
 export interface OperatorState {
   plans: { key: string; name_fa: string; monthly_toman: number | null; active: boolean; support: Plan['support']; success_rate_pct: number | null; success_cap_multiple: number; guarantee_days: number | null; guarantee_min_actions: number; guarantee_multiple: number }[];
   durations: { months: number; discount_pct: number; active: boolean }[];
+  size_bands?: { key: string; name_fa: string; min_monthly_invoices: number; multiplier: number }[];
   coupons: { code: string; percent_off: number; max_redemptions: number | null; redeemed: number; valid_until: string | null; months: number[] | null; active: boolean; note: string | null }[];
   stores: Record<string, number>; paid_30d_rial: number;
   payments: { created_at: string; store: string; months: number; list_amount_rial: number | null; amount_rial: number; coupon_code: string | null; status: string; ref_id: string | null; kind?: string }[];
@@ -81,6 +84,9 @@ export async function operatorSetPlan(db: PoolClient, key: string, name: string,
 }
 export async function operatorSetPlanTerms(db: PoolClient, key: string, support: string, rate: number | null, cap: number | null) {
   await db.query('SELECT public.operator_set_plan_terms($1, $2, $3, $4)', [key, support, rate, cap]);
+}
+export async function operatorSetSizeBand(db: PoolClient, key: string, min: number, multiplier: number) {
+  await db.query('SELECT public.operator_set_size_band($1, $2, $3)', [key, min, multiplier]);
 }
 export async function operatorWaiveFee(db: PoolClient, fee: string, reason: string) {
   await db.query('SELECT public.operator_waive_fee($1, $2)', [fee, reason]);

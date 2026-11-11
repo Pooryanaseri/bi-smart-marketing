@@ -169,3 +169,15 @@ test('the operator waives a due fee with a reason (audited); the owner sees why'
     assert.ok((await q1("SELECT public.billing_start('support', 3, 'sandbox', $1) AS r", [randomUUID()])).r.id);
   });
 });
+
+test('0179: committing longer is cheaper — 6 months 5% off, 12 months 10% off the fixed part; the success fee is not discounted', async () => {
+  const d = (await db.query('SELECT months, discount_pct::float8 AS p FROM public.billing_durations ORDER BY months')).rows;
+  assert.deepEqual(d.map((x) => [x.months, x.p]), [[3, 0], [6, 5], [12, 10]]);
+  await asClaims(db, ownerOf(A), async () => {
+    await asSuper(() => db.query("UPDATE public.billing_plans SET active = true WHERE key IN ('base', 'support', 'premium')"));
+    const amount = async (plan, m) => Number((await q1('SELECT public.billing_quote($1, $2) AS q', [plan, m])).q.amount_rial) / 10;
+    assert.deepEqual([await amount('base', 3), await amount('base', 6), await amount('base', 12)], [15_000_000, 28_500_000, 54_000_000]);
+    assert.deepEqual([await amount('support', 6), await amount('support', 12)], [45_600_000, 86_400_000]);
+    assert.deepEqual([await amount('premium', 6), await amount('premium', 12)], [74_100_000, 140_400_000]);
+  });
+});

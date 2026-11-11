@@ -31,3 +31,16 @@ test('ahead: a higher goal, judged on the store\'s history; on track or too earl
   assert.equal(courseCorrection({ ...base, projection: 1, days_elapsed: 3 }, steps, w), null, 'the first days say nothing');
   assert.equal(courseCorrection({ ...base, goal: null, projection: 1 }, steps, w), null);
 });
+
+test('0176: an honest early warning — beyond the tools and a third of the period gone, a goal the store can reach is offered', () => {
+  // far behind, half the period gone (base: 15 of 30 days): 20M pace + 4M the tools cover = 24M
+  const late = courseCorrection({ ...base, projection: 20_000_000, time_pct: 50 }, steps, w);
+  assert.equal(late.lower, 24_000_000);
+  assert.match(courseLine(late), /دیگر دست‌یافتنی نیست.*۲۴ میلیون تومان/);
+  // the same gap in the first third: the tools first, no lower goal yet
+  const early = courseCorrection({ ...base, projection: 20_000_000, time_pct: 20 }, steps, w);
+  assert.equal(early.lower, null);
+  assert.match(courseLine(early), /می‌ماند/);
+  // coverable: never a lower goal
+  assert.equal(courseCorrection({ ...base, projection: 27_000_000, time_pct: 60 }, steps, w).lower, null);
+});

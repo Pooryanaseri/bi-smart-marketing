@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
-import { basisText, fitDay, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
+import { basisText, countedText, fitDay, GOAL_PROMISE, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
 import { getGoalHistory, getGoalPlan, getGoalScorecard, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
@@ -113,6 +113,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       <section className={`card goal-card${v ? ` ${v.tone}` : ''}`} aria-labelledby="goal-h">
         <div className="card-body" style={{ display: 'grid', gap: 8 }}>
           <h2 id="goal-h" style={{ margin: 0 }}>{HORIZON_FA[h]}: {s.name}</h2>
+          <p className="muted" style={{ margin: 0 }}>{GOAL_PROMISE}</p>
           <div className="muted">از {faDate(s.month_start)} تا {faDate(s.month_end)} · {faInt(s.days_elapsed)} روز گذشته، {faInt(s.days_left)} روز مانده</div>
           {s.goal ? (
             <>
@@ -163,7 +164,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             <li>{faInt(p.orders_90)} فاکتور در ۹۰ روز اخیر؛ سود معمول هر فاکتور {toman(p.per_order)}.</li>
             {p.season_basis === 'last_year' && <li>فصل: همین بازه پارسال {pct((Number(p.season_index) - 1) * 100)} نسبت به ۹۰ روز پیش از آن تفاوت داشت؛ همین نسبت روی روند امسال اعمال شد (بین نصف تا دو برابر).</li>}
             {p.last_year != null && <li>همین بازه پارسال: {toman(p.last_year)} سود خالص{p.growth_vs_last_year_pct != null && <>؛ پیشنهاد {pct(p.growth_vs_last_year_pct)} نسبت به آن</>}.</li>}
-            <li>ابزارها: {toman(p.monthly_total)} در ماه{h > 1 && <> × {faInt(p.horizon_months)} ماه</>}{Number(p.once_total) > 0 && <> + {toman(p.once_total)} یک‌باره</>} = {toman(p.levers_total)}.</li>
+            <li>ابزارها، همان‌قدر که شاهد دارند (سنجیده ۱۰۰٪، دیده‌شده یا برآورد ۵۰٪، فرض ۲۵٪؛ ابزاری که ۹۰ روز به کار نرفته صفر): {toman(p.levers_total)}{p.potential_total != null && Number(p.potential_total) > Number(p.levers_total) && <> از توان کل {toman(p.potential_total)}</>}.</li>
             {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
           </ul>
         </div></article>
@@ -192,7 +193,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
                   {day.budget != null && day.fits.includes(step.key) && <> <span className="badge success">در وقت روزانه شما</span></>}</span>
               )}
               {step && <span className="muted">{step.why}</span>}
-              <span className="muted">مبنا: {basisText(l.basis)}.</span>
+              <span className="muted">مبنا: {basisText(l.basis)}. {countedText(l)}</span>
             </div></article>
           );
         })}

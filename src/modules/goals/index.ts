@@ -17,14 +17,16 @@ export interface GoalLever {
   buyers?: number; orders?: number; hand_discount?: number; tier_pct?: number; tiers_set?: boolean;
   // 0171: profit leaks; the price tool's products with competitor prices
   with_competitors?: number;
-  // 0174: learned rates
+  // 0174: learned rates; 0176: what the goal counts
+  weight?: number; unused?: boolean; counted_monthly?: number; counted_once?: number;
   judged?: number; picked_up?: number;
   stale_products?: number; stale_amount?: number; below_cost?: number; discount_members?: number; discount_amount?: number; discount_net?: number;
 }
 export interface GoalProposal {
   as_of: string; start: string; end: string; days: number; horizon_months: number; run_rate: number; season_index: number;
   season_basis: 'last_year' | 'flat'; baseline: number; months: { from: string; to: string; net_profit: number }[]; orders_90: number;
-  profit_90: number; per_order: number; last_year: number | null; levers: GoalLever[]; levers_total: number; monthly_total: number;
+  profit_90: number; per_order: number; last_year: number | null; levers: GoalLever[]; levers_total: number; monthly_total: number; potential_total?: number;
+  counted_monthly_total?: number; counted_once_total?: number;
   once_total: number; cap: number | null; extra: number; proposed: number | null; growth_pct: number | null;
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }

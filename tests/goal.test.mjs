@@ -74,7 +74,9 @@ test('verdict: % reached against % of time gone, growth aimed and at the current
 test('the proposal line says where the number comes from, season included', () => {
   assert.match(proposalLine(proposal), /یک ماه.*۳۳ میلیون تومان.*فصل پارسال بیشتر.*۳ میلیون تومان/);
   assert.match(proposalLine({ ...proposal, horizon_months: 3, season_basis: 'flat' }), /۳ ماه.*روند ۹۰ روز اخیر/);
-  assert.doesNotMatch(proposalLine({ ...proposal, extra: 0 }), /اضافه/);
+  assert.match(proposalLine({ ...proposal, extra: 0 }), /هنوز به آن اضافه نشده/);
+  // 0176: the potential beyond what is counted is said, and said not to count
+  assert.match(proposalLine({ ...proposal, levers_total: 3000000, potential_total: 9000000 }), /تا ۶ میلیون تومان بیشتر ممکن است، ولی تا شاهدش جمع نشود در هدف حساب نمی‌شود/);
   assert.equal(pct(-3), 'منفی ۳٪');
 });
 

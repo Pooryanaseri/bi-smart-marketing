@@ -13,6 +13,9 @@ export const MONTHS_FA = ['فروردین', 'اردیبهشت', 'خرداد', '�
 export const HORIZONS = [3, 6, 12];
 export const HORIZON_FA = { 1: 'این ماه', 3: '۳ ماهه', 6: '۶ ماهه', 12: 'یک ساله' };
 
+/** 0176: said beside every proposed goal, so it is read as a plan, not a promise. */
+export const GOAL_PROMISE = 'هدف برنامه است، نه تضمین: عدد پیشنهادی روند خود فروشگاه است به‌اضافه فقط ابزارهایی که به کار می‌برید، به اندازه شاهدشان. اگر وسط راه معلوم شود دست‌یافتنی نیست، همین‌جا زود و صریح گفته می‌شود.';
+
 /** Every tool of the app that can add profit, where it lives, and what it is called. */
 export const TOOLS = {
   calls: { label: '💬 پیام شخصی به مشتری‌های همیشگی که مدتی نیامده‌اند', href: '/#calls-h' },
@@ -53,6 +56,15 @@ export function goalVerdict(s) {
   return { ...base, tone: 'warn', headline: `${toman(pace - sofar)} عقب‌تر از برنامه‌اید: ${toman(sofar)} سود تا امروز؛ برنامه تا امروز ${toman(pace)} بود.`,
     detail: s.days_left > 0 ? `از فردا روزی ${toman(s.per_day_needed)} سود لازم است (${intFmt.format(s.days_left)} روز مانده). قدم‌های زیر به ترتیب سودشان است.`
       : 'دوره تمام شد؛ ببینید کدام قدم کمتر برداشته شد.' };
+}
+
+/** 0176: how much of a tool the goal counts, in words (weight by evidence; 0 when not used in 90 days). */
+export function countedText(l) {
+  const w = Number(l.weight ?? 1);
+  if (l.unused) return 'در ۹۰ روز اخیر به کار نرفته؛ در هدف حساب نشده (اگر شروع کنید، با شاهدش حساب می‌شود).';
+  if (w >= 1) return 'کامل در هدف حساب شده (سنجیده با گروه مقایسه).';
+  if (w <= 0) return 'در هدف حساب نشده (هنوز داده‌ای نیست).';
+  return `${pctFmt(w)} آن در هدف حساب شده (${w >= 0.5 ? 'نتیجه دیده‌شده یا برآورد از داده خودتان' : 'فرض؛ تا شاهد جمع شود'}).`;
 }
 
 const BASIS = {
@@ -154,7 +166,12 @@ export function proposalLine(p) {
   const span = months === 1 ? 'یک ماه' : `${intFmt.format(months)} ماه`;
   const season = p.season_basis === 'last_year' && Math.abs(Number(p.season_index) - 1) >= 0.05
     ? ` (روند ۹۰ روز اخیر ${toman(p.run_rate)}، با فصل پارسال ${Number(p.season_index) > 1 ? 'بیشتر' : 'کمتر'})` : ' (با روند ۹۰ روز اخیر)';
-  return `سود خالص معمول ${span} شما ${toman(p.baseline)} است${season}${extra > 0 ? ` و ابزارهای اپ می‌توانند حدود ${toman(extra)} به آن اضافه کنند` : ''}.`;
+  // 0176: the tools as the goal counts them (by evidence, used ones only); the rest is potential, not promised
+  const potential = Number(p.potential_total ?? 0), counted = Number(p.levers_total ?? extra);
+  const more = potential > counted + 1
+    ? ` اگر ابزارهای دیگر را هم به کار ببرید تا ${toman(potential - counted)} بیشتر ممکن است، ولی تا شاهدش جمع نشود در هدف حساب نمی‌شود.` : '';
+  return `سود خالص معمول ${span} شما ${toman(p.baseline)} است${season}${extra > 0
+    ? ` و ابزارهایی که به کار می‌برید، به اندازه شاهدشان، حدود ${toman(extra)} به آن اضافه می‌کنند` : '؛ ابزاری که به کار رفته باشد و شاهد داشته باشد هنوز به آن اضافه نشده'}.${more}`;
 }
 
 /**

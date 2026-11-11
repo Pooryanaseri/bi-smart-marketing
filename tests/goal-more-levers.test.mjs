@@ -63,13 +63,14 @@ test('bundles waiting for the owner: ΔNetProfit at half the unproven cap, per m
     const delta = (u) => (Number(e.c) + u) * (Number(e.m_b) - d * Number(e.p_b)) - Number(e.c) * Number(e.m_b);
     const perWeek = Number(e.expected_delta_4_weeks_at_cap) / 4 / delta(cap);
     const want = Math.max(perWeek * delta(cap / 2) * 30 / 7, 0);
+    const liveBefore = Number(lever(await levers(), 'bundles').live);
     const l = lever(await levers(), 'bundles');
     assert.equal(l.proposed, 1);
     near(l.monthly, Math.round(want), 'monthly');
     assert.equal(l.basis, want > 0 ? 'assumed' : 'none');
     await db.query('SELECT public.decide_bundle($1, $2, NULL)', [r.bundle_id, 'approve']);
     const after = lever(await levers(), 'bundles');
-    assert.deepEqual([after.proposed, after.live, Number(after.monthly)], [0, 1, 0]);   // approved: it is in the store's own profit now
+    assert.deepEqual([after.proposed, after.live, Number(after.monthly)], [0, liveBefore + 1, 0]);   // approved: it is in the store's own profit now
   });
 });
 

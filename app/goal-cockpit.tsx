@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { toman } from '@/lib/explain.mjs';
 import { faDateTime, faInt } from '@/lib/format';
-import { goalSteps, goalVerdict, HORIZON_FA, minutesText, pct, proposalLine } from '@/lib/goal.mjs';
+import { GOAL_PROMISE, goalSteps, goalVerdict, HORIZON_FA, minutesText, pct, proposalLine } from '@/lib/goal.mjs';
 import { courseCorrection, courseLine } from '@/lib/course.mjs';
 import { todayPath } from '@/lib/today-path.mjs';
 import { actionEffects } from '@/lib/effects.mjs';
@@ -78,6 +78,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
           <>
             <p style={{ margin: 0 }}>پیشنهاد ما برای این {faInt(s.horizon)} ماه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</p>
             <details className="why-fold"><summary>این عدد از کجا آمده؟</summary><p style={{ margin: '6px 0 0' }}>{proposalLine(p)}</p></details>
+            <p className="muted" style={{ margin: 0 }}>{GOAL_PROMISE}</p>
             <form action={profitGoalAction} className="inline-form">
               <input type="hidden" name="target" value={String(p.proposed)} />
               <input type="hidden" name="horizon" value={String(s.horizon)} />
@@ -94,9 +95,19 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
             <strong>اصلاح مسیر این هفته</strong>
             <p style={{ margin: 0 }}>{courseLine(course)}</p>
             {course.kind === 'behind' ? (
-              <ol className="goal-steps">
-                {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا پایان دوره{x.minutes ? ` · ${minutesText(x.minutes)} کار` : ''}</span></li>)}
-              </ol>
+              <>
+                <ol className="goal-steps">
+                  {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا پایان دوره{x.minutes ? ` · ${minutesText(x.minutes)} کار` : ''}</span></li>)}
+                </ol>
+                {course.lower && (
+                  <form action={profitGoalAction} className="inline-form">
+                    <input type="hidden" name="target" value={String(course.lower)} />
+                    <input type="hidden" name="horizon" value={String(s.horizon)} />
+                    <button type="submit" className="btn">هدف را {toman(course.lower)} کن</button>
+                    <Link href={`/goal?h=${s.horizon}`} className="muted">عدد دیگر</Link>
+                  </form>
+                )}
+              </>
             ) : (
               <>
                 {course.fit && <p className="muted" style={{ margin: 0 }}>{course.fit.title}: {course.fit.detail}</p>}

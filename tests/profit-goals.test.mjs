@@ -30,7 +30,17 @@ test('the proposal: 90-day baseline + levers with their basis, extra capped at 3
     const value = p.levers.map((l) => Number(l.monthly) + Number(l.once ?? 0));
     assert.deepEqual(value, [...value].sort((a, b) => b - a), 'ranked by profit');
     const monthly = p.levers.reduce((a, l) => a + Number(l.monthly), 0), once = p.levers.reduce((a, l) => a + Number(l.once ?? 0), 0);
-    assert.equal(Number(p.levers_total), monthly + once, 'one month: monthly levers + one-offs');
+    assert.equal(Number(p.potential_total), monthly + once, 'one month: the tools\' full potential, monthly + one-offs');
+    // 0176: the goal counts each tool by its evidence (1 / 0.5 / 0.25), nothing of a tool not used in 90 days
+    const W = { measured: 1, observed: 0.5, estimated: 0.5, assumed: 0.25, none: 0 };
+    for (const l of p.levers) {
+      const w = l.unused ? 0 : W[l.basis];
+      assert.equal(Number(l.weight), w, `${l.key} weight`);
+      assert.equal(Number(l.counted_monthly), Math.round(Number(l.monthly) * w), `${l.key} counted`);
+    }
+    const counted = p.levers.reduce((a, l) => a + Number(l.counted_monthly) + Number(l.counted_once), 0);
+    assert.equal(Number(p.levers_total), counted, 'one month: what the goal counts');
+    assert.ok(Number(p.levers_total) <= Number(p.potential_total));
     assert.ok(Number(p.extra) <= Number(p.cap));
     assert.equal(Number(p.proposed), Math.round((Number(p.baseline) + Number(p.extra)) / 1e5) * 1e5);
     assert.equal(Number(p.growth_pct), Math.round((Number(p.proposed) / Number(p.baseline) - 1) * 1000) / 10);
@@ -107,7 +117,8 @@ test('3, 6 and 12 months: own goal per horizon, months x levers capped, growth a
     assert.equal(plan.periods.length, 4);
     const [m1, m3, , m12] = plan.periods.map((x) => x.proposal);
     assert.equal(m3.horizon_months, 3);
-    assert.equal(Number(m3.levers_total), Number(m3.monthly_total) * 3 + Number(m3.once_total));
+    assert.equal(Number(m3.levers_total), Number(m3.counted_monthly_total) * 3 + Number(m3.counted_once_total));
+    assert.equal(Number(m3.potential_total), Number(m3.monthly_total) * 3 + Number(m3.once_total));
     assert.ok(Number(m12.extra) <= Number(m12.cap));
     assert.ok(Number(m12.run_rate) > Number(m1.run_rate) * 11, 'a year runs ~12 months');
     // a 3-month goal sits next to the monthly one, neither replaces the other

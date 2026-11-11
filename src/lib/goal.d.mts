@@ -13,13 +13,14 @@ export interface GoalLeverIn {
   buyers?: number; orders?: number; hand_discount?: number | string; tier_pct?: number | string; tiers_set?: boolean;
   // 0171: profit leaks; the price tool's products with competitor prices
   with_competitors?: number;
-  // 0174: learned rates
+  // 0174: learned rates; 0176: what the goal counts
+  weight?: number | string; unused?: boolean; counted_monthly?: number | string; counted_once?: number | string;
   judged?: number; picked_up?: number;
   stale_products?: number; stale_amount?: number | string; below_cost?: number; discount_members?: number; discount_amount?: number | string; discount_net?: number | string;
 }
 export interface GoalProposalIn {
   baseline: number | string; extra: number | string; run_rate?: number | string; season_index?: number | string; season_basis?: string;
-  horizon_months?: number; levers?: GoalLeverIn[]; dead_stock?: { products: number; cash: number | string };
+  horizon_months?: number; potential_total?: number | string; levers_total?: number | string; levers?: GoalLeverIn[]; dead_stock?: { products: number; cash: number | string };
 }
 export interface GoalStatusIn {
   goal: { target: number | string; growth_pct?: number | string | null } | null; state: string; profit_so_far: number | string;
@@ -41,3 +42,5 @@ export function scorecardRows(card: ScorecardIn, levers?: { key: string; monthly
 export function fitDay(steps: GoalStep[], minutes: number | null | undefined): { fits: string[]; used: number; budget: number | null };
 export function minutesText(m: number): string;
 export const STEP_MINUTES: Record<string, (l: GoalLeverIn, callsToday?: number) => number>;
+export function countedText(l: { weight?: number | string; unused?: boolean }): string;
+export const GOAL_PROMISE: string;

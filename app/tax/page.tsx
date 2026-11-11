@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
+import { mayPrepare } from '@/modules/team';
 import { withTenant } from '@/lib/db';
 import { faDec, faInt } from '@/lib/format';
 import { getTaxLines, getTaxProfile, monthRange, productsMissingSstid } from '@/modules/tax';
@@ -14,10 +15,13 @@ const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', '�
 export default async function TaxPage({ searchParams }: { searchParams: Promise<{ y?: string; m?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  if (claims.seller_role !== 'owner') redirect('/');
+  // 0188: the supporter reads it too; the store's tax details stay the owner's to change, product ids the preparer's
+  if (!seesOwnerViews(claims)) redirect('/');
+  const owner = claims.seller_role === 'owner';
   const q = await searchParams;
   const r = monthRange(Number(q.y) || undefined, Number(q.m) || undefined);
-  const { profile, lines, missing } = await withTenant(claims, async (db) => ({
+  const { profile, lines, missing, prep } = await withTenant(claims, async (db) => ({
+    prep: await mayPrepare(db, claims.seller_role),
     profile: await getTaxProfile(db), lines: await getTaxLines(db, r.from, r.to), missing: await productsMissingSstid(db, r.from, r.to),
   }));
   const invoices = new Set(lines.map((l) => l.invoice_id)).size;
@@ -41,13 +45,14 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
       <section className="section" aria-labelledby="profile-h">
         <div className="section-head"><h2 id="profile-h">اطلاعات مالیاتی فروشگاه</h2><span className={`badge ${profileOk ? 'success' : 'warning'}`}>{profileOk ? 'کامل' : 'ناقص'}</span></div>
         <div className="card"><div className="card-body">
+          {!owner && <p className="muted" style={{ marginBlockStart: 0 }}>این اطلاعات را فقط مالک فروشگاه تغییر می‌دهد.</p>}
           <form action={taxProfileAction} className="sell-form">
             <input type="hidden" name="back" value={self} />
-            <label>کد اقتصادی<input name="economic_code" defaultValue={profile?.economic_code ?? ''} inputMode="numeric" dir="ltr" /></label>
-            <label>شناسه ملی (حقوقی) یا کد ملی (حقیقی)<input name="national_id" defaultValue={profile?.national_id ?? ''} inputMode="numeric" dir="ltr" /></label>
-            <label>شناسه یکتای حافظه مالیاتی (۶ نویسه، از کارپوشه سامانه مودیان)<input name="memory_id" defaultValue={profile?.memory_id ?? ''} maxLength={6} dir="ltr" /></label>
-            <label>نرخ مالیات بر ارزش افزوده (درصد)<input name="vat_rate" defaultValue={String(profile?.vat_rate ?? 10)} inputMode="decimal" dir="ltr" /></label>
-            <button type="submit" className="btn btn-primary">ذخیره</button>
+            <label>کد اقتصادی<input name="economic_code" defaultValue={profile?.economic_code ?? ''} inputMode="numeric" dir="ltr" disabled={!owner} /></label>
+            <label>شناسه ملی (حقوقی) یا کد ملی (حقیقی)<input name="national_id" defaultValue={profile?.national_id ?? ''} inputMode="numeric" dir="ltr" disabled={!owner} /></label>
+            <label>شناسه یکتای حافظه مالیاتی (۶ نویسه، از کارپوشه سامانه مودیان)<input name="memory_id" defaultValue={profile?.memory_id ?? ''} maxLength={6} dir="ltr" disabled={!owner} /></label>
+            <label>نرخ مالیات بر ارزش افزوده (درصد)<input name="vat_rate" defaultValue={String(profile?.vat_rate ?? 10)} inputMode="decimal" dir="ltr" disabled={!owner} /></label>
+            {owner && <button type="submit" className="btn btn-primary">ذخیره</button>}
           </form>
         </div></div>
       </section>
@@ -82,12 +87,14 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
               <tr key={p.id}>
                 <td>{p.name}</td><td>{faInt(p.lines)}</td>
                 <td>
+                  {!prep ? <span className="muted">با اجازه مالک ثبت می‌شود</span> : (
                   <form action={productTaxAction} className="inline-form">
                     <input type="hidden" name="productId" value={p.id} /><input type="hidden" name="back" value={self} />
                     <input name="sstid" required inputMode="numeric" maxLength={13} placeholder="۱۳ رقم" aria-label={`شناسه کالا ${p.name}`} dir="ltr" style={{ inlineSize: 150, flex: 'none' }} />
                     <input name="vat_rate" inputMode="decimal" placeholder={profile ? faDec(profile.vat_rate) : '۱۰'} aria-label="نرخ ویژه این کالا (درصد)" title="نرخ ویژه این کالا (درصد)؛ خالی = نرخ فروشگاه" dir="ltr" style={{ inlineSize: 64, flex: 'none' }} />
                     <button type="submit" className="btn">ثبت</button>
                   </form>
+                  )}
                 </td>
               </tr>
             ))}</tbody>

@@ -92,7 +92,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
   ] },
   { title: 'داده و مالیات', items: [
     { href: '/import', label: 'ورود داده', icon: 'upload' },
-    { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerOnly: true },
+    { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerView: true },
   ] },
   { title: 'پیشرفته', advanced: true, items: [
     { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },

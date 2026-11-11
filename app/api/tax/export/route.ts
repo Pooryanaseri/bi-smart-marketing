@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { getTaxLines, getTaxProfile } from '@/modules/tax';
@@ -20,12 +20,12 @@ const tehranDate = (ts: string) => {
 
 /**
  * GET /api/tax/export?from=&to= — the period's valid invoice lines with what a Moadian filing needs (0118), as CSV
- * for the store's accountant or trusted provider. Owner only. Not the tax system's own upload format.
+ * for the store's accountant or trusted provider. The owner or the store's supporter (0188). Not the tax system's own upload format.
  */
 export async function GET(req: NextRequest) {
   const claims = await getSessionClaims();
   if (!claims) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-  if (claims.seller_role !== 'owner') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+  if (!seesOwnerViews(claims)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });   // 0188: the supporter too
   const from = req.nextUrl.searchParams.get('from') ?? '', to = req.nextUrl.searchParams.get('to') ?? '';
   if (!DATE.test(from) || !DATE.test(to)) return NextResponse.json({ error: 'from and to (YYYY-MM-DD) are required' }, { status: 400 });
   const { profile, lines } = await withTenant(claims, async (db) => ({ profile: await getTaxProfile(db), lines: await getTaxLines(db, from, to) }));

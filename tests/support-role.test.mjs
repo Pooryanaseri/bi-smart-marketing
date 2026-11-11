@@ -187,3 +187,22 @@ test('0186: a supporter with the owner\'s permission prepares products; prices, 
     });
   });
 });
+
+// ---- 0188: the tax page opens to the supporter ----------------------------------------------------------------------
+test('0188: the supporter reads the tax lines and the store\'s tax details; changing the details stays the owner\'s; staff do not', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query("SELECT public.set_tax_profile($1)", [JSON.stringify({ economic_code: '411111111111', national_id: '10101010101', memory_id: 'A1B2C3', vat_rate: 10 })]);
+    const lines = (await db.query("SELECT count(*)::int AS n FROM public.tax_invoice_lines($1::date - 30, $1::date)", [SEED_ANCHOR])).rows[0].n;
+    const user = (await q1("SELECT public.team_invite('09120000189', 'support') AS u")).u;
+    await as({ sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' }, async () => {
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM public.tax_invoice_lines($1::date - 30, $1::date)", [SEED_ANCHOR])).rows[0].n, lines);
+      assert.equal((await q1('SELECT memory_id FROM public.seller_tax_profiles')).memory_id, 'A1B2C3');
+      await expectSqlError(db, "SELECT public.set_tax_profile($1)", [JSON.stringify({ economic_code: '1', national_id: '1', memory_id: 'ZZZZZZ', vat_rate: 9 })], '42501');
+    });
+    const staff = (await q1("SELECT public.team_invite('09120000180', 'staff') AS u")).u;
+    await as({ sub: staff, role: 'authenticated', seller_id: A, seller_role: 'staff' }, async () => {
+      await expectSqlError(db, "SELECT * FROM public.tax_invoice_lines($1::date - 30, $1::date)", [SEED_ANCHOR], '42501');
+      assert.equal((await db.query('SELECT * FROM public.seller_tax_profiles')).rows.length, 0);
+    });
+  });
+});

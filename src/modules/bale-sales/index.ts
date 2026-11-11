@@ -3,6 +3,11 @@ import { withTenant } from '@/lib/db';
 import { parseVoiceSale } from '@/lib/voice-sale.mjs';
 import { baleSaleIntent, DRAFT_KEYBOARD, draftText, helpText, NO_KEYBOARD, noMatchText, savedText, todayText } from '@/lib/bale-sale.mjs';
 import { listSellProducts, quickSale, quickSaleError } from '@/modules/quick-sale';
+import { codeOf, decidedText, decisionIntent, decisionsKeyboard, decisionsText, KINDS } from '@/lib/bale-decisions.mjs';
+import { analyticsAsOf } from '@/lib/as-of';
+import { getInbox } from '@/modules/today';
+import { decideCampaign } from '@/modules/action-engine';
+import { decideBundle } from '@/modules/recommender/bundles';
 
 /**
  * «ثبت فروش از بله» (0163): a member's message on the store's bot. The member and the store come from the chat's link
@@ -23,6 +28,25 @@ interface Draft { items: { product_id: string; name: string; qty: number; price:
 
 export async function handleBaleSeller(m: BaleMember, chatId: string, messageId: string, text: string): Promise<BaleReply> {
   const claims = claimsOf(m);
+  // «تصمیم در بله»: the owner's own linked chat lists what waits for approval and decides it, as that owner, with the
+  // app's own checks (decide_campaign / decide_bundle re-check the role); staff are told it is the owner's
+  const d = decisionIntent(text);
+  if (d) {
+    if (m.role !== 'owner') return { text: 'تأیید کمپین‌ها و بسته‌ها با مالک فروشگاه است.' };
+    const waiting = (await withTenant(claims, (db) => getInbox(db, analyticsAsOf(), 'decisions')))
+      .filter((i) => i.decidable && KINDS.includes(i.kind));
+    if (d.kind === 'list') return { text: decisionsText(waiting, m.store), replyMarkup: waiting.length ? decisionsKeyboard(waiting) : NO_KEYBOARD };
+    const item = waiting.find((i) => codeOf(i.id) === d.code);
+    if (!item) return { text: 'موردی با این کد منتظر تأیید نیست (شاید قبلاً تصمیم گرفته شده). «تصمیم‌ها» را بفرستید تا فهرست تازه بیاید.', replyMarkup: NO_KEYBOARD };
+    const note = d.approve ? 'تأیید از بله' : 'رد از بله';
+    await withTenant(claims, (db) => (item.kind === 'campaign'
+      ? decideCampaign(db, item.id, d.approve, note)
+      : decideBundle(db, item.id, d.approve ? 'approve' : 'reject', note)));
+    const rest = waiting.filter((i) => i.id !== item.id);
+    return { text: decidedText(item, d.approve) + (rest.length ? `
+${rest.length.toLocaleString('fa-IR')} مورد دیگر منتظر است: «تصمیم‌ها».` : ''),
+      replyMarkup: rest.length ? decisionsKeyboard(rest) : NO_KEYBOARD };
+  }
   const intent = baleSaleIntent(text);
   if (intent === 'help') return { text: helpText(m.store) };
   if (intent === 'today') {

@@ -3,6 +3,7 @@ import { toman } from '@/lib/explain.mjs';
 import { faDateTime, faInt } from '@/lib/format';
 import { GOAL_PROMISE, goalSteps, goalVerdict, HORIZON_FA, minutesText, pct, proposalLine } from '@/lib/goal.mjs';
 import { courseCorrection, courseLine } from '@/lib/course.mjs';
+import { goalOptions } from '@/lib/goal-realism.mjs';
 import { todayPath } from '@/lib/today-path.mjs';
 import { actionEffects } from '@/lib/effects.mjs';
 import type { GoalStatus } from '@/modules/goals';
@@ -22,7 +23,7 @@ const HREF: Record<string, string> = { calls: '/#calls-h', till: '/sell', winbac
 export function GoalCockpit({ plan, owner, flash, target, day, path, effects, windows }: {
   plan: GoalStatus[]; owner: boolean; flash?: string; target: DailyTarget; day: TodayPlan;
   path: Parameters<typeof todayPath>[0]; effects: Parameters<typeof actionEffects>[0];
-  windows: { count: number; median: number | null; best: number | null } | null;
+  windows: { count: number; median: number | null; best: number | null; growths?: number[] } | null;
 }) {
   const s = plan[0];
   const p = s.proposal;
@@ -79,12 +80,20 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
             <p style={{ margin: 0 }}>پیشنهاد ما برای این {faInt(s.horizon)} ماه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</p>
             <details className="why-fold"><summary>این عدد از کجا آمده؟</summary><p style={{ margin: '6px 0 0' }}>{proposalLine(p)}</p></details>
             <p className="muted" style={{ margin: 0 }}>{GOAL_PROMISE}</p>
-            <form action={profitGoalAction} className="inline-form">
-              <input type="hidden" name="target" value={String(p.proposed)} />
-              <input type="hidden" name="horizon" value={String(s.horizon)} />
-              <button type="submit" className="btn btn-primary">همین را هدف بگذار</button>
-              <Link href={`/goal?h=${s.horizon}`} className="btn">دوره یا عدد دیگر</Link>
-            </form>
+            {/* 0177: three goals, the dependable one first; each with how often the store's own history reached it */}
+            <ul className="goal-options">
+              {goalOptions(p, windows).map((o) => (
+                <li key={o.level}>
+                  <form action={profitGoalAction} className="inline-form">
+                    <input type="hidden" name="target" value={String(o.target)} />
+                    <input type="hidden" name="horizon" value={String(s.horizon)} />
+                    <button type="submit" className={`btn${o.level === 'reliable' ? ' btn-primary' : ''}`}>{o.title}: {toman(o.target)}</button>
+                  </form>
+                  <span className="muted">{o.evidence}</span>
+                </li>
+              ))}
+            </ul>
+            <Link href={`/goal?h=${s.horizon}`} className="muted">دوره یا عدد دیگر</Link>
           </>
         ) : (
           <p className="muted" style={{ margin: 0 }}>{owner ? 'هنوز فروش کافی ثبت نشده که هدفی واقع‌بینانه پیشنهاد شود؛ با ثبت فروش‌ها اینجا پر می‌شود.' : 'هدف را مالک فروشگاه تعیین می‌کند.'}</p>

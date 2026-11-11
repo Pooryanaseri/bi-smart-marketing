@@ -1002,3 +1002,7 @@ input[type='checkbox'], input[type='radio'] { inline-size: 20px; block-size: 20p
 .nav-progress::after { content: ''; position: absolute; inset-block: 0; inline-size: 40%; background: var(--primary, #0f766e); animation: nav-progress 1.1s ease-in-out infinite; }
 @keyframes nav-progress { from { inset-inline-start: -40%; } to { inset-inline-start: 100%; } }
 @media (prefers-reduced-motion: reduce) { .nav-progress::after { animation: none; inline-size: 100%; opacity: .6; } }
+
+/* 0177: the dependable, likely and ambitious goals, each with its evidence */
+.goal-options { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.goal-options li { display: grid; gap: 2px; }

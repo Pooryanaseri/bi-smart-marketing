@@ -50,3 +50,16 @@ test('the owner\'s figure: below trend, realistic, a stretch seen before, beyond
     assert.doesNotMatch(judgeTarget(t, p, w).detail, /فرصت محدود|عجله|تا پایان امروز/, 'no urgency (GR-05)');
   }
 });
+
+test('0177: three goals — dependable (the app\'s), likely and ambitious from the store\'s own periods, each with how often it was reached', async () => {
+  const { goalOptions } = await import('../src/lib/goal-realism.mjs');
+  const p = { baseline: 100_000_000, proposed: 105_000_000 };
+  const growths = [-0.1, 0, 0.04, 0.08, 0.12, 0.2, 0.3];          // sorted, as pastWindows returns them
+  const o = goalOptions(p, { growths });
+  assert.deepEqual(o.map((x) => [x.level, x.target]), [['reliable', 105_000_000], ['likely', 108_000_000], ['stretch', 120_000_000]]);
+  assert.match(o[1].evidence, /۴ از ۷ بازه/);
+  assert.match(o[2].evidence, /۲ از ۷ بازه/);
+  assert.deepEqual(goalOptions(p, { growths: [0.1, 0.2] }).map((x) => x.level), ['reliable'], 'fewer than 3 periods: the dependable one only');
+  assert.deepEqual(goalOptions({ baseline: 100_000_000, proposed: 130_000_000 }, { growths }).map((x) => x.level), ['reliable'], 'never below the dependable one');
+  assert.deepEqual(goalOptions({ baseline: 0, proposed: null }, { growths }), []);
+});

@@ -35,7 +35,8 @@ export function pastWindows(buckets, months) {
     if (separate === 0 || s + months <= nextFree) { separate++; nextFree = s; }
   }
   // count: every rolling window (for the median and range); separate: windows that share no month (independent evidence)
-  return { count: out.length, separate, median: median(out), best: out.length ? Math.max(...out) : null, worst: out.length ? Math.min(...out) : null };
+  return { count: out.length, separate, median: median(out), best: out.length ? Math.max(...out) : null, worst: out.length ? Math.min(...out) : null,
+    growths: [...out].sort((x, y) => x - y) };   // 0177: every window's growth, for «in N of M periods»
 }
 
 /**
@@ -101,4 +102,28 @@ export function judgeTarget(target, p, windows) {
   }
   return { level: 'unproven', tone: 'warn', title: 'بدون شاهد در سابقه',
     detail: `رشد ${pct(g)} از پیشنهاد اپ (${prop != null ? toman(prop) : '—'}) بیشتر است و سابقه فروشگاه هنوز دوره هم‌اندازه‌ای برای سنجیدنش ندارد.` };
+}
+
+/**
+ * 0177: three goals instead of one — «قابل اتکا» (the app's proposal: the store's trend + the tools it uses, by their
+ * evidence; the default), «محتمل» (the median growth of the store's own past periods of this length) and «بلندپروازانه»
+ * (the growth three periods in four stayed under), each with how often the store's history reached it. Only with 3+
+ * past periods, and only the ones above the dependable one. Rounded to 100,000 toman. Pure (tested).
+ */
+export function goalOptions(p, windows) {
+  const base = Number(p.baseline), prop = p.proposed == null ? null : Number(p.proposed);
+  if (!(base > 0) || prop == null) return [];
+  const round = (v) => Math.max(Math.round(v / 100000) * 100000, 100000);
+  const out = [{ level: 'reliable', title: 'قابل اتکا', target: prop,
+    evidence: 'روند خود فروشگاه به‌اضافه ابزارهایی که به کار می‌برید، به اندازه شاهدشان. پیشنهاد اپ.' }];
+  const g = windows?.growths ?? [];
+  if (g.length < 3) return out;
+  const reached = (growth) => g.filter((x) => x >= growth - 1e-9).length;
+  const q = (f) => g[Math.min(g.length - 1, Math.max(0, Math.round(f * (g.length - 1))))];
+  for (const [level, title, growth] of [['likely', 'محتمل', q(0.5)], ['stretch', 'بلندپروازانه', q(0.75)]]) {
+    const target = round(base * (1 + growth));
+    if (target <= out[out.length - 1].target) continue;
+    out.push({ level, title, target, evidence: `فروشگاه در ${intFmt.format(reached(growth))} از ${intFmt.format(g.length)} بازه هم‌اندازه گذشته به این رشد (${pct(growth)}) یا بیشتر رسیده است.` });
+  }
+  return out;
 }

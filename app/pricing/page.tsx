@@ -1,3 +1,4 @@
+import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -43,6 +44,7 @@ export default async function PricingPage() {
   const losing = pnl.filter((p) => p.verdict !== 'ok');
   const pnlNotes = pnl[0]?.evidence.notes ?? {};
   const owner = claims.seller_role === 'owner';
+  const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: purchase prices of today
   const pays = resp.filter((r) => r.verdict === 'discount_pays').length;
   const hold = plans[0]?.evidence.holding_cost_pct_month ?? null;
   // measured (not assumed) responses only; the profit of a depth is at the conservative end of the slope (0080)
@@ -86,7 +88,7 @@ export default async function PricingPage() {
             تا تخفیفی که با بهای قدیمی سودده به نظر می‌آید ولی با خرید بعدی زیان می‌دهد پیشنهاد نشود. قیمت خرید امروز از هر خرید ثبت‌شده در حسابداری
             خودکار برداشته می‌شود؛ اگر خریدها را اینجا ثبت نمی‌کنید یا تأمین‌کننده قیمت تازه داده، خودتان وارد کنید. قیمت فروش هرگز خودکار عوض نمی‌شود.
           </p>
-          {owner && (
+          {prep && (
             <form action={replacementCostAction} className="inline-form">
               <label>کد کالا <input name="sku" dir="ltr" required maxLength={64} style={{ inlineSize: 140 }} /></label>
               <label>قیمت خرید امروز هر عدد (تومان؛ خالی = پاک کردن) <input name="cost" inputMode="numeric" style={{ inlineSize: 140 }} /></label>

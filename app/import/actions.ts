@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { flashMessage, guarded } from '@/lib/flash';
-import { getSessionClaims } from '@/lib/auth';
+import { canPrepare, getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { importBatch, previewImport, type ImportIssue, type ImportSummary } from '@/modules/ingestion';
 import { columnMapping, csvToImportRows, type ImportKind } from '@/modules/ingestion/csv.mjs';
@@ -14,7 +14,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 /** Owner uploads a CSV. The same file twice is the same batch (GR-04): idempotency key = hash of kind + bytes. */
 async function importCsvAction_(formData: FormData) {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند داده وارد کند.');
+  if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه می‌تواند داده وارد کند.');
   const kind = String(formData.get('kind') ?? '') as ImportKind;
   const file = formData.get('file');
   const text = formData.get('csvText');      // the wizard's confirm step sends the previewed text back
@@ -44,7 +44,7 @@ export interface PreviewState {
 
 export async function previewCsvAction(_prev: PreviewState | null, formData: FormData): Promise<PreviewState> {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') return { error: 'فقط مالک فروشگاه می‌تواند داده وارد کند.' };
+  if (!claims || !canPrepare(claims)) return { error: 'فقط مالک فروشگاه می‌تواند داده وارد کند.' };
   const kind = String(formData.get('kind') ?? '') as ImportKind;
   const file = formData.get('file');
   if (!KINDS.includes(kind) || !(file instanceof File)) return { error: 'نوع داده و فایل را انتخاب کنید.' };

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { flashMessage } from '@/lib/flash';
-import { getSessionClaims } from '@/lib/auth';
+import { canPrepare, getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { readSheet } from '@/lib/sheet.mjs';
 import { detectColumns, FIELDS, toImports, toLines, type SalesField, type Skipped } from '@/lib/sales-file.mjs';
@@ -29,7 +29,7 @@ export interface SalesState {
 
 async function parse(formData: FormData) {
   const claims = await getSessionClaims();
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند داده وارد کند.');
+  if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه می‌تواند داده وارد کند.');
   const file = formData.get('file');
   if (!(file instanceof File) || file.size === 0) throw new Error('فایل را انتخاب کنید.');
   if (file.size > MAX_BYTES) throw new Error('فایل از ۵ مگابایت بزرگ‌تر است؛ آن را به چند فایل (مثلاً هر سال جدا) تقسیم کنید.');

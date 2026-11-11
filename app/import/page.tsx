@@ -1,3 +1,4 @@
+import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -26,6 +27,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   if (!claims) redirect('/');
   const { batch, error, reused } = await searchParams;
   const isOwner = claims.seller_role === 'owner';
+  const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: the supporter imports too (not the books)
   const selected = batch && UUID_RE.test(batch) ? batch : null;
   const data = await withTenant(claims, async (db) => ({
     batches: await getRecentBatches(db),
@@ -46,7 +48,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
 
       {error && ERRORS[error] && <p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}
 
-      {isOwner && (
+      {prep && (
         <section className="section" aria-labelledby="salesfile-h">
           <div className="section-head"><h2 id="salesfile-h">فایل فروش از نرم‌افزار حسابداری</h2><span className="muted">ساده‌ترین راه شروع</span></div>
           <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
@@ -76,7 +78,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
 
       <section className="section">
         <div className="card"><div className="card-body">
-          {isOwner ? (
+          {prep ? (
             <ImportWizard issueLabel={ISSUE_LABEL} />
           ) : (
             <p className="notice">فقط مالک فروشگاه می‌تواند داده وارد کند. شما نتیجه ورودهای قبلی را می‌بینید.</p>

@@ -47,3 +47,11 @@ export async function supportAccess(db: PoolClient): Promise<SupportAccess> {
 export async function setSupportData(db: PoolClient, user: string, on: boolean): Promise<void> {
   await db.query('SELECT public.team_set_support_data($1, $2)', [user, on]);
 }
+
+/** 0186: may this member prepare (products, imports, costs, wording…)? The owner, or a supporter the owner allowed
+ *  (from «همراه» up; public.can_enter_data). Staff: no. Only a supporter costs a query. */
+export async function mayPrepare(db: PoolClient, role: string | undefined): Promise<boolean> {
+  if (role === 'owner') return true;
+  if (role !== 'support') return false;
+  return (await db.query('SELECT public.can_enter_data() AS ok')).rows[0].ok === true;
+}

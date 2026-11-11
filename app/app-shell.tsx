@@ -45,7 +45,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   );
 }
 
-interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean; ownerView?: boolean }
+interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean; ownerView?: boolean; supportOnly?: boolean }
 // The five things a store does every day, always in view.
 const MAIN: NavItem[] = [
   { href: '/', label: 'امروز', icon: 'today' },
@@ -101,6 +101,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
 const FOOT: NavItem[] = [
   { href: '/guide', label: 'راهنما', icon: 'inquiry' },
   { href: '/settings', label: 'تنظیمات', icon: 'settings' },
+  { href: '/support', label: 'میز پشتیبان', icon: 'status', supportOnly: true },
   { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerView: true },
 ];
 
@@ -139,7 +140,7 @@ function NavLink({ i, path }: { i: NavItem; path: string }) {
 }
 
 function Nav({ path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
-  const mine = (items: NavItem[]) => items.filter((i) => (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner));
+  const mine = (items: NavItem[]) => items.filter((i) => (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
   const kit = kitOf(industry);
   const featured = mine(featuredFor(kit?.featured ?? []));
   const tools = toolsFor(folded, featured.map((i) => i.href)).map((g) => ({ ...g, items: mine(g.items) })).filter((g) => g.items.length > 0);

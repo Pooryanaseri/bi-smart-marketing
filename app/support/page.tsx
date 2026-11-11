@@ -1,0 +1,84 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { analyticsAsOf } from '@/lib/as-of';
+import { toFaDigits } from '@/lib/digits.mjs';
+import { faDate, faInt } from '@/lib/format';
+import { claimsFor, mySupportStores, supportTasks, supportWeekSummary, type SupportTask } from '@/modules/support';
+import { switchStoreAction, taskDoneAction } from './actions';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * «میز پشتیبان» (0187): every store of the signed-in supporter, with today's tasks (only when something calls for
+ * them) and the week's, each with the numbers behind it; done with minutes and a note. Each store is read with that
+ * store's own claims (the database checks the membership). Supporters only.
+ */
+export default async function SupportDesk({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  if (claims.seller_role !== 'support') redirect('/');
+  const { done } = await searchParams;
+  const asOf = analyticsAsOf();
+  const stores = await withTenant(claims, (db) => mySupportStores(db));
+  const desk = await Promise.all(stores.map(async (s) => withTenant(claimsFor(claims, s.seller_id), async (db) => ({
+    store: s, tasks: await supportTasks(db, asOf), week: await supportWeekSummary(db, asOf),
+  }))));
+  const open = desk.reduce((n, d) => n + d.tasks.tasks.filter((t) => !t.done).length, 0);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div><h1>میز پشتیبان</h1><div className="muted">{faInt(desk.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
+      </header>
+      {done && <p className="notice" role="status">ثبت شد.</p>}
+      {desk.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مالک فروشگاه باید شما را در «تیم» با نقش «پشتیبان» اضافه کند.</p>}
+      {desk.map(({ store, tasks, week }) => {
+        const daily = tasks.tasks.filter((t) => t.kind === 'daily');
+        const weekly = tasks.tasks.filter((t) => t.kind === 'weekly');
+        return (
+          <section key={store.seller_id} id={`s-${store.seller_id}`} className="section" aria-labelledby={`h-${store.seller_id}`}>
+            <div className="section-head">
+              <h2 id={`h-${store.seller_id}`}>{store.name}</h2>
+              <span className="badge neutral">{tasks.full ? 'همراه: کارها با شما، تأیید با مالک' : 'پایه: ناظر'}</span>
+              {store.current ? <span className="badge success">فروشگاه فعلی</span> : (
+                <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={store.seller_id} /><button type="submit" className="btn">ورود به این فروشگاه</button></form>
+              )}
+            </div>
+            <p className="muted">این هفته: {faInt(week.tasks)} کار انجام شد، {faInt(week.minutes)} دقیقه.</p>
+            <h3 style={{ marginBlock: 8 }}>امروز</h3>
+            {daily.length === 0 ? <p className="muted">امروز کار فوری‌ای نیست.</p> : daily.map((t) => <Task key={t.key} t={t} seller={store.seller_id} current={store.current} />)}
+            <h3 style={{ marginBlock: 8 }}>این هفته (از {faDate(tasks.week)})</h3>
+            {weekly.map((t) => <Task key={t.key} t={t} seller={store.seller_id} current={store.current} />)}
+          </section>
+        );
+      })}
+    </main>
+  );
+}
+
+function Task({ t, seller, current }: { t: SupportTask; seller: string; current: boolean }) {
+  return (
+    <div className="card" style={{ marginBlockEnd: 8 }}><div className="card-body" style={{ display: 'grid', gap: 6 }}>
+      <div className="inline-form">
+        <strong>{t.title}</strong>
+        {t.done ? <span className="badge success">انجام شد{t.done.minutes != null ? ` · ${faInt(t.done.minutes)} دقیقه` : ''}</span>
+          : t.priority === 1 ? <span className="badge warning">مهم</span> : null}
+      </div>
+      <p style={{ margin: 0 }}>{toFaDigits(t.why)}</p>
+      <p className="muted" style={{ margin: 0 }}>{t.action}{current && <> · <Link href={t.link}>رفتن به صفحه</Link></>}</p>
+      {t.done?.note && <p className="muted" style={{ margin: 0 }}>یادداشت: {t.done.note}</p>}
+      {!t.done && (
+        <form action={taskDoneAction} className="inline-form">
+          <input type="hidden" name="seller" value={seller} />
+          <input type="hidden" name="key" value={t.key} />
+          <input type="hidden" name="period" value={t.period} />
+          <input name="minutes" inputMode="numeric" placeholder="دقیقه" aria-label="چند دقیقه طول کشید" style={{ inlineSize: 80, flex: 'none' }} />
+          <input name="note" maxLength={500} placeholder="یادداشت کوتاه (اختیاری)" aria-label="یادداشت" />
+          <button type="submit" className="btn">انجام شد</button>
+        </form>
+      )}
+    </div></div>
+  );
+}

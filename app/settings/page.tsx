@@ -1,3 +1,4 @@
+import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -35,6 +36,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const costErr = COST_ERR[sp.cost_err ?? ''] ?? null;
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
+  // 0186: the business profile, message wording and unreachable numbers: the owner or a supporter the owner allowed
+  const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));
   const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
@@ -71,7 +74,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </p>
           <form action={businessProfileAction} style={{ display: 'grid', gap: 12, maxInlineSize: 560 }}>
             <label style={{ display: 'grid', gap: 4 }}>چه می‌فروشید؟
-              <select name="industry" defaultValue={profile?.industry_key ?? ''} required disabled={!owner}>
+              <select name="industry" defaultValue={profile?.industry_key ?? ''} required disabled={!prep}>
                 <option value="" disabled>انتخاب کنید</option>
                 {industryOptions().map((g) => (
                   <optgroup key={g.group} label={g.group}>
@@ -84,30 +87,30 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <legend>کجا می‌فروشید؟ (هر چند مورد)</legend>
               <div className="inline-form">
                 {Object.entries(CHANNELS).map(([k, v]) => (
-                  <label key={k}><input type="checkbox" name="channels" value={k} defaultChecked={profile?.sales_channels.includes(k) ?? false} disabled={!owner} /> {v}</label>
+                  <label key={k}><input type="checkbox" name="channels" value={k} defaultChecked={profile?.sales_channels.includes(k) ?? false} disabled={!prep} /> {v}</label>
                 ))}
               </div>
             </fieldset>
             <label style={{ display: 'grid', gap: 4 }}>یک مشتری معمولاً هر چند وقت دوباره می‌خرد؟
-              <select name="cycle" defaultValue={profile?.purchase_cycle ?? ''} disabled={!owner}>
+              <select name="cycle" defaultValue={profile?.purchase_cycle ?? ''} disabled={!prep}>
                 <option value="">نمی‌دانم (معمول این صنف)</option>
                 {Object.entries(CYCLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
             <label style={{ display: 'grid', gap: 4 }}>میانگین مبلغ هر خرید به نظر شما (تومان؛ اختیاری)
-              <input name="avgTicket" inputMode="numeric" defaultValue={profile?.avg_ticket == null ? '' : String(profile.avg_ticket)} placeholder="نمی‌دانم" disabled={!owner} />
+              <input name="avgTicket" inputMode="numeric" defaultValue={profile?.avg_ticket == null ? '' : String(profile.avg_ticket)} placeholder="نمی‌دانم" disabled={!prep} />
               {aov.aov != null && <span className="muted">میانگین واقعی {faInt(aov.orders)} فاکتور معتبر ۹۰ روز اخیر: {faTomanCompact(aov.aov)}</span>}
             </label>
             <label style={{ display: 'grid', gap: 4 }}>مشتریانتان چه کسانی هستند؟
-              <select name="customerType" defaultValue={profile?.customer_type ?? 'consumer'} disabled={!owner}>
+              <select name="customerType" defaultValue={profile?.customer_type ?? 'consumer'} disabled={!prep}>
                 {Object.entries(CUSTOMER_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
             <div className="inline-form">
-              <label><input type="checkbox" name="hasInventory" defaultChecked={profile?.has_inventory ?? true} disabled={!owner} /> کالا در انبار نگه می‌دارم</label>
-              <label><input type="checkbox" name="seasonal" defaultChecked={profile?.seasonal ?? false} disabled={!owner} /> فروشم فصلی است (مثلاً شب عید چند برابر)</label>
+              <label><input type="checkbox" name="hasInventory" defaultChecked={profile?.has_inventory ?? true} disabled={!prep} /> کالا در انبار نگه می‌دارم</label>
+              <label><input type="checkbox" name="seasonal" defaultChecked={profile?.seasonal ?? false} disabled={!prep} /> فروشم فصلی است (مثلاً شب عید چند برابر)</label>
             </div>
-            {owner ? (
+            {prep ? (
               <div className="inline-form">
                 <button type="submit" name="apply" value="profile" className="btn">فقط ذخیره پاسخ‌ها</button>
                 <button type="submit" name="apply" value="preset" className="btn btn-primary">ذخیره و اعمال مقادیر پیشنهادی این صنف</button>
@@ -160,9 +163,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <p className="muted" style={{ margin: '6px 0' }}>{MESSAGE_KINDS[key]?.when}</p>
                 <form action={messageTemplateAction} style={{ display: 'grid', gap: 6 }}>
                   <input type="hidden" name="kind" value={key} />
-                  <textarea name="body" rows={3} maxLength={400} defaultValue={m.own_text ?? app} disabled={!owner} aria-label={MESSAGE_KINDS[key]?.label ?? key} />
+                  <textarea name="body" rows={3} maxLength={400} defaultValue={m.own_text ?? app} disabled={!prep} aria-label={MESSAGE_KINDS[key]?.label ?? key} />
                   <p className="muted" style={{ margin: 0 }} data-no-clamp>نمونه: {(m.own_text ?? app).replaceAll('{فروشگاه}', store).replaceAll('{کالا}', 'شال نخی').replaceAll('{رده}', 'طلایی').replaceAll('{نام}', 'مریم').replaceAll('{referral_code}', 'AB12')}</p>
-                  {owner && (
+                  {prep && (
                     <div className="inline-form">
                       <button type="submit" className="btn btn-primary">ذخیره</button>
                       {m.own_text && <button type="submit" name="reset" value="1" className="btn">برگشت به متن اپ</button>}
@@ -172,7 +175,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </details>
             );
           })}
-          {!owner && <p className="muted" style={{ margin: 0 }}>متن پیام‌ها را مالک فروشگاه تغییر می‌دهد.</p>}
+          {!prep && <p className="muted" style={{ margin: 0 }}>متن پیام‌ها را مالک فروشگاه تغییر می‌دهد.</p>}
         </div></div>
       </section>
 

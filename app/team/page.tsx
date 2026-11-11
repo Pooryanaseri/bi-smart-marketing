@@ -2,9 +2,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
-import { faDate } from '@/lib/format';
+import { faDate, faInt } from '@/lib/format';
 import { authProvider, displayIdentifier } from '@/lib/local-auth.mjs';
 import { listTeam, ROLE_FA, supportAccess } from '@/modules/team';
+import { supportWeekSummary } from '@/modules/support';
+import { analyticsAsOf } from '@/lib/as-of';
 import { inviteMemberAction, memberNameAction, memberStatusAction, supportDataAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +17,8 @@ export default async function TeamPage() {
   if (!claims) redirect('/');
   if (claims.seller_role !== 'owner') redirect('/');
   const local = authProvider() === 'local';
-  const { team, access } = await withTenant(claims, async (db) => ({ team: await listTeam(db), access: await supportAccess(db) }));
+  const { team, access, week } = await withTenant(claims, async (db) => ({ team: await listTeam(db), access: await supportAccess(db), week: await supportWeekSummary(db, analyticsAsOf()) }));
+  const hasSupport = team.some((m) => m.role === 'support' && m.status === 'active');
 
   return (
     <main className="shell">
@@ -104,6 +107,7 @@ export default async function TeamPage() {
               ))}</tbody>
             </table></div></div>
             <p className="muted">با برداشتن دسترسی، آن شخص همان لحظه از همه دستگاه‌ها خارج می‌شود.</p>
+            {hasSupport && <p className="muted">کار پشتیبان این هفته: {faInt(week.tasks)} کار، {faInt(week.minutes)} دقیقه (از «میز پشتیبان»).</p>}
           </section>
         </>
       )}

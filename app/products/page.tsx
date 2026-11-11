@@ -1,3 +1,4 @@
+import { mayPrepare } from '@/modules/team';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -127,6 +128,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
+  // 0186: the owner, or a supporter the owner allowed: prepares products and the VIP offer (the owner approves)
+  const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));
   const seesCost = seesOwnerViews(claims);   // 0183: the supporter reads purchase prices; only the owner edits
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 80) || null;
@@ -135,7 +138,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     profile: await getBusinessProfile(db),
     rows: await listProducts(db, q, all), categories: await listCategories(db), arrivals: await newArrivalsPreview(db),
     store: (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name as string,
-    offers: owner ? await vipOfferResults(db) : [] as VipOfferRow[],
+    offers: prep ? await vipOfferResults(db) : [] as VipOfferRow[],
   }));
   // what is in stock is what can be bought: those are ticked and named in the text (up to 3)
   const picked = arrivals.products.filter((p) => p.on_hand > 0).slice(0, 3);
@@ -187,12 +190,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </details>
       )}
 
-      {owner && <VipOffer sp={sp} offers={offers} store={store} products={rows.filter((p) => p.is_active && p.on_hand > 0).slice(0, 200)} />}
+      {prep && <VipOffer sp={sp} offers={offers} store={store} products={rows.filter((p) => p.is_active && p.on_hand > 0).slice(0, 200)} />}
 
       {/* the store's categories, then its kind's usual ones it does not have yet (industry-kits.mjs) */}
       <datalist id="cats">{[...categories, ...suggestedCategories(profile?.industry_key, categories)].map((c) => <option key={c} value={c} />)}</datalist>
 
-      {owner && (
+      {prep && (
         <details className="card" open={rows.length === 0 && !q || undefined} style={{ marginBlockEnd: 16 }}>
           <summary className="card-body"><strong>+ کالای تازه</strong></summary>
           <form action={productSaveAction} className="card-body sell-form" style={{ paddingBlockStart: 0 }}>
@@ -219,7 +222,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             return (
               <tr key={p.id} className={p.is_active ? undefined : 'muted'}>
                 <td className="wrap">
-                  {owner ? (
+                  {prep ? (
                     <details open={sp.saved === p.id || undefined}>
                       <summary><strong>{p.name}</strong> <span className="muted" dir="ltr">{p.sku}</span>{p.category && <span className="muted"> · {p.category}</span>}{!p.is_active && <span className="badge neutral"> غیرفعال</span>}</summary>
                       <form action={productSaveAction} className="sell-form" style={{ marginBlockStart: 8 }}>

@@ -1,3 +1,4 @@
+import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
@@ -20,7 +21,7 @@ const ERR: Record<string, string> = {
 export default async function ReplenishmentPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  const owner = claims.seller_role === 'owner';
+  const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: the supporter sets the cycles too
   const sp = await searchParams;
   const asOf = analyticsAsOf();
   const rows = await withTenant(claims, (db) => getCycles(db, asOf));
@@ -53,9 +54,9 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
         {sp.ok === 'days' && <p className="notice" role="status">ثبت شد.</p>}
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>کالا</th><th className="num">خریدار</th><th className="num">خرید دوباره</th><th className="num">میانه فاصله</th>
-            <th className="num">پراکندگی</th><th>نتیجه</th><th className="num">مشتری در زمان یادآوری</th>{owner && <th>دوره (روز)</th>}</tr></thead>
+            <th className="num">پراکندگی</th><th>نتیجه</th><th className="num">مشتری در زمان یادآوری</th>{prep && <th>دوره (روز)</th>}</tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={owner ? 8 : 7} className="muted">هنوز کالایی ثبت نشده است.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={prep ? 8 : 7} className="muted">هنوز کالایی ثبت نشده است.</td></tr>}
             {rows.map((r) => {
               const v = VERDICT_FA[r.verdict];
               return (
@@ -67,7 +68,7 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
                   <td className="num">{r.cv === null ? '—' : faDec(r.cv)}</td>
                   <td><span className={`badge ${v.tone}`}>{v.text}</span>{r.cycle_days !== null && <div className="muted" style={{ fontSize: 12 }}>هر {faInt(r.cycle_days)} روز</div>}</td>
                   <td className="num">{r.cycle_days === null ? '—' : faInt(r.due_customers)}</td>
-                  {owner && (
+                  {prep && (
                     <td>
                       <form action={replenishDaysAction} className="inline-form" style={{ flexWrap: 'nowrap' }}>
                         <input type="hidden" name="productId" value={r.product_id} />
@@ -87,7 +88,7 @@ export default async function ReplenishmentPage({ searchParams }: { searchParams
           تصادفی دوباره خریده می‌شود «نامنظم» است و یادآوری نمی‌گیرد.
           یادآوری بین ۱ تا ۱٫۵ دوره پس از آخرین خرید همان کالا، فقط اگر کالا فعال و موجود باشد، مشتری پیام دیگری در صف نداشته باشد و سود خالص
           افزایشی مورد انتظار مثبت باشد؛ برای هر خرید یک بار، بدون مشوق و بدون مهلت. اثر پیام با گروه مقایسه سنجیده می‌شود.
-          {owner ? ' برای کالای مصرفی که می‌شناسید دوره را به روز بنویسید؛ ۰ یعنی هرگز یادآوری نشود؛ خالی یعنی از داده فروش. هر تغییر در ثبت ممیزی است.'
+          {prep ? ' برای کالای مصرفی که می‌شناسید دوره را به روز بنویسید؛ ۰ یعنی هرگز یادآوری نشود؛ خالی یعنی از داده فروش. هر تغییر در ثبت ممیزی است.'
             : ' فقط مالک فروشگاه دوره را تغییر می‌دهد.'}
         </p>
       </Details>

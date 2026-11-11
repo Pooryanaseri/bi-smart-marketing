@@ -1,3 +1,4 @@
+import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
@@ -24,6 +25,7 @@ export default async function CompetitorsPage() {
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
+  const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: adds competitor sites
   const d = await withTenant(claims, async (db) => ({
     tracked: await getTracked(db), alerts: await getAlerts(db, asOf), connectors: await getConnectors(db),
     products: (await db.query('SELECT id, sku, name FROM public.products WHERE is_active ORDER BY sku')).rows,
@@ -84,7 +86,7 @@ export default async function CompetitorsPage() {
                 {c.last_error && <div className="muted">آخرین خطا: {c.last_error}</div>}</li>
             ))}</ul>
           )}
-          {owner && (
+          {prep && (
             <form action={competitorSiteAction} style={{ display: 'grid', gap: 8, maxInlineSize: 560 }}>
               <div className="inline-form">
                 <input name="name" placeholder="نام رقیب" aria-label="نام رقیب" required />

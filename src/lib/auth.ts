@@ -13,6 +13,10 @@ export type SellerRole = 'owner' | 'staff' | 'support';
 /** The owner, or the store's supporter (0183): may read the owner's analysis pages; only the owner decides. */
 export const seesOwnerViews = (c: { seller_role?: SellerRole } | null | undefined) => c?.seller_role === 'owner' || c?.seller_role === 'support';
 
+/** The owner, or a supporter (0186) — may prepare (products, imports, costs, wording…); the database decides finally
+ *  (app.can_prepare: a supporter only with the owner's permission, from «همراه» up). Decisions stay owner-only. */
+export const canPrepare = (c: { seller_role?: SellerRole } | null | undefined) => c?.seller_role === 'owner' || c?.seller_role === 'support';
+
 /** Claims we rely on. seller_id is set by the auth server, never by the client. */
 export interface TenantClaims {
   sub: string;

@@ -158,7 +158,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'operator_set_industry_lines(text,numeric)',
     // 0184: whether the signed-in supporter may enter data — only that user's own membership of the claimed store and
     // the store's plan (read by the per-table write guard, which must see the membership whatever role is writing)
-    'app.support_may_enter_data()'];
+    'app.support_may_enter_data()',
+    // 0187: the supporter's desk — the signed-in user's own active support memberships (names of those stores only),
+    // and moving the user's own default store among the user's own active memberships (before any store claim fits)
+    'my_support_stores()', 'switch_store(uuid)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

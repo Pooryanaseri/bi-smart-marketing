@@ -17,6 +17,8 @@ export interface GoalLever {
   buyers?: number; orders?: number; hand_discount?: number; tier_pct?: number; tiers_set?: boolean;
   // 0171: profit leaks; the price tool's products with competitor prices
   with_competitors?: number;
+  // 0174: learned rates
+  judged?: number; picked_up?: number;
   stale_products?: number; stale_amount?: number; below_cost?: number; discount_members?: number; discount_amount?: number; discount_net?: number;
 }
 export interface GoalProposal {

@@ -115,3 +115,16 @@ test('0173: the scorecard rows — kept or today\'s promise, a verdict by the re
   assert.deepEqual([by.price.verdict.text, by.price.verdict.tone], ['استفاده نشده', 'warn'], 'not tried: not a failure');
   assert.equal(rows[0].key, 'preorders', 'the biggest promise first');
 });
+
+test('0174: learned rates say so — pre-order pick-ups observed, buy-again reminders measured', async () => {
+  const { goalSteps } = await import('../src/lib/goal.mjs');
+  const s = goalSteps({ levers: [
+    { key: 'preorders', monthly: 0, once: 700000, basis: 'observed', units: 4, items: 1, people: 1, rate: 0.6, margin: 0.4, judged: 20, picked_up: 12 },
+    { key: 'replenish', monthly: 900000, basis: 'measured', people: 45, per_person: 20000, treated: 30, per_order: 300000 },
+  ] });
+  const by = Object.fromEntries(s.map((x) => [x.key, x]));
+  assert.match(by.preorders.why, /۱۲ از ۲۰ نفر/);
+  assert.doesNotMatch(by.preorders.why, /فرض محتاطانه/);
+  assert.match(by.replenish.why, /۳۰ نفر/);
+  assert.doesNotMatch(by.replenish.why, /فرض محتاطانه/);
+});

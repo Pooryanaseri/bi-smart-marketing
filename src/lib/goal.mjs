@@ -73,13 +73,17 @@ function why(l, callsToday) {
     case 'till': return `${pctFmt(l.share)} فاکتورها کالایی دارند که کالای مکملش شناخته شده است؛ ${l.basis === 'observed'
       ? `تا امروز ${pctFmt(l.acceptance)} پیشنهادها پذیرفته شد` : `فرض محتاطانه: ${pctFmt(l.acceptance)} بپذیرند`}، هر کدام با حدود ${toman(l.unit_profit)} سود.`;
     case 'price': return `${n(l.products)} کالا از روی واکنش فروش خودتان به قیمت جای افزایش دارند. نیمه‌راه بدترین حالت و حالت مورد انتظار حساب شده؛ ${Number(l.with_competitors) > 0 ? `برای ${n(l.with_competitors)} کالا قیمت پیشنهادی از میانه قیمت رقبا بالاتر نمی‌رود؛ ` : ''}هر تغییر قیمت با تأیید شماست.`;
-    case 'replenish': return `${n(l.people)} مشتری به موعد خرید دوباره کالایی رسیده‌اند که مرتب می‌خرند. فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند، با سود معمول هر فاکتور (${toman(l.per_order)}).`;
+    case 'replenish': return `${n(l.people)} مشتری به موعد خرید دوباره کالایی رسیده‌اند که مرتب می‌خرند. ${l.basis === 'measured'
+      ? `یادآوری‌های قبلی شما، در مقایسه با کسانی که یادآوری نگرفتند، به ازای هر نفر ${toman(l.per_person)} سود اضافه آوردند (${n(l.treated)} نفر).`
+      : `فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند، با سود معمول هر فاکتور (${toman(l.per_order)}).`}`;
     case 'inquiries': return `${n(l.people)} نفر پرسیدند و هنوز نخریده‌اند (۹۰ روز اخیر). ${l.basis === 'observed' ? `${pctFmt(l.rate)} استعلام‌های شما به خرید رسیده است` : `فرض محتاطانه: ${pctFmt(l.rate)} با پیگیری بخرند`}.`;
     case 'carts': return `${n(l.people)} سفارش سایت شروع شد و پرداخت نشد (۳۰ روز اخیر)، میانگین هر سبد ${toman(l.avg_cart)}. ${l.basis === 'observed' ? `یادآوری‌های قبلی ${pctFmt(l.rate)} را برگرداند` : `فرض محتاطانه: ${pctFmt(l.rate)} با یادآوری بخرند`}.`;
     case 'acquisition': return `${n(l.people)} مشتری تازه از لینک‌های هدیه، استوری و همکار فروش در ۹۰ روز اخیر خرید کردند؛ سود خالصشان پس از پورسانت حساب شده (بدون گروه مقایسه).`;
     case 'campaigns': return `در یک سال گذشته این نوع کمپین‌ها در مقایسه با کسانی که پیام نگرفتند سود اضافه آوردند: ${(l.kinds ?? []).map((k) => toman(k.year)).join('، ')} در سال.`;
     case 'markdown': return `برنامه تخفیف پله‌ای برای ${n(l.products)} کالای راکد، در مقایسه با نگه‌داشتنشان، حدود ${toman(l.once)} سود یک‌باره دارد.`;
-    case 'preorders': return `${n(l.units)} عدد از ${n(l.items)} کالای پیش‌فروش را ${n(l.people)} نفر رزرو کرده‌اند. با حاشیه سود ۹۰ روز اخیر فروشگاه (${pctFmt(l.margin)}) و فرض محتاطانه که ${pctFmt(l.rate)} رزروها به خرید برسند (تحویل رزرو ثبت نمی‌شود)، حدود ${toman(l.once)} سود یک‌باره دارد.`;
+    case 'preorders': return `${n(l.units)} عدد از ${n(l.items)} کالای پیش‌فروش را ${n(l.people)} نفر رزرو کرده‌اند. با حاشیه سود ۹۰ روز اخیر فروشگاه (${pctFmt(l.margin)}) و ${l.basis === 'observed'
+      ? `نرخ خرید واقعی رزروهای قبلی شما (${n(l.picked_up)} از ${n(l.judged)} نفر، ${pctFmt(l.rate)}؛ همان شماره از همان دسته در ۳۰ روز پس از رسیدن خرید)`
+      : `فرض محتاطانه که ${pctFmt(l.rate)} رزروها به خرید برسند (تا ۲۰ رزرو سنجیده شود)`}، حدود ${toman(l.once)} سود یک‌باره دارد.`;
     case 'bundles': return `${n(l.proposed)} بسته پیشنهادی منتظر تأیید شماست. سود اضافه هر کدام با نصف سقف افزایش اثبات‌نشده (${decFmt.format(Number(l.uplift_pp))} واحد درصد) حساب شده، نه با سقف کامل؛ بسته‌های تأییدشده (${n(l.live)}) در سود خود فروشگاه دیده می‌شوند.`;
     case 'wholesale': return `${n(l.buyers)} مشتری عمده در ۱۸۰ روز اخیر ${toman(l.hand_discount)} تخفیف دستی گرفته‌اند${l.share != null ? ` (${pctFmt(l.share)} مبلغ)` : ''}. بیش از پله اول ${l.tiers_set ? 'قیمت عمده شما' : 'پیشنهادی'} (${decFmt.format(Number(l.tier_pct))}٪) در ماه حساب شده و فرض محتاطانه: نیمی از آن با پله‌های ثابت به‌جای چانه‌زنی بماند.`;
     case 'leaks': return [

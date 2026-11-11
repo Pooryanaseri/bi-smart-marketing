@@ -47,7 +47,8 @@ test('the scorecard: the promise kept at the period\'s start × days/30, the mea
     assert.equal(Number(by.winback.uses), sb.n ?? 0);
     assert.equal(by.winback.basis, 'measured');
     assert.equal(by.calls.basis, 'observed');
-    assert.deepEqual([by.preorders.basis, by.preorders.realized], ['not_measured', null]);
+    assert.deepEqual([by.preorders.basis, Number(by.preorders.realized)], ['observed', 0], '0174: pick-ups are observed');
+    assert.deepEqual([by.bundles.basis, by.bundles.realized], ['not_measured', null]);
     const c14 = (await q1('SELECT public.goal_scorecard($1::date, 14) AS r', [SEED_ANCHOR])).r;
     assert.equal(c14.promise_as_of, null, 'no promise kept near 14 days before: today\'s on the page');
     await expectSqlError(db, 'SELECT public.goal_scorecard($1::date, 3)', [SEED_ANCHOR], '22023');

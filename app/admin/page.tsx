@@ -4,6 +4,7 @@ import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { FEE_STATUS_FA, MONTHS, SUPPORT_FA } from '@/lib/billing.mjs';
+import { INDUSTRIES } from '@/lib/business-profile.mjs';
 import { amOperator, operatorState, STATE_FA } from '@/modules/billing';
 import { operatorCouponAction, operatorDurationAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
 
@@ -71,9 +72,27 @@ export default async function AdminPage() {
           اگر ردیف‌های کالا تقسیم بر «ردیف در هر فاکتور» بیشتر از تعداد فاکتور باشد، همان شمرده می‌شود (جمع کردن چند خرید در یک فاکتور اندازه را کم نمی‌کند).
         </p>
         <form action={operatorLinesAction} className="inline-form" style={{ marginBlockEnd: 12 }}>
-          <label>ردیف کالا در هر فاکتور<input name="lines_per_invoice" defaultValue={s.lines_per_invoice ?? 4} inputMode="decimal" dir="ltr" style={{ inlineSize: 70, flex: 'none' }} /></label>
+          <label>ردیف کالا در هر فاکتور (عمومی، برای فروشگاهی که صنفش را انتخاب نکرده)<input name="lines_per_invoice" defaultValue={s.lines_per_invoice ?? 4} inputMode="decimal" dir="ltr" style={{ inlineSize: 70, flex: 'none' }} /></label>
           <button type="submit" className="btn">ثبت</button>
         </form>
+        <details style={{ marginBlockEnd: 12 }}>
+          <summary>ردیف کالا در هر فاکتور، به تفکیک صنف</summary>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
+            <thead><tr><th scope="col">صنف</th><th scope="col">ردیف در هر فاکتور</th></tr></thead>
+            <tbody>{Object.entries(s.industry_lines ?? {}).sort(([a], [b]) => (INDUSTRIES[a] ?? a).localeCompare(INDUSTRIES[b] ?? b, 'fa')).map(([k, n]) => (
+              <tr key={k}>
+                <td>{INDUSTRIES[k] ?? k}</td>
+                <td>
+                  <form action={operatorLinesAction} className="inline-form">
+                    <input type="hidden" name="industry" value={k} />
+                    <input name="lines_per_invoice" defaultValue={n} inputMode="decimal" dir="ltr" aria-label={`ردیف در هر فاکتور ${INDUSTRIES[k] ?? k}`} style={{ inlineSize: 70, flex: 'none' }} />
+                    <button type="submit" className="btn">ثبت</button>
+                  </form>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        </details>
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th scope="col">اندازه</th><th scope="col">از چند فاکتور در ماه و ضریب قیمت</th></tr></thead>
           <tbody>{(s.size_bands ?? []).map((b) => (

@@ -128,3 +128,29 @@ test('0181: several purchases in one invoice do not shrink the store — item li
     await expectSqlError(db, 'SELECT public.operator_set_lines_per_invoice(3)', [], '42501');
   });
 });
+
+test('0182: lines per invoice by the store\'s trade (its business profile), else the general figure', async () => {
+  const seeded = Object.fromEntries((await db.query('SELECT industry_key, lines_per_invoice::float8 AS n FROM public.billing_industry_lines')).rows.map((r) => [r.industry_key, r.n]));
+  const { INDUSTRIES } = await import('../src/lib/business-profile.mjs');
+  assert.deepEqual(Object.keys(seeded).sort(), Object.keys(INDUSTRIES).sort(), 'every trade has a figure');
+  assert.deepEqual([seeded.grocery, seeded.wholesale, seeded.jewelry, seeded.fashion], [8, 10, 2, 3]);
+  await asClaims(db, ownerOf(A), async () => {
+    await asSuper(() => db.query('DELETE FROM public.business_profiles WHERE seller_id = $1', [A]));
+    let s = (await q1('SELECT app.store_size() AS s')).s;
+    assert.deepEqual([s.industry, Number(s.lines_per_invoice)], [null, 4]);              // no trade chosen: the general figure
+    await asSuper(() => db.query(`INSERT INTO public.business_profiles (seller_id, industry_key, sales_channels, purchase_cycle, has_inventory, customer_type, seasonal)
+      VALUES ($1, 'grocery', '{in_store}', 'weekly', true, 'consumer', false)`, [A]));
+    s = (await q1('SELECT app.store_size() AS s')).s;
+    assert.deepEqual([s.industry, Number(s.lines_per_invoice), s.equivalent_invoices], ['grocery', 8, Math.floor(s.lines / 8)]);
+    await asSuper(() => db.query('INSERT INTO public.platform_operators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [ownerOf(A).sub]));
+    await db.query("SELECT public.operator_set_industry_lines('grocery', 1)");
+    await expectSqlError(db, "SELECT public.operator_set_industry_lines('nope', 3)", [], '22023');
+    s = (await q1('SELECT app.store_size() AS s')).s;
+    assert.deepEqual([Number(s.lines_per_invoice), s.measured_by], [1, 'lines']);
+    assert.match(sizeText(s), /در صنف سوپرمارکت/);
+    assert.equal(Number((await q1('SELECT public.operator_billing_state() AS s')).s.industry_lines.grocery), 1);
+  });
+  await asClaims(db, tenant(A), async () => {
+    await expectSqlError(db, "SELECT public.operator_set_industry_lines('grocery', 3)", [], '42501');
+  });
+});

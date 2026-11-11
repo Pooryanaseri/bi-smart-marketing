@@ -68,6 +68,7 @@ export interface OperatorState {
   durations: { months: number; discount_pct: number; active: boolean }[];
   size_bands?: { key: string; name_fa: string; min_monthly_invoices: number; multiplier: number }[];
   lines_per_invoice?: number;
+  industry_lines?: Record<string, number>;
   coupons: { code: string; percent_off: number; max_redemptions: number | null; redeemed: number; valid_until: string | null; months: number[] | null; active: boolean; note: string | null }[];
   stores: Record<string, number>; paid_30d_rial: number;
   payments: { created_at: string; store: string; months: number; list_amount_rial: number | null; amount_rial: number; coupon_code: string | null; status: string; ref_id: string | null; kind?: string }[];
@@ -91,6 +92,9 @@ export async function operatorSetSizeBand(db: PoolClient, key: string, min: numb
 }
 export async function operatorSetLinesPerInvoice(db: PoolClient, lines: number) {
   await db.query('SELECT public.operator_set_lines_per_invoice($1)', [lines]);
+}
+export async function operatorSetIndustryLines(db: PoolClient, industry: string, lines: number) {
+  await db.query('SELECT public.operator_set_industry_lines($1, $2)', [industry, lines]);
 }
 export async function operatorWaiveFee(db: PoolClient, fee: string, reason: string) {
   await db.query('SELECT public.operator_waive_fee($1, $2)', [fee, reason]);

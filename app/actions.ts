@@ -25,7 +25,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
+import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -1220,7 +1220,10 @@ async function operatorLinesAction_(formData: FormData) {
   if (!claims) redirect('/');
   const n = money(formData.get('lines_per_invoice'));
   if (n === null || !(n >= 1 && n <= 50)) throw new Error('ردیف در هر فاکتور بین ۱ و ۵۰ باشد.');
-  await withTenant(claims, (db) => operatorSetLinesPerInvoice(db, n));
+  // 0182: one trade's figure, or the general one (for stores that have not chosen their trade)
+  const industry = String(formData.get('industry') ?? '');
+  if (industry && !/^[a-z][a-z_]{1,30}$/.test(industry)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => (industry ? operatorSetIndustryLines(db, industry, n) : operatorSetLinesPerInvoice(db, n)));
   revalidatePath('/admin');
   redirect('/admin?bands=saved');
 }

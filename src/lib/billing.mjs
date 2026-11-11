@@ -4,6 +4,7 @@
 //   BILLING_GATEWAY=zarinpal  ZARINPAL_MERCHANT_ID=<36 chars>  [ZARINPAL_BASE_URL=https://payment.zarinpal.com]
 //   BILLING_GATEWAY=sandbox   (development: the "payment" succeeds at once)
 import { randomBytes } from 'node:crypto';
+import { INDUSTRIES } from './business-profile.mjs';
 
 /** Subscription lengths on sale (the database accepts the same three, 0119). */
 export const MONTHS = [3, 6, 12];
@@ -131,7 +132,7 @@ export function sizeText(size) {
   const span = size.basis === 'short_history' ? `${fa(size.days)} روز گذشته` : '۹۰ روز گذشته';
   // 0181: when the item lines say more than the invoices (several purchases in one invoice), they count
   const counted = size.measured_by === 'lines'
-    ? `${fa(size.invoices)} فاکتور ولی ${fa(size.lines)} ردیف کالا (هر ${faDec(size.lines_per_invoice)} ردیف یک فاکتور: ${fa(size.equivalent_invoices)})`
+    ? `${fa(size.invoices)} فاکتور ولی ${fa(size.lines)} ردیف کالا (هر ${faDec(size.lines_per_invoice)} ردیف یک فاکتور${size.industry && INDUSTRIES[size.industry] ? ` در صنف ${INDUSTRIES[size.industry]}` : ''}: ${fa(size.equivalent_invoices)})`
     : `${fa(size.invoices)} فاکتور معتبر`;
   return `اندازه فروشگاه: ${size.name_fa} (ضریب ${x}) — ${counted} در ${span}، یعنی ماهانه حدود ${fa(size.monthly_invoices)} فاکتور.`;
 }

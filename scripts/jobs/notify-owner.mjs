@@ -15,6 +15,7 @@ import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { baleEnabled, baleProvider } from '../../src/lib/bale.mjs';
 import { whyWeek } from '../../src/lib/whyweek.mjs';
 import { toman } from '../../src/lib/explain.mjs';
+import { TOOLS } from '../../src/lib/goal.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c7';
 const FA = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
@@ -28,7 +29,18 @@ const money = (v) => toman(Math.round(Number(v) || 0));   // the app's one toman
  * The digest text (pure, tested); with the morning brief (0136), yesterday's sales and today's calls come first, and on
  * Saturdays the week behind (0152): its net profit against a usual week and the biggest cause.
  */
-export function digestText(summary, baseUrl, weekLine = null, viaBale = false) {
+/**
+ * 0191: the recovery quota, when the running goal is under the internal line (goal + 10%): what each day must bring
+ * from today against the average so far, and the two tools with the most profit (public.goal_recovery_brief).
+ */
+export function recoveryLine(r) {
+  if (!r) return null;
+  const tools = (r.tools ?? []).map((t) => `${(TOOLS[t.key]?.label ?? t.key).replace(/^\S+\s/, '')} (روزی حدود ${money(t.per_day)})`);
+  return `سهمیه جبران امروز: برای هدف با حاشیه ۱۰٪ روزی ${money(r.needed_per_day)} سود لازم است (تا حالا روزی ${money(r.avg_per_day)}؛ ${FA(r.pct)}٪ برنامه).`
+    + (tools.length ? ` کارهای پرسودتر: ${tools.join('، ')}.` : '');
+}
+
+export function digestText(summary, baseUrl, weekLine = null, viaBale = false, recovery = null) {
   const parts = LABELS.filter(([k]) => Number(summary[k]) > 0).map(([k, fa]) => `${FA(summary[k])} ${fa}`);
   const total = LABELS.reduce((a, [k]) => a + Number(summary[k] ?? 0), 0);
   const base = String(baseUrl).replace(/\/$/, '');
@@ -39,7 +51,8 @@ export function digestText(summary, baseUrl, weekLine = null, viaBale = false) {
     Number(b.orders) > 0 ? `دیروز ${FA(b.orders)} فاکتور، ${money(b.revenue)} فروش و ${money(b.net_profit)} سود خالص.` : 'دیروز فروشی ثبت نشد.',
     ...(Number(b.calls) > 0 ? [`امروز ${FA(b.calls)} مشتری همیشگی برای تماس منتظرند.`] : []),
     ...(weekLine ? [weekLine] : []),
-  ].join('\n') : '';
+    ...(recovery ? [recovery] : []),
+  ].join('\n') : (recovery ?? '');
   // 0175+: in Bale, campaigns and bundles can be decided from the chat the owner records sales in
   const decidable = Number(summary.campaigns ?? 0) + Number(summary.bundles ?? 0);
   const decisions = total > 0 ? `${FA(total)} مورد منتظر تصمیم شماست: ${parts.join('، ')}.${viaBale && decidable > 0
@@ -67,8 +80,10 @@ export async function runSeller(client, sellerId, day, { provider, baseUrl, bale
     const d = await inTx(async () => (await client.query("SELECT public.week_drivers($1::date - 1) AS d", [day])).rows[0].d);
     weekLine = whyWeek(d).line;
   }
-  const text = digestText(claim.summary, baseUrl, weekLine);
-  const baleText = digestText(claim.summary, baseUrl, weekLine, true);
+  // 0191: the recovery quota when the goal is under its internal line (never blocks the digest)
+  const recovery = recoveryLine(await inTx(async () => (await client.query('SELECT public.goal_recovery_brief($1::date) AS r', [day])).rows[0].r).catch(() => null));
+  const text = digestText(claim.summary, baseUrl, weekLine, false, recovery);
+  const baleText = digestText(claim.summary, baseUrl, weekLine, true, recovery);
   // 0136: the owner's Bale chat first when linked (and Bale is on); SMS if Bale fails or there is no chat
   let r = { ok: false, error: 'no channel' }, used = provider;
   if (claim.bale_chat_id && bale) { r = await bale.send({ chatId: claim.bale_chat_id, text: baleText }); used = bale; }

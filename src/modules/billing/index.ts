@@ -89,7 +89,7 @@ export async function quote(db: PoolClient, plan: string, months: number, coupon
 
 // ---- the app's operator (0119): prices, durations, discount codes ------------------------------------------
 export interface OperatorState {
-  plans: { key: string; name_fa: string; monthly_toman: number | null; active: boolean; support: Plan['support']; success_rate_pct: number | null; success_cap_multiple: number; guarantee_days: number | null; guarantee_min_actions: number; guarantee_multiple: number }[];
+  plans: { key: string; name_fa: string; monthly_toman: number | null; active: boolean; support: Plan['support']; success_rate_pct: number | null; success_cap_multiple: number; floor_monthly_toman?: number | null; guarantee_days: number | null; guarantee_min_actions: number; guarantee_multiple: number }[];
   durations: { months: number; discount_pct: number; active: boolean }[];
   size_bands?: { key: string; name_fa: string; min_monthly_invoices: number; multiplier: number }[];
   lines_per_invoice?: number;

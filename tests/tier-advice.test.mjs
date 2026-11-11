@@ -9,7 +9,7 @@ import { asClaims, client, ownerOf } from './helpers.mjs';
 
 const ok = { minutes: 60, sold: 40, noCost: 0, customers: 200, reachable: 150, unusedTools: 1, members: 1, band: 'small' };
 
-test('no need → base; one need → support; a large store or a team of 4+ with two needs → premium', () => {
+test('no need → base; one need or more → support (0185: two tiers)', () => {
   assert.equal(recommendTier(ok).tier, 'base');
   assert.match(recommendTier(ok).why[0], /«پایه» کافی است/);
   const time = recommendTier({ ...ok, minutes: 15 });
@@ -20,9 +20,7 @@ test('no need → base; one need → support; a large store or a team of 4+ with
   assert.deepEqual(recommendTier({ ...ok, reachable: 90 }).needs, ['reach']);
   assert.deepEqual(recommendTier({ ...ok, unusedTools: 3 }).needs, ['tools']);
   assert.equal(recommendTier({ ...ok, minutes: 15, unusedTools: 4 }).tier, 'support');                  // small store, two needs
-  assert.equal(recommendTier({ ...ok, minutes: 15, unusedTools: 4, band: 'large' }).tier, 'premium');
-  assert.equal(recommendTier({ ...ok, minutes: 15, unusedTools: 4, members: 4 }).tier, 'premium');
-  assert.equal(recommendTier({ ...ok, minutes: 15, band: 'large' }).tier, 'support');                    // one need: not premium
+  assert.equal(recommendTier({ ...ok, minutes: 15, unusedTools: 4, band: 'large', members: 6 }).tier, 'support');   // no third tier
   assert.equal(recommendTier({ ...ok, band: 'large', members: 9 }).tier, 'base');                        // big but needs nothing: no upsell
 });
 
@@ -46,6 +44,6 @@ test('the signals are the owner\'s own store\'s, read under RLS', async () => {
     assert.ok(s.reachable <= s.customers && s.noCost <= s.sold);
     const other = (await db.query('SELECT count(*)::int AS n FROM public.customers WHERE seller_id <> $1', [A])).rows[0].n;
     assert.equal(other, 0, 'RLS: no other store\'s customers');
-    assert.ok(['base', 'support', 'premium'].includes(recommendTier(s).tier));
+    assert.ok(['base', 'support'].includes(recommendTier(s).tier));
   });
 });

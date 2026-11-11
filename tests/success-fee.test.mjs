@@ -51,7 +51,7 @@ test('the rule in the app matches the database: bands at 80% and 100%, the cap, 
   const capped = successFee({ actual: 900_000_000, baseline: 100_000_000, target: 140_000_000, ratePct: 15, capMultiple: 1, fixedToman: 15_000_000 });
   assert.deepEqual([capped.uncapped, capped.fee], [120_000_000, 15_000_000]);
   assert.equal(successFee({ actual: 50, baseline: 100, target: 40, ratePct: 10, capMultiple: 1, fixedToman: 1 }).fee, 0);   // less than its own run rate
-  assert.ok(SUPPORT_FA.monitor.includes.length && SUPPORT_FA.standard.includes.length && SUPPORT_FA.dedicated.includes.length);
+  assert.ok(SUPPORT_FA.monitor.includes.length && SUPPORT_FA.standard.includes.length && SUPPORT_FA.dedicated === SUPPORT_FA.standard);
   assert.equal(successTermsText({ success_rate_pct: null, success_cap_multiple: 1 }), null);
   assert.match(successTermsText({ success_rate_pct: 12, success_cap_multiple: 1.5 }), /۱۲٪.*۸۰٪.*۱۰۰٪.*۱٫۵ برابر/);
   assert.match(feeWhyText({ evidence: { reason: 'no_goal' } }), /هدف سود هم‌اندازه/);
@@ -61,7 +61,7 @@ test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds aga
   const plans = (await db.query("SELECT key, monthly_toman::bigint AS m, active, support, success_rate_pct::float8 AS r, success_cap_multiple::float8 AS c FROM public.billing_plans WHERE key IN ('base', 'support', 'premium') ORDER BY monthly_toman")).rows;
   // 0180: the success fee is off on the three tiers; the cap terms stay for a plan the operator turns it on for
   assert.deepEqual(plans.map((p) => [p.key, Number(p.m), p.support, p.r, p.c]),
-    [['base', 5_000_000, 'monitor', null, 1], ['support', 8_000_000, 'standard', null, 1.5], ['premium', 13_000_000, 'dedicated', null, 2]]);
+    [['base', 5_000_000, 'monitor', null, 1], ['support', 10_000_000, 'standard', null, 1.5]]);                   // 0185: two tiers
   await asClaims(db, ownerOf(A), async () => {
     assert.equal((await q1("SELECT public.billing_quote('base', 3) AS q")).q.reason, 'plan');           // off until the operator turns it on
     await asSuper(async () => {
@@ -83,10 +83,10 @@ test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds aga
     const op = ownerOf(A).sub;
     await asSuper(() => db.query('INSERT INTO public.platform_operators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [op]));
     await expectSqlError(db, "SELECT public.operator_set_plan('base', 'پایه', 4000000, true)", [], '22023');
-    await db.query("SELECT public.operator_set_plan_terms('premium', 'dedicated', 14, 2)");
-    assert.equal(Number((await asSuper(() => q1("SELECT success_rate_pct FROM public.billing_plans WHERE key = 'premium'"))).success_rate_pct), 14);
+    await db.query("SELECT public.operator_set_plan_terms('support', 'standard', 14, 2)");
+    assert.equal(Number((await asSuper(() => q1("SELECT success_rate_pct FROM public.billing_plans WHERE key = 'support'"))).success_rate_pct), 14);
     const st = (await q1('SELECT public.operator_billing_state() AS s')).s;
-    assert.ok(st.plans.some((p) => p.key === 'premium' && p.support === 'dedicated'));
+    assert.ok(st.plans.some((p) => p.key === 'support' && p.support === 'standard'));
   });
 });
 
@@ -121,7 +121,7 @@ test('a term that reached its goal: the fee, due, frozen; no new term until it i
     assert.equal(String((await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A]))?.paid_until ?? null), String(paidUntil));
     await expectSqlError(db, "SELECT public.billing_pay_fee($1, 'sandbox', $2)", [f.id, randomUUID()], '22023');   // once
     const r = (await q1("SELECT public.billing_start('support', 3, 'sandbox', $1) AS r", [randomUUID()])).r;          // and the next term is sold
-    assert.equal(Number(r.amount_rial), 240_000_000);
+    assert.equal(Number(r.amount_rial), 300_000_000);
   });
   // staff neither settle nor see the fees
   await asClaims(db, tenant(A), async () => {
@@ -143,7 +143,7 @@ test('half the rate from 80% of the goal; nothing under 80%; no goal of the same
   await asClaims(db, ownerOf(A), async () => {
     const from = addDays(SEED_ANCHOR, -95), to = addDays(SEED_ANCHOR, -10);
     const actual = await actualOf(from, to);
-    await termAndGoal({ plan: 'premium', from, to, amountToman: 39_000_000, baseline: Math.round(actual * 0.5), proposed: Math.round(actual / 0.7), target: 1 });
+    await termAndGoal({ plan: 'support', from, to, amountToman: 30_000_000, baseline: Math.round(actual * 0.5), proposed: Math.round(actual / 0.7), target: 1 });
     const [none] = await settle();
     assert.deepEqual([none.status, Number(none.factor), Number(none.fee_toman)], ['none', 0, 0]);
     assert.match(feeWhyText({ ...none, achievement: Number(none.achievement) }), /زیر ۸۰٪/);
@@ -183,7 +183,6 @@ test('0179: committing longer is cheaper — 6 months 5% off, 12 months 10% off 
     await asSuper(async () => { await db.query("UPDATE public.billing_plans SET active = true WHERE key IN ('base', 'support', 'premium')"); await db.query(SMALL); });
     const amount = async (plan, m) => Number((await q1('SELECT public.billing_quote($1, $2) AS q', [plan, m])).q.amount_rial) / 10;
     assert.deepEqual([await amount('base', 3), await amount('base', 6), await amount('base', 12)], [15_000_000, 28_500_000, 54_000_000]);
-    assert.deepEqual([await amount('support', 6), await amount('support', 12)], [45_600_000, 86_400_000]);
-    assert.deepEqual([await amount('premium', 6), await amount('premium', 12)], [74_100_000, 140_400_000]);
+    assert.deepEqual([await amount('support', 3), await amount('support', 6), await amount('support', 12)], [30_000_000, 57_000_000, 108_000_000]);
   });
 });

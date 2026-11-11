@@ -51,15 +51,15 @@ test('price = the tier × the size multiplier; locked on the payment with its ev
     await asSuper(() => db.query("UPDATE public.billing_plans SET active = true WHERE key IN ('base', 'support', 'premium')"));
     await bands(1_000_000, 2_000_000);                                                  // everyone small
     const small = await quote('support', 3);
-    assert.deepEqual([Number(small.amount_rial), small.size.band], [240_000_000, 'small']);
+    assert.deepEqual([Number(small.amount_rial), small.size.band], [300_000_000, 'small']);
     await bands(1, 2_000_000);                                                          // the sample store is medium now
     const s = (await q1('SELECT app.store_size() AS s')).s;
     assert.equal(s.band, 'medium', 'the sample store sold in the last 90 days');
     const med = await quote('support', 3);
-    assert.deepEqual([Number(med.list_rial), Number(med.amount_rial), Number(med.size.multiplier)], [360_000_000, 360_000_000, 1.5]);
+    assert.deepEqual([Number(med.list_rial), Number(med.amount_rial), Number(med.size.multiplier)], [450_000_000, 450_000_000, 1.5]);
     assert.equal(Number((await quote('base', 12)).amount_rial), 7_500_000 * 12 * 10 * 0.9);   // ×1.5, 12 months 10% off
     await bands(1, 2);                                                                  // large: ×2.5
-    assert.equal(Number((await quote('premium', 6)).amount_rial), Math.round(13_000_000 * 2.5) * 6 * 10 * 0.95);
+    assert.equal(Number((await quote('support', 6)).amount_rial), Math.round(10_000_000 * 2.5) * 6 * 10 * 0.95);
     // a code never takes it under the small store's floor
     await asSuper(() => db.query("INSERT INTO public.billing_coupons (code, percent_off) VALUES ('HALFHALF', 90)"));
     assert.equal(Number((await quote('base', 3, 'HALFHALF')).amount_rial), 150_000_000);

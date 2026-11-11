@@ -80,10 +80,13 @@ export const SUPPORT_FA = {
   // 0184: every tier has a supporter; on «پایه» the supporter watches and follows up and enters no data
   monitor: { title: 'پشتیبان ناظر', includes: ['همه ابزارهای آپ و هدف سود', 'دستیار بله و گزارش صبح',
     'پشتیبان پیشرفت هدف را دنبال می‌کند و کارهای عقب‌مانده را یادآوری می‌کند (داده وارد نمی‌کند)'] },
+  // 0185: «همراه» and «ویژه» are one tier
   standard: { title: 'پشتیبان همراه', includes: ['همه موارد «پایه»', 'با اجازه شما، پشتیبان مشتری‌ها و فاکتورها را وارد می‌کند',
-    'راه‌اندازی و ورود داده با کمک پشتیبان', 'یک تماس بازبینی هدف سود در هر ماه', 'پاسخ در همان روز کاری'] },
-  dedicated: { title: 'پشتیبان اختصاصی', includes: ['همه موارد «همراه»', 'پشتیبان اختصاصی و بازبینی هفتگی', 'آماده کردن کمپین‌ها و پیشنهادها برای تأیید شما', 'پاسخ سریع در ساعات کاری'] },
+    'راه‌اندازی و ورود داده با کمک پشتیبان', 'بازبینی هفتگی پیشرفت هدف و تماس بازبینی هر ماه',
+    'آماده کردن کمپین‌ها و پیشنهادها برای تأیید شما', 'پاسخ در همان روز کاری'] },
 };
+// a plan still marked with the old third level reads as «همراه»
+SUPPORT_FA.dedicated = SUPPORT_FA.standard;
 
 /**
  * The success fee of a goal period, the same rule as public.success_fees_settle: extra = actual − baseline (≥ 0);
@@ -149,8 +152,8 @@ export function sizeText(size) {
  * with a number and SMS consent; unusedTools = goal tools with a potential the store has not used in 90 days;
  * members = active logins; band = the store's size band.
  * Needs: little time (< 30 minutes a day), purchase prices missing (> 20% of 5+ sold products), customers out of reach
- * (< 50% of 20+), tools left unused (3+). None → «پایه»; one or more → «همراه»; a large store or a team of 4+ with
- * two needs or more → «ویژه». Every reason with its number (GR-09).
+ * (< 50% of 20+), tools left unused (3+). None → «پایه»; one or more → «همراه» (0185: the only other tier). Every
+ * reason with its number (GR-09).
  */
 export function recommendTier(s) {
   const needs = [];
@@ -158,12 +161,10 @@ export function recommendTier(s) {
   if (s.sold >= 5 && s.noCost / s.sold > 0.2) needs.push({ key: 'cost', text: `${fa(s.noCost)} کالا از ${fa(s.sold)} کالای فروخته‌شده قیمت خرید ندارد؛ بدون آن سود درست حساب نمی‌شود و پشتیبان در ورودش کمک می‌کند.` });
   if (s.customers >= 20 && s.reachable / s.customers < 0.5) needs.push({ key: 'reach', text: `فقط ${fa(s.reachable)} نفر از ${fa(s.customers)} مشتری شماره و اجازه پیامک دارند؛ جمع کردن آن‌ها کار پشتیبان است.` });
   if (s.unusedTools != null && s.unusedTools >= 3) needs.push({ key: 'tools', text: `${fa(s.unusedTools)} ابزار هدف سود که برای شما سود دارد هنوز استفاده نشده است.` });
-  const big = s.band === 'large' || s.members >= 4;
-  const tier = needs.length === 0 ? 'base' : big && needs.length >= 2 ? 'premium' : 'support';
+  const tier = needs.length === 0 ? 'base' : 'support';
   const why = needs.length === 0
-    ? ['داده فروشگاه کامل است و ابزارها را خودتان به کار می‌برید؛ «پایه» کافی است.']
+    ? ['داده فروشگاه کامل است و ابزارها را خودتان به کار می‌برید؛ «پایه» کافی است: پشتیبان ناظر پیشرفت را دنبال می‌کند.']
     : needs.map((n) => n.text);
-  if (tier === 'premium') why.push(s.band === 'large' ? 'فروشگاه شما در اندازه «بزرگ» است؛ پشتیبان اختصاصی کار را جلو می‌برد.' : `${fa(s.members)} نفر با آپ کار می‌کنند؛ پشتیبان اختصاصی هماهنگی را ساده می‌کند.`);
-  if (s.minutes == null) why.push('وقت روزانه‌تان را در صفحه «هدف سود» ننوشته‌اید؛ اگر وقت کمی دارید، یک سطح بالاتر را در نظر بگیرید.');
+  if (s.minutes == null) why.push('وقت روزانه‌تان را در صفحه «هدف سود» ننوشته‌اید؛ اگر وقت کمی دارید، «همراه» را در نظر بگیرید.');
   return { tier, needs: needs.map((n) => n.key), why };
 }

@@ -64,6 +64,26 @@ export default async function AdminPage() {
         ))}
       </section>
 
+      {/* 0185: what every tier costs for each length and store size, from the prices above (the same rule as billing_quote) */}
+      <section className="section" aria-labelledby="preview-h">
+        <div className="section-head"><h2 id="preview-h">قیمت نهایی هر سطح</h2></div>
+        <p className="muted">از قیمت ماهانه بالا، ضریب اندازه فروشگاه و تخفیف هر مدت (بدون کد تخفیف). با تغییر هر کدام، این جدول هم عوض می‌شود.</p>
+        {s.plans.filter((p) => p.floor_monthly_toman != null && p.monthly_toman).map((p) => (
+          <div key={p.key} className="card" style={{ marginBlockEnd: 12 }}><div className="table-wrap"><table className="table-stack">
+            <caption style={{ textAlign: 'start', padding: 8 }}><strong>{p.name_fa}</strong>{p.active ? '' : ' (فروش خاموش)'}</caption>
+            <thead><tr><th scope="col">اندازه فروشگاه</th>{s.durations.filter((d) => d.active).map((d) => <th key={d.months} scope="col">{faInt(d.months)} ماه{Number(d.discount_pct) > 0 ? ` (${faInt(d.discount_pct)}٪ تخفیف)` : ''}</th>)}</tr></thead>
+            <tbody>{(s.size_bands ?? []).map((b) => (
+              <tr key={b.key}>
+                <td>{b.name_fa} (×{Number(b.multiplier).toLocaleString('fa-IR')})</td>
+                {s.durations.filter((d) => d.active).map((d) => (
+                  <td key={d.months}>{faInt(Math.round(Math.round(p.monthly_toman! * Number(b.multiplier)) * d.months * (1 - Number(d.discount_pct) / 100)))} تومان</td>
+                ))}
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        ))}
+      </section>
+
       <section className="section" aria-labelledby="size-h">
         <div className="section-head"><h2 id="size-h">اندازه فروشگاه</h2></div>
         <p className="muted">

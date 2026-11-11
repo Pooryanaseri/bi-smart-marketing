@@ -22,4 +22,4 @@ export interface StoreSize { band: string; name_fa: string; multiplier: number; 
   lines?: number; lines_per_invoice?: number; equivalent_invoices?: number; measured_by?: 'invoices' | 'lines'; industry?: string | null }
 export function sizeText(size: StoreSize | null | undefined): string | null;
 export interface TierSignals { minutes: number | null; sold: number; noCost: number; customers: number; reachable: number; unusedTools: number | null; members: number; band: string | null }
-export function recommendTier(s: TierSignals): { tier: 'base' | 'support' | 'premium'; needs: string[]; why: string[] };
+export function recommendTier(s: TierSignals): { tier: 'base' | 'support'; needs: string[]; why: string[] };

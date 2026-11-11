@@ -50,8 +50,7 @@ test('the owner adds a supporter; the supporter reads the owner\'s analysis and 
       await expectSqlError(db, 'SELECT public.team_members()', [], '42501');
       await expectSqlError(db, 'SELECT public.set_profit_goal(3, $1::date, ($1::date + 90), $1::date, 50000000)', [SEED_ANCHOR], '42501');
       await expectSqlError(db, "SELECT public.billing_start('base', 3, 'sandbox', $1)", [randomUUID()], '42501');
-      const upd = await db.query('UPDATE public.analytics_settings SET owner_minutes_per_day = 10');
-      assert.equal(upd.rowCount, 0, 'settings are the owner\'s');
+      assert.equal(await tryWrite('UPDATE public.analytics_settings SET owner_minutes_per_day = 10'), '42501', 'settings are the owner\'s');
       // the books and the audit log stay the owner's
       for (const t of ['acc_entries', 'audit_log', 'billing_payments']) {
         await db.query('SAVEPOINT r');
@@ -92,4 +91,70 @@ test('a supporter\'s session token carries the role; an unknown role is refused'
   assert.equal(c?.seller_role, 'support');
   const bad = accessTokenFor(randomUUID(), { seller_id: A, seller_role: 'admin' }, env);
   assert.equal(verifyAccessToken(bad, { jwtSecret: env.JWT_SECRET })?.seller_role, undefined);
+});
+
+// ---- 0184: duties by tier — «پایه»: watches and enters nothing; «همراه» up: data with the owner's permission ----------
+const asSuperRole = async (fn) => { await db.query('RESET ROLE'); try { return await fn(); } finally { await db.query('SET LOCAL ROLE authenticated'); } };
+const tryWrite = async (sql, params) => {
+  await db.query('SAVEPOINT w');
+  try { await db.query(sql, params); await db.query('RELEASE SAVEPOINT w'); return 'ok'; } catch (e) { await db.query('ROLLBACK TO SAVEPOINT w'); return e.code; }
+};
+
+test('0184: a supporter without the owner\'s permission writes nothing, by any path; reading pages still keep their caches', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const user = (await q1("SELECT public.team_invite('09120000186', 'support') AS u")).u;
+    const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
+    await as(sup, async () => {
+      assert.equal((await q1('SELECT app.support_may_enter_data() AS s')).s, false);
+      assert.equal(await tryWrite("INSERT INTO public.customers (seller_id, code) VALUES ($1, 'SUP-1')", [A]), '42501');      // directly
+      assert.equal(await tryWrite("UPDATE public.customers SET city = 'x' WHERE code = 'NG-C001'"), '42501');
+      assert.equal(await tryWrite("SELECT public.record_call((SELECT id FROM public.customers WHERE code = 'NG-C001'), 'no_answer', NULL, $1)", [randomUUID()]), '42501');  // a function as app_definer
+      assert.ok((await q1('SELECT public.goal_plan($1::date, $2::jsonb) AS r', [SEED_ANCHOR, JSON.stringify([{ horizon: 1, start: SEED_ANCHOR, end: SEED_ANCHOR }])])).r);  // its cache is kept
+    });
+  });
+});
+
+test('0184: the owner lets the supporter enter data; «پایه» refuses it and turns it off; «همراه» allows it', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const user = (await q1("SELECT public.team_invite('09120000187', 'support') AS u")).u;
+    const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
+    // a store the operator runs (no subscription): allowed with the owner's permission
+    await db.query('SELECT public.team_set_support_data($1, true)', [user]);
+    const access = (await q1('SELECT public.team_support_access() AS a')).a;
+    assert.deepEqual([access.data_allowed, access.members[user]], [true, true]);
+    await as(sup, async () => {
+      assert.equal((await q1('SELECT app.support_may_enter_data() AS s')).s, true);
+      assert.equal(await tryWrite("INSERT INTO public.customers (seller_id, code) VALUES ($1, 'SUP-2')", [A]), 'ok');
+      // decisions stay the owner's
+      await expectSqlError(db, 'SELECT public.set_profit_goal(3, $1::date, ($1::date + 90), $1::date, 50000000)', [SEED_ANCHOR], '42501');
+    });
+    // on «پایه»: the permission does not apply, and the owner cannot turn it on
+    await asSuperRole(() => db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at) VALUES ($1, 'base', now() + interval '10 days')
+      ON CONFLICT (seller_id) DO UPDATE SET plan_key = 'base'`, [A]));
+    await as(sup, async () => {
+      assert.equal(await tryWrite("INSERT INTO public.customers (seller_id, code) VALUES ($1, 'SUP-3')", [A]), '42501');
+    });
+    await db.query('SELECT public.team_set_support_data($1, false)', [user]);
+    await expectSqlError(db, 'SELECT public.team_set_support_data($1, true)', [user], '22023');
+    assert.equal((await q1('SELECT public.team_support_access() AS a')).a.data_allowed, false);
+    // on «همراه»: allowed again once the owner says so
+    await asSuperRole(() => db.query("UPDATE public.subscriptions SET plan_key = 'support' WHERE seller_id = $1", [A]));
+    await db.query('SELECT public.team_set_support_data($1, true)', [user]);
+    await as(sup, async () => {
+      assert.equal(await tryWrite("INSERT INTO public.customers (seller_id, code) VALUES ($1, 'SUP-4')", [A]), 'ok');
+      await expectSqlError(db, 'SELECT public.team_set_support_data($1, true)', [user], '42501');   // the supporter cannot give it
+    });
+    // the owner, staff and the worker are never held by the guard
+    assert.equal(await tryWrite("INSERT INTO public.customers (seller_id, code) VALUES ($1, 'OWN-1')", [A]), 'ok');
+    assert.equal(Number((await asSuperRole(() => q1("SELECT count(*) AS n FROM public.audit_log WHERE action = 'team.support_data_on' AND entity_id = $1", [user]))).n), 2);
+  });
+});
+
+test('0184: every table of a store carries the supporter guard (a new table must add it)', async () => {
+  const missing = (await db.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r'
+        AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'seller_id' AND NOT a.attisdropped)
+        AND NOT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid WHERE t.tgrelid = c.oid AND p.proname = 'guard_support_write')
+      ORDER BY 1`)).rows.map((r) => r.relname);
+  assert.deepEqual(missing, []);
 });

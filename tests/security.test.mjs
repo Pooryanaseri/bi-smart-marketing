@@ -155,7 +155,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // 0181: how many item lines count as one invoice, behind app.is_operator, audited
     'operator_set_lines_per_invoice(numeric)',
     // 0182: the same figure per trade, behind app.is_operator, audited
-    'operator_set_industry_lines(text,numeric)'];
+    'operator_set_industry_lines(text,numeric)',
+    // 0184: whether the signed-in supporter may enter data — only that user's own membership of the claimed store and
+    // the store's plan (read by the per-table write guard, which must see the membership whatever role is writing)
+    'app.support_may_enter_data()'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

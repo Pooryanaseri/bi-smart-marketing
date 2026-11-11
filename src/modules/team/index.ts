@@ -38,3 +38,12 @@ export async function inviteMember(db: PoolClient, email: string, role: 'owner' 
 export async function setMemberStatus(db: PoolClient, userId: string, status: 'active' | 'revoked'): Promise<void> {
   await db.query('SELECT public.team_set_status($1, $2)', [userId, status]);
 }
+
+/** 0184: which supporters the owner lets enter data, and whether the store's tier allows it («همراه» up). */
+export interface SupportAccess { tier_support: string | null; data_allowed: boolean; members: Record<string, boolean> }
+export async function supportAccess(db: PoolClient): Promise<SupportAccess> {
+  return (await db.query('SELECT public.team_support_access() AS a')).rows[0].a;
+}
+export async function setSupportData(db: PoolClient, user: string, on: boolean): Promise<void> {
+  await db.query('SELECT public.team_set_support_data($1, $2)', [user, on]);
+}

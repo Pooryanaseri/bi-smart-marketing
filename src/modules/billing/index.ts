@@ -8,7 +8,7 @@ export interface SubscriptionState {
 export interface Plan {
   key: string; name_fa: string; monthly_toman: number;
   /** 0178: support level and success fee terms (rate NULL = no success fee) */
-  support: 'none' | 'standard' | 'dedicated'; success_rate_pct: number | null; success_cap_multiple: number;
+  support: 'monitor' | 'standard' | 'dedicated'; success_rate_pct: number | null; success_cap_multiple: number;
   /** 0180: a tiered plan's floor (the small store's monthly price); NULL = not priced by size */
   floor_monthly_toman: number | null;
 }

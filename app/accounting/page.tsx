@@ -76,6 +76,15 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
   const rate = sp.rate && Number.isFinite(rateIn) && rateIn >= 0 && rateIn <= 20 ? rateIn / 100 : null;
   const key = randomUUID();   // one per render: a double submit of the same form is the same document
 
+  // 0184: a supporter on «پایه» (or without the owner's permission) watches and enters nothing: no forms here
+  if (claims.seller_role === 'support' && !(await withTenant(claims, async (db) => (await db.query('SELECT public.can_enter_data() AS ok')).rows[0].ok === true))) {
+    return (
+      <main className="shell">
+        <header className="topbar"><div><h1>حسابداری</h1></div></header>
+        <p className="notice">پشتیبان این فروشگاه ناظر است و در حسابداری چیزی ثبت نمی‌کند. ورود فروش و مشتری با اجازه مالک و از سطح «همراه» به بالاست.</p>
+      </main>
+    );
+  }
   const d = await withTenant(claims, async (db) => {
     await initBooks(db);
     const accounts = await getAccounts(db);

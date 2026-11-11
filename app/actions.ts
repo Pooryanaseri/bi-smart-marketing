@@ -24,7 +24,7 @@ import { setReplenishDays } from '@/modules/replenishment';
 import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
-import { inviteMember, setMemberName, setMemberStatus } from '@/modules/team';
+import { inviteMember, setMemberName, setMemberStatus, setSupportData } from '@/modules/team';
 import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
@@ -920,10 +920,10 @@ async function operatorPlanAction_(formData: FormData) {
   const active = formData.get('active') === 'on';
   // 0178: a tier's support and success fee terms, in the same transaction (the database checks the floor)
   const terms = formData.has('support');
-  const support = String(formData.get('support') ?? 'none');
+  const support = String(formData.get('support') ?? 'monitor');
   const rate = money(formData.get('success_rate_pct'));
   const cap = money(formData.get('success_cap_multiple'));
-  if (terms && (!['none', 'standard', 'dedicated'].includes(support) || (rate !== null && !(rate > 0 && rate <= 30)) || (cap !== null && !(cap >= 0.5 && cap <= 5)))) {
+  if (terms && (!['monitor', 'standard', 'dedicated'].includes(support) || (rate !== null && !(rate > 0 && rate <= 30)) || (cap !== null && !(cap >= 0.5 && cap <= 5)))) {
     throw new Error('سهم موفقیت بین ۰ و ۳۰ درصد و سقف آن بین ۰٫۵ و ۵ برابر باشد.');
   }
   await withTenant(claims, async (db) => {
@@ -1252,6 +1252,17 @@ async function inviteMemberAction_(formData: FormData) {
   redirect('/team');
 }
 
+/** 0184: the owner lets a supporter enter data (customers, sales, …), from «همراه» up; the database checks it. */
+async function supportDataAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اجازه پشتیبان را تعیین می‌کند.');
+  const id = String(formData.get('userId') ?? '');
+  if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
+  await withTenant(claims, (db) => setSupportData(db, id, formData.get('on') === 'true'));
+  revalidatePath('/team');
+  redirect('/team');
+}
+
 async function memberStatusAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اعضای تیم را مدیریت می‌کند.');
@@ -1328,6 +1339,7 @@ export async function inquiryUpdateAction(formData: FormData) { return guarded((
 export async function inquiryOfferAction(formData: FormData) { return guarded(() => inquiryOfferAction_(formData)); }
 export async function inviteMemberAction(formData: FormData) { return guarded(() => inviteMemberAction_(formData)); }
 export async function memberStatusAction(formData: FormData) { return guarded(() => memberStatusAction_(formData)); }
+export async function supportDataAction(formData: FormData) { return guarded(() => supportDataAction_(formData)); }
 export async function memberNameAction(formData: FormData) { return guarded(() => memberNameAction_(formData)); }
 export async function billingStartAction(formData: FormData) { return guarded(() => billingStartAction_(formData)); }
 export async function quickSaleAction(formData: FormData) { return guarded(() => quickSaleAction_(formData)); }

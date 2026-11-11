@@ -51,7 +51,7 @@ test('the rule in the app matches the database: bands at 80% and 100%, the cap, 
   const capped = successFee({ actual: 900_000_000, baseline: 100_000_000, target: 140_000_000, ratePct: 15, capMultiple: 1, fixedToman: 15_000_000 });
   assert.deepEqual([capped.uncapped, capped.fee], [120_000_000, 15_000_000]);
   assert.equal(successFee({ actual: 50, baseline: 100, target: 40, ratePct: 10, capMultiple: 1, fixedToman: 1 }).fee, 0);   // less than its own run rate
-  assert.ok(SUPPORT_FA.none.includes.length && SUPPORT_FA.standard.includes.length && SUPPORT_FA.dedicated.includes.length);
+  assert.ok(SUPPORT_FA.monitor.includes.length && SUPPORT_FA.standard.includes.length && SUPPORT_FA.dedicated.includes.length);
   assert.equal(successTermsText({ success_rate_pct: null, success_cap_multiple: 1 }), null);
   assert.match(successTermsText({ success_rate_pct: 12, success_cap_multiple: 1.5 }), /۱۲٪.*۸۰٪.*۱۰۰٪.*۱٫۵ برابر/);
   assert.match(feeWhyText({ evidence: { reason: 'no_goal' } }), /هدف سود هم‌اندازه/);
@@ -61,7 +61,7 @@ test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds aga
   const plans = (await db.query("SELECT key, monthly_toman::bigint AS m, active, support, success_rate_pct::float8 AS r, success_cap_multiple::float8 AS c FROM public.billing_plans WHERE key IN ('base', 'support', 'premium') ORDER BY monthly_toman")).rows;
   // 0180: the success fee is off on the three tiers; the cap terms stay for a plan the operator turns it on for
   assert.deepEqual(plans.map((p) => [p.key, Number(p.m), p.support, p.r, p.c]),
-    [['base', 5_000_000, 'none', null, 1], ['support', 8_000_000, 'standard', null, 1.5], ['premium', 13_000_000, 'dedicated', null, 2]]);
+    [['base', 5_000_000, 'monitor', null, 1], ['support', 8_000_000, 'standard', null, 1.5], ['premium', 13_000_000, 'dedicated', null, 2]]);
   await asClaims(db, ownerOf(A), async () => {
     assert.equal((await q1("SELECT public.billing_quote('base', 3) AS q")).q.reason, 'plan');           // off until the operator turns it on
     await asSuper(async () => {
@@ -76,7 +76,7 @@ test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds aga
     assert.equal(Number((await q(3, 'HALF5000')).amount_rial), 150_000_000);          // a code never under the floor
     assert.equal(Number((await q(12)).amount_rial), 480_000_000);                     // the duration discount may (12 months: 20%)
     assert.equal(Number((await q(12, 'HALF5000')).amount_rial), 480_000_000);
-    assert.deepEqual([(await q(3)).support, (await q(3)).success_rate_pct], ['none', null]);
+    assert.deepEqual([(await q(3)).support, (await q(3)).success_rate_pct], ['monitor', null]);
   });
   // the operator's form refuses a tier under the floor
   await asClaims(db, ownerOf(A), async () => {

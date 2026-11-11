@@ -8,7 +8,7 @@ export interface Gateway {
 export function gatewayFromEnv(env?: Record<string, string | undefined>, fetchImpl?: typeof fetch): Gateway | null;
 export function zarinpal(o: { merchantId: string; baseUrl?: string; fetchImpl?: typeof fetch }): Gateway;
 export function daysLeft(iso: string | null | undefined, now?: Date): number;
-export type SupportLevel = 'none' | 'standard' | 'dedicated';
+export type SupportLevel = 'monitor' | 'standard' | 'dedicated';
 export const SUPPORT_FA: Record<SupportLevel, { title: string; includes: string[] }>;
 export function successFee(o: { actual: number; baseline: number; target: number; ratePct: number; capMultiple: number; fixedToman: number }):
   { extra: number; achievement: number; factor: number; uncapped: number; cap: number; fee: number };

@@ -21,3 +21,5 @@ export function feeWhyText(f: {
 export interface StoreSize { band: string; name_fa: string; multiplier: number; invoices: number; days: number; monthly_invoices: number | null; basis: 'new_store' | 'short_history' | 'last_90_days';
   lines?: number; lines_per_invoice?: number; equivalent_invoices?: number; measured_by?: 'invoices' | 'lines'; industry?: string | null }
 export function sizeText(size: StoreSize | null | undefined): string | null;
+export interface TierSignals { minutes: number | null; sold: number; noCost: number; customers: number; reachable: number; unusedTools: number | null; members: number; band: string | null }
+export function recommendTier(s: TierSignals): { tier: 'base' | 'support' | 'premium'; needs: string[]; why: string[] };

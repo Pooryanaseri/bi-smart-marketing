@@ -136,3 +136,31 @@ export function sizeText(size) {
     : `${fa(size.invoices)} فاکتور معتبر`;
   return `اندازه فروشگاه: ${size.name_fa} (ضریب ${x}) — ${counted} در ${span}، یعنی ماهانه حدود ${fa(size.monthly_invoices)} فاکتور.`;
 }
+
+// ---- the recommended tier (support need, not price) -----------------------------------------------------------------
+
+/**
+ * Which tier fits the store, from what it needs help with — never from what it can pay (the price is the size's).
+ * Signals (null = unknown, not counted): minutes = the owner's minutes a day for the goal's work; sold / noCost =
+ * products sold in 90 days and how many of them have no purchase price; customers / reachable = customers and those
+ * with a number and SMS consent; unusedTools = goal tools with a potential the store has not used in 90 days;
+ * members = active logins; band = the store's size band.
+ * Needs: little time (< 30 minutes a day), purchase prices missing (> 20% of 5+ sold products), customers out of reach
+ * (< 50% of 20+), tools left unused (3+). None → «پایه»; one or more → «همراه»; a large store or a team of 4+ with
+ * two needs or more → «ویژه». Every reason with its number (GR-09).
+ */
+export function recommendTier(s) {
+  const needs = [];
+  if (s.minutes != null && s.minutes < 30) needs.push({ key: 'time', text: `وقت روزانه شما برای کارهای هدف ${fa(s.minutes)} دقیقه است؛ پشتیبان بخشی از کار را برمی‌دارد.` });
+  if (s.sold >= 5 && s.noCost / s.sold > 0.2) needs.push({ key: 'cost', text: `${fa(s.noCost)} کالا از ${fa(s.sold)} کالای فروخته‌شده قیمت خرید ندارد؛ بدون آن سود درست حساب نمی‌شود و پشتیبان در ورودش کمک می‌کند.` });
+  if (s.customers >= 20 && s.reachable / s.customers < 0.5) needs.push({ key: 'reach', text: `فقط ${fa(s.reachable)} نفر از ${fa(s.customers)} مشتری شماره و اجازه پیامک دارند؛ جمع کردن آن‌ها کار پشتیبان است.` });
+  if (s.unusedTools != null && s.unusedTools >= 3) needs.push({ key: 'tools', text: `${fa(s.unusedTools)} ابزار هدف سود که برای شما سود دارد هنوز استفاده نشده است.` });
+  const big = s.band === 'large' || s.members >= 4;
+  const tier = needs.length === 0 ? 'base' : big && needs.length >= 2 ? 'premium' : 'support';
+  const why = needs.length === 0
+    ? ['داده فروشگاه کامل است و ابزارها را خودتان به کار می‌برید؛ «پایه» کافی است.']
+    : needs.map((n) => n.text);
+  if (tier === 'premium') why.push(s.band === 'large' ? 'فروشگاه شما در اندازه «بزرگ» است؛ پشتیبان اختصاصی کار را جلو می‌برد.' : `${fa(s.members)} نفر با آپ کار می‌کنند؛ پشتیبان اختصاصی هماهنگی را ساده می‌کند.`);
+  if (s.minutes == null) why.push('وقت روزانه‌تان را در صفحه «هدف سود» ننوشته‌اید؛ اگر وقت کمی دارید، یک سطح بالاتر را در نظر بگیرید.');
+  return { tier, needs: needs.map((n) => n.key), why };
+}

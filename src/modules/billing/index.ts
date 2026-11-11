@@ -50,6 +50,31 @@ export async function setAuthority(db: PoolClient, id: string, authority: string
   await db.query('SELECT public.billing_set_authority($1, $2)', [id, authority]);
 }
 
+/** What the recommended-tier card reads (the owner's own store, under RLS); the rule is recommendTier in billing.mjs. */
+export async function tierSignals(db: PoolClient, band: string | null): Promise<import('@/lib/billing.mjs').TierSignals> {
+  const r = (await db.query(`SELECT
+      (SELECT owner_minutes_per_day FROM public.analytics_settings) AS minutes,
+      (SELECT count(*) FROM public.products p WHERE p.id IN (SELECT it.product_id FROM public.invoice_items it
+         JOIN public.v_valid_invoices i ON i.seller_id = it.seller_id AND i.id = it.invoice_id
+        WHERE i.status = 'completed' AND i.purchased_at >= now() - interval '90 days')) AS sold,
+      (SELECT count(*) FROM public.products p WHERE p.cost_price = 0 AND p.id IN (SELECT it.product_id FROM public.invoice_items it
+         JOIN public.v_valid_invoices i ON i.seller_id = it.seller_id AND i.id = it.invoice_id
+        WHERE i.status = 'completed' AND i.purchased_at >= now() - interval '90 days')) AS no_cost,
+      (SELECT count(*) FROM public.customers c WHERE c.erased_at IS NULL) AS customers,
+      (SELECT count(*) FROM public.customers c WHERE c.erased_at IS NULL AND coalesce(c.phone, '') <> '' AND c.marketing_consent
+          AND NOT c.archived_for_marketing) AS reachable,
+      (SELECT count(*) FILTER (WHERE (x ->> 'unused')::boolean AND (x ->> 'monthly')::numeric + coalesce((x ->> 'once')::numeric, 0) > 0)
+         FROM (SELECT c.levers FROM public.goal_levers_cache c WHERE c.role = 'owner' ORDER BY c.computed_at DESC LIMIT 1) l,
+              jsonb_array_elements(l.levers -> 'levers') x) AS unused,
+      (SELECT count(*) FROM public.goal_levers_cache c WHERE c.role = 'owner') AS cached,
+      (SELECT count(*) FROM public.seller_members m WHERE m.status = 'active') AS members`)).rows[0];
+  return {
+    minutes: r.minutes == null ? null : Number(r.minutes), sold: Number(r.sold), noCost: Number(r.no_cost),
+    customers: Number(r.customers), reachable: Number(r.reachable), unusedTools: Number(r.cached) > 0 ? Number(r.unused) : null,
+    members: Number(r.members), band,
+  };
+}
+
 /** Lengths on sale and their discount (0119). */
 export interface Duration { months: number; discount_pct: number }
 export async function listDurations(db: PoolClient): Promise<Duration[]> {

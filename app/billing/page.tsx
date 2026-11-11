@@ -4,9 +4,9 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
-import { daysLeft, FEE_STATUS_FA, feeWhyText, gatewayName, MONTHS, sizeText, SUPPORT_FA, successTermsText } from '@/lib/billing.mjs';
+import { daysLeft, FEE_STATUS_FA, feeWhyText, gatewayName, MONTHS, recommendTier, sizeText, SUPPORT_FA, successTermsText } from '@/lib/billing.mjs';
 import { analyticsAsOf } from '@/lib/as-of';
-import { getSubscription, listPayments, listPlans, quote, settleFees, STATE_FA, type Quote } from '@/modules/billing';
+import { getSubscription, listPayments, listPlans, quote, settleFees, STATE_FA, tierSignals, type Quote } from '@/modules/billing';
 import { billingStartAction, feePayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;
   const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
-  const { sub, plans, payments, quotes, couponOk, invite, fees } = await withTenant(claims, async (db) => {
+  const { sub, plans, payments, quotes, couponOk, invite, fees, advice } = await withTenant(claims, async (db) => {
     const plans = await listPlans(db);
     const quotes: Record<string, Quote[]> = {};
     let couponOk: boolean | null = coupon ? false : null;
@@ -47,7 +47,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     const invite = (await db.query('SELECT public.store_referral_status() AS r')).rows[0]?.r as { ref_code: string; joined: number; rewarded: number } | null;
     // 0178: ended terms settled now (idempotent; the nightly job does the same)
     const fees = await settleFees(db, analyticsAsOf());
-    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite, fees };
+    // the recommended tier: from what the store needs help with, never from what it can pay (only when tiers are on sale)
+    const size = Object.values(quotes).flat().find((q) => q.size)?.size ?? null;
+    const advice = plans.some((p) => p.floor_monthly_toman != null) ? recommendTier(await tierSignals(db, size?.band ?? null)) : null;
+    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite, fees, advice };
   });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
   // 0180: the store's size band, as the server priced it (the same for every tier)
@@ -82,6 +85,17 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <div className="section-head"><h2 id="pay-h">پرداخت</h2></div>
           {plans.length === 0 || Object.values(quotes).every((q) => q.length === 0) ? <p className="notice">قیمت اشتراک هنوز تعیین نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
             : <>{!online && <p className="notice">پرداخت آنلاین هنوز راه‌اندازی نشده است. سطح‌ها و قیمت‌ها را ببینید؛ برای پرداخت با ارائه‌دهنده سرویس تماس بگیرید.</p>}
+            {advice && (() => {
+              const p = plans.find((x) => x.key === advice.tier);
+              const q3 = p ? (quotes[p.key] as (Quote & { months: number })[]).find((q) => q.months === 3) : undefined;
+              return p ? (
+                <div className="card" aria-labelledby="advice-h"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+                  <strong id="advice-h">سطح پیشنهادی برای فروشگاه شما: {p.name_fa} ({SUPPORT_FA[p.support].title}){q3 ? ` — سه‌ماهه ${faInt(q3.amount_rial! / 10)} تومان` : ''}</strong>
+                  <ul style={{ margin: 0, paddingInlineStart: 20 }}>{advice.why.map((t) => <li key={t}>{t}</li>)}</ul>
+                  <p className="muted" style={{ margin: 0 }}>این فقط پیشنهاد است و از روی نیاز فروشگاه به کمک، نه توان پرداخت، ساخته شده؛ هر سطحی را می‌توانید انتخاب کنید و قیمت هر سطح فقط به اندازه فروشگاه بستگی دارد.</p>
+                </div></div>
+              ) : null;
+            })()}
             {sizeLine && (
               <p className="notice" style={{ margin: 0 }}>
                 {sizeLine} قیمت‌های زیر با همین اندازه حساب شده و برای کل دوره ثابت است؛ آخر دوره حسابی نمی‌شود و فقط تمدید بعدی با اندازه آن روز قیمت می‌خورد.

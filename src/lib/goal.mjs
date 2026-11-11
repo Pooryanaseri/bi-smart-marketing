@@ -136,3 +136,34 @@ export function proposalLine(p) {
     ? ` (روند ۹۰ روز اخیر ${toman(p.run_rate)}، با فصل پارسال ${Number(p.season_index) > 1 ? 'بیشتر' : 'کمتر'})` : ' (با روند ۹۰ روز اخیر)';
   return `سود خالص معمول ${span} شما ${toman(p.baseline)} است${season}${extra > 0 ? ` و ابزارهای اپ می‌توانند حدود ${toman(extra)} به آن اضافه کنند` : ''}.`;
 }
+
+/**
+ * «کارنامه ابزارها» (0173): per tool, what it promised for the period, what it brought, how often it was used, and a
+ * verdict. promised: the promise kept at the start of the period, else today's (marked) for the same span; realized by
+ * its measure (a control group, else the observed result, else none yet). Pure (tested).
+ */
+const MEASURE = { measured: 'در برابر گروه مقایسه', observed: 'نتیجه دیده‌شده (بدون گروه مقایسه)', not_measured: 'هنوز سنجیده نمی‌شود' };
+export function scorecardRows(card, levers = []) {
+  const days = Number(card.days);
+  const today = new Map(levers.map((l) => [l.key, Math.round(Number(l.monthly) * days / 30 + Number(l.once ?? 0))]));
+  const rows = [];
+  for (const t of card.tools ?? []) {
+    if (!TOOLS[t.key]) continue;
+    const kept = t.promised != null;
+    const promised = kept ? Number(t.promised) : today.get(t.key) ?? null;
+    const realized = t.realized == null ? null : Number(t.realized);
+    const uses = t.uses == null ? null : Number(t.uses);
+    if (!(promised > 0) && !(realized) && !(uses > 0)) continue;     // a tool with nothing to show
+    let verdict;
+    if (t.basis === 'not_measured') verdict = { tone: 'neutral', text: 'هنوز سنجیده نمی‌شود' };
+    else if (uses === 0) verdict = { tone: 'warn', text: 'استفاده نشده' };            // not tried is not a failed tool
+    else if (realized == null) verdict = { tone: 'neutral', text: uses > 0 ? 'هنوز نتیجه‌ای ثبت نشده (نمونه کم)' : 'استفاده نشده' };
+    else if (promised > 0 && realized >= promised) verdict = { tone: 'good', text: 'به قولش رسید' };
+    else if (promised > 0 && realized < promised / 2) verdict = { tone: 'bad', text: 'کمتر از نصف قولش' };
+    else if (promised > 0) verdict = { tone: 'warn', text: 'نزدیک قولش' };
+    else verdict = { tone: realized > 0 ? 'good' : 'bad', text: realized > 0 ? 'سود آورد' : 'سودی نیاورد' };
+    rows.push({ key: t.key, label: TOOLS[t.key].label, href: TOOLS[t.key].href, promised, promisedToday: !kept && promised != null,
+      realized, uses, basis: MEASURE[t.basis] ?? '', verdict });
+  }
+  return rows.sort((a, b) => (b.promised ?? 0) - (a.promised ?? 0) || (b.realized ?? 0) - (a.realized ?? 0));
+}

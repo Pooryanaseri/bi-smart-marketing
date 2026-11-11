@@ -31,3 +31,8 @@ export function goalVerdict(s: GoalStatusIn): {
 export function goalSteps(p: GoalProposalIn, o?: { callsToday?: number }): GoalStep[];
 export function basisText(b: string): string;
 export function proposalLine(p: GoalProposalIn): string;
+export interface ScorecardTool { key: string; promised: number | string | null; realized: number | string | null; basis: string; uses: number | null; measured?: number | null }
+export interface ScorecardIn { days: number; from?: string; promise_as_of?: string | null; tools: ScorecardTool[] }
+export interface ScorecardRow { key: string; label: string; href: string; promised: number | null; promisedToday: boolean; realized: number | null;
+  uses: number | null; basis: string; verdict: { tone: 'good' | 'warn' | 'bad' | 'neutral'; text: string } }
+export function scorecardRows(card: ScorecardIn, levers?: { key: string; monthly: number | string; once?: number | string }[]): ScorecardRow[];

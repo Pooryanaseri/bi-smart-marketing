@@ -93,3 +93,25 @@ test('0171: the price tool says when competitors\' prices cap its steps', () => 
   const [b] = goalSteps({ levers: [{ key: 'price', monthly: 500000, basis: 'estimated', products: 4, with_competitors: 0 }] });
   assert.doesNotMatch(b.why, /رقبا/);
 });
+
+test('0173: the scorecard rows — kept or today\'s promise, a verdict by the result, tools with nothing left out', async () => {
+  const { scorecardRows } = await import('../src/lib/goal.mjs');
+  const rows = scorecardRows({ days: 30, tools: [
+    { key: 'winback', promised: 300000, realized: 400000, basis: 'measured', uses: 3 },
+    { key: 'calls', promised: 200000, realized: 50000, basis: 'observed', uses: 12 },
+    { key: 'till', promised: null, realized: 90000, basis: 'observed', uses: 30 },
+    { key: 'campaigns', promised: 100000, realized: null, basis: 'measured', uses: 5 },
+    { key: 'preorders', promised: null, realized: null, basis: 'not_measured', uses: 2 },
+    { key: 'carts', promised: null, realized: null, basis: 'measured', uses: 0 },
+    { key: 'price', promised: 364000, realized: 0, basis: 'observed', uses: 0 },
+  ] }, [{ key: 'till', monthly: 60000 }, { key: 'preorders', monthly: 0, once: 500000 }]);
+  const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+  assert.equal(by.winback.verdict.text, 'به قولش رسید');
+  assert.equal(by.calls.verdict.text, 'کمتر از نصف قولش');
+  assert.deepEqual([by.till.promised, by.till.promisedToday, by.till.verdict.tone], [60000, true, 'good']);
+  assert.match(by.campaigns.verdict.text, /نمونه کم/);
+  assert.deepEqual([by.preorders.promised, by.preorders.verdict.text], [500000, 'هنوز سنجیده نمی‌شود']);
+  assert.equal(by.carts, undefined, 'nothing to show');
+  assert.deepEqual([by.price.verdict.text, by.price.verdict.tone], ['استفاده نشده', 'warn'], 'not tried: not a failure');
+  assert.equal(rows[0].key, 'preorders', 'the biggest promise first');
+});

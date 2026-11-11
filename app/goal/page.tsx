@@ -5,8 +5,8 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
-import { basisText, goalSteps, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
-import { getGoalHistory, getGoalPlan, jalaliName } from '@/modules/goals';
+import { basisText, goalSteps, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
+import { getGoalHistory, getGoalPlan, getGoalScorecard, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
 import { getCalls } from '@/modules/calls';
@@ -43,12 +43,14 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
-  const { plan, callsToday, board, wBase, drivers } = await withTenant(claims, async (db) => {
+  const { plan, callsToday, board, wBase, drivers, card } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
     const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
     const drivers: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) AS d', [asOf])).rows[0].d;
-    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf), wBase, drivers };
+    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf), wBase, drivers,
+      // «کارنامه ابزارها»: only on its tab (0173)
+      card: tab === 'history' ? await getGoalScorecard(db, asOf, 30) : null };
   });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
@@ -261,6 +263,36 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
 
       </section>}
 
+      {tab === 'history' && card && <section aria-labelledby="card-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+        <div className="section-head"><h2 id="card-h" style={{ margin: 0 }}>کارنامه ابزارها: ۳۰ روز اخیر</h2>
+          <span className="muted">{card.promise_as_of ? `قول‌ها از ${jalaliName(card.promise_as_of)}` : 'قول‌ها از امروز ثبت می‌شوند'}</span></div>
+        {(() => {
+          const rows = scorecardRows(card, p.levers);
+          if (!rows.length) return <p className="muted">هنوز ابزاری استفاده یا سنجیده نشده است.</p>;
+          return (
+            <div className="table-wrap card">
+              <table className="table-stack">
+                <thead><tr><th scope="col">ابزار</th><th scope="col">قول ۳۰ روز</th><th scope="col">واقعاً آورد</th><th scope="col">دفعات</th><th scope="col">حکم</th></tr></thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.key}>
+                      <td><Link href={r.href}>{r.label}</Link><div className="muted" style={{ fontSize: 13 }}>{r.basis}</div></td>
+                      <td>{r.promised == null ? '—' : toman(r.promised)}{r.promisedToday && <span className="muted"> (قول امروز)</span>}</td>
+                      <td>{r.realized == null ? '—' : toman(r.realized)}</td>
+                      <td>{r.uses == null ? '—' : faInt(r.uses)}</td>
+                      <td><span className={`badge ${r.verdict.tone === 'good' ? 'success' : r.verdict.tone === 'bad' ? 'danger' : r.verdict.tone === 'warn' ? 'warning' : 'neutral'}`}>{r.verdict.text}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
+        <p className="muted" style={{ margin: 0 }} data-no-clamp>
+          «قول» همان عددی است که برنامه هدف ۳۰ روز پیش برای هر ابزار حساب کرده بود (تا ۳۰ روز سابقه جمع شود، قول امروز). «واقعاً آورد»: برای کمپین‌ها و
+          یادآوری‌ها سود اضافه در برابر گروه مقایسه؛ برای تماس، پیشنهاد سر صندوق، تغییر قیمت و هدیه، نتیجه دیده‌شده بدون گروه مقایسه (ممکن است بخشی بدون آن کار هم می‌آمد).
+        </p>
+      </section>}
       {tab === 'history' && <section aria-labelledby="hist-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="hist-h" style={{ margin: 0 }}>کارنامه دوره‌های قبل ({HORIZON_FA[h]})</h2></div>
         {s.history.length === 0 ? <p className="muted">هنوز دوره گذشته‌ای با هدف ثبت‌شده نیست.</p> : (

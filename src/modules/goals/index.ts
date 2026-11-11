@@ -133,3 +133,8 @@ export async function getActiveGoal(db: PoolClient, asOf: string, fallback: numb
   const h = r?.h ?? (HORIZONS.includes(fallback) ? fallback : 3);
   return (await getGoalPlan(db, asOf, [h]))[0];
 }
+
+/** «کارنامه ابزارها» (0173): per tool, the promise kept at the start of the last `days`, what it brought and its uses. */
+export async function getGoalScorecard(db: PoolClient, asOf: string, days = 30) {
+  return (await db.query('SELECT public.goal_scorecard($1::date, $2) AS r', [asOf, days])).rows[0].r as import('@/lib/goal.mjs').ScorecardIn;
+}

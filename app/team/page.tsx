@@ -51,12 +51,15 @@ export default async function TeamPage() {
               <p className="muted" style={{ margin: 0 }}>
                 شماره همراه یا ایمیل را وارد کنید. آن شخص در صفحه ورود همان را می‌زند و با کدی که پیامک یا ایمیل می‌شود وارد می‌شود. رمز عبوری در کار نیست.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
+                «پشتیبان» پشتیبان سرویس است: مثل کارمند کار می‌کند و تحلیل‌های مالک (برنامه هدف، قیمت خرید کالاها، نشتی سود، وضعیت سامانه) را فقط می‌بیند؛
+                چیزی را تأیید یا ارسال نمی‌کند و به حسابداری، اشتراک و تیم دسترسی ندارد. هر وقت بخواهید با «برداشتن دسترسی» همان لحظه بیرون می‌رود.
               </p>
               <form action={inviteMemberAction} className="inline-form">
                 <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
                 <select name="role" defaultValue="staff" aria-label="نقش">
                   <option value="staff">کارمند</option>
                   <option value="owner">مالک</option>
+                  <option value="support">پشتیبان</option>
                 </select>
                 <button type="submit" className="btn btn-primary">افزودن</button>
               </form>

@@ -9,13 +9,18 @@ export const REFRESH_COOKIE = 'bi_refresh';
 export const LOGIN_EMAIL_COOKIE = 'bi_login_email';
 export const REFRESH_MAX_AGE_S = 7 * 24 * 3600;
 
+export type SellerRole = 'owner' | 'staff' | 'support';
+/** The owner, or the store's supporter (0183): may read the owner's analysis pages; only the owner decides. */
+export const seesOwnerViews = (c: { seller_role?: SellerRole } | null | undefined) => c?.seller_role === 'owner' || c?.seller_role === 'support';
+
 /** Claims we rely on. seller_id is set by the auth server, never by the client. */
 export interface TenantClaims {
   sub: string;
   role: 'authenticated';
   seller_id: string;
-  /** Human role inside the seller. Only 'owner' may approve campaigns (GR-07). */
-  seller_role?: 'owner' | 'staff';
+  /** Human role inside the seller. Only 'owner' may approve campaigns (GR-07). 'support' (0183): the app's supporter,
+   *  staff rights plus reading the owner's analysis; decides nothing. */
+  seller_role?: SellerRole;
   exp: number;
   iat: number;
 }
@@ -34,12 +39,12 @@ export const cookieOptions = (maxAge: number) => ({
 });
 
 /** HS256 token of the demo login (0156): its own issuer, accepted only while the demo login is on. */
-export function signDemoJwt(claims: { sub: string; seller_id: string; seller_role?: 'owner' | 'staff' }): string {
+export function signDemoJwt(claims: { sub: string; seller_id: string; seller_role?: SellerRole }): string {
   return signHs256({ ...claims, role: 'authenticated', aud: 'authenticated', iss: DEMO_ISSUER }, jwtSecretOf());
 }
 
 /** HS256 token for the dev-login stand-in. Marked with its own issuer, refused in production. */
-export function signDevJwt(claims: { sub: string; seller_id: string; seller_role?: 'owner' | 'staff' }): string {
+export function signDevJwt(claims: { sub: string; seller_id: string; seller_role?: SellerRole }): string {
   return signHs256({ ...claims, role: 'authenticated', aud: 'authenticated', iss: DEV_ISSUER }, jwtSecretOf());
 }
 

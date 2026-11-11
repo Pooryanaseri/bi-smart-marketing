@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faDec, faInt } from '@/lib/format';
 import { listCategories, listProducts, newArrivalsPreview, vipOfferResults, type ProductRow, type VipOfferRow } from '@/modules/products';
@@ -127,6 +127,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
+  const seesCost = seesOwnerViews(claims);   // 0183: the supporter reads purchase prices; only the owner edits
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 80) || null;
   const all = sp.all === '1';
@@ -139,7 +140,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // what is in stock is what can be bought: those are ticked and named in the text (up to 3)
   const picked = arrivals.products.filter((p) => p.on_hand > 0).slice(0, 3);
   const low = rows.filter((p) => p.is_active && p.reorder_point != null && p.on_hand <= p.reorder_point).length;
-  const noCost = owner ? rows.filter((p) => p.is_active && !(Number(p.cost_price) > 0)).length : 0;
+  const noCost = seesCost ? rows.filter((p) => p.is_active && !(Number(p.cost_price) > 0)).length : 0;
 
   return (
     <main className="shell">
@@ -212,7 +213,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
       {rows.length === 0 ? <p className="notice">{q ? 'کالایی پیدا نشد.' : 'هنوز کالایی تعریف نشده است.'}</p> : (
         <div className="card"><div className="table-wrap"><table className="table-stack">
-          <thead><tr><th scope="col">کالا</th><th scope="col">موجودی</th><th scope="col">قیمت فروش</th><th scope="col">فروش ۳۰ روز</th>{owner && <th scope="col">قیمت خرید</th>}<th scope="col">آخرین فروش</th></tr></thead>
+          <thead><tr><th scope="col">کالا</th><th scope="col">موجودی</th><th scope="col">قیمت فروش</th><th scope="col">فروش ۳۰ روز</th>{seesCost && <th scope="col">قیمت خرید</th>}<th scope="col">آخرین فروش</th></tr></thead>
           <tbody>{rows.map((p) => {
             const lowStock = p.is_active && p.reorder_point != null && p.on_hand <= p.reorder_point;
             return (
@@ -233,7 +234,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <td>{faInt(p.on_hand)}{lowStock && <span className="badge warning"> کم</span>}</td>
                 <td>{faInt(p.sale_price)}</td>
                 <td>{faInt(p.sold_30d)}</td>
-                {owner && <td>{Number(p.cost_price) > 0 ? faInt(p.cost_price) : <span className="badge warning">ندارد</span>}</td>}
+                {seesCost && <td>{Number(p.cost_price) > 0 ? faInt(p.cost_price) : <span className="badge warning">ندارد</span>}</td>}
                 <td>{p.last_sold_at ? faDate(p.last_sold_at) : '—'}</td>
               </tr>
             );

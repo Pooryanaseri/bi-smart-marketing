@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
@@ -31,6 +31,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
+  const seesAll = seesOwnerViews(claims);   // 0183: the supporter reads the whole team's share
   const sp = await searchParams;
   const asOf = analyticsAsOf();
   // which period the store's own history can carry (lib/goal-realism.mjs): the page opens on the one the app proposes
@@ -260,14 +261,14 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       </section>}
 
       {tab === 'team' && <section aria-labelledby="team-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
-        <div className="section-head"><h2 id="team-h" style={{ margin: 0 }}>{owner ? 'تیم فروش: سهم هر نفر از سود این دوره' : 'سهم شما از سود این دوره'}</h2></div>
+        <div className="section-head"><h2 id="team-h" style={{ margin: 0 }}>{seesAll ? 'تیم فروش: سهم هر نفر از سود این دوره' : 'سهم شما از سود این دوره'}</h2></div>
         {board.length === 0 ? <p className="muted">هنوز در این دوره فروشی ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th scope="col">فروشنده</th><th scope="col" className="num">سود خالص</th><th scope="col" className="num">سهم از سود</th>{s.goal && <th scope="col" className="num">سهم از هدف</th>}
               <th scope="col" className="num">فاکتور</th><th scope="col" className="num">مشتری شناخته</th><th scope="col" className="num">پیشنهاد سر صندوق</th><th scope="col" className="num">تخفیف دستی</th></tr></thead>
             <tbody>{board.map((r, k) => (
               <tr key={r.user_id ?? 'system'}>
-                <td>{r.user_id == null ? <span className="muted">ورود فایل و سیستم</span> : <>{r.display_name ?? (r.role === 'owner' ? 'مالک' : `کارمند ${faInt(k + 1)}`)}{r.is_me && <span className="muted"> (شما)</span>}</>}</td>
+                <td>{r.user_id == null ? <span className="muted">ورود فایل و سیستم</span> : <>{r.display_name ?? (r.role === 'owner' ? 'مالک' : r.role === 'support' ? 'پشتیبان' : `کارمند ${faInt(k + 1)}`)}{r.is_me && <span className="muted"> (شما)</span>}</>}</td>
                 <td className="num">{toman(r.net_profit)}</td>
                 <td className="num">{r.profit_share == null ? '—' : pct(r.profit_share * 100)}</td>
                 {s.goal && <td className="num">{pct((r.net_profit / Number(s.goal.target)) * 100)}</td>}
@@ -279,7 +280,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             ))}</tbody>
           </table></div></div>
         )}
-        <p className="muted" style={{ margin: 0 }}>از روی اینکه هر فاکتور را چه کسی ثبت کرده؛ فقط فاکتورهای معتبر. «مشتری شناخته» یعنی فاکتور به نام مشتری ثبت شده و او در یادآوری‌ها و پیشنهادها هست. نام هر نفر را در «تیم» بگذارید.{owner ? '' : ' فقط سهم خودتان را می‌بینید.'}</p>
+        <p className="muted" style={{ margin: 0 }}>از روی اینکه هر فاکتور را چه کسی ثبت کرده؛ فقط فاکتورهای معتبر. «مشتری شناخته» یعنی فاکتور به نام مشتری ثبت شده و او در یادآوری‌ها و پیشنهادها هست. نام هر نفر را در «تیم» بگذارید.{seesAll ? '' : ' فقط سهم خودتان را می‌بینید.'}</p>
 
       </section>}
 

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export default async function LeaksPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  if (claims.seller_role !== 'owner') redirect('/');
+  if (!seesOwnerViews(claims)) redirect('/');   // 0183: the supporter reads it too
   const asOf = analyticsAsOf();
   const r = await withTenant(claims, (db) => getLeaks(db, asOf));
   return (
@@ -32,7 +32,7 @@ export default async function LeaksPage() {
         {r.leaks.map((l) => (
           <article key={l.key} className="card"><div className="card-body goal-lever">
             <strong>{LEAK_FA[l.key].title}</strong>
-            <span>{l.amount > 0 ? <>حدود <strong>{toman(l.amount)}</strong>{l.key === 'credit' && l.cash ? <> هزینه انتظار؛ {toman(l.cash)} نقد پیش مشتری‌ها مانده</> : ''}</> : 'چیزی پیدا نشد'}</span>
+            <span>{(l as { owner_only?: boolean }).owner_only ? <span className="muted">از حسابداری است و فقط مالک می‌بیند</span> : l.amount > 0 ? <>حدود <strong>{toman(l.amount)}</strong>{l.key === 'credit' && l.cash ? <> هزینه انتظار؛ {toman(l.cash)} نقد پیش مشتری‌ها مانده</> : ''}</> : 'چیزی پیدا نشد'}</span>
             {l.examples.length > 0 && (
               <ul className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>
                 {l.examples.map((e, k) => <li key={k}>{example(l.key, e)}</li>)}

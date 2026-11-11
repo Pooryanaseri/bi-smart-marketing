@@ -1,9 +1,9 @@
 import type { PoolClient } from 'pg';
 
 /** The owner's team (0115, local login): who may log in to this store. The database checks the owner role. */
-export interface TeamMember { user_id: string; email: string | null; role: 'owner' | 'staff'; status: 'active' | 'revoked'; created_at: string; is_me: boolean; display_name: string | null }
+export interface TeamMember { user_id: string; email: string | null; role: 'owner' | 'staff' | 'support'; status: 'active' | 'revoked'; created_at: string; is_me: boolean; display_name: string | null }
 
-export const ROLE_FA: Record<string, string> = { owner: 'مالک', staff: 'کارمند' };
+export const ROLE_FA: Record<string, string> = { owner: 'مالک', staff: 'کارمند', support: 'پشتیبان' };
 
 export async function listTeam(db: PoolClient): Promise<TeamMember[]> {
   return (await db.query(`SELECT t.*, m.display_name FROM public.team_members() t
@@ -31,7 +31,7 @@ export async function getScoreboard(db: PoolClient, from: string, to: string): P
     discount_share: r.discount_share == null ? null : Number(r.discount_share) }));
 }
 
-export async function inviteMember(db: PoolClient, email: string, role: 'owner' | 'staff'): Promise<void> {
+export async function inviteMember(db: PoolClient, email: string, role: 'owner' | 'staff' | 'support'): Promise<void> {
   await db.query('SELECT public.team_invite($1, $2)', [email, role]);
 }
 

@@ -78,7 +78,7 @@ export function verifyAccessToken(token, opts = {}) {
     }
     if (typeof c.sub !== 'string' || !UUID_RE.test(c.sub)) return null;
     if (typeof c.seller_id !== 'string' || !UUID_RE.test(c.seller_id)) return null;
-    if (c.seller_role !== undefined && c.seller_role !== 'owner' && c.seller_role !== 'staff') return null;
+    if (c.seller_role !== undefined && c.seller_role !== 'owner' && c.seller_role !== 'staff' && c.seller_role !== 'support') return null;
     return {
       sub: c.sub, role: 'authenticated', seller_id: c.seller_id,
       ...(c.seller_role ? { seller_role: c.seller_role } : {}),

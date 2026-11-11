@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDateTime, faDec, faInt, faTomanCompact } from '@/lib/format';
 import { CHECKS, getSystemStatus, JOBS, jobState, overall } from '@/modules/status';
@@ -19,7 +19,7 @@ const PENDING_FA: Record<string, string> = {
 export default async function StatusPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  if (claims.seller_role !== 'owner') redirect('/');
+  if (!seesOwnerViews(claims)) redirect('/');   // 0183: the supporter reads it too
   const s = await withTenant(claims, (db) => getSystemStatus(db));
   const now = new Date();
   const verdict = overall(s, now);

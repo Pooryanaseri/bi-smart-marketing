@@ -145,7 +145,7 @@ export interface IdentifiedRate {
   as_of: string;
   recent: { invoices: number; identified: number; rate: number | null; unidentified_sales: number };
   by_period: { period_end: string; invoices: number; identified: number; rate: number | null }[];
-  by_recorder: { kind: 'owner' | 'staff' | 'automatic' | 'unknown' | 'former_member'; user_id: string | null; invoices: number; identified: number; rate: number | null }[];
+  by_recorder: { kind: 'owner' | 'staff' | 'support' | 'automatic' | 'unknown' | 'former_member'; user_id: string | null; invoices: number; identified: number; rate: number | null }[];
 }
 
 export async function getIdentifiedRate(db: PoolClient, asOf: string): Promise<IdentifiedRate> {
@@ -153,7 +153,7 @@ export async function getIdentifiedRate(db: PoolClient, asOf: string): Promise<I
 }
 
 export const RECORDER_FA: Record<IdentifiedRate['by_recorder'][number]['kind'], string> = {
-  owner: 'مالک', staff: 'کارمند', automatic: 'خودکار (سایت یا ورود فایل)', unknown: 'پیش از ثبت ثبت‌کننده', former_member: 'کاربر سابق',
+  owner: 'مالک', staff: 'کارمند', support: 'پشتیبان', automatic: 'خودکار (سایت یا ورود فایل)', unknown: 'پیش از ثبت ثبت‌کننده', former_member: 'کاربر سابق',
 };
 
 /** Sales by 30-day period in toman and in today's toman, by the store's own price index (migration 0097). */

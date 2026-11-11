@@ -45,7 +45,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   );
 }
 
-interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean }
+interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean; ownerView?: boolean }
 // The five things a store does every day, always in view.
 const MAIN: NavItem[] = [
   { href: '/', label: 'امروز', icon: 'today' },
@@ -101,7 +101,7 @@ const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
 const FOOT: NavItem[] = [
   { href: '/guide', label: 'راهنما', icon: 'inquiry' },
   { href: '/settings', label: 'تنظیمات', icon: 'settings' },
-  { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerOnly: true },
+  { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerView: true },
 ];
 
 /** The tools this kind of store uses most (industry-kits.mjs), in its order: shown on their own, above the rest. */
@@ -138,8 +138,8 @@ function NavLink({ i, path }: { i: NavItem; path: string }) {
   );
 }
 
-function Nav({ path, isOwner, folded, industry, isOperator = false }: { path: string; isOwner: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
-  const mine = (items: NavItem[]) => items.filter((i) => !i.ownerOnly || isOwner);
+function Nav({ path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
+  const mine = (items: NavItem[]) => items.filter((i) => (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner));
   const kit = kitOf(industry);
   const featured = mine(featuredFor(kit?.featured ?? []));
   const tools = toolsFor(folded, featured.map((i) => i.href)).map((g) => ({ ...g, items: mine(g.items) })).filter((g) => g.items.length > 0);
@@ -303,8 +303,8 @@ function labelStackTables() {
   }
 }
 
-export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
-  storeName: string; isOwner: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
+export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
+  storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
@@ -343,7 +343,7 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
     <div className="app">
       <aside className="sidebar">
         <Brand storeName={storeName} />
-        <Nav path={path} isOwner={isOwner} folded={folded} industry={industry} isOperator={isOperator} />
+        <Nav path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
       </aside>
       <header className="appbar">
         <Brand storeName={storeName} />
@@ -359,7 +359,7 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
         </div>
-        <Nav path={path} isOwner={isOwner} folded={folded} industry={industry} isOperator={isOperator} />
+        <Nav path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
       </div>
       {navigating && <div className="nav-progress" role="progressbar" aria-label="در حال آماده کردن صفحه" />}
       <div className="app-main">

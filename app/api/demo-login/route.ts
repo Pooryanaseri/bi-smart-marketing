@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     return kind === 'schema' ? back('nodata') : NextResponse.redirect(new URL(`/?demo=db&why=${kind}`, req.url), 303);
   }
   if (!claims || typeof claims.seller_id !== 'string') return back('nodata');
-  const role = claims.seller_role === 'owner' || claims.seller_role === 'staff' ? claims.seller_role : undefined;
+  const role = claims.seller_role === 'owner' || claims.seller_role === 'staff' || claims.seller_role === 'support' ? claims.seller_role : undefined;
   const res = NextResponse.redirect(new URL('/', req.url), 303);
   res.cookies.set(SESSION_COOKIE, signDemoJwt({ sub: userId, seller_id: claims.seller_id, seller_role: role }), cookieOptions(8 * 3600));
   tries.delete(ip);

@@ -14,7 +14,7 @@ import { decideBundle } from '@/modules/recommender/bundles';
  * (public.bale_member, read by the webhook); the work is done as that member, under RLS, with the claims built here on
  * the server from that row (never from anything in the message). The sale itself is the ordinary quick sale.
  */
-export interface BaleMember { seller_id: string; user_id: string; role: 'owner' | 'staff'; store: string }
+export interface BaleMember { seller_id: string; user_id: string; role: 'owner' | 'staff' | 'support'; store: string }
 export interface BaleReply { text: string; replyMarkup?: unknown }
 
 const DRAFT_MINUTES = 30;

@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   if (typeof claims.seller_id !== 'string') {
     return NextResponse.json({ error: 'this user has no active seller membership' }, { status: 403 });
   }
-  const role = claims.seller_role === 'owner' || claims.seller_role === 'staff' ? claims.seller_role : undefined;
+  const role = claims.seller_role === 'owner' || claims.seller_role === 'staff' || claims.seller_role === 'support' ? claims.seller_role : undefined;
   const token = signDevJwt({ sub: entry.userId, seller_id: claims.seller_id, seller_role: role });
   const res = NextResponse.redirect(new URL('/', req.url), 303);
   res.cookies.set(SESSION_COOKIE, token, cookieOptions(8 * 3600));

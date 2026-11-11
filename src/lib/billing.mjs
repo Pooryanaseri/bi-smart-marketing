@@ -71,3 +71,49 @@ export function daysLeft(iso, now = new Date()) {
   if (!iso) return 0;
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now.getTime()) / 86_400_000));
 }
+
+// ---- subscription tiers and the success fee (0178) -----------------------------------------------------------------
+
+/** What each support level includes (shown with the tier; the operator delivers it). */
+export const SUPPORT_FA = {
+  none: { title: 'بدون پشتیبان', includes: ['همه ابزارهای آپ و هدف سود', 'دستیار بله و گزارش صبح', 'راهنمای داخل آپ؛ پاسخ پیام در روزهای کاری'] },
+  standard: { title: 'با پشتیبان', includes: ['همه موارد «پایه»', 'راه‌اندازی و ورود داده با کمک پشتیبان', 'یک تماس بازبینی هدف سود در هر ماه', 'پاسخ در همان روز کاری'] },
+  dedicated: { title: 'پشتیبان اختصاصی', includes: ['همه موارد «همراه»', 'پشتیبان اختصاصی و بازبینی هفتگی', 'آماده کردن کمپین‌ها و پیشنهادها برای تأیید شما', 'پاسخ سریع در ساعات کاری'] },
+};
+
+/**
+ * The success fee of a goal period, the same rule as public.success_fees_settle: extra = actual − baseline (≥ 0);
+ * factor 0 under 80% of the target, ½ from 80% to 100%, 1 from 100%; fee = extra × rate × factor, to 1,000 toman,
+ * at most cap × the fixed part paid. Amounts in toman.
+ */
+export function successFee({ actual, baseline, target, ratePct, capMultiple, fixedToman }) {
+  const extra = Math.max(Number(actual) - Number(baseline), 0);
+  const achievement = Number(target) > 0 ? Number(actual) / Number(target) : 0;
+  const factor = achievement >= 1 ? 1 : achievement >= 0.8 ? 0.5 : 0;
+  const uncapped = Math.round(extra * Number(ratePct) / 100 * factor / 1000) * 1000;
+  const cap = Math.round(Number(fixedToman) * Number(capMultiple));
+  return { extra, achievement, factor, uncapped, cap, fee: Math.min(uncapped, cap) };
+}
+
+const fa = (n) => Math.round(Number(n)).toLocaleString('fa-IR');
+
+/** One line of a tier's success-fee terms, for the billing page. */
+export function successTermsText(plan) {
+  if (plan.success_rate_pct == null) return null;
+  return `سهم موفقیت: ${fa(plan.success_rate_pct)}٪ از سود خالصی که بالاتر از روند خود فروشگاه به دست آمد؛ `
+    + 'زیر ۸۰٪ هدف هیچ، از ۸۰ تا ۱۰۰٪ نصف، از ۱۰۰٪ کامل؛ '
+    + `حداکثر ${fa(plan.success_cap_multiple)} برابر مبلغ ثابتِ پرداخت‌شده.`;
+}
+
+export const FEE_STATUS_FA = { none: 'بدون سهم', due: 'قابل پرداخت', paid: 'پرداخت‌شده', waived: 'بخشیده‌شده' };
+
+/** Why a settled fee came out as it did, in one honest line (GR-09). */
+export function feeWhyText(f) {
+  if (f.evidence?.reason === 'no_goal') return 'برای این دوره هدف سود هم‌اندازه تعیین نشده بود؛ سهم موفقیتی گرفته نمی‌شود.';
+  const pct = fa(Number(f.achievement) * 100);
+  const head = `سود خالص دوره ${fa(f.actual)} تومان؛ روند خود فروشگاه ${fa(f.baseline)}؛ بیشتر از روند ${fa(f.extra)}؛ ${pct}٪ هدف (${fa(f.target)}).`;
+  if (Number(f.factor) === 0) return `${head} زیر ۸۰٪ هدف: سهمی گرفته نمی‌شود.`;
+  const part = Number(f.factor) === 1 ? 'کامل' : 'نصف';
+  const capped = Number(f.evidence?.uncapped_toman ?? 0) > Number(f.fee_toman) ? ` (به سقف ${fa(f.cap_toman)} رسید)` : '';
+  return `${head} سهم ${part}: ${fa(f.rate_pct)}٪ × ${part === 'نصف' ? '½ × ' : ''}${fa(f.extra)} = ${fa(f.fee_toman)} تومان${capped}.`;
+}

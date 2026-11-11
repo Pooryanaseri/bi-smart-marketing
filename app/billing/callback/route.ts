@@ -23,5 +23,5 @@ export async function GET(req: NextRequest) {
   if (!v.ok && 'retry' in v && v.retry) return back(`check&a=${encodeURIComponent(authority)}`);
   const r = await withPublicActions(async (db) => (await db.query('SELECT public.billing_confirm($1, $2, $3) AS r',
     [authority, v.ok ? v.refId : null, v.ok])).rows[0].r);
-  return back(r.status === 'paid' ? 'paid' : 'failed');
+  return back(r.status === 'paid' ? (r.kind === 'success_fee' ? 'fee_paid' : 'paid') : 'failed');
 }

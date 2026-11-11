@@ -8,3 +8,13 @@ export interface Gateway {
 export function gatewayFromEnv(env?: Record<string, string | undefined>, fetchImpl?: typeof fetch): Gateway | null;
 export function zarinpal(o: { merchantId: string; baseUrl?: string; fetchImpl?: typeof fetch }): Gateway;
 export function daysLeft(iso: string | null | undefined, now?: Date): number;
+export type SupportLevel = 'none' | 'standard' | 'dedicated';
+export const SUPPORT_FA: Record<SupportLevel, { title: string; includes: string[] }>;
+export function successFee(o: { actual: number; baseline: number; target: number; ratePct: number; capMultiple: number; fixedToman: number }):
+  { extra: number; achievement: number; factor: number; uncapped: number; cap: number; fee: number };
+export function successTermsText(plan: { success_rate_pct: number | null; success_cap_multiple: number }): string | null;
+export const FEE_STATUS_FA: Record<'none' | 'due' | 'paid' | 'waived', string>;
+export function feeWhyText(f: {
+  evidence?: { reason?: string; uncapped_toman?: number } | null; achievement: number | null; actual: number | null; baseline: number | null;
+  extra: number | null; target: number | null; factor: number; rate_pct: number; fee_toman: number; cap_toman: number;
+}): string;

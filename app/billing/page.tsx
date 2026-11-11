@@ -4,27 +4,32 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
-import { daysLeft, gatewayName, MONTHS } from '@/lib/billing.mjs';
-import { getSubscription, listPayments, listPlans, quote, STATE_FA, type Quote } from '@/modules/billing';
-import { billingStartAction } from '../actions';
+import { daysLeft, FEE_STATUS_FA, feeWhyText, gatewayName, MONTHS, SUPPORT_FA, successTermsText } from '@/lib/billing.mjs';
+import { analyticsAsOf } from '@/lib/as-of';
+import { getSubscription, listPayments, listPlans, quote, settleFees, STATE_FA, type Quote } from '@/modules/billing';
+import { billingStartAction, feePayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 const PAY_FA: Record<string, { text: string; bad?: boolean }> = {
   paid: { text: 'پرداخت انجام شد و اشتراک تمدید شد.' },
+  fee_paid: { text: 'سهم موفقیت پرداخت شد. ممنون؛ دوره بعد را می‌توانید از همین صفحه بخرید.' },
   failed: { text: 'پرداخت انجام نشد. اگر مبلغی از حساب شما کم شده، درگاه آن را برمی‌گرداند.', bad: true },
   unknown: { text: 'این پرداخت پیدا نشد.', bad: true },
 };
 const STATUS_FA = { pending: 'نیمه‌کاره', paid: 'پرداخت‌شده', failed: 'ناموفق' } as const;
 
-/** The subscription (0116): where the store stands, and paying for 1, 3 or 12 months. Owner only. */
+/**
+ * The subscription (0116): where the store stands, and paying for 3, 6 or 12 months. 0178: tiers with or without
+ * support, a fixed part and a success fee settled after the goal period, with its evidence. Owner only.
+ */
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ pay?: string; a?: string; coupon?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;
   const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
-  const { sub, plans, payments, quotes, couponOk, invite } = await withTenant(claims, async (db) => {
+  const { sub, plans, payments, quotes, couponOk, invite, fees } = await withTenant(claims, async (db) => {
     const plans = await listPlans(db);
     const quotes: Record<string, Quote[]> = {};
     let couponOk: boolean | null = coupon ? false : null;
@@ -40,7 +45,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     }
     // 0138: the store's own invitation link and what it brought
     const invite = (await db.query('SELECT public.store_referral_status() AS r')).rows[0]?.r as { ref_code: string; joined: number; rewarded: number } | null;
-    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite };
+    // 0178: ended terms settled now (idempotent; the nightly job does the same)
+    const fees = await settleFees(db, analyticsAsOf());
+    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite, fees };
   });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
   const left = daysLeft(sub.ends_at);
@@ -75,7 +82,13 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             : !online ? <p className="notice">پرداخت آنلاین هنوز راه‌اندازی نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
             : plans.map((p) => (
               <div key={p.key} className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-                <strong>{p.name_fa}: ماهی {faInt(p.monthly_toman)} تومان</strong>
+                <strong>{p.name_fa}{p.success_rate_pct != null ? ` (${SUPPORT_FA[p.support].title})` : ''}: ماهی {faInt(p.monthly_toman)} تومان</strong>
+                {p.success_rate_pct != null && (
+                  <>
+                    <ul style={{ margin: 0, paddingInlineStart: 20 }}>{SUPPORT_FA[p.support].includes.map((t) => <li key={t}>{t}</li>)}</ul>
+                    <p className="muted" style={{ margin: 0 }}>{successTermsText(p)}</p>
+                  </>
+                )}
                 <form method="get" className="inline-form" aria-label="کد تخفیف">
                   <input name="coupon" defaultValue={coupon ?? ''} placeholder="کد تخفیف (اگر دارید)" maxLength={20} dir="ltr" style={{ inlineSize: 200, flex: 'none' }} aria-label="کد تخفیف" />
                   <button type="submit" className="btn">اعمال</button>
@@ -103,6 +116,37 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
+      {fees.length > 0 && (
+        <section className="section" aria-labelledby="fee-h">
+          <div className="section-head"><h2 id="fee-h">سهم موفقیت</h2></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+            <p className="muted" style={{ margin: 0 }}>
+              بعد از هر دوره، ۷ روز صبر می‌شود تا مرجوعی‌ها بنشیند؛ بعد فقط از فاکتورهای معتبر حساب می‌شود و دیگر تغییر نمی‌کند.
+              هدف این حساب، پیشنهاد خود آپ در روز تعیین هدف است، نه عددی که شما نوشتید؛ پس آپ با پایین آوردن هدف سودی نمی‌برد.
+            </p>
+            {fees.map((f) => (
+              <div key={f.id} className="card"><div className="card-body" style={{ display: 'grid', gap: 6 }}>
+                <div className="inline-form">
+                  <strong>{f.period_start ? `${faDate(f.period_start)} تا ${faDate(f.period_end!)}` : `دوره ${faInt(f.months)} ماهه`}</strong>
+                  <span className={`badge ${f.status === 'due' ? 'warning' : f.status === 'paid' ? 'success' : 'neutral'}`}>{FEE_STATUS_FA[f.status]}</span>
+                  {f.fee_toman > 0 && <span>{faInt(f.fee_toman)} تومان</span>}
+                </div>
+                <p style={{ margin: 0 }}>{feeWhyText(f)}</p>
+                {f.status === 'waived' && f.waive_reason && <p className="muted" style={{ margin: 0 }}>دلیل بخشیدن: {f.waive_reason}</p>}
+                {f.status === 'due' && online && (
+                  <form action={feePayAction} className="inline-form">
+                    <input type="hidden" name="fee" value={f.id} />
+                    <input type="hidden" name="key" value={randomUUID()} />
+                    <button type="submit" className="btn btn-primary">پرداخت سهم موفقیت</button>
+                    <span className="muted">تا پرداخت نشود، دوره بعد فروخته نمی‌شود. اگر عددی به نظرتان درست نیست، پیش از پرداخت با پشتیبان تماس بگیرید.</span>
+                  </form>
+                )}
+              </div></div>
+            ))}
+          </div></div>
+        </section>
+      )}
+
       {invite && (
         <section className="section" aria-labelledby="invite-h">
           <div className="section-head"><h2 id="invite-h">فروشگاه بیاورید، یک ماه هدیه بگیرید</h2></div>
@@ -123,10 +167,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <section className="section" aria-labelledby="hist-h">
           <div className="section-head"><h2 id="hist-h">پرداخت‌ها</h2></div>
           <div className="card"><div className="table-wrap"><table className="table-stack">
-            <thead><tr><th scope="col">تاریخ</th><th scope="col">مدت</th><th scope="col">مبلغ (تومان)</th><th scope="col">وضعیت</th><th scope="col">کد پیگیری</th></tr></thead>
+            <thead><tr><th scope="col">تاریخ</th><th scope="col">بابت</th><th scope="col">مبلغ (تومان)</th><th scope="col">وضعیت</th><th scope="col">کد پیگیری</th></tr></thead>
             <tbody>{payments.map((p) => (
               <tr key={p.id}>
-                <td>{faDate(p.paid_at ?? p.created_at)}</td><td>{faInt(p.months)} ماه</td><td>{faInt(p.amount_rial / 10)}</td>
+                <td>{faDate(p.paid_at ?? p.created_at)}</td><td>{p.kind === 'success_fee' ? 'سهم موفقیت' : `${faInt(p.months)} ماه`}</td><td>{faInt(p.amount_rial / 10)}</td>
                 <td>{STATUS_FA[p.status]}</td><td><bdi dir="ltr">{p.ref_id ?? '—'}</bdi></td>
               </tr>
             ))}</tbody>

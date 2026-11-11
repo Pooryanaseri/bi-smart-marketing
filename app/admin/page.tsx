@@ -3,9 +3,9 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
-import { MONTHS } from '@/lib/billing.mjs';
+import { FEE_STATUS_FA, MONTHS, SUPPORT_FA } from '@/lib/billing.mjs';
 import { amOperator, operatorState, STATE_FA } from '@/modules/billing';
-import { operatorCouponAction, operatorDurationAction, operatorPlanAction } from '../actions';
+import { operatorCouponAction, operatorDurationAction, operatorPlanAction, operatorWaiveFeeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,7 @@ export default async function AdminPage() {
   if (!claims) redirect('/');
   const s = await withTenant(claims, async (db) => ((await amOperator(db)) ? operatorState(db) : null));
   if (!s) notFound();
-  const plan = s.plans.find((p) => p.key === 'standard');
+  const priced = s.plans.filter((p) => p.monthly_toman);
 
   return (
     <main className="shell">
@@ -34,15 +34,33 @@ export default async function AdminPage() {
       </section>
 
       <section className="section" aria-labelledby="plan-h">
-        <div className="section-head"><h2 id="plan-h">قیمت اشتراک</h2><span className={`badge ${plan?.active ? 'success' : 'warning'}`}>{plan?.active ? 'در فروش' : 'فروش خاموش'}</span></div>
-        <div className="card"><div className="card-body">
-          <form action={operatorPlanAction} className="sell-form">
-            <label>نام اشتراک<input name="name" defaultValue={plan?.name_fa ?? 'اشتراک کامل'} required maxLength={60} /></label>
-            <label>قیمت ماهانه (تومان)<input name="monthly_toman" defaultValue={plan?.monthly_toman ?? ''} inputMode="numeric" dir="ltr" /></label>
-            <label className="sell-check"><input type="checkbox" name="active" defaultChecked={plan?.active ?? false} /> <span>در فروش باشد</span></label>
-            <button type="submit" className="btn btn-primary">ذخیره قیمت</button>
-          </form>
-        </div></div>
+        <div className="section-head"><h2 id="plan-h">سطح‌های اشتراک</h2></div>
+        <p className="muted">
+          سطح با سهم موفقیت کف دارد: ماهی ۵ میلیون تومان (۱۵ میلیون برای سه ماه). سهم موفقیت درصدی از سودِ بالاتر از روند خود فروشگاه است،
+          با پله ۸۰٪ و ۱۰۰٪ هدفِ پیشنهادی آپ و سقف چند برابرِ مبلغ ثابت. سطح بدون سهم (خالی) همان اشتراک قدیمی است.
+        </p>
+        {s.plans.map((plan) => (
+          <div key={plan.key} className="card" style={{ marginBlockEnd: 12 }}><div className="card-body">
+            <div className="inline-form" style={{ marginBlockEnd: 8 }}>
+              <strong>{plan.name_fa}</strong> <span className="muted" dir="ltr">{plan.key}</span>
+              <span className={`badge ${plan.active ? 'success' : 'warning'}`}>{plan.active ? 'در فروش' : 'فروش خاموش'}</span>
+            </div>
+            <form action={operatorPlanAction} className="sell-form">
+              <input type="hidden" name="key" value={plan.key} />
+              <label>نام<input name="name" defaultValue={plan.name_fa} required maxLength={60} /></label>
+              <label>قیمت ماهانه (تومان)<input name="monthly_toman" defaultValue={plan.monthly_toman ?? ''} inputMode="numeric" dir="ltr" /></label>
+              <label>پشتیبانی
+                <select name="support" defaultValue={plan.support}>
+                  {Object.entries(SUPPORT_FA).map(([k, v]) => <option key={k} value={k}>{v.title}</option>)}
+                </select>
+              </label>
+              <label>سهم موفقیت (درصد؛ خالی = ندارد)<input name="success_rate_pct" defaultValue={plan.success_rate_pct ?? ''} inputMode="decimal" dir="ltr" /></label>
+              <label>سقف سهم (چند برابر مبلغ ثابت)<input name="success_cap_multiple" defaultValue={plan.success_cap_multiple} inputMode="decimal" dir="ltr" /></label>
+              <label className="sell-check"><input type="checkbox" name="active" defaultChecked={plan.active} /> <span>در فروش باشد</span></label>
+              <button type="submit" className="btn btn-primary">ذخیره</button>
+            </form>
+          </div></div>
+        ))}
       </section>
 
       <section className="section" aria-labelledby="dur-h">
@@ -52,7 +70,7 @@ export default async function AdminPage() {
           <tbody>{s.durations.map((d) => (
             <tr key={d.months}>
               <td>{faInt(d.months)} ماه</td>
-              <td>{plan?.monthly_toman ? `${faInt(plan.monthly_toman * d.months)} تومان` : '—'}</td>
+              <td>{priced.length ? priced.map((p) => `${p.name_fa}: ${faInt(p.monthly_toman! * d.months)}`).join(' · ') : '—'}</td>
               <td>
                 <form action={operatorDurationAction} className="inline-form">
                   <input type="hidden" name="months" value={d.months} />
@@ -101,6 +119,34 @@ export default async function AdminPage() {
         )}
       </section>
 
+      {(s.fees ?? []).length > 0 && (
+        <section className="section" aria-labelledby="fee-h">
+          <div className="section-head"><h2 id="fee-h">سهم‌های موفقیت</h2></div>
+          <div className="card"><div className="table-wrap"><table className="table-stack">
+            <thead><tr><th scope="col">فروشگاه</th><th scope="col">دوره</th><th scope="col">سود / روند / هدف</th><th scope="col">سهم (تومان)</th><th scope="col">وضعیت</th></tr></thead>
+            <tbody>{s.fees!.map((f) => (
+              <tr key={f.id}>
+                <td>{f.store}</td>
+                <td>{f.period_start ? `${faDate(f.period_start)} تا ${faDate(f.period_end!)}` : 'بدون هدف'}</td>
+                <td>{f.actual != null ? `${faInt(f.actual)} / ${faInt(f.baseline!)} / ${faInt(f.target!)}` : '—'}</td>
+                <td>{faInt(f.fee_toman)}</td>
+                <td>
+                  {FEE_STATUS_FA[f.status as keyof typeof FEE_STATUS_FA] ?? f.status}
+                  {f.waive_reason && <div className="muted">{f.waive_reason}</div>}
+                  {f.status === 'due' && (
+                    <form action={operatorWaiveFeeAction} className="inline-form">
+                      <input type="hidden" name="fee" value={f.id} />
+                      <input name="reason" required minLength={3} maxLength={300} placeholder="دلیل بخشیدن" aria-label="دلیل بخشیدن" />
+                      <button type="submit" className="btn">بخشیدن</button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        </section>
+      )}
+
       {s.payments.length > 0 && (
         <section className="section" aria-labelledby="pay-h">
           <div className="section-head"><h2 id="pay-h">پرداخت‌های اخیر</h2></div>
@@ -108,7 +154,7 @@ export default async function AdminPage() {
             <thead><tr><th scope="col">تاریخ</th><th scope="col">فروشگاه</th><th scope="col">مدت</th><th scope="col">قیمت پایه</th><th scope="col">پرداختی (تومان)</th><th scope="col">کد</th><th scope="col">وضعیت</th></tr></thead>
             <tbody>{s.payments.map((p, i) => (
               <tr key={i}>
-                <td>{faDate(p.created_at)}</td><td>{p.store}</td><td>{faInt(p.months)} ماه</td>
+                <td>{faDate(p.created_at)}</td><td>{p.store}</td><td>{p.kind === 'success_fee' ? 'سهم موفقیت' : `${faInt(p.months)} ماه`}</td>
                 <td>{p.list_amount_rial ? faInt(p.list_amount_rial / 10) : '—'}</td><td>{faInt(p.amount_rial / 10)}</td>
                 <td dir="ltr">{p.coupon_code ?? '—'}</td><td>{PAY_FA[p.status] ?? p.status}</td>
               </tr>

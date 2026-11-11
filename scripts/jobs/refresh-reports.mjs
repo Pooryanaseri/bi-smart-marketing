@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Nightly job (migration 0092): the returns, repeat-purchase and discount-response reports of the day, stored so their
-// (0173: and each profit-goal tool's promise of the night, for the goal scorecard)
+// (0173: and each profit-goal tool's promise of the night, for the goal scorecard; 0178: success fees of ended terms)
 // pages read them instead of computing a year of sales on every view (they compute live again once the data changes).
 //
 //   node scripts/jobs/refresh-reports.mjs [--as-of=YYYY-MM-DD]
@@ -24,6 +24,8 @@ async function runSeller(client, sellerId, asOf) {
     const { rows: [r] } = await client.query('SELECT public.store_report_snapshots($1::date) AS r', [asOf]);
     // 0173: the night's promise of every profit-goal tool, for «کارنامه ابزارها»
     await client.query('SELECT public.keep_goal_levers($1::date)', [asOf]);
+    // 0178: the success fee of every ended term, settled once its goal period is 7 days past (idempotent)
+    await client.query('SELECT public.success_fees_settle($1::date)', [asOf]);
     await client.query('COMMIT');
     return r.r;
   } catch (e) {

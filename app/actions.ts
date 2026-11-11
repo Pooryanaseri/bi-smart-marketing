@@ -25,7 +25,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, setAuthority, startPayment } from '@/modules/billing';
+import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetPlanTerms, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -915,7 +915,22 @@ async function operatorPlanAction_(formData: FormData) {
   const name = String(formData.get('name') ?? '').trim();
   if (!name || name.length > 60) throw new Error('نام اشتراک را وارد کنید.');
   if (monthly !== null && !(Number.isInteger(monthly) && monthly > 0)) throw new Error('قیمت ماهانه را به تومان و با عدد وارد کنید.');
-  await withTenant(claims, (db) => operatorSetPlan(db, 'standard', name, monthly, formData.get('active') === 'on'));
+  const key = String(formData.get('key') ?? 'standard');
+  if (!/^[a-z][a-z0-9_]{1,30}$/.test(key)) throw new Error('درخواست نامعتبر');
+  const active = formData.get('active') === 'on';
+  // 0178: a tier's support and success fee terms, in the same transaction (the database checks the floor)
+  const terms = formData.has('support');
+  const support = String(formData.get('support') ?? 'none');
+  const rate = money(formData.get('success_rate_pct'));
+  const cap = money(formData.get('success_cap_multiple'));
+  if (terms && (!['none', 'standard', 'dedicated'].includes(support) || (rate !== null && !(rate > 0 && rate <= 30)) || (cap !== null && !(cap >= 0.5 && cap <= 5)))) {
+    throw new Error('سهم موفقیت بین ۰ و ۳۰ درصد و سقف آن بین ۰٫۵ و ۵ برابر باشد.');
+  }
+  await withTenant(claims, async (db) => {
+    if (terms && rate === null) await operatorSetPlanTerms(db, key, support, null, cap);
+    await operatorSetPlan(db, key, name, monthly, active);
+    if (terms && rate !== null) await operatorSetPlanTerms(db, key, support, rate, cap);
+  });
   revalidatePath('/admin');
   redirect('/admin');
 }
@@ -1166,6 +1181,35 @@ async function billingStartAction_(formData: FormData) {
   redirect(r.payUrl);
 }
 
+/** 0178: the owner pays a due success fee through the gateway; the amount comes from the fee row. */
+async function feePayAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پرداخت می‌کند.');
+  const gw = gatewayFromEnv();
+  const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
+  if (!gw || !base) throw new Error('پرداخت آنلاین هنوز راه‌اندازی نشده است. با ارائه‌دهنده سرویس تماس بگیرید.');
+  const fee = String(formData.get('fee') ?? '');
+  const key = String(formData.get('key') ?? '');
+  if (!UUID_RE.test(fee) || !UUID_RE.test(key)) throw new Error('درخواست نامعتبر');
+  const p = await withTenant(claims, (db) => startFeePayment(db, fee, gw.name, key));
+  if (p.status !== 'pending' || p.authority) redirect('/billing');
+  const r = await gw.request(Number(p.amount_rial), 'سهم موفقیت هدف سود', `${base}/billing/callback`);
+  await withTenant(claims, (db) => setAuthority(db, p.id, r.ok ? r.authority : null));
+  if (!r.ok) { console.error(`billing request failed: ${r.error}`); throw new Error('درگاه پرداخت جواب نداد. چند دقیقه بعد دوباره امتحان کنید.'); }
+  redirect(r.payUrl);
+}
+
+async function operatorWaiveFeeAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const fee = String(formData.get('fee') ?? '');
+  const reason = String(formData.get('reason') ?? '').trim();
+  if (!UUID_RE.test(fee) || reason.length < 3 || reason.length > 300) throw new Error('دلیل بخشیدن را بنویسید (۳ تا ۳۰۰ نویسه).');
+  await withTenant(claims, (db) => operatorWaiveFee(db, fee, reason));
+  revalidatePath('/admin');
+  redirect('/admin?waived=1');
+}
+
 /** The owner adds or removes a login (local provider, 0115); the database re-checks the owner and audits it. */
 async function inviteMemberAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -1263,6 +1307,8 @@ export async function taxProfileAction(formData: FormData) { return guarded(() =
 export async function productTaxAction(formData: FormData) { return guarded(() => productTaxAction_(formData)); }
 export async function customerTaxAction(formData: FormData) { return guarded(() => customerTaxAction_(formData)); }
 export async function operatorPlanAction(formData: FormData) { return guarded(() => operatorPlanAction_(formData)); }
+export async function feePayAction(formData: FormData) { return guarded(() => feePayAction_(formData)); }
+export async function operatorWaiveFeeAction(formData: FormData) { return guarded(() => operatorWaiveFeeAction_(formData)); }
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }

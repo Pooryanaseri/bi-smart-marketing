@@ -145,7 +145,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // two subscriptions on the referred store's first payment, once
     'record_store_referral(text,text)', 'app.reward_store_referral()',
     // the operator's guarantee terms per plan (0139), like the price: behind app.is_operator, audited
-    'operator_set_guarantee(text,integer,integer,numeric)'];
+    'operator_set_guarantee(text,integer,integer,numeric)',
+    // the operator's tier terms (support, success fee rate and cap) and waiving a store's due fee with a reason (0178):
+    // behind app.is_operator, audited
+    'operator_set_plan_terms(text,text,numeric,numeric)', 'operator_waive_fee(uuid,text)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

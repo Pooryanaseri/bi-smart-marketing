@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
-import { basisText, goalSteps, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
+import { basisText, fitDay, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
 import { getGoalHistory, getGoalPlan, getGoalScorecard, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
@@ -13,7 +13,7 @@ import { getCalls } from '@/modules/calls';
 import { getScoreboard } from '@/modules/team';
 import { whyWeek, money as wMoney, type WeekDrivers } from '@/lib/whyweek.mjs';
 import { WHATIF_LEVERS, whatIf, type WhatIfBase, type WhatIfKey, type WhatIfTerm } from '@/lib/whatif.mjs';
-import { profitGoalAction } from '../actions';
+import { ownerMinutesAction, profitGoalAction } from '../actions';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 import { FilterLink } from '../filter-link';
 
@@ -43,14 +43,16 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
-  const { plan, callsToday, board, wBase, drivers, card } = await withTenant(claims, async (db) => {
+  const { plan, callsToday, board, wBase, drivers, card, minutes } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
     const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
     const drivers: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) AS d', [asOf])).rows[0].d;
     return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf), wBase, drivers,
       // «کارنامه ابزارها»: only on its tab (0173)
-      card: tab === 'history' ? await getGoalScorecard(db, asOf, 30) : null };
+      card: tab === 'history' ? await getGoalScorecard(db, asOf, 30) : null,
+      // 0175: the owner's minutes a day for these steps
+      minutes: (await db.query<{ m: number | null }>('SELECT owner_minutes_per_day AS m FROM public.analytics_settings')).rows[0]?.m ?? null };
   });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
@@ -62,6 +64,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const steps = goalSteps(p, { callsToday });
   const stepOf = new Map(steps.map((x) => [x.key, x]));
   const dead = stepOf.get('dead');
+  const day = fitDay(steps, minutes);
   const span = h === 1 ? 'ماه' : 'دوره';
   // «اگر…»: the owner's what-ifs from the query string (Persian digits accepted), against a month of this goal
   const keys = Object.keys(WHATIF_LEVERS) as WhatIfKey[];
@@ -164,14 +167,30 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
           </ul>
         </div></article>
-        <p className="muted" style={{ margin: 0 }}>همه ابزارهای اپ که می‌توانند سود اضافه کنند، به ترتیب سود، با قدم امروز و مبنای عددشان (کارهای آماده امروز با یک لمس: <Link href="/#plan-h">برنامه امروز</Link>):</p>
-        {[...p.levers].sort((a, b) => (Number(b.monthly) + Number(b.once ?? 0)) - (Number(a.monthly) + Number(a.once ?? 0))).map((l) => {
+        <p className="muted" style={{ margin: 0 }} id="steps-h">همه ابزارهای اپ که می‌توانند سود اضافه کنند، به ترتیب سودی که هر دقیقه وقت شما می‌آورد، با قدم امروز و مبنای عددشان (کارهای آماده امروز با یک لمس: <Link href="/#plan-h">برنامه امروز</Link>). دقیقه‌ها برآورد اپ است.</p>
+        {owner && (
+          <form action={ownerMinutesAction} className="inline-form">
+            <label htmlFor="mins">روزی چند دقیقه برای این کارها دارید؟</label>
+            <input id="mins" name="minutes" inputMode="numeric" defaultValue={minutes == null ? '' : minutes.toLocaleString('fa-IR', { useGrouping: false })} placeholder="مثلاً ۱۵" style={{ inlineSize: 90, flex: 'none' }} />
+            <button type="submit" className="btn">ذخیره</button>
+            {day.budget != null && <span className="muted">{faInt(day.fits.length)} کار در {faInt(day.used)} دقیقه از {faInt(day.budget)} دقیقه شما جا می‌شود.</span>}
+            {sp.minutes === 'saved' && <span className="badge success" role="status">ذخیره شد</span>}
+          </form>
+        )}
+        {[...p.levers].sort((a, b) => {
+          const sa = stepOf.get(a.key), sb = stepOf.get(b.key);
+          return (sb?.perMinute ?? -1) - (sa?.perMinute ?? -1) || (Number(b.monthly) + Number(b.once ?? 0)) - (Number(a.monthly) + Number(a.once ?? 0));
+        }).map((l) => {
           const step = stepOf.get(l.key);
           return (
             <article key={l.key} className="card"><div className="card-body goal-lever">
               <Link href={step?.href ?? TOOLS[l.key]?.href ?? '/'}><strong>{step?.title ?? TOOLS[l.key]?.label ?? l.key}</strong></Link>
               <span>{Number(l.monthly) > 0 ? <>تا <strong>{toman(l.monthly)}</strong> سود در ماه</>
                 : Number(l.once ?? 0) > 0 ? <>حدود <strong>{toman(l.once)}</strong> سود یک‌باره</> : 'فعلاً سودی از این راه شمرده نمی‌شود'}</span>
+              {step && step.minutes > 0 && (
+                <span className="muted">{minutesText(step.minutes)} کار شما · حدود {toman(step.perMinute)} در هر دقیقه
+                  {day.budget != null && day.fits.includes(step.key) && <> <span className="badge success">در وقت روزانه شما</span></>}</span>
+              )}
               {step && <span className="muted">{step.why}</span>}
               <span className="muted">مبنا: {basisText(l.basis)}.</span>
             </div></article>

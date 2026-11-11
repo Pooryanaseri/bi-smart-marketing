@@ -25,7 +25,7 @@ export function courseCorrection(s, steps, windows) {
       if (covered >= gap) break;
       const amount = Math.round(x.monthly * share + x.once);
       if (amount <= 0) continue;
-      picks.push({ key: x.key, title: x.title, href: x.href, amount });
+      picks.push({ key: x.key, title: x.title, href: x.href, amount, minutes: x.minutes ?? null });   // 0175: steps come by profit per minute
       covered += amount;
     }
     return { kind: 'behind', gap: Math.round(gap), picks, covered: Math.round(Math.min(covered, gap)), rest: Math.round(Math.max(gap - covered, 0)) };

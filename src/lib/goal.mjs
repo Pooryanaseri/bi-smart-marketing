@@ -112,8 +112,22 @@ const TITLE = {
 };
 
 /**
- * Today's steps: one per tool that can add profit, ranked by the profit it adds in a month (one-offs by their
- * amount), with where to do it and why the number is what it is (GR-09). Dead stock is cash to free, listed last.
+ * The owner's minutes a step takes (an estimate, said on the page): a call or a follow-up 2 minutes each (at most 20),
+ * approving a ready message 2, reviewing a price 2 per product (at most 20), printing the counter sheet 5, a story or a
+ * gift link 10, setting wholesale tiers 15, reviewing the leaks 10.
+ */
+const cap20 = (v) => Math.min(20, Math.max(1, Number(v ?? 1)));
+export const STEP_MINUTES = {
+  calls: (l, c) => 2 * cap20(c ?? Math.min(5, Number(l.people ?? 5))), winback: () => 2, till: () => 5,
+  price: (l) => 2 * cap20(l.products), replenish: () => 2, inquiries: (l) => 2 * cap20(l.people), carts: () => 2,
+  acquisition: () => 10, campaigns: () => 3, markdown: (l) => 2 * cap20(l.products), preorders: () => 5,
+  bundles: (l) => cap20(l.proposed), wholesale: () => 15, leaks: () => 10,
+};
+
+/**
+ * Today's steps: one per tool that can add profit, ranked by the profit each minute of the owner's time brings (the
+ * month's profit, or a one-off's amount, over the step's minutes, STEP_MINUTES), with where to do it and why the number
+ * is what it is (GR-09). Dead stock is cash to free, listed last.
  */
 export function goalSteps(p, { callsToday } = {}) {
   const steps = [];
@@ -121,11 +135,13 @@ export function goalSteps(p, { callsToday } = {}) {
     const monthly = Number(l.monthly), once = Number(l.once ?? 0);
     if (!(monthly > 0 || once > 0) || !TITLE[l.key] || !TOOLS[l.key]) continue;
     if (l.key === 'calls' && callsToday === 0) continue;
-    steps.push({ key: l.key, monthly, once, href: TOOLS[l.key].href, title: TITLE[l.key](l, callsToday), why: why(l, callsToday), basis: l.basis });
+    const minutes = (STEP_MINUTES[l.key] ?? (() => 5))(l, callsToday);
+    steps.push({ key: l.key, monthly, once, href: TOOLS[l.key].href, title: TITLE[l.key](l, callsToday), why: why(l, callsToday), basis: l.basis,
+      minutes, perMinute: Math.round((monthly + once) / minutes) });
   }
-  steps.sort((a, b) => (b.monthly + b.once) - (a.monthly + a.once));
+  steps.sort((a, b) => b.perMinute - a.perMinute || (b.monthly + b.once) - (a.monthly + a.once));
   if (p.dead_stock?.products > 0 && Number(p.dead_stock.cash) > 0) {
-    steps.push({ key: 'dead', monthly: 0, once: 0, href: '/pricing', title: `${n(p.dead_stock.products)} کالای راکد را به پول برگردانید`,
+    steps.push({ key: 'dead', monthly: 0, once: 0, minutes: 0, perMinute: 0, href: '/pricing', title: `${n(p.dead_stock.products)} کالای راکد را به پول برگردانید`,
       why: `${toman(p.dead_stock.cash)} (به قیمت خرید) در کالاهایی خوابیده که مدتی است فروش نرفته‌اند. این پول نقد است، نه سود؛ در هدف حساب نشده.`, basis: 'cash' });
   }
   return steps;
@@ -171,3 +187,16 @@ export function scorecardRows(card, levers = []) {
   }
   return rows.sort((a, b) => (b.promised ?? 0) - (a.promised ?? 0) || (b.realized ?? 0) - (a.realized ?? 0));
 }
+
+/**
+ * The owner's minutes a day (0175): the steps that fit in them, in profit-per-minute order, and the rest for later.
+ * No minutes said: every step fits. Dead stock (cash, not profit) is never counted.
+ */
+export function fitDay(steps, minutes) {
+  const real = steps.filter((x) => x.key !== 'dead');
+  if (!(Number(minutes) > 0)) return { fits: real.map((x) => x.key), used: real.reduce((t, x) => t + x.minutes, 0), budget: null };
+  const fits = []; let used = 0;
+  for (const x of real) if (used + x.minutes <= minutes) { fits.push(x.key); used += x.minutes; }
+  return { fits, used, budget: Number(minutes) };
+}
+export const minutesText = (m) => `حدود ${intFmt.format(m)} دقیقه`;

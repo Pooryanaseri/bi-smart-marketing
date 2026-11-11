@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { toman } from '@/lib/explain.mjs';
 import { faDateTime, faInt } from '@/lib/format';
-import { goalSteps, goalVerdict, HORIZON_FA, pct, proposalLine } from '@/lib/goal.mjs';
+import { goalSteps, goalVerdict, HORIZON_FA, minutesText, pct, proposalLine } from '@/lib/goal.mjs';
 import { courseCorrection, courseLine } from '@/lib/course.mjs';
 import { todayPath } from '@/lib/today-path.mjs';
 import { actionEffects } from '@/lib/effects.mjs';
@@ -95,7 +95,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
             <p style={{ margin: 0 }}>{courseLine(course)}</p>
             {course.kind === 'behind' ? (
               <ol className="goal-steps">
-                {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا پایان دوره</span></li>)}
+                {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا پایان دوره{x.minutes ? ` · ${minutesText(x.minutes)} کار` : ''}</span></li>)}
               </ol>
             ) : (
               <>

@@ -38,7 +38,8 @@ test('0170: pre-orders, bundles and wholesale as steps, each saying where its nu
     { key: 'wholesale', monthly: 400000, basis: 'assumed', buyers: 3, orders: 11, hand_discount: 4800000, share: 0.12, tier_pct: 5, tiers_set: false, rate: 0.5 },
     { key: 'wholesale_none', monthly: 0, basis: 'none' },
   ] });
-  assert.deepEqual(s.map((x) => x.key), ['preorders', 'wholesale', 'bundles']);
+  // 0175: by profit per minute — bundles 250,000 / 2 min, pre-orders 600,000 / 5, wholesale 400,000 / 15
+  assert.deepEqual(s.map((x) => x.key), ['bundles', 'preorders', 'wholesale']);
   const by = Object.fromEntries(s.map((x) => [x.key, x]));
   assert.match(by.preorders.why, /۵۰٪ رزروها/);
   assert.match(by.preorders.title, /۲ نفری که رزرو/);
@@ -127,4 +128,19 @@ test('0174: learned rates say so — pre-order pick-ups observed, buy-again remi
   assert.doesNotMatch(by.preorders.why, /فرض محتاطانه/);
   assert.match(by.replenish.why, /۳۰ نفر/);
   assert.doesNotMatch(by.replenish.why, /فرض محتاطانه/);
+});
+
+test('0175: steps ranked by profit per minute of the owner\'s time; the day\'s minutes draw the line', async () => {
+  const { goalSteps, fitDay } = await import('../src/lib/goal.mjs');
+  const steps = goalSteps({ levers: [
+    { key: 'calls', monthly: 1200000, basis: 'assumed', people: 30, rate: 0.15, per_buyer: 300000 },   // 5 calls today: 10 min
+    { key: 'winback', monthly: 900000, basis: 'assumed', people: 40, rate: 0.1, per_order: 300000 },   // 2 min
+    { key: 'price', monthly: 2000000, basis: 'estimated', products: 30 },                              // 20 products: 40 min
+    { key: 'wholesale', monthly: 300000, basis: 'assumed', buyers: 2, tier_pct: 5, tiers_set: false }, // 15 min
+  ], dead_stock: { products: 3, cash: 5000000 } }, { callsToday: 5 });
+  assert.deepEqual(steps.map((x) => [x.key, x.minutes]), [['winback', 2], ['calls', 10], ['price', 40], ['wholesale', 15], ['dead', 0]]);
+  assert.equal(steps[0].perMinute, 450000);
+  assert.deepEqual(fitDay(steps, 15), { fits: ['winback', 'calls'], used: 12, budget: 15 }, 'price (40 min) does not fit; wholesale is not skipped over it only if it fits');
+  assert.deepEqual(fitDay(steps, 30).fits, ['winback', 'calls', 'wholesale'], 'a later step that fits still fits');
+  assert.deepEqual(fitDay(steps, null), { fits: ['winback', 'calls', 'price', 'wholesale'], used: 67, budget: null });
 });

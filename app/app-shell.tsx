@@ -260,6 +260,39 @@ function toggleClamp(e: Event) {
   el.setAttribute('data-clamp', open ? 'open' : 'closed'); el.setAttribute('aria-expanded', String(open));
 }
 
+/**
+ * A thin bar at the top from a tap on a link of the app until the new address is there, so a page that takes a moment
+ * on the server never looks like a frozen app. (It replaces app/loading.tsx: under that root loading boundary Next 15
+ * left a link or a form that stays on the same page with another query — /kpi?days=90, a goal tab, a saved setting —
+ * waiting for ever; without it every such tap arrived. 0175.) Gone after 20 s at the latest.
+ */
+function useNavProgress() {
+  const [target, setTarget] = useState<string | null>(null);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || !/^https?:$/.test(u.protocol)) return;
+      const to = u.pathname + u.search, now = location.pathname + location.search;
+      if (to === now) return;                                     // a hash on this page: nothing loads
+      setTarget(to);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+  useEffect(() => {
+    if (!target) return;
+    const started = Date.now();
+    const t = setInterval(() => {
+      if (location.pathname + location.search === target || Date.now() - started > 20_000) setTarget(null);
+    }, 100);
+    return () => clearInterval(t);
+  }, [target]);
+  return target != null;
+}
+
 /** Each cell of a `.table-stack` table gets its column's name (data-label), shown before it when the row becomes a card. */
 function labelStackTables() {
   for (const t of document.querySelectorAll<HTMLTableElement>('table.table-stack')) {
@@ -275,6 +308,7 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
 }) {
   const path = usePathname() ?? '/';
   const [open, setOpen] = useState(false);
+  const navigating = useNavProgress();
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
   useEffect(() => {                                             // phone: wide tables read as cards (globals.css .table-stack)
     labelStackTables(); clampLongText();
@@ -327,6 +361,7 @@ export function AppShell({ storeName, isOwner, folded, industry = null, pinnedAs
         </div>
         <Nav path={path} isOwner={isOwner} folded={folded} industry={industry} isOperator={isOperator} />
       </div>
+      {navigating && <div className="nav-progress" role="progressbar" aria-label="در حال آماده کردن صفحه" />}
       <div className="app-main">
         {notice}
         {workerStopped != null && path !== '/status' && (

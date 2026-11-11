@@ -3,7 +3,7 @@ export const HORIZONS: number[];
 export const HORIZON_FA: Record<number, string>;
 export const TOOLS: Record<string, { label: string; href: string }>;
 export function pct(v: number | string | null | undefined): string;
-export interface GoalStep { key: string; monthly: number; once: number; href: string; title: string; why: string; basis: string }
+export interface GoalStep { key: string; monthly: number; once: number; href: string; title: string; why: string; basis: string; minutes: number; perMinute: number }
 export interface GoalLeverIn {
   key: string; monthly: number | string; once?: number | string; basis: string; people?: number; rate?: number | null; per_person?: number | null;
   per_buyer?: number; per_order?: number; treated?: number; share?: number; acceptance?: number; unit_profit?: number; products?: number;
@@ -38,3 +38,6 @@ export interface ScorecardIn { days: number; from?: string; promise_as_of?: stri
 export interface ScorecardRow { key: string; label: string; href: string; promised: number | null; promisedToday: boolean; realized: number | null;
   uses: number | null; basis: string; verdict: { tone: 'good' | 'warn' | 'bad' | 'neutral'; text: string } }
 export function scorecardRows(card: ScorecardIn, levers?: { key: string; monthly: number | string; once?: number | string }[]): ScorecardRow[];
+export function fitDay(steps: GoalStep[], minutes: number | null | undefined): { fits: string[]; used: number; budget: number | null };
+export function minutesText(m: number): string;
+export const STEP_MINUTES: Record<string, (l: GoalLeverIn, callsToday?: number) => number>;

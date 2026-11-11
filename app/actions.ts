@@ -1294,3 +1294,17 @@ async function customerGroupsAction_(formData: FormData) {
   redirect('/customers/groups?saved=1');
 }
 export async function customerGroupsAction(formData: FormData) { return guarded(() => customerGroupsAction_(formData)); }
+
+/** The owner's minutes a day for the profit goal's tools (0175); empty = not said. Owner only (the policies agree). */
+async function ownerMinutesAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه وقت روزانه را تعیین می‌کند.');
+  const raw = toLatinDigits(formData.get('minutes')).replace(/\s/g, '');
+  const m = raw === '' ? null : Number(raw);
+  if (m !== null && !(Number.isInteger(m) && m >= 5 && m <= 240)) throw new Error('وقت روزانه را بین ۵ تا ۲۴۰ دقیقه بنویسید.');
+  await withTenant(claims, (db) => db.query(`INSERT INTO public.analytics_settings (owner_minutes_per_day) VALUES ($1)
+    ON CONFLICT (seller_id) DO UPDATE SET owner_minutes_per_day = EXCLUDED.owner_minutes_per_day`, [m]));
+  revalidatePath('/goal');
+  redirect('/goal?tab=how&minutes=saved#steps-h');   // a new address: a redirect to the same one left the page waiting
+}
+export async function ownerMinutesAction(formData: FormData) { return guarded(() => ownerMinutesAction_(formData)); }

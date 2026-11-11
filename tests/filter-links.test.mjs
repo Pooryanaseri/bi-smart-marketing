@@ -20,3 +20,11 @@ test('no <Link> to its own page with other query parameters', () => {
   }
   assert.deepEqual(bad, [], `use <FilterLink> for these:\n${bad.join('\n')}`);
 });
+
+// 0175: the cause — a loading boundary (app/loading.tsx) over pages whose links and forms stay on the same page with
+// another query: Next 15 left those taps waiting for ever (a <Link>, and a server action's redirect too: 3 of 3 stuck,
+// 0 of 3 without it). The frame shows a progress bar instead (app-shell useNavProgress).
+test('no loading.tsx in the app', () => {
+  const found = files('app').filter((f) => /(^|\/)loading\.tsx$/.test(f));
+  assert.deepEqual(found, [], 'a loading boundary brings back the stuck same-page taps; use the progress bar');
+});

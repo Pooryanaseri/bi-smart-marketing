@@ -158,3 +158,32 @@ test('0184: every table of a store carries the supporter guard (a new table must
       ORDER BY 1`)).rows.map((r) => r.relname);
   assert.deepEqual(missing, []);
 });
+
+// ---- 0186: on «همراه» the supporter prepares, the owner decides ---------------------------------------------------------
+test('0186: a supporter with the owner\'s permission prepares products; prices, stock and decisions stay the owner\'s', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const user = (await q1("SELECT public.team_invite('09120000188', 'support') AS u")).u;
+    const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
+    const p = await q1("SELECT id, name, sale_price::bigint AS s, cost_price::bigint AS c FROM public.products WHERE seller_id = $1 AND is_active ORDER BY sku LIMIT 1", [A]);
+    // without the permission: refused
+    await as(sup, async () => {
+      assert.equal((await q1('SELECT app.can_prepare() AS c')).c, false);
+      await expectSqlError(db, 'SELECT public.product_save(NULL, $1::jsonb)', [JSON.stringify({ name: 'کالای پشتیبان', sale_price: 100000, cost_price: 60000 })], '42501');
+    });
+    await db.query('SELECT public.team_set_support_data($1, true)', [user]);
+    await as(sup, async () => {
+      assert.equal((await q1('SELECT app.can_prepare() AS c')).c, true);
+      const id = (await q1('SELECT public.product_save(NULL, $1::jsonb) AS id', [JSON.stringify({ name: 'کالای پشتیبان', sale_price: 100000, cost_price: 60000 })])).id;
+      assert.ok(id, 'a new product');
+      // the same price, another detail: allowed (a product in stock keeps its purchase price in the books, for everyone)
+      await db.query('SELECT public.product_save($1, $2::jsonb)', [p.id, JSON.stringify({ name: p.name, sale_price: p.s, cost_price: p.c, reorder_point: 7 })]);
+      assert.equal((await q1('SELECT reorder_point FROM public.products WHERE id = $1', [p.id])).reorder_point, 7);
+      // another sale price, or opening stock: the owner's
+      await expectSqlError(db, 'SELECT public.product_save($1, $2::jsonb)', [p.id, JSON.stringify({ name: p.name, sale_price: p.s + 5000, cost_price: p.c })], '42501');
+      await expectSqlError(db, 'SELECT public.product_save(NULL, $1::jsonb)', [JSON.stringify({ name: 'کالای با موجودی', sale_price: 100000, cost_price: 60000, stock: 5 })], '42501');
+      // decisions
+      await expectSqlError(db, 'SELECT public.set_profit_goal(3, $1::date, ($1::date + 90), $1::date, 50000000)', [SEED_ANCHOR], '42501');
+      await expectSqlError(db, "SELECT public.team_set_support_data($1, true)", [user], '42501');
+    });
+  });
+});

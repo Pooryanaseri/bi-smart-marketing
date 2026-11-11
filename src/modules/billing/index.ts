@@ -130,3 +130,19 @@ export async function operatorSetDuration(db: PoolClient, months: number, discou
 export async function operatorSaveCoupon(db: PoolClient, c: { code: string; percent: number; max: number | null; validUntil: string | null; months: number[]; active: boolean; note: string }) {
   await db.query('SELECT public.operator_save_coupon($1, $2, $3, $4, $5, $6, $7)', [c.code, c.percent, c.max, c.validUntil, c.months, c.active, c.note]);
 }
+
+/** 0190: the goal guarantee — the operator's months, and each ended committed goal judged once (settled now if due). */
+export interface GoalGuaranteeGrant { id: string; goal_id: string; committed: number; actual: number; status: 'reached' | 'granted' | 'noted' | 'not_eligible'; months: number; evidence: { period: [string, string]; decisions_late: number; reason: string }; created_at: string }
+export async function settleGoalGuarantee(db: PoolClient, asOf: string): Promise<GoalGuaranteeGrant[]> {
+  return (await db.query('SELECT public.goal_guarantee_settle($1::date) AS g', [asOf])).rows[0].g;
+}
+export async function goalGuaranteeMonths(db: PoolClient): Promise<number> {
+  return Number((await db.query('SELECT months FROM public.billing_goal_guarantee')).rows[0]?.months ?? 0);
+}
+export interface GoalKpi { months: number; judged: number; reached: number; granted: number; not_eligible: number; behind: { store: string; target: number; pct: number; last_recovery: string | null }[] }
+export async function operatorGoalKpi(db: PoolClient): Promise<GoalKpi> {
+  return (await db.query('SELECT public.operator_goal_kpi() AS k', [])).rows[0].k;
+}
+export async function operatorSetGoalGuarantee(db: PoolClient, months: number) {
+  await db.query('SELECT public.operator_set_goal_guarantee($1)', [months]);
+}

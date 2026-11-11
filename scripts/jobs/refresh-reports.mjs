@@ -26,6 +26,8 @@ async function runSeller(client, sellerId, asOf) {
     await client.query('SELECT public.keep_goal_levers($1::date)', [asOf]);
     // 0178: the success fee of every ended term, settled once its goal period is 7 days past (idempotent)
     await client.query('SELECT public.success_fees_settle($1::date)', [asOf]);
+    // 0190: each ended committed goal judged once against the guarantee (idempotent)
+    await client.query('SELECT public.goal_guarantee_settle($1::date)', [asOf]);
     await client.query('COMMIT');
     return r.r;
   } catch (e) {

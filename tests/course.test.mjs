@@ -23,11 +23,11 @@ test('behind: the tools, in their order, until the gap is covered in the days le
 });
 
 test('ahead: a higher goal, judged on the store\'s history; on track or too early: nothing', () => {
-  const c = courseCorrection({ ...base, state: 'ahead', projection: 36_000_000 }, steps, w);
+  const c = courseCorrection({ ...base, state: 'ahead', projection: 37_000_000 }, steps, w);
   assert.equal(c.kind, 'ahead');
-  assert.equal(c.raise, 36_000_000);
+  assert.equal(c.raise, 37_000_000);
   assert.ok(c.fit, 'judged');
-  assert.equal(courseCorrection({ ...base, projection: 30_500_000 }, steps, w), null);
+  assert.equal(courseCorrection({ ...base, projection: 34_000_000 }, steps, w), null, '10% to 20% over the goal: on track with the margin');
   assert.equal(courseCorrection({ ...base, projection: 1, days_elapsed: 3 }, steps, w), null, 'the first days say nothing');
   assert.equal(courseCorrection({ ...base, goal: null, projection: 1 }, steps, w), null);
 });
@@ -43,4 +43,14 @@ test('0176: an honest early warning — beyond the tools and a third of the peri
   assert.match(courseLine(early), /می‌ماند/);
   // coverable: never a lower goal
   assert.equal(courseCorrection({ ...base, projection: 27_000_000, time_pct: 60 }, steps, w).lower, null);
+});
+
+test('0190: on track but under the 10% margin -> «حاشیه کم» with the tools and what each must bring a day', () => {
+  const c = courseCorrection({ ...base, projection: 30_500_000 }, steps, w);
+  assert.equal(c.kind, 'thin');
+  assert.equal(c.gap, 2_500_000);                                       // 33M (goal + 10%) - 30.5M
+  assert.deepEqual(c.picks.map((p) => [p.key, p.amount, p.perDay]), [['winback', 2_000_000, 133_333], ['markdown', 1_500_000, 100_000]]);
+  assert.match(courseLine(c), /حاشیه اطمینان کمتر از ۱۰٪/);
+  const b = courseCorrection({ ...base, projection: 27_000_000 }, steps, w);
+  assert.ok(b.picks.every((p) => p.perDay === Math.round(p.amount / 15)));
 });

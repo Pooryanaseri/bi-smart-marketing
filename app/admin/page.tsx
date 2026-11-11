@@ -5,8 +5,8 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { FEE_STATUS_FA, MONTHS, SUPPORT_FA } from '@/lib/billing.mjs';
 import { INDUSTRIES } from '@/lib/business-profile.mjs';
-import { amOperator, operatorState, STATE_FA } from '@/modules/billing';
-import { operatorCouponAction, operatorDurationAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
+import { amOperator, operatorGoalKpi, operatorState, STATE_FA } from '@/modules/billing';
+import { operatorCouponAction, operatorDurationAction, operatorGoalGuaranteeAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +17,9 @@ const PAY_FA: Record<string, string> = { pending: 'نیمه‌کاره', paid: '
 export default async function AdminPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  const s = await withTenant(claims, async (db) => ((await amOperator(db)) ? operatorState(db) : null));
-  if (!s) notFound();
+  const r = await withTenant(claims, async (db) => ((await amOperator(db)) ? { s: await operatorState(db), kpi: await operatorGoalKpi(db) } : null));
+  if (!r) notFound();
+  const { s, kpi } = r;
   const priced = s.plans.filter((p) => p.monthly_toman);
 
   return (
@@ -31,6 +32,30 @@ export default async function AdminPage() {
         <div className="section-head"><h2 id="stores-h">فروشگاه‌ها</h2><span className="muted">دریافتی ۳۰ روز اخیر: {faInt(Number(s.paid_30d_rial) / 10)} تومان</span></div>
         <div className="card"><div className="card-body inline-form">
           {Object.entries(s.stores).map(([k, n]) => <span key={k} className="badge neutral">{STATE_FA[k as keyof typeof STATE_FA] ?? k}: {faInt(n)}</span>)}
+        </div></div>
+      </section>
+
+      {/* 0190: the app's own record on committed goals, the guarantee, and stores behind with nothing done */}
+      <section className="section" aria-labelledby="kpi-h">
+        <div className="section-head"><h2 id="kpi-h">رسیدن به هدف‌های تعهدی</h2>
+          <span className={`badge ${kpi.judged === 0 ? 'neutral' : kpi.reached / kpi.judged >= 0.9 ? 'success' : 'warning'}`}>
+            {kpi.judged === 0 ? 'هنوز دوره‌ای تمام نشده' : `${faInt(Math.round(kpi.reached / kpi.judged * 100))}٪ رسید (هدف: ۹۰٪)`}
+          </span>
+        </div>
+        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+          <p style={{ margin: 0 }}>{faInt(kpi.judged)} دوره سنجیده شد: {faInt(kpi.reached)} رسید، {faInt(kpi.granted)} ضمانت داده شد، {faInt(kpi.not_eligible)} به‌خاطر تصمیم‌های دیر مالک بدون ضمانت.</p>
+          <form action={operatorGoalGuaranteeAction} className="inline-form">
+            <label>ماه هدیه ضمانت (۰ = خاموش)<input name="months" defaultValue={kpi.months} inputMode="numeric" dir="ltr" style={{ inlineSize: 60, flex: 'none' }} /></label>
+            <button type="submit" className="btn">ثبت</button>
+          </form>
+          {kpi.behind.length > 0 ? (
+            <>
+              <strong>عقب از برنامه، بدون جبران در ۲ روز گذشته</strong>
+              <ul style={{ margin: 0, paddingInlineStart: 20 }}>{kpi.behind.map((b) => (
+                <li key={b.store}>{b.store}: {faInt(b.pct)}٪ برنامه (هدف {faInt(b.target)} تومان){b.last_recovery ? ` · آخرین جبران ${faDate(b.last_recovery)}` : ' · هنوز جبرانی ثبت نشده'}</li>
+              ))}</ul>
+            </>
+          ) : <p className="muted" style={{ margin: 0 }}>فروشگاهی عقب‌مانده و بی‌اقدام نیست.</p>}
         </div></div>
       </section>
 

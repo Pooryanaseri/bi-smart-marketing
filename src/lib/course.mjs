@@ -15,26 +15,35 @@ const fa = (n) => Math.round(n).toLocaleString('fa-IR');
  */
 export function courseCorrection(s, steps, windows) {
   if (!s.goal || s.state === 'reached' || s.days_elapsed < 5 || !(Number(s.days_left) > 0)) return null;
-  const target = Number(s.goal.target), projection = Number(s.projection);
-  if (projection < target * 0.97) {
-    const gap = target - projection;
-    const share = Number(s.days_left) / 30;                    // what a monthly tool can still bring in the days left
+  const target = Number(s.goal.target), projection = Number(s.projection), days = Number(s.days_left);
+  const share = days / 30;                                     // what a monthly tool can still bring in the days left
+  // the tools by profit per minute (0175) until the gap is covered; 0190: each with what it must bring a day
+  const cover = (gap) => {
     const picks = [];
     let covered = 0;
     for (const x of steps) {
       if (covered >= gap) break;
       const amount = Math.round(x.monthly * share + x.once);
       if (amount <= 0) continue;
-      picks.push({ key: x.key, title: x.title, href: x.href, amount, minutes: x.minutes ?? null });   // 0175: steps come by profit per minute
+      picks.push({ key: x.key, title: x.title, href: x.href, amount, perDay: Math.round(amount / days), minutes: x.minutes ?? null });
       covered += amount;
     }
-    const rest = Math.round(Math.max(gap - covered, 0));
+    return { picks, covered: Math.round(Math.min(covered, gap)), rest: Math.round(Math.max(gap - covered, 0)) };
+  };
+  if (projection < target * 0.97) {
+    const gap = target - projection;
+    const c = cover(gap);
     // 0176: an honest early warning — when even the tools cannot cover the gap and a third of the period is gone, a
     // goal the store can reach (today's pace + what the tools cover), offered, never imposed
-    const lower = rest > 0 && Number(s.time_pct) >= 33 ? Math.max(Math.round((projection + Math.min(covered, gap)) / 100000) * 100000, 100000) : null;
-    return { kind: 'behind', gap: Math.round(gap), picks, covered: Math.round(Math.min(covered, gap)), rest, lower: lower != null && lower < target ? lower : null };
+    const lower = c.rest > 0 && Number(s.time_pct) >= 33 ? Math.max(Math.round((projection + c.covered) / 100000) * 100000, 100000) : null;
+    return { kind: 'behind', gap: Math.round(gap), ...c, lower: lower != null && lower < target ? lower : null };
   }
-  if (projection > target * 1.1) {
+  // 0190: on track but with less than the 10% margin the app keeps: the same tools, to win the margin back early
+  if (projection < target * 1.1) {
+    const gap = target * 1.1 - projection;
+    return { kind: 'thin', gap: Math.round(gap), ...cover(gap), lower: null };
+  }
+  if (projection > target * 1.2) {
     const raise = Math.round(projection / 100000) * 100000;
     const fit = judgeTarget(raise, { baseline: Number(s.proposal.baseline), proposed: s.proposal.proposed == null ? null : Number(s.proposal.proposed) }, windows);
     return { kind: 'ahead', projection: Math.round(projection), raise, fit };
@@ -46,6 +55,10 @@ export function courseCorrection(s, steps, windows) {
 export function courseLine(c) {
   if (!c) return null;
   if (c.kind === 'ahead') return `با همین روند تا پایان دوره حدود ${toman(c.projection)} سود می‌ماند؛ بیشتر از هدف. هدف را بالاتر ببرید؟`;
+  if (c.kind === 'thin') {
+    return `با همین روند به هدف می‌رسید، ولی حاشیه اطمینان کمتر از ۱۰٪ است (حدود ${toman(c.gap)} کم). `
+      + (c.rest > 0 ? `کارهای زیر حدود ${toman(c.covered)} از آن را برمی‌گردانند.` : 'کارهای زیر حاشیه را برمی‌گردانند؛ همین حالا، نه وقتی هدف در خطر است.');
+  }
   if (c.rest > 0 && c.lower) {
     return `با همین روند ${toman(c.gap)} از هدف کم می‌آید و کارهای زیر فقط حدود ${toman(c.covered)} آن را جبران می‌کنند. صادقانه: این هدف دیگر دست‌یافتنی نیست؛ `
       + `هدف واقع‌بینانه با همین کارها حدود ${toman(c.lower)} است. بهتر است الان عوضش کنید تا آخر دوره غافلگیر نشوید.`;

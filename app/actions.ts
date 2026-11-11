@@ -25,7 +25,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus, setSupportData } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
+import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalGuarantee, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -1228,6 +1228,17 @@ async function operatorLinesAction_(formData: FormData) {
   redirect('/admin?bands=saved');
 }
 
+/** 0190: the months a missed committed goal gives (0 = off). */
+async function operatorGoalGuaranteeAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const months = money(formData.get('months'));
+  if (months === null || !Number.isInteger(months) || months < 0 || months > 3) throw new Error('ماه‌های ضمانت بین ۰ و ۳ باشد.');
+  await withTenant(claims, (db) => operatorSetGoalGuarantee(db, months));
+  revalidatePath('/admin');
+  redirect('/admin?gg=saved');
+}
+
 async function operatorWaiveFeeAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1354,6 +1365,7 @@ export async function operatorSizeBandAction(formData: FormData) { return guarde
 export async function operatorLinesAction(formData: FormData) { return guarded(() => operatorLinesAction_(formData)); }
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
+export async function operatorGoalGuaranteeAction(formData: FormData) { return guarded(() => operatorGoalGuaranteeAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }
 export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }
 export async function newArrivalsAction(formData: FormData) { return guarded(() => newArrivalsAction_(formData)); }

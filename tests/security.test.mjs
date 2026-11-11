@@ -161,7 +161,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'app.support_may_enter_data()',
     // 0187: the supporter's desk — the signed-in user's own active support memberships (names of those stores only),
     // and moving the user's own default store among the user's own active memberships (before any store claim fits)
-    'my_support_stores()', 'switch_store(uuid)'];
+    'my_support_stores()', 'switch_store(uuid)',
+    // 0190: the goal guarantee — the claimed store's own ended goals, judged once; extends that store's subscription as
+    // billing_confirm does (owner or the nightly worker); the operator's months and reach rate, behind app.is_operator
+    'goal_guarantee_settle(date)', 'operator_goal_kpi()', 'operator_set_goal_guarantee(integer)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

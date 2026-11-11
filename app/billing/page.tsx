@@ -6,7 +6,7 @@ import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import { daysLeft, FEE_STATUS_FA, feeWhyText, gatewayName, MONTHS, recommendTier, sizeText, SUPPORT_FA, successTermsText } from '@/lib/billing.mjs';
 import { analyticsAsOf } from '@/lib/as-of';
-import { getSubscription, listPayments, listPlans, quote, settleFees, STATE_FA, tierSignals, type Quote } from '@/modules/billing';
+import { getSubscription, goalGuaranteeMonths, listPayments, listPlans, quote, settleFees, settleGoalGuarantee, STATE_FA, tierSignals, type Quote } from '@/modules/billing';
 import { billingStartAction, feePayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;
   const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
-  const { sub, plans, payments, quotes, couponOk, invite, fees, advice } = await withTenant(claims, async (db) => {
+  const { sub, plans, payments, quotes, couponOk, invite, fees, advice, gg, ggMonths } = await withTenant(claims, async (db) => {
     const plans = await listPlans(db);
     const quotes: Record<string, Quote[]> = {};
     let couponOk: boolean | null = coupon ? false : null;
@@ -50,7 +50,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     // the recommended tier: from what the store needs help with, never from what it can pay (only when tiers are on sale)
     const size = Object.values(quotes).flat().find((q) => q.size)?.size ?? null;
     const advice = plans.some((p) => p.floor_monthly_toman != null) ? recommendTier(await tierSignals(db, size?.band ?? null)) : null;
-    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite, fees, advice };
+    // 0190: the goal guarantee — ended committed goals judged now if due (idempotent; the nightly job does the same)
+    const gg = await settleGoalGuarantee(db, analyticsAsOf());
+    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite, fees, advice, gg, ggMonths: await goalGuaranteeMonths(db) };
   });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
   // 0180: the store's size band, as the server priced it (the same for every tier)
@@ -130,6 +132,25 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 <p className="muted" style={{ margin: 0 }}>پرداخت با درگاه بانکی (زرین‌پال). مبلغ را سرور از روی قیمت و تخفیف‌ها حساب می‌کند. تمدید خودکار نیست.</p>
               </div></div>
             ))}</>}
+        </section>
+      )}
+
+      {ggMonths > 0 && (
+        <section className="section" aria-labelledby="gg-h">
+          <div className="section-head"><h2 id="gg-h">ضمانت هدف تعهدی</h2></div>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            <p style={{ margin: 0 }}>
+              اگر سود خالص یک دوره به «هدف تعهدی» اپ نرسد و همه تصمیم‌های آن دوره (کمپین، پیشنهاد، بسته) را ظرف ۳ روز گرفته باشید،
+              {' '}{faInt(ggMonths)} ماه اشتراک هدیه می‌گیرید. ۷ روز بعد از پایان دوره و فقط از فاکتورهای معتبر سنجیده می‌شود.
+            </p>
+            {gg.length > 0 && <ul style={{ margin: 0, paddingInlineStart: 20 }}>{gg.map((g) => (
+              <li key={g.id}>
+                {faDate(g.evidence.period[0])} تا {faDate(g.evidence.period[1])}: سود {faInt(g.actual)} از تعهد {faInt(g.committed)} تومان —{' '}
+                {g.status === 'reached' ? 'رسید' : g.status === 'granted' ? `نرسید؛ ${faInt(g.months)} ماه هدیه داده شد` : g.status === 'noted' ? 'نرسید؛ ثبت شد'
+                  : g.evidence.decisions_late > 0 ? `نرسید؛ ${faInt(g.evidence.decisions_late)} تصمیم بیش از ۳ روز منتظر ماند، پس هدیه‌ای نیست` : 'نرسید؛ ضمانت خاموش بود'}
+              </li>
+            ))}</ul>}
+          </div></div>
         </section>
       )}
 

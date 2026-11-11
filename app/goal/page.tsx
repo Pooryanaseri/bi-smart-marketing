@@ -6,7 +6,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { basisText, countedText, fitDay, GOAL_PROMISE, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
-import { getGoalHistory, getGoalPlan, getGoalScorecard, jalaliName } from '@/modules/goals';
+import { getGoalExecution, getGoalHistory, getGoalPlan, getGoalScorecard, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
 import { getCalls } from '@/modules/calls';
@@ -44,7 +44,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
-  const { plan, callsToday, board, wBase, drivers, card, minutes } = await withTenant(claims, async (db) => {
+  const { plan, callsToday, board, wBase, drivers, card, minutes, exec } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
     const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
@@ -53,7 +53,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       // «کارنامه ابزارها»: only on its tab (0173)
       card: tab === 'history' ? await getGoalScorecard(db, asOf, 30) : null,
       // 0175: the owner's minutes a day for these steps
-      minutes: (await db.query<{ m: number | null }>('SELECT owner_minutes_per_day AS m FROM public.analytics_settings')).rows[0]?.m ?? null };
+      minutes: (await db.query<{ m: number | null }>('SELECT owner_minutes_per_day AS m FROM public.analytics_settings')).rows[0]?.m ?? null,
+      // 0190: how the recovery was carried out on the days behind the internal line
+      exec: await getGoalExecution(db, asOf) };
   });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
@@ -120,6 +122,20 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             <>
               <p style={{ margin: 0, fontSize: 18 }}>هدف: <strong>{toman(s.goal.target)}</strong> سود خالص{s.goal.growth_pct != null && <> · رشد {pct(s.goal.growth_pct)} نسبت به روند معمول</>}</p>
               {fit && <p className={`goal-fit ${fit.tone}`} style={{ margin: 0 }}><strong>این هدف: {fit.title}.</strong> {fit.detail}</p>}
+              {/* 0189: the committed figure kept with the goal: what the app stands behind (and the guarantee is judged on) */}
+              {s.goal.evidence?.committed != null && (
+                <p style={{ margin: 0 }}>
+                  هدف تعهدی اپ برای این دوره: <strong>{toman(s.goal.evidence.committed)}</strong>
+                  {s.goal.evidence.committed_reach?.reached != null && <> (فروشگاه در {faInt(s.goal.evidence.committed_reach.reached)} از {faInt(s.goal.evidence.committed_reach.of)} دوره هم‌اندازه گذشته به آن رسید)</>}.
+                  {Number(s.goal.target) > Number(s.goal.evidence.committed) && <span className="muted"> هدف شما بالاتر است؛ تا عدد تعهدی، اپ پاسخگوست و بالاتر از آن بلندپروازی شماست.</span>}
+                </p>
+              )}
+              {exec && exec.behind_days > 0 && (
+                <p className="muted" style={{ margin: 0 }}>
+                  اجرای نقشه جبران: در {faInt(exec.acted_days)} از {faInt(exec.behind_days)} روزی که زیر برنامه (با حاشیه ۱۰٪) بودید جبران انجام شد
+                  {exec.decisions_late > 0 && <>؛ {faInt(exec.decisions_late)} تصمیم بیش از یک روز منتظر مالک ماند</>}.
+                </p>
+              )}
               {v && (
                 <>
                   <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف"><span style={{ inlineSize: `${v.pct}%` }} /></div>
@@ -134,7 +150,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
                 </>
               )}
             </>
-          ) : <p style={{ margin: 0 }}>هنوز هدفی برای این دوره ثبت نشده است.{p.proposed != null && <> پیشنهاد ما: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</>}</p>}
+          ) : <p style={{ margin: 0 }}>هنوز هدفی برای این دوره ثبت نشده است.
+            {p.committed != null && <> هدف تعهدی: <strong>{toman(p.committed)}</strong>{p.committed_reach?.reached != null && <> (در {faInt(p.committed_reach.reached)} از {faInt(p.committed_reach.of)} دوره گذشته رسیدید)</>}؛ اپ پشت این عدد است.</>}
+            {p.proposed != null && <> با اجرای کامل برنامه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</>}</p>}
           <p className="muted" style={{ margin: 0 }}>سود خالص یعنی فروش منهای قیمت خرید کالا و تخفیف، فقط از فاکتورهای معتبر (لغوشده و نامعتبر حساب نمی‌شود). «رشد» یعنی نسبت به سود معمول همین مدت با روند ۹۰ روز اخیر{p.season_basis === 'last_year' ? ' و فصل پارسال' : ''}.</p>
           {owner ? (
             <form action={profitGoalAction} className="inline-form">
@@ -142,9 +160,10 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
               <input type="hidden" name="horizon" value={String(h)} />
               <GoalTargetInput label={`هدف سود خالص ${HORIZON_FA[h]} (تومان)`} baseline={Number(p.baseline)}
                 proposed={p.proposed == null ? null : Number(p.proposed)} windows={windows}
-                defaultValue={String(s.goal?.target != null ? Math.round(Number(s.goal.target)) : p.proposed ?? '')} />
+                defaultValue={String(s.goal?.target != null ? Math.round(Number(s.goal.target)) : p.committed ?? p.proposed ?? '')} />
               <button type="submit" className="btn btn-primary">{s.goal ? 'تغییر هدف' : 'ثبت هدف'}</button>
-              {p.proposed != null && <span className="muted">پیشنهاد ما: {toman(p.proposed)}</span>}
+              {p.committed != null ? <span className="muted">تعهدی: {toman(p.committed)} · برنامه کامل: {p.proposed != null ? toman(p.proposed) : '—'}</span>
+                : p.proposed != null && <span className="muted">پیشنهاد ما: {toman(p.proposed)}</span>}
             </form>
           ) : !s.goal && <p className="muted" style={{ margin: 0 }}>هدف را مالک فروشگاه تعیین می‌کند.</p>}
         </div>

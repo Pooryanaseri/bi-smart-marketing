@@ -114,8 +114,20 @@ export function goalOptions(p, windows) {
   const base = Number(p.baseline), prop = p.proposed == null ? null : Number(p.proposed);
   if (!(base > 0) || prop == null) return [];
   const round = (v) => Math.max(Math.round(v / 100000) * 100000, 100000);
-  const out = [{ level: 'reliable', title: 'قابل اتکا', target: prop,
-    evidence: 'روند خود فروشگاه به‌اضافه ابزارهایی که به کار می‌برید، به اندازه شاهدشان. پیشنهاد اپ.' }];
+  const out = [];
+  // 0189: the committed goal first — the one the app stands behind (reached in 9 of 10 past periods, tools covering
+  // the gap 1.5 times); the full plan after it
+  const committed = p.committed == null ? null : Number(p.committed);
+  if (committed != null && committed > 0) {
+    const r = p.committed_reach ?? {};
+    out.push({ level: 'committed', title: 'تعهدی', target: committed,
+      evidence: (r.reached != null ? `فروشگاه در ${intFmt.format(r.reached)} از ${intFmt.format(r.of)} دوره هم‌اندازه گذشته به چنین سودی رسید؛ ` : 'سابقه کافی هنوز نیست؛ ۱۰٪ زیر روند گرفته شد؛ ')
+        + 'ابزارها فقط تا جایی که ۱٫۵ برابر فاصله را بپوشانند حساب شده‌اند. اپ پشت این عدد می‌ایستد.' });
+  }
+  if (committed == null || prop > committed) {
+    out.push({ level: 'reliable', title: committed == null ? 'قابل اتکا' : 'برنامه کامل', target: prop,
+      evidence: 'روند خود فروشگاه به‌اضافه همه ابزارهایی که به کار می‌برید، به اندازه شاهدشان. با اجرای کامل برنامه.' });
+  }
   const g = windows?.growths ?? [];
   if (g.length < 3) return out;
   const reached = (growth) => g.filter((x) => x >= growth - 1e-9).length;

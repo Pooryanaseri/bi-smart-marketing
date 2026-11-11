@@ -27,6 +27,8 @@ export interface GoalProposal {
   season_basis: 'last_year' | 'flat'; baseline: number; months: { from: string; to: string; net_profit: number }[]; orders_90: number;
   profit_90: number; per_order: number; last_year: number | null; levers: GoalLever[]; levers_total: number; monthly_total: number; potential_total?: number;
   counted_monthly_total?: number; counted_once_total?: number;
+  /** 0189: the committed goal the app stands behind, how often the store's past periods reached it, the plan's coverage */
+  committed?: number | null; committed_reach?: { reached: number | null; of: number }; coverage?: { tools: number; gap: number | null; ratio: number | null };
   once_total: number; cap: number | null; extra: number; proposed: number | null; growth_pct: number | null;
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }
@@ -141,4 +143,10 @@ export async function getActiveGoal(db: PoolClient, asOf: string, fallback: numb
 /** «کارنامه ابزارها» (0173): per tool, the promise kept at the start of the last `days`, what it brought and its uses. */
 export async function getGoalScorecard(db: PoolClient, asOf: string, days = 30) {
   return (await db.query('SELECT public.goal_scorecard($1::date, $2) AS r', [asOf, days])).rows[0].r as import('@/lib/goal.mjs').ScorecardIn;
+}
+
+/** 0190: how the recovery was carried out on the running goal's days under the internal line (goal + 10%). */
+export interface GoalExecution { behind_days: number; acted_days: number; rate: number | null; decisions_late: number }
+export async function getGoalExecution(db: PoolClient, asOf: string): Promise<GoalExecution | null> {
+  return (await db.query('SELECT public.goal_execution($1::date) AS e', [asOf])).rows[0].e;
 }

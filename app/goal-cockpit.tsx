@@ -80,14 +80,14 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
             <p style={{ margin: 0 }}>پیشنهاد ما برای این {faInt(s.horizon)} ماه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</p>
             <details className="why-fold"><summary>این عدد از کجا آمده؟</summary><p style={{ margin: '6px 0 0' }}>{proposalLine(p)}</p></details>
             <p className="muted" style={{ margin: 0 }}>{GOAL_PROMISE}</p>
-            {/* 0177: three goals, the dependable one first; each with how often the store's own history reached it */}
+            {/* 0177 / 0189: the committed goal first (the default), then the full plan and the store's own past growths */}
             <ul className="goal-options">
-              {goalOptions(p, windows).map((o) => (
+              {goalOptions(p, windows).map((o, i) => (
                 <li key={o.level}>
                   <form action={profitGoalAction} className="inline-form">
                     <input type="hidden" name="target" value={String(o.target)} />
                     <input type="hidden" name="horizon" value={String(s.horizon)} />
-                    <button type="submit" className={`btn${o.level === 'reliable' ? ' btn-primary' : ''}`}>{o.title}: {toman(o.target)}</button>
+                    <button type="submit" className={`btn${i === 0 ? ' btn-primary' : ''}`}>{o.title}: {toman(o.target)}</button>
                   </form>
                   <span className="muted">{o.evidence}</span>
                 </li>
@@ -103,12 +103,12 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
           <div className={`cockpit-course ${course.kind}`} aria-label="اصلاح مسیر">
             <strong>اصلاح مسیر این هفته</strong>
             <p style={{ margin: 0 }}>{courseLine(course)}</p>
-            {course.kind === 'behind' ? (
+            {course.kind !== 'ahead' ? (
               <>
                 <ol className="goal-steps">
-                  {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا پایان دوره{x.minutes ? ` · ${minutesText(x.minutes)} کار` : ''}</span></li>)}
+                  {course.picks.map((x) => <li key={x.key}><Link href={x.href}><strong>{x.title}</strong></Link><span className="muted"> · حدود {toman(x.amount)} تا پایان دوره (روزی {toman(x.perDay)}){x.minutes ? ` · ${minutesText(x.minutes)} کار` : ''}</span></li>)}
                 </ol>
-                {course.lower && (
+                {course.kind === 'behind' && course.lower && (
                   <form action={profitGoalAction} className="inline-form">
                     <input type="hidden" name="target" value={String(course.lower)} />
                     <input type="hidden" name="horizon" value={String(s.horizon)} />
@@ -119,7 +119,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
               </>
             ) : (
               <>
-                {course.fit && <p className="muted" style={{ margin: 0 }}>{course.fit.title}: {course.fit.detail}</p>}
+                {course.kind === 'ahead' && course.fit && <p className="muted" style={{ margin: 0 }}>{course.fit.title}: {course.fit.detail}</p>}
                 <form action={profitGoalAction} className="inline-form">
                   <input type="hidden" name="target" value={String(course.raise)} />
                   <input type="hidden" name="horizon" value={String(s.horizon)} />

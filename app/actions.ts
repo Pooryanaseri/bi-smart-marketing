@@ -25,7 +25,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
+import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -1214,6 +1214,17 @@ async function operatorSizeBandAction_(formData: FormData) {
   redirect('/admin?bands=saved');
 }
 
+/** 0181: how many item lines count as one invoice for the store size. */
+async function operatorLinesAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const n = money(formData.get('lines_per_invoice'));
+  if (n === null || !(n >= 1 && n <= 50)) throw new Error('ردیف در هر فاکتور بین ۱ و ۵۰ باشد.');
+  await withTenant(claims, (db) => operatorSetLinesPerInvoice(db, n));
+  revalidatePath('/admin');
+  redirect('/admin?bands=saved');
+}
+
 async function operatorWaiveFeeAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1325,6 +1336,7 @@ export async function operatorPlanAction(formData: FormData) { return guarded(()
 export async function feePayAction(formData: FormData) { return guarded(() => feePayAction_(formData)); }
 export async function operatorWaiveFeeAction(formData: FormData) { return guarded(() => operatorWaiveFeeAction_(formData)); }
 export async function operatorSizeBandAction(formData: FormData) { return guarded(() => operatorSizeBandAction_(formData)); }
+export async function operatorLinesAction(formData: FormData) { return guarded(() => operatorLinesAction_(formData)); }
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }

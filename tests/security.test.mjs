@@ -151,7 +151,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'operator_set_plan_terms(text,text,numeric,numeric)', 'operator_waive_fee(uuid,text)',
     // the store's size for its price (0180): only the claimed store's own count of valid invoices (no seller argument);
     // the operator's size bands, behind app.is_operator, audited
-    'app.store_size()', 'operator_set_size_band(text,integer,numeric)'];
+    'app.store_size()', 'operator_set_size_band(text,integer,numeric)',
+    // 0181: how many item lines count as one invoice, behind app.is_operator, audited
+    'operator_set_lines_per_invoice(numeric)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

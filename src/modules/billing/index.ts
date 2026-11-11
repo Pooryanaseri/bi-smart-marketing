@@ -67,6 +67,7 @@ export interface OperatorState {
   plans: { key: string; name_fa: string; monthly_toman: number | null; active: boolean; support: Plan['support']; success_rate_pct: number | null; success_cap_multiple: number; guarantee_days: number | null; guarantee_min_actions: number; guarantee_multiple: number }[];
   durations: { months: number; discount_pct: number; active: boolean }[];
   size_bands?: { key: string; name_fa: string; min_monthly_invoices: number; multiplier: number }[];
+  lines_per_invoice?: number;
   coupons: { code: string; percent_off: number; max_redemptions: number | null; redeemed: number; valid_until: string | null; months: number[] | null; active: boolean; note: string | null }[];
   stores: Record<string, number>; paid_30d_rial: number;
   payments: { created_at: string; store: string; months: number; list_amount_rial: number | null; amount_rial: number; coupon_code: string | null; status: string; ref_id: string | null; kind?: string }[];
@@ -87,6 +88,9 @@ export async function operatorSetPlanTerms(db: PoolClient, key: string, support:
 }
 export async function operatorSetSizeBand(db: PoolClient, key: string, min: number, multiplier: number) {
   await db.query('SELECT public.operator_set_size_band($1, $2, $3)', [key, min, multiplier]);
+}
+export async function operatorSetLinesPerInvoice(db: PoolClient, lines: number) {
+  await db.query('SELECT public.operator_set_lines_per_invoice($1)', [lines]);
 }
 export async function operatorWaiveFee(db: PoolClient, fee: string, reason: string) {
   await db.query('SELECT public.operator_waive_fee($1, $2)', [fee, reason]);

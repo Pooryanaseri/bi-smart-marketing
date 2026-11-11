@@ -106,3 +106,25 @@ test('the size line says why, from the count (GR-09)', () => {
   assert.match(sizeText({ band: 'small', name_fa: 'کوچک', multiplier: 1, invoices: 12, days: 9, monthly_invoices: null, basis: 'new_store' }), /هنوز سابقه فروش کافی/);
   assert.match(sizeText({ band: 'small', name_fa: 'کوچک', multiplier: 1, invoices: 80, days: 20, monthly_invoices: 120, basis: 'short_history' }), /۲۰ روز گذشته/);
 });
+
+test('0181: several purchases in one invoice do not shrink the store — item lines ÷ lines per invoice count when larger', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const s = (await q1('SELECT app.store_size() AS s')).s;
+    const lines = Number((await asSuper(() => q1(`SELECT count(*) AS n FROM public.invoice_items it JOIN public.v_valid_invoices i ON i.id = it.invoice_id
+      WHERE it.seller_id = $1 AND i.status = 'completed' AND i.purchased_at >= now() - interval '90 days' AND i.purchased_at < now()`, [A]))).n);
+    assert.deepEqual([s.lines, Number(s.lines_per_invoice), s.equivalent_invoices, s.measured_by], [lines, 4, Math.floor(lines / 4), 'invoices']);
+    // the operator sets 1 line an invoice: the lines count now (the sample store has more lines than invoices)
+    await asSuper(() => db.query('INSERT INTO public.platform_operators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [ownerOf(A).sub]));
+    await expectSqlError(db, 'SELECT public.operator_set_lines_per_invoice(0.5)', [], '22023');
+    await db.query('SELECT public.operator_set_lines_per_invoice(1)');
+    const t = (await q1('SELECT app.store_size() AS s')).s;
+    assert.ok(lines > s.invoices, 'the sample store has invoices with several lines');
+    assert.deepEqual([t.measured_by, t.equivalent_invoices], ['lines', lines]);
+    if (t.basis !== 'new_store') assert.equal(t.monthly_invoices, Math.round(lines * 30 / t.days));
+    assert.match(sizeText(t), /ردیف کالا/);
+    assert.equal(Number((await q1('SELECT public.operator_billing_state() AS s')).s.lines_per_invoice), 1);
+  });
+  await asClaims(db, tenant(A), async () => {
+    await expectSqlError(db, 'SELECT public.operator_set_lines_per_invoice(3)', [], '42501');
+  });
+});

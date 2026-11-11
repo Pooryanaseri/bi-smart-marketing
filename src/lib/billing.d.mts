@@ -18,5 +18,6 @@ export function feeWhyText(f: {
   evidence?: { reason?: string; uncapped_toman?: number } | null; achievement: number | null; actual: number | null; baseline: number | null;
   extra: number | null; target: number | null; factor: number; rate_pct: number; fee_toman: number; cap_toman: number;
 }): string;
-export interface StoreSize { band: string; name_fa: string; multiplier: number; invoices: number; days: number; monthly_invoices: number | null; basis: 'new_store' | 'short_history' | 'last_90_days' }
+export interface StoreSize { band: string; name_fa: string; multiplier: number; invoices: number; days: number; monthly_invoices: number | null; basis: 'new_store' | 'short_history' | 'last_90_days';
+  lines?: number; lines_per_invoice?: number; equivalent_invoices?: number; measured_by?: 'invoices' | 'lines' }
 export function sizeText(size: StoreSize | null | undefined): string | null;

@@ -129,5 +129,9 @@ export function sizeText(size) {
     return `اندازه فروشگاه: ${size.name_fa} (ضریب ${x}) — هنوز سابقه فروش کافی ثبت نشده است (${fa(size.invoices)} فاکتور).`;
   }
   const span = size.basis === 'short_history' ? `${fa(size.days)} روز گذشته` : '۹۰ روز گذشته';
-  return `اندازه فروشگاه: ${size.name_fa} (ضریب ${x}) — ${fa(size.invoices)} فاکتور معتبر در ${span}، یعنی ماهانه حدود ${fa(size.monthly_invoices)} فاکتور.`;
+  // 0181: when the item lines say more than the invoices (several purchases in one invoice), they count
+  const counted = size.measured_by === 'lines'
+    ? `${fa(size.invoices)} فاکتور ولی ${fa(size.lines)} ردیف کالا (هر ${faDec(size.lines_per_invoice)} ردیف یک فاکتور: ${fa(size.equivalent_invoices)})`
+    : `${fa(size.invoices)} فاکتور معتبر`;
+  return `اندازه فروشگاه: ${size.name_fa} (ضریب ${x}) — ${counted} در ${span}، یعنی ماهانه حدود ${fa(size.monthly_invoices)} فاکتور.`;
 }

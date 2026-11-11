@@ -49,7 +49,7 @@ test('the rule in the app matches the database: bands at 80% and 100%, the cap, 
   assert.equal(successFee({ actual: 50, baseline: 100, target: 40, ratePct: 10, capMultiple: 1, fixedToman: 1 }).fee, 0);   // less than its own run rate
   assert.ok(SUPPORT_FA.none.includes.length && SUPPORT_FA.standard.includes.length && SUPPORT_FA.dedicated.includes.length);
   assert.equal(successTermsText({ success_rate_pct: null, success_cap_multiple: 1 }), null);
-  assert.match(successTermsText({ success_rate_pct: 12, success_cap_multiple: 1.5 }), /۱۲٪.*۸۰٪.*۱۰۰٪/);
+  assert.match(successTermsText({ success_rate_pct: 12, success_cap_multiple: 1.5 }), /۱۲٪.*۸۰٪.*۱۰۰٪.*۱٫۵ برابر/);
   assert.match(feeWhyText({ evidence: { reason: 'no_goal' } }), /هدف سود هم‌اندازه/);
 });
 

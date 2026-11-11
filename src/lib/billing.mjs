@@ -96,13 +96,14 @@ export function successFee({ actual, baseline, target, ratePct, capMultiple, fix
 }
 
 const fa = (n) => Math.round(Number(n)).toLocaleString('fa-IR');
+const faDec = (n) => Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
 
 /** One line of a tier's success-fee terms, for the billing page. */
 export function successTermsText(plan) {
   if (plan.success_rate_pct == null) return null;
-  return `سهم موفقیت: ${fa(plan.success_rate_pct)}٪ از سود خالصی که بالاتر از روند خود فروشگاه به دست آمد؛ `
+  return `سهم موفقیت: ${faDec(plan.success_rate_pct)}٪ از سود خالصی که بالاتر از روند خود فروشگاه به دست آمد؛ `
     + 'زیر ۸۰٪ هدف هیچ، از ۸۰ تا ۱۰۰٪ نصف، از ۱۰۰٪ کامل؛ '
-    + `حداکثر ${fa(plan.success_cap_multiple)} برابر مبلغ ثابتِ پرداخت‌شده.`;
+    + `حداکثر ${faDec(plan.success_cap_multiple)} برابر مبلغ ثابتِ پرداخت‌شده.`;
 }
 
 export const FEE_STATUS_FA = { none: 'بدون سهم', due: 'قابل پرداخت', paid: 'پرداخت‌شده', waived: 'بخشیده‌شده' };
@@ -115,5 +116,5 @@ export function feeWhyText(f) {
   if (Number(f.factor) === 0) return `${head} زیر ۸۰٪ هدف: سهمی گرفته نمی‌شود.`;
   const part = Number(f.factor) === 1 ? 'کامل' : 'نصف';
   const capped = Number(f.evidence?.uncapped_toman ?? 0) > Number(f.fee_toman) ? ` (به سقف ${fa(f.cap_toman)} رسید)` : '';
-  return `${head} سهم ${part}: ${fa(f.rate_pct)}٪ × ${part === 'نصف' ? '½ × ' : ''}${fa(f.extra)} = ${fa(f.fee_toman)} تومان${capped}.`;
+  return `${head} سهم ${part}: ${faDec(f.rate_pct)}٪ × ${part === 'نصف' ? '½ × ' : ''}${fa(f.extra)} = ${fa(f.fee_toman)} تومان${capped}.`;
 }

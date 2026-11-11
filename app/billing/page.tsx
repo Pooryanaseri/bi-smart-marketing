@@ -79,8 +79,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <section className="section" aria-labelledby="pay-h">
           <div className="section-head"><h2 id="pay-h">پرداخت</h2></div>
           {plans.length === 0 || Object.values(quotes).every((q) => q.length === 0) ? <p className="notice">قیمت اشتراک هنوز تعیین نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
-            : !online ? <p className="notice">پرداخت آنلاین هنوز راه‌اندازی نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
-            : plans.map((p) => (
+            : <>{!online && <p className="notice">پرداخت آنلاین هنوز راه‌اندازی نشده است. سطح‌ها و قیمت‌ها را ببینید؛ برای پرداخت با ارائه‌دهنده سرویس تماس بگیرید.</p>}
+            {plans.map((p) => (
               <div key={p.key} className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
                 <strong>{p.name_fa}{p.success_rate_pct != null ? ` (${SUPPORT_FA[p.support].title})` : ''}: ماهی {faInt(p.monthly_toman)} تومان</strong>
                 {p.success_rate_pct != null && (
@@ -106,13 +106,13 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                       {q.amount_rial! < q.list_rial! && <div className="muted"><s>{faInt(q.list_rial! / 10)}</s> تومان</div>}
                       <div className="billing-price">{faInt(q.amount_rial! / 10)} تومان</div>
                       <div className="muted">{[q.duration_pct ? `${faInt(q.duration_pct)}٪ تخفیف مدت` : '', q.coupon_pct ? `${faInt(q.coupon_pct)}٪ کد تخفیف` : ''].filter(Boolean).join(' + ') || 'بدون تخفیف'}</div>
-                      <button type="submit" className={`btn${q.months === 12 ? ' btn-primary' : ''}`}>پرداخت</button>
+                      {online && <button type="submit" className={`btn${q.months === 12 ? ' btn-primary' : ''}`}>پرداخت</button>}
                     </form>
                   ))}
                 </div>
                 <p className="muted" style={{ margin: 0 }}>پرداخت با درگاه بانکی (زرین‌پال). مبلغ را سرور از روی قیمت و تخفیف‌ها حساب می‌کند. تمدید خودکار نیست.</p>
               </div></div>
-            ))}
+            ))}</>}
         </section>
       )}
 

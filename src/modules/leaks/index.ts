@@ -22,3 +22,10 @@ export const LEAK_FA: Record<Leak['key'], { title: string; fix: string }> = {
   manual_discounts: { title: 'تخفیف دستی بیش از معمول', fix: 'با فروشنده درباره سقف تخفیف صحبت کنید' },
   credit: { title: 'نسیه‌ای که بیش از ۳۰ روز مانده', fix: 'پیگیری وصول طلب‌ها' },
 };
+
+/** 0196: «خرید ارزان‌تر»: products last bought dearer than another supplier sold them in 180 days (suppliers and prices: the owner's). */
+export interface PurchaseSaving { product: string; monthly: number; units_month: number; last_cost?: number; best_cost?: number; best_date?: string; last_supplier?: string; best_supplier?: string }
+export interface PurchaseSavings { as_of: string; monthly: number; products: number; owner_only_details: boolean; rule: string; items: PurchaseSaving[] }
+export async function getPurchaseSavings(db: PoolClient, asOf: string): Promise<PurchaseSavings> {
+  return (await db.query('SELECT public.purchase_savings($1::date) AS s', [asOf])).rows[0].s;
+}

@@ -115,7 +115,7 @@ test('0190: the guarantee — a missed committed goal gives a month when the own
 });
 
 test('0194: the operator\'s thresholds drive every computation; the same defaults; ranges checked; operator only', async () => {
-  const d = (await q1('SELECT to_jsonb(s) - \'id\' - \'updated_at\' AS s FROM public.goal_settings s')).s;
+  const d = (await q1('SELECT to_jsonb(s) - \'id\' - \'updated_at\' - \'gap_days\' - \'cash_over_pct\' - \'new_store_pct\' AS s FROM public.goal_settings s')).s;
   assert.deepEqual(d, { margin_pct: 10, coverage: 1.5, fail_pct: 10, start_day: 7, urgent_days: 2, decision_days: 3 });
   await asClaims(db, ownerOf(A), async () => {
     const before = await proposal(3);

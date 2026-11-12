@@ -78,6 +78,9 @@ export default async function AdminPage() {
               <label>هشدار عقب‌ماندگی از روز (۳ تا ۲۰)<input name="start_day" defaultValue={kpi.settings.start_day} inputMode="numeric" dir="ltr" /></label>
               <label>«فوری» بعد از چند روز بی‌جبران (۱ تا ۷)<input name="urgent_days" defaultValue={kpi.settings.urgent_days} inputMode="numeric" dir="ltr" /></label>
               <label>مهلت تصمیم مالک برای ضمانت (روز، ۱ تا ۱۴)<input name="decision_days" defaultValue={kpi.settings.decision_days} inputMode="numeric" dir="ltr" /></label>
+              <label>روزهای پرفروشِ بی‌فاکتور که در ماه پذیرفته است (۰ تا ۱۰؛ بیشتر از آن یعنی فروش کامل ثبت نشده و ضمانت نیست)<input name="gap_days" defaultValue={kpi.settings.gap_days} inputMode="numeric" dir="ltr" /></label>
+              <label>اضافه صندوق نسبت به دفتر که پذیرفته است (درصد فروش، ۰ تا ۱۰)<input name="cash_over_pct" defaultValue={kpi.settings.cash_over_pct} inputMode="decimal" dir="ltr" /></label>
+              <label>هدف تعهدی فروشگاه تازه (کمتر از ۹۰ روز فروش)، چند درصد پایین‌تر از روندش (۰ تا ۵۰)<input name="new_store_pct" defaultValue={kpi.settings.new_store_pct} inputMode="numeric" dir="ltr" /></label>
               <button type="submit" className="btn">ذخیره</button>
             </form>
           </details>

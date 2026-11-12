@@ -1244,7 +1244,7 @@ async function operatorGoalSettingsAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const p: Record<string, number> = {};
-  for (const k of ['margin_pct', 'coverage', 'fail_pct', 'start_day', 'urgent_days', 'decision_days']) {
+  for (const k of ['margin_pct', 'coverage', 'fail_pct', 'start_day', 'urgent_days', 'decision_days', 'gap_days', 'cash_over_pct', 'new_store_pct']) {
     const v = money(formData.get(k));
     if (v === null || !Number.isFinite(v)) throw new Error('همه عددها را وارد کنید.');
     p[k] = v;

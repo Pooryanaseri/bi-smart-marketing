@@ -139,7 +139,8 @@ export async function settleGoalGuarantee(db: PoolClient, asOf: string): Promise
 export async function goalGuaranteeMonths(db: PoolClient): Promise<number> {
   return Number((await db.query('SELECT months FROM public.billing_goal_guarantee')).rows[0]?.months ?? 0);
 }
-export interface GoalSettings { margin_pct: number; coverage: number; fail_pct: number; start_day: number; urgent_days: number; decision_days: number }
+export interface GoalSettings { margin_pct: number; coverage: number; fail_pct: number; start_day: number; urgent_days: number; decision_days: number;
+  /** 0196 */ gap_days: number; cash_over_pct: number; new_store_pct: number }
 export interface GoalKpi { settings: GoalSettings; months: number; judged: number; reached: number; granted: number; not_eligible: number; behind: { store: string; target: number; pct: number; last_recovery: string | null }[] }
 export async function operatorGoalKpi(db: PoolClient): Promise<GoalKpi> {
   return (await db.query('SELECT public.operator_goal_kpi() AS k', [])).rows[0].k;

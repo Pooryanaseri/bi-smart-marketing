@@ -21,6 +21,8 @@ export interface GoalLever {
   weight?: number; unused?: boolean; counted_monthly?: number; counted_once?: number;
   judged?: number; picked_up?: number;
   stale_products?: number; stale_amount?: number; below_cost?: number; discount_members?: number; discount_amount?: number; discount_net?: number;
+  // 0196: «خرید ارزان‌تر»: the monthly gap before the half assumed
+  gap?: number;
 }
 export interface GoalProposal {
   as_of: string; start: string; end: string; days: number; horizon_months: number; run_rate: number; season_index: number;
@@ -29,6 +31,8 @@ export interface GoalProposal {
   counted_monthly_total?: number; counted_once_total?: number;
   /** 0189: the committed goal the app stands behind, how often the store's past periods reached it, the plan's coverage */
   margin_pct?: number; committed?: number | null; committed_reach?: { reached: number | null; of: number }; coverage?: { tools: number; gap: number | null; ratio: number | null };
+  /** 0196: a young store (under 90 days of sales): its own days of history and how far under its trend the committed goal is */
+  history_days?: number; new_store?: boolean; new_store_pct?: number;
   once_total: number; cap: number | null; extra: number; proposed: number | null; growth_pct: number | null;
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }
@@ -149,4 +153,22 @@ export async function getGoalScorecard(db: PoolClient, asOf: string, days = 30) 
 export interface GoalExecution { behind_days: number; acted_days: number; rate: number | null; decisions_late: number }
 export async function getGoalExecution(db: PoolClient, asOf: string): Promise<GoalExecution | null> {
   return (await db.query('SELECT public.goal_execution($1::date) AS e', [asOf])).rows[0].e;
+}
+
+/** 0196: were the sales recorded in full? Busy days (3+ invoices usual on that weekday) without an invoice; cash over the books. */
+export interface GoalRecording {
+  from: string; to: string; busy_days: number; silent_days: string[]; silent_n: number; allowed: number; cash_closes: number;
+  cash_over_found: boolean; cash_over: number | null; cash_limit: number | null; cash_over_pct: number; complete: boolean; of_goal: boolean; rule: string;
+}
+export async function getGoalRecording(db: PoolClient, asOf: string): Promise<GoalRecording | null> {
+  return (await db.query('SELECT public.goal_recording($1::date) AS r', [asOf])).rows[0].r;
+}
+
+/** 0196: the goal's profit so far and the store's costs over the same days (the books for the owner, else the fixed costs). */
+export interface GoalCosts {
+  from: string; to: string; days: number; period_days: number; profit: number; source: 'books' | 'fixed' | 'none'; expenses: number; after: number;
+  fixed_monthly: number | null; period_expenses: number | null; books_owner_only: boolean; rises: { account: string; now_monthly: number; before_monthly: number }[]; rule: string;
+}
+export async function getGoalCosts(db: PoolClient, start: string, end: string, asOf: string): Promise<GoalCosts | null> {
+  return (await db.query('SELECT public.goal_costs($1::date, $2::date, $3::date) AS c', [start, end, asOf])).rows[0].c;
 }

@@ -32,6 +32,7 @@ export const TOOLS = {
   bundles: { label: '🧩 بسته‌های پیشنهادی منتظر تأیید شما', href: '/basket' },
   wholesale: { label: '🏬 قیمت عمده پله‌ای به‌جای تخفیف دستی', href: '/wholesale' },
   leaks: { label: '🚰 جلوی نشتی سود را بگیرید (قیمت عقب‌مانده، تخفیف دستی زیاد)', href: '/leaks' },
+  costs: { label: '🧾 خرید ارزان‌تر: از تأمین‌کننده‌ای که همین کالا را ارزان‌تر داده', href: '/leaks#costs-h' },
 };
 
 /** Where a period stands: one line, a tone, the % reached against the % of time gone, and the projection. */
@@ -103,6 +104,7 @@ function why(l, callsToday) {
       Number(l.discount_amount) > 0 ? `${n(l.discount_members)} نفر بیش از دو برابر معمول فروشگاه تخفیف دستی داده‌اند: ${toman(l.discount_amount)} بیش از سهم معمول در ۳۰ روز${Number(l.discount_net) < Number(l.discount_amount) ? `؛ سهم مشتری‌های عمده (ابزار عمده) کم شده` : ''}.` : '',
       `فرض محتاطانه: نیمی از آن با بازبینی برگردد. فروش زیر قیمت تمام‌شده و نسیه مانده در صفحه نشتی سود هستند ولی اینجا دوباره شمرده نمی‌شوند.`,
     ].filter(Boolean).join(' ');
+    case 'costs': return `${n(l.products)} کالا را آخرین بار گران‌تر از قیمتی خریده‌اید که تأمین‌کننده دیگری در ۱۸۰ روز اخیر داده بود: با همین مقدار فروش ${toman(l.gap)} در ماه. فرض محتاطانه: نیمی از آن با خرید از همان تأمین‌کننده یا چانه‌زنی برگردد. این کالاها در ابزار قیمت و نشتی سود دوباره شمرده نمی‌شوند؛ به مشتری هم چیزی گران نمی‌شود.`;
     default: return '';
   }
 }
@@ -121,19 +123,20 @@ const TITLE = {
   bundles: (l) => `${n(l.proposed)} بسته پیشنهادی را بررسی و تأیید کنید`,
   leaks: () => 'جلوی نشتی سود را بگیرید: قیمت‌های عقب‌مانده و تخفیف دستی بیش از معمول',
   wholesale: (l) => (l.tiers_set ? 'به عمده‌خرها فقط با پله‌های قیمت عمده تخفیف بدهید' : 'قیمت عمده پله‌ای بگذارید و تخفیف دستی را کنار بگذارید'),
+  costs: (l) => `${n(l.products)} کالا را از تأمین‌کننده ارزان‌تر بخرید`,
 };
 
 /**
  * The owner's minutes a step takes (an estimate, said on the page): a call or a follow-up 2 minutes each (at most 20),
  * approving a ready message 2, reviewing a price 2 per product (at most 20), printing the counter sheet 5, a story or a
- * gift link 10, setting wholesale tiers 15, reviewing the leaks 10.
+ * gift link 10, setting wholesale tiers 15, reviewing the leaks 10, a call to a cheaper supplier 10.
  */
 const cap20 = (v) => Math.min(20, Math.max(1, Number(v ?? 1)));
 export const STEP_MINUTES = {
   calls: (l, c) => 2 * cap20(c ?? Math.min(5, Number(l.people ?? 5))), winback: () => 2, till: () => 5,
   price: (l) => 2 * cap20(l.products), replenish: () => 2, inquiries: (l) => 2 * cap20(l.people), carts: () => 2,
   acquisition: () => 10, campaigns: () => 3, markdown: (l) => 2 * cap20(l.products), preorders: () => 5,
-  bundles: (l) => cap20(l.proposed), wholesale: () => 15, leaks: () => 10,
+  bundles: (l) => cap20(l.proposed), wholesale: () => 15, leaks: () => 10, costs: () => 10,
 };
 
 /**

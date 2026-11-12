@@ -6,7 +6,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { basisText, countedText, fitDay, GOAL_PROMISE, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
-import { getGoalExecution, getGoalHistory, getGoalPlan, getGoalScorecard, jalaliName } from '@/modules/goals';
+import { getGoalCosts, getGoalExecution, getGoalHistory, getGoalPlan, getGoalRecording, getGoalScorecard, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
 import { getCalls } from '@/modules/calls';
@@ -44,7 +44,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
-  const { plan, callsToday, board, wBase, drivers, card, minutes, exec } = await withTenant(claims, async (db) => {
+  const { plan, callsToday, board, wBase, drivers, card, minutes, exec, rec, costs } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
     const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
@@ -55,7 +55,10 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       // 0175: the owner's minutes a day for these steps
       minutes: (await db.query<{ m: number | null }>('SELECT owner_minutes_per_day AS m FROM public.analytics_settings')).rows[0]?.m ?? null,
       // 0190: how the recovery was carried out on the days behind the internal line
-      exec: await getGoalExecution(db, asOf) };
+      exec: await getGoalExecution(db, asOf),
+      // 0196: the sales recorded in full; the profit after the store's costs (the owner and the supporter)
+      rec: seesAll ? await getGoalRecording(db, asOf) : null,
+      costs: seesAll ? await getGoalCosts(db, s.month_start, s.month_end, asOf) : null };
   });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
@@ -169,6 +172,54 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
+      {/* 0196: the goal is judged on recorded sales: a busy day without an invoice, or cash over the books, is said here */}
+      {rec && (rec.silent_n > 0 || rec.cash_over_found) && (
+        <section className="card goal-card warn" aria-labelledby="recording-h" style={{ marginBlockStart: 12 }}><div className="card-body" style={{ display: 'grid', gap: 6 }}>
+          <h2 id="recording-h" style={{ margin: 0, fontSize: 17 }}>فروش کامل ثبت نشده است</h2>
+          {rec.silent_n > 0 && <p style={{ margin: 0 }}>{faInt(rec.silent_n)} روز که فروشگاه معمولاً دست‌کم ۳ فاکتور دارد، هیچ فاکتوری ثبت نشده: {rec.silent_days.slice(0, 8).map((d) => faDate(d)).join('، ')}{rec.silent_n > 8 ? '، …' : ''}.</p>}
+          {rec.cash_over_found && <p style={{ margin: 0 }}>شمارش صندوق بیشتر از دفتر بوده{rec.cash_over != null ? <> ({toman(rec.cash_over)})</> : ''}؛ یعنی فروشی بی‌فاکتور مانده است.</p>}
+          <p className="muted" style={{ margin: 0 }}>
+            هدف و پیشرفت آن فقط با فروش ثبت‌شده سنجیده می‌شود؛ روز بی‌فاکتور، عقب‌ماندگی ساختگی نشان می‌دهد و نقشه جبران را بی‌جا به کار می‌اندازد.
+            ضمانت هدف هم فقط برای دوره‌ای است که فروشش کامل ثبت شده باشد (تا {faInt(rec.allowed)} روز بی‌فاکتور در این بازه پذیرفته است{rec.complete ? '؛ هنوز در همین مرز هستید' : '؛ این بازه از مرز گذشته است'}).
+            {' '}<Link href="/sell" className="tap-link">ثبت فروش</Link>
+          </p>
+        </div></section>
+      )}
+      {/* 0196: the goal counts profit on invoices; what the store's costs leave of it */}
+      {costs && (
+        <section className="card" aria-labelledby="costs-h" style={{ marginBlockStart: 12 }}><div className="card-body" style={{ display: 'grid', gap: 6 }}>
+          <h2 id="costs-h" style={{ margin: 0, fontSize: 17 }}>سود بعد از هزینه‌ها</h2>
+          {costs.source === 'none' ? (
+            <p style={{ margin: 0 }}>سود هدف، سود فاکتورهاست (فروش منهای قیمت خرید و تخفیف)؛ اجاره، حقوق و قبض‌ها در آن نیست.{' '}
+              {owner ? <Link href="/#target-h" className="tap-link">هزینه‌های ثابت ماهانه را وارد کنید</Link> : 'مالک یا پشتیبان می‌تواند هزینه‌های ثابت ماهانه را در صفحه «امروز» وارد کند'} تا ببینید بعد از هزینه‌ها چه می‌ماند.</p>
+          ) : (
+            <>
+              <p style={{ margin: 0 }}>
+                {faInt(costs.days)} روز از دوره: سود فاکتورها {toman(costs.profit)} منهای هزینه‌ها {toman(costs.expenses)} = <strong>{toman(costs.after)}</strong>
+                {costs.after < 0 && <> (هنوز هزینه‌ها را نپوشانده)</>}.
+              </p>
+              {costs.period_expenses != null && s.goal && (
+                <p className="muted" style={{ margin: 0 }}>
+                  با همین روند، هزینه‌های کل دوره حدود {toman(costs.period_expenses)} است؛ اگر هدف {toman(s.goal.target)} برسد، بعد از هزینه‌ها حدود <strong>{toman(Number(s.goal.target) - costs.period_expenses)}</strong> می‌ماند.
+                </p>
+              )}
+              <p className="muted" style={{ margin: 0 }}>
+                {costs.source === 'books' ? 'هزینه‌ها از حسابداری (حساب‌های هزینه در همین روزها؛ قیمت خرید کالا جدا، چون در سود فاکتور هست).' : `هزینه‌ها از هزینه‌های ثابت ماهانه (${toman(costs.fixed_monthly ?? 0)}) به نسبت روز.`}
+                {costs.books_owner_only && ' هزینه‌های حسابداری را فقط مالک می‌بیند.'}
+              </p>
+              {costs.rises.length > 0 && (
+                <>
+                  <strong>هزینه‌هایی که بالا رفته‌اند (برای کم کردن هزینه):</strong>
+                  <ul className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>
+                    {costs.rises.slice(0, 5).map((x) => <li key={x.account}>{x.account}: ماهی {toman(x.now_monthly)}؛ در ۹۰ روز پیش از دوره ماهی {toman(x.before_monthly)}</li>)}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </div></section>
+      )}
+
       <nav className="goal-tabs goal-subtabs" aria-label="بخش‌های هدف">
         {TABS.map(([k, label]) => (
           <FilterLink key={k} href={`/goal?h=${h}&tab=${k}`} className="btn" aria-current={k === tab ? 'page' : undefined}>{label}</FilterLink>
@@ -185,6 +236,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             {p.season_basis === 'last_year' && <li>فصل: همین بازه پارسال {pct((Number(p.season_index) - 1) * 100)} نسبت به ۹۰ روز پیش از آن تفاوت داشت؛ همین نسبت روی روند امسال اعمال شد (بین نصف تا دو برابر).</li>}
             {p.last_year != null && <li>همین بازه پارسال: {toman(p.last_year)} سود خالص{p.growth_vs_last_year_pct != null && <>؛ پیشنهاد {pct(p.growth_vs_last_year_pct)} نسبت به آن</>}.</li>}
             <li>ابزارها، همان‌قدر که شاهد دارند (سنجیده ۱۰۰٪، دیده‌شده یا برآورد ۵۰٪، فرض ۲۵٪؛ ابزاری که ۹۰ روز به کار نرفته صفر): {toman(p.levers_total)}{p.potential_total != null && Number(p.potential_total) > Number(p.levers_total) && <> از توان کل {toman(p.potential_total)}</>}.</li>
+            {p.new_store && <li>فروشگاه هنوز ۹۰ روز فروش ندارد ({faInt(p.history_days ?? 0)} روز): روند از روزهای خود فروشگاه حساب شد (دست‌کم ۳۰ روز)، و هدف تعهدی {faInt(p.new_store_pct ?? 20)}٪ پایین‌تر از آن و بدون ابزارهاست تا ابزارها در همین فروشگاه سابقه پیدا کنند.</li>}
             {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
           </ul>
         </div></article>

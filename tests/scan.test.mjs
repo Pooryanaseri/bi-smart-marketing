@@ -26,4 +26,29 @@ test('regulars who are late, products that stopped selling, the pair bought toge
   assert.deepEqual([r.pair.a, r.pair.b, r.pair.orders], ['کالا S1', 'کالا S2', 8]);
   assert.ok(Math.abs(r.top20Share - 600000 / 1300000) < 1e-9, 'the top 20% (1 of 3 customers)');
   assert.equal(scanLines([]), null);
+  assert.equal(r.profit, null, 'no purchase prices in the file: no profit claims');
+});
+
+test('0197: profit from the lines with a purchase price — sales under cost, discounts, the last 90 days when nearly all lines have a cost', () => {
+  const L = [];
+  // 100 days, one sale a day of S1 (price 100,000, cost 70,000); S2 sold under cost on 3 days with 20,000 off
+  for (let k = 0; k < 100; k++) {
+    const d = new Date(Date.UTC(2024, 5, 1 + k)).toISOString().slice(0, 10);
+    L.push({ ...line(d, `I${k}`, null, 'S1', 100000), cost: 70000 });
+  }
+  for (const d of ['2024-09-01', '2024-09-02', '2024-09-03']) L.push({ ...line(d, `U${d}`, null, 'S2', 50000), cost: 55000, discount: 20000 });
+  const r = scanLines(L);
+  const to = '2024-09-08';   // the 100th day
+  assert.equal(r.to, to);
+  assert.equal(r.profit.under.lines, 3);
+  assert.equal(r.profit.under.loss, 3 * (55000 - 30000));
+  assert.deepEqual(r.profit.under.examples.map((x) => x.name), ['کالا S2']);
+  assert.equal(r.profit.profit, 100 * 30000 - 3 * 25000);
+  assert.equal(r.discount.total, 60000);
+  assert.ok(Math.abs(r.discount.share - 60000 / (r.revenue + 60000)) < 1e-12);
+  // the last 90 days (2024-06-11 .. 2024-09-08): 90 sales of S1 and the 3 under cost
+  assert.equal(r.profit.profit90, 90 * 30000 - 3 * 25000);
+  // a file where most lines have no cost: no quarter figure
+  const half = scanLines([...L.slice(0, 40), ...L.slice(40).map((l) => ({ ...l, cost: null }))]);
+  assert.equal(half.profit.profit90, null);
 });

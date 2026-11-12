@@ -98,3 +98,10 @@ export const NO_AHEAD_FA: Record<string, string> = {
   demand_falling: 'فروش رو به کاهش است', slow_seller: 'کم‌فروش است',
   prices_not_rising_faster_than_holding: 'قیمت‌ها تندتر از هزینه نگهداری بالا نمی‌روند',
 };
+
+/** 0197: sales lost to empty shelves in 90 days (products whose stock is tracked). */
+export interface StockoutItem { product: string; sku: string; out_days: number; in_days: number; velocity: number; unit_profit: number; lost: number; out_now: boolean; last_out: string | null }
+export interface StockoutReport { as_of: string; lost_90: number; products: number; out_now: number; rule: string; items: StockoutItem[] }
+export async function getStockoutReport(db: PoolClient, asOf: string): Promise<StockoutReport> {
+  return (await db.query('SELECT public.stockout_report($1::date) AS r', [asOf])).rows[0].r;
+}

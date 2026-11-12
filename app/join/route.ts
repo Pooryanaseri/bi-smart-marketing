@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 // «ساخته‌شده با …» and a store's own invitation (migration 0138): remember where the visitor came from (a store's code
 // or the public page they were on) for 30 days, then the signup. Nothing is recorded until a store is created.
 const REF_COOKIE = 'bi_ref';
-const KIND = /^[sgipmf]$/;
+const KIND = /^[sgipmfw]$/;   // w: a success card (0197)
 const CODE = /^[0-9A-Za-z]{10}$/;
 
 export function GET(req: NextRequest) {

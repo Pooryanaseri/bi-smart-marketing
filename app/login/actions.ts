@@ -97,7 +97,7 @@ async function verifyCodeAction_(formData: FormData) {
     jar.delete(INDUSTRY_COOKIE);
     // a store that came from another store's page or invitation (0138); never blocks the login
     const ref = jar.get('bi_ref')?.value;
-    if (s.newStore && ref && /^[sgipmf]:[0-9A-Za-z]{10}$/.test(ref)) {
+    if (s.newStore && ref && /^[sgipmfw]:[0-9A-Za-z]{10}$/.test(ref)) {
       const claims = await verifySessionToken(s.accessToken);
       if (claims) {
         await withTenant(claims, (db) => db.query('SELECT public.record_store_referral($1, $2)', ref.split(':')))

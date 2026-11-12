@@ -31,7 +31,7 @@ import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/mod
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
 import { setFixedCosts } from '@/modules/target';
-import { getActiveGoal, setProfitGoal } from '@/modules/goals';
+import { createSuccessCard, getActiveGoal, revokeSuccessCard, setProfitGoal } from '@/modules/goals';
 import { setMessageTemplate } from '@/modules/messages';
 import { getDayPlan } from '@/modules/dayplan';
 import { setProductNames } from '@/modules/tourist';
@@ -1054,6 +1054,22 @@ async function fixedCostsAction_(formData: FormData) {
   redirect('/#target-h');
 }
 
+/** 0197: share a reached goal (percentages only; the name if asked), or take the card down. */
+async function successCardAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه کارنامه موفقیت را منتشر می‌کند.');
+  const code = String(formData.get('code') ?? '');
+  if (formData.get('revoke') === 'yes' && /^[0-9A-Za-z]{10}$/.test(code)) {
+    await withTenant(claims, (db) => revokeSuccessCard(db, code));
+  } else {
+    const goal = String(formData.get('goal') ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(goal)) throw new Error('دوره نامعتبر است.');
+    await withTenant(claims, (db) => createSuccessCard(db, goal, formData.get('show_name') === 'yes'));
+  }
+  revalidatePath('/goal');
+  redirect('/goal?tab=history#wins-h');
+}
+
 async function profitGoalAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هدف سود را تعیین می‌کند.');
@@ -1381,6 +1397,7 @@ export async function operatorLinesAction(formData: FormData) { return guarded((
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function operatorGoalGuaranteeAction(formData: FormData) { return guarded(() => operatorGoalGuaranteeAction_(formData)); }
+export async function successCardAction(formData: FormData) { return guarded(() => successCardAction_(formData)); }
 export async function operatorGoalSettingsAction(formData: FormData) { return guarded(() => operatorGoalSettingsAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }
 export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }

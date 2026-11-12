@@ -21,7 +21,7 @@ test('the proposal: 90-day baseline + levers with their basis, extra capped at 3
     assert.ok(Math.abs(Number(p.baseline) - Number(p.run_rate) * Number(p.season_index)) <= Number(p.run_rate) * 0.001, 'baseline = run rate x season');
     assert.ok(Number(p.season_index) >= 0.5 && Number(p.season_index) <= 2);
     assert.equal(p.months.length, 3);
-    assert.deepEqual(p.levers.map((l) => l.key).sort(), ['acquisition', 'bundles', 'calls', 'campaigns', 'carts', 'costs', 'inquiries', 'leaks', 'markdown', 'preorders', 'price', 'replenish', 'till', 'wholesale', 'winback']);
+    assert.deepEqual(p.levers.map((l) => l.key).sort(), ['acquisition', 'bundles', 'calls', 'campaigns', 'carts', 'costs', 'inquiries', 'leaks', 'markdown', 'preorders', 'price', 'replenish', 'stockouts', 'till', 'wholesale', 'winback']);
     for (const l of p.levers) {
       assert.ok(['measured', 'observed', 'estimated', 'assumed', 'none'].includes(l.basis), l.basis);
       if (l.basis === 'none') assert.equal(Number(l.monthly) + Number(l.once ?? 0), 0, `${l.key} counts nothing without data`);

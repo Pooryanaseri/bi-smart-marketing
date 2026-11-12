@@ -6,14 +6,14 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { basisText, countedText, fitDay, GOAL_PROMISE, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
-import { getGoalCosts, getGoalExecution, getGoalHistory, getGoalPlan, getGoalRecording, getGoalScorecard, jalaliName } from '@/modules/goals';
+import { getGoalCosts, getGoalExecution, getGoalHistory, getGoalPlan, getGoalRecording, getGoalScorecard, getSuccessCandidates, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
 import { getCalls } from '@/modules/calls';
 import { getScoreboard } from '@/modules/team';
 import { whyWeek, money as wMoney, type WeekDrivers } from '@/lib/whyweek.mjs';
 import { WHATIF_LEVERS, whatIf, type WhatIfBase, type WhatIfKey, type WhatIfTerm } from '@/lib/whatif.mjs';
-import { ownerMinutesAction, profitGoalAction } from '../actions';
+import { ownerMinutesAction, profitGoalAction, successCardAction } from '../actions';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 import { FilterLink } from '../filter-link';
 
@@ -44,7 +44,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
-  const { plan, callsToday, board, wBase, drivers, card, minutes, exec, rec, costs } = await withTenant(claims, async (db) => {
+  const { plan, callsToday, board, wBase, drivers, card, minutes, exec, rec, costs, wins } = await withTenant(claims, async (db) => {
     const plan = await getGoalPlan(db, asOf);
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
     const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
@@ -58,7 +58,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       exec: await getGoalExecution(db, asOf),
       // 0196: the sales recorded in full; the profit after the store's costs (the owner and the supporter)
       rec: seesAll ? await getGoalRecording(db, asOf) : null,
-      costs: seesAll ? await getGoalCosts(db, s.month_start, s.month_end, asOf) : null };
+      costs: seesAll ? await getGoalCosts(db, s.month_start, s.month_end, asOf) : null,
+      // 0197: reached goals the owner may share
+      wins: tab === 'history' && owner ? await getSuccessCandidates(db, asOf) : [] };
   });
   const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
@@ -399,6 +401,36 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           «قول» همان عددی است که برنامه هدف ۳۰ روز پیش برای هر ابزار حساب کرده بود (تا ۳۰ روز سابقه جمع شود، قول امروز). «واقعاً آورد»: برای کمپین‌ها و
           یادآوری‌ها سود اضافه در برابر گروه مقایسه؛ برای تماس، پیشنهاد سر صندوق، تغییر قیمت و هدیه، نتیجه دیده‌شده بدون گروه مقایسه (ممکن است بخشی بدون آن کار هم می‌آمد).
         </p>
+      </section>}
+      {tab === 'history' && owner && wins.length > 0 && <section aria-labelledby="wins-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+        <div className="section-head"><h2 id="wins-h" style={{ margin: 0 }}>کارنامه موفقیت برای اشتراک‌گذاری</h2></div>
+        <p className="muted" style={{ margin: 0 }}>
+          برای هدفی که رسید، یک صفحه عمومی کوتاه بسازید: دوره، درصد رسیدن و رشد نسبت به روند خودتان. هیچ مبلغی در آن نیست و نام فروشگاه فقط اگر بخواهید.
+          هر وقت بخواهید برداشته می‌شود. فروشگاهی که از همین صفحه ثبت‌نام کند و اولین اشتراکش را بخرد، برای هر دو یک ماه رایگان می‌آورد.
+        </p>
+        {wins.map((w) => (
+          <article key={w.goal_id} className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            <strong>{w.horizon === 1 ? jalaliName(w.start) : `${jalaliName(w.start)} تا ${jalaliName(w.end)}`}: {pct(w.achieved_pct)} هدف{w.growth_pct != null && <> · رشد {pct(w.growth_pct)} نسبت به روند</>}</strong>
+            {w.card && !w.card.revoked ? (
+              <>
+                <p className="story-text" dir="ltr" style={{ textAlign: 'start', margin: 0 }}>{`${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/w/${w.card.code}`}</p>
+                <form action={successCardAction} className="inline-form">
+                  <input type="hidden" name="code" value={w.card.code} />
+                  <input type="hidden" name="revoke" value="yes" />
+                  <Link href={`/w/${w.card.code}`} className="btn">دیدن صفحه</Link>
+                  <button type="submit" className="btn">برداشتن صفحه</button>
+                  <span className="muted">{w.card.show_name ? 'با نام فروشگاه' : 'بدون نام فروشگاه'}</span>
+                </form>
+              </>
+            ) : (
+              <form action={successCardAction} className="inline-form">
+                <input type="hidden" name="goal" value={w.goal_id} />
+                <label className="inline-form"><input type="checkbox" name="show_name" value="yes" /> نام فروشگاه هم نوشته شود</label>
+                <button type="submit" className="btn btn-primary">ساختن صفحه</button>
+              </form>
+            )}
+          </div></article>
+        ))}
       </section>}
       {tab === 'history' && <section aria-labelledby="hist-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="hist-h" style={{ margin: 0 }}>کارنامه دوره‌های قبل ({HORIZON_FA[h]})</h2></div>

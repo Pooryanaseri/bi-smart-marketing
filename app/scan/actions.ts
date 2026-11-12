@@ -1,5 +1,7 @@
 'use server';
 
+import { createHash } from 'node:crypto';
+import { headers } from 'next/headers';
 import { readSheet } from '@/lib/sheet.mjs';
 import { detectColumns, toLines, type Skipped } from '@/lib/sales-file.mjs';
 import { scanLines, type ScanReport } from '@/lib/scan.mjs';
@@ -8,8 +10,20 @@ import { scanLines, type ScanReport } from '@/lib/scan.mjs';
 export interface ScanState { error?: string; report?: ScanReport; skipped?: Skipped; lines?: number; fileName?: string }
 
 const MAX_BYTES = 5 * 1024 * 1024;
+// 0197: a public upload: at most 20 scans an hour from one address (in memory, the address hashed; nothing kept)
+const LIMIT = 20, WINDOW_MS = 3600_000;
+const seen = new Map<string, { n: number; reset: number }>();
+async function tooMany(): Promise<boolean> {
+  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const k = createHash('sha256').update(ip).digest('hex').slice(0, 16), now = Date.now();
+  if (seen.size > 10_000) for (const [x, v] of seen) if (v.reset < now) seen.delete(x);
+  const b = seen.get(k);
+  if (!b || b.reset < now) { seen.set(k, { n: 1, reset: now + WINDOW_MS }); return false; }
+  return ++b.n > LIMIT;
+}
 
 export async function scanAction(_prev: ScanState | null, formData: FormData): Promise<ScanState> {
+  if (await tooMany()) return { error: 'تعداد اسکن‌ها از این نشانی زیاد بود؛ یک ساعت دیگر دوباره امتحان کنید.' };
   const file = formData.get('file');
   if (!(file instanceof File) || file.size === 0) return { error: 'فایل فروش را انتخاب کنید.' };
   if (file.size > MAX_BYTES) return { error: 'فایل از ۵ مگابایت بزرگ‌تر است؛ فروش یک سال اخیر کافی است.' };

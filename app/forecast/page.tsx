@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { FLAG_FA } from '@/lib/ml/calendar.mjs';
@@ -10,7 +10,7 @@ import { getOpenInsights } from '@/modules/insights';
 import { Details, Finding, Findings } from '../finding';
 import { insightCards } from '../insight-findings';
 import {
-  type BacktestRow, choiceFa, getBuyPlan, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getReorderPoints, getRestockSignals, getSeasonalProfile, getWeekly,
+  type BacktestRow, choiceFa, getBuyPlan, getStockoutReport, getEventEffect, getForecastAccuracy, getLatestForecast, getNames, getReorderPoints, getRestockSignals, getSeasonalProfile, getWeekly,
   METHOD_FA, NO_AHEAD_FA, SEASON_FA, SIGNAL_FA,
 } from '@/modules/forecast';
 
@@ -77,6 +77,8 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
     run: await getLatestForecast(db, asOf), actual: await getWeekly(db, asOf, 'seller', 'revenue', 26), names: await getNames(db),
     restock: await getRestockSignals(db, asOf), reorder: await getReorderPoints(db), seasons: await getSeasonalProfile(db, asOf), events: await getEventEffect(db, asOf),
     accuracy: await getForecastAccuracy(db, asOf), buy: await getBuyPlan(db, asOf, cash), insights: await getOpenInsights(db),
+    // 0197: sales lost to empty shelves (the owner and the supporter)
+    lost: seesOwnerViews(claims) ? await getStockoutReport(db, asOf) : null,
   }));
   const buyIn = d.buy.filter((l) => l.in_cash_limit);
   const why = d.buy.find((l) => l.ahead_qty === 0 && l.evidence.no_ahead_reason)?.evidence.no_ahead_reason ?? null;
@@ -115,6 +117,31 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         ]}
       </Findings>
 
+
+      {d.lost && (
+        <Details id="stockouts-h" title="فروشی که با تمام شدن کالا از دست رفت" extra={<span className="muted">{d.lost.products > 0 ? `${faInt(d.lost.products)} کالا · ${faTomanCompact(d.lost.lost_90)} سود در ۹۰ روز` : 'چیزی پیدا نشد'}</span>}>
+          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
+            {d.lost.products === 0 ? <p style={{ margin: 0 }}>در ۹۰ روز اخیر کالایی پیدا نشد که تمام شده باشد و فروشش از دست رفته باشد.</p> : (
+              <div className="table-wrap"><table className="table-stack">
+                <thead><tr><th scope="col">کالا</th><th scope="col">روزهای تمام</th><th scope="col">فروش روزانه</th><th scope="col">سود هر عدد</th><th scope="col">سود از دست‌رفته</th></tr></thead>
+                <tbody>{d.lost.items.slice(0, 15).map((x) => (
+                  <tr key={x.sku}>
+                    <td>{x.product} <bdi dir="ltr" className="muted">{x.sku}</bdi>{x.out_now && <div><span className="badge warning">همین حالا تمام است</span></div>}</td>
+                    <td>{faInt(x.out_days)}{x.last_out && <div className="muted">آخرین: {faDate(x.last_out)}</div>}</td>
+                    <td>{faDec(x.velocity)}</td>
+                    <td>{faToman(x.unit_profit)}</td>
+                    <td>{faToman(x.lost)}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            )}
+            <p className="muted" style={{ margin: 0 }}>
+              روز تمام یعنی کالا از صبح تا شب موجودی نداشت. سود از دست‌رفته = روزهای تمام × فروش روزانه همان کالا در روزهایی که موجود بود × سود هر عدد (از فاکتورهای خودش).
+              فقط کالاهایی حساب شده‌اند که ورود کالایشان ثبت شده و موجودی‌شان هیچ‌وقت منفی نشده؛ وگرنه صفر بودن موجودی معنایی ندارد. در «هدف سود» نیمی از آن فرض شده است.
+            </p>
+          </div></div>
+        </Details>
+      )}
 
       <Details id="buy-h" title="برنامه خرید این هفته" extra={<><span className="muted">{d.buy.length ? `${faInt(buyIn.length)} قلم · ${faTomanCompact(buyIn.reduce((t, l) => t + l.cash_needed, 0))}${cash ? ` از ${faTomanCompact(cash)}` : ''} · صرفه‌جویی خرید جلوتر ${faTomanCompact(buyIn.reduce((t, l) => t + l.expected_saving, 0))}` : 'خریدی لازم نیست'}</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>

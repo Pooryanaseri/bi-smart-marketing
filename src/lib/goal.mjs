@@ -33,6 +33,7 @@ export const TOOLS = {
   wholesale: { label: '🏬 قیمت عمده پله‌ای به‌جای تخفیف دستی', href: '/wholesale' },
   leaks: { label: '🚰 جلوی نشتی سود را بگیرید (قیمت عقب‌مانده، تخفیف دستی زیاد)', href: '/leaks' },
   costs: { label: '🧾 خرید ارزان‌تر: از تأمین‌کننده‌ای که همین کالا را ارزان‌تر داده', href: '/leaks#costs-h' },
+  stockouts: { label: '📦 کالا را پیش از تمام شدن سفارش بدهید (فروشی که از دست رفت)', href: '/forecast#stockouts-h' },
 };
 
 /** Where a period stands: one line, a tone, the % reached against the % of time gone, and the projection. */
@@ -105,6 +106,7 @@ function why(l, callsToday) {
       `فرض محتاطانه: نیمی از آن با بازبینی برگردد. فروش زیر قیمت تمام‌شده و نسیه مانده در صفحه نشتی سود هستند ولی اینجا دوباره شمرده نمی‌شوند.`,
     ].filter(Boolean).join(' ');
     case 'costs': return `${n(l.products)} کالا را آخرین بار گران‌تر از قیمتی خریده‌اید که تأمین‌کننده دیگری در ۱۸۰ روز اخیر داده بود: با همین مقدار فروش ${toman(l.gap)} در ماه. فرض محتاطانه: نیمی از آن با خرید از همان تأمین‌کننده یا چانه‌زنی برگردد. این کالاها در ابزار قیمت و نشتی سود دوباره شمرده نمی‌شوند؛ به مشتری هم چیزی گران نمی‌شود.`;
+    case 'stockouts': return `${n(l.products)} کالا در ۹۰ روز اخیر روزهایی کاملاً تمام بود${Number(l.out_now) > 0 ? ` (${n(l.out_now)} کالا همین حالا)` : ''}: با فروش روزانه همان کالا در روزهای موجود و سود هر عدد، حدود ${toman(l.lost_90)} سود از دست رفت. فرض محتاطانه: نیمی از آن با سفارش به‌موقع برگردد. فقط کالاهایی که موجودی‌شان دقیق ثبت می‌شود حساب شده‌اند.`;
     default: return '';
   }
 }
@@ -124,6 +126,7 @@ const TITLE = {
   leaks: () => 'جلوی نشتی سود را بگیرید: قیمت‌های عقب‌مانده و تخفیف دستی بیش از معمول',
   wholesale: (l) => (l.tiers_set ? 'به عمده‌خرها فقط با پله‌های قیمت عمده تخفیف بدهید' : 'قیمت عمده پله‌ای بگذارید و تخفیف دستی را کنار بگذارید'),
   costs: (l) => `${n(l.products)} کالا را از تأمین‌کننده ارزان‌تر بخرید`,
+  stockouts: (l) => `${n(l.products)} کالا را پیش از تمام شدن سفارش بدهید`,
 };
 
 /**
@@ -136,7 +139,7 @@ export const STEP_MINUTES = {
   calls: (l, c) => 2 * cap20(c ?? Math.min(5, Number(l.people ?? 5))), winback: () => 2, till: () => 5,
   price: (l) => 2 * cap20(l.products), replenish: () => 2, inquiries: (l) => 2 * cap20(l.people), carts: () => 2,
   acquisition: () => 10, campaigns: () => 3, markdown: (l) => 2 * cap20(l.products), preorders: () => 5,
-  bundles: (l) => cap20(l.proposed), wholesale: () => 15, leaks: () => 10, costs: () => 10,
+  bundles: (l) => cap20(l.proposed), wholesale: () => 15, leaks: () => 10, costs: () => 10, stockouts: () => 10,
 };
 
 /**

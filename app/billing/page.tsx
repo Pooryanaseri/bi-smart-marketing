@@ -1,3 +1,4 @@
+import { BRAND } from '@/lib/brand.mjs';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -194,6 +195,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               پیوند «ساخته‌شده با …» پایین صفحه‌های عمومی شما (فاکتور دیجیتال، هدیه، پیش‌فروش) هم همین کار را می‌کند.
             </p>
             <p className="story-text" dir="ltr" style={{ textAlign: 'start' }}>{`${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/join?k=s&c=${invite.ref_code}`}</p>
+            {/* 0197: a message ready to send (plain facts, no deadline) */}
+            <p className="muted" style={{ margin: 0 }}>پیام آماده برای فرستادن:</p>
+            <p className="story-text" style={{ margin: 0 }}>
+              {`سلام، من برای فروشگاهم از «${BRAND.name}» استفاده می‌کنم: هر روز می‌گوید کدام مشتری دارد می‌رود، کدام کالا سود نمی‌دهد و برای رسیدن به هدف سود چه کار کنم. ۱۴ روز رایگان است. اگر با این پیوند ثبت‌نام کنی و بعد اشتراک بگیری، به هر دوی ما یک ماه رایگان اضافه می‌شود: ${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/join?k=s&c=${invite.ref_code}`}
+            </p>
+            <p className="muted" style={{ margin: 0 }}>
+              اگر هدف سودی را رساندید، صفحه «کارنامه موفقیت» آن (در «هدف سود»، بخش کارنامه) هم همین کار را می‌کند.
+            </p>
             <p className="muted" style={{ margin: 0 }}>
               {invite.joined === 0 ? 'هنوز فروشگاهی از راه شما نیامده است.' : `${faInt(invite.joined)} فروشگاه از راه شما آمد؛ ${faInt(invite.rewarded)} نفرشان پرداخت کردند و ${faInt(invite.rewarded)} ماه هدیه گرفتید.`}
             </p>

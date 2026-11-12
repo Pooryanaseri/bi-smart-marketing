@@ -338,7 +338,7 @@ export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, indu
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  if (path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/login')) return <>{notice}{children}</>;
+  if (path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/w/') || path.startsWith('/login')) return <>{notice}{children}</>;
 
   return (
     <div className="app">

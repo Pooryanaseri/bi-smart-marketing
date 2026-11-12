@@ -80,7 +80,35 @@ export function scanLines(lines) {
   }
   const bestPair = [...pairs.entries()].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1])[0];
 
+  // 0197: profit, from the lines that carry a purchase price — sales under cost (what they lost), the discounts given,
+  // and the profit of the last 90 days (the store's usual quarter, the start of a goal) when nearly all lines have a cost
+  const withCost = lines.filter((l) => l.cost !== null && l.cost > 0);
+  const costRevenue = withCost.reduce((a, l) => a + value(l), 0);
+  const costShare = revenue > 0 ? costRevenue / revenue : 0;
+  const under = new Map();
+  let profitSum = 0, underLines = 0, underLoss = 0;
+  for (const l of withCost) {
+    const p = value(l) - l.quantity * l.cost;
+    profitSum += p;
+    if (p < 0) {
+      underLines++; underLoss -= p;
+      const u = under.get(l.sku) ?? { name: l.product, loss: 0, lines: 0 };
+      u.loss -= p; u.lines++;
+      under.set(l.sku, u);
+    }
+  }
+  const discountTotal = lines.reduce((a, l) => a + l.discount, 0);
+  const from90 = new Date(Date.parse(to) - 89 * DAY).toISOString().slice(0, 10);
+  const profit90 = span >= 90 && costShare >= 0.8
+    ? Math.round(withCost.filter((l) => l.date >= from90).reduce((a, l) => a + value(l) - l.quantity * l.cost, 0)) : null;
+  const profit = withCost.length ? {
+    costShare, profit: Math.round(profitSum), margin: costRevenue > 0 ? profitSum / costRevenue : 0,
+    under: { lines: underLines, loss: Math.round(underLoss), examples: [...under.values()].sort((a, b) => b.loss - a.loss).slice(0, 3).map((u) => ({ ...u, loss: Math.round(u.loss) })) },
+    profit90,
+  } : null;
+
   return {
+    profit, discount: { total: Math.round(discountTotal), share: revenue + discountTotal > 0 ? discountTotal / (revenue + discountTotal) : 0 },
     from, to, days: span, orders: orders.size, revenue: Math.round(revenue), aov: Math.round(revenue / orders.size),
     customers: cust.size, identifiedShare: revenue > 0 ? identified / revenue : 0,
     regulars: regulars.length, regularShare: cust.size ? regulars.length / cust.size : 0,

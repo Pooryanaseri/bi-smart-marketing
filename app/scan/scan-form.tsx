@@ -6,6 +6,7 @@ import { scanAction, type ScanState } from './actions';
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(Math.round(n));
 const pct = (x: number) => `${fa(x * 100)}٪`;
+const pct1 = (x: number) => `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(x * 100)}٪`;
 const money = (n: number) => (n >= 1e9 ? `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(n / 1e9)} میلیارد تومان`
   : n >= 1e6 ? `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(n / 1e6)} میلیون تومان` : `${fa(n)} تومان`);
 const faDate = (iso: string) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium' }).format(new Date(`${iso}T12:00:00Z`));
@@ -59,6 +60,28 @@ export function ScanForm({ signup }: { signup: boolean }) {
               <li className="bad">
                 <strong>فقط {pct(r.identifiedShare)} فروش به مشتری شناخته‌شده وصل است.</strong> با پرسیدن شماره موقع فروش، می‌شود بقیه را هم برگرداند.
               </li>
+            )}
+            {/* 0197: profit, only from lines that carry a purchase price */}
+            {r.profit && r.profit.under.lines > 0 && (
+              <li className="bad">
+                <strong>{fa(r.profit.under.lines)} ردیف زیر قیمت خرید فروخته شده:</strong> {money(r.profit.under.loss)} زیان.
+                <span className="muted"> بیشترین: {r.profit.under.examples.map((u) => `${u.name} (${money(u.loss)})`).join('، ')}.</span>
+              </li>
+            )}
+            {r.discount.total > 0 && (
+              <li className={r.discount.share > 0.05 ? 'bad' : undefined}>
+                <strong>{money(r.discount.total)} تخفیف داده شده؛ {pct1(r.discount.share)} فروش پیش از تخفیف.</strong>
+                {r.discount.share > 0.05 && <span className="muted"> هر تخفیفی که مشتری را برنگرداند، مستقیم از سود کم می‌شود.</span>}
+              </li>
+            )}
+            {r.profit && r.profit.costShare >= 0.8 && (
+              <li className="good">
+                <strong>سود خالص در این فایل {money(r.profit.profit)} است (حاشیه {pct(r.profit.margin)}).</strong>
+                {r.profit.profit90 != null && <> سود ۹۰ روز اخیر {money(r.profit.profit90)}؛ این سود معمول سه ماه شماست و هدف سود اپ از همین عدد شروع می‌شود، بعد ابزارها فقط به اندازه شاهدشان اضافه می‌شوند.</>}
+              </li>
+            )}
+            {(!r.profit || r.profit.costShare < 0.5) && (
+              <li><strong>در این فایل قیمت خرید بیشتر کالاها نیست.</strong> <span className="muted">اگر ستون «قیمت خرید» یا «بهای تمام‌شده» را هم بیاورید، سود واقعی و فروش زیر قیمت خرید هم دیده می‌شود.</span></li>
             )}
             {r.leaving.count === 0 && r.stopped.count === 0 && !r.pair && <li>در این فایل نشانه روشنی از مشتری یا کالای از دست‌رفته پیدا نشد.</li>}
           </ul>

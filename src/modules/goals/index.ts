@@ -23,6 +23,8 @@ export interface GoalLever {
   stale_products?: number; stale_amount?: number; below_cost?: number; discount_members?: number; discount_amount?: number; discount_net?: number;
   // 0196: «خرید ارزان‌تر»: the monthly gap before the half assumed
   gap?: number;
+  // 0197: sales lost to empty shelves
+  lost_90?: number; out_now?: number;
 }
 export interface GoalProposal {
   as_of: string; start: string; end: string; days: number; horizon_months: number; run_rate: number; season_index: number;
@@ -171,4 +173,19 @@ export interface GoalCosts {
 }
 export async function getGoalCosts(db: PoolClient, start: string, end: string, asOf: string): Promise<GoalCosts | null> {
   return (await db.query('SELECT public.goal_costs($1::date, $2::date, $3::date) AS c', [start, end, asOf])).rows[0].c;
+}
+
+/** 0197: a reached, ended goal and its public card (percentages only; the name if the owner said so). */
+export interface SuccessCandidate {
+  goal_id: string; horizon: number; start: string; end: string; target: number; actual: number; achieved_pct: number; growth_pct: number | null;
+  card: { code: string; show_name: boolean; revoked: boolean } | null;
+}
+export async function getSuccessCandidates(db: PoolClient, asOf: string): Promise<SuccessCandidate[]> {
+  return (await db.query('SELECT public.success_card_candidates($1::date) AS c', [asOf])).rows[0].c;
+}
+export async function createSuccessCard(db: PoolClient, goalId: string, showName: boolean): Promise<string> {
+  return (await db.query('SELECT public.create_success_card($1, $2) AS c', [goalId, showName])).rows[0].c;
+}
+export async function revokeSuccessCard(db: PoolClient, code: string) {
+  await db.query('SELECT public.revoke_success_card($1)', [code]);
 }

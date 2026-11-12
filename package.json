@@ -20,6 +20,7 @@
     "demo:setup": "node scripts/demo-setup.mjs",
     "test": "node --env-file-if-exists=.env.local --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
     "test:api": "node --test tests/e2e/api-v1.e2e.mjs",
+    "test:integrations": "node --test tests/e2e/integrations.e2e.mjs",
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
     "db:login-roles": "node --env-file-if-exists=.env.local scripts/db-login-roles.mjs",
     "users:add": "node --env-file-if-exists=.env.local scripts/users-add.mjs",

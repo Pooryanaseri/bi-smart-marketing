@@ -200,6 +200,9 @@ jobs:
       - name: REST API v1 end to end (built app over HTTP; runtime login, random JWT secret)
         run: npm run test:api
 
+      - name: Outside services end to end (Zarinpal verify through the built app, the morning message to Bale; stand-ins)
+        run: npm run test:integrations
+
   web-image:
     name: web container image builds (docs/deploy.md, option C)
     runs-on: ubuntu-latest

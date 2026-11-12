@@ -206,3 +206,55 @@ test('0188: the supporter reads the tax lines and the store\'s tax details; chan
     });
   });
 });
+
+// ---- security review of the supporter (negative tests): nothing beyond the store and the role the database grants ----
+test('a supporter cannot reach another store by claiming its id, nor become owner by claiming the role', async () => {
+  const B = seedUuid('seller:arian');
+  await asClaims(db, ownerOf(A), async () => {
+    const user = (await q1("SELECT public.team_invite('09120000177', 'support') AS u")).u;
+    await db.query('SELECT public.team_set_support_data($1, true)', [user]);
+    // claiming another store: no membership there, so no store at all
+    await as({ sub: user, role: 'authenticated', seller_id: B, seller_role: 'support' }, async () => {
+      assert.equal((await q1('SELECT app.current_seller_id() AS s')).s, null);
+      assert.equal((await q1('SELECT count(*)::int AS n FROM public.customers')).n, 0);
+      assert.equal((await q1('SELECT count(*)::int AS n FROM public.invoices')).n, 0);
+      await expectSqlError(db, 'SELECT public.profit_leaks($1::date)', [SEED_ANCHOR], '42501');
+      await expectSqlError(db, 'SELECT public.support_tasks($1::date)', [SEED_ANCHOR], '42501');
+      await expectSqlError(db, "SELECT public.support_task_done('tools_review', $1::date, 5, NULL)", [SEED_ANCHOR], '42501');
+      assert.equal((await q1('SELECT count(*)::int AS n FROM public.support_task_log')).n, 0);
+    });
+    // claiming the owner's role in the token: the database takes the role from the membership
+    await as({ sub: user, role: 'authenticated', seller_id: A, seller_role: 'owner' }, async () => {
+      assert.equal((await q1('SELECT app.current_seller_role() AS r')).r, 'support');
+      await expectSqlError(db, "SELECT public.billing_start('base', 3, 'sandbox', $1)", [randomUUID()], '42501');
+      await expectSqlError(db, 'SELECT public.team_members()', [], '42501');
+      await expectSqlError(db, "SELECT public.team_set_support_data($1, true)", [user], '42501');
+      await expectSqlError(db, 'SELECT public.set_profit_goal(3, $1::date, ($1::date + 90), $1::date, 50000000)', [SEED_ANCHOR], '42501');
+      await expectSqlError(db, 'SELECT public.goal_guarantee_settle($1::date)', [SEED_ANCHOR], '42501');
+    });
+  });
+});
+
+test('a supervising supporter cannot import, nor write through any staff function; the guard holds for every one', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const user = (await q1("SELECT public.team_invite('09120000176', 'support') AS u")).u;
+    await as({ sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' }, async () => {
+      assert.equal((await q1('SELECT app.can_prepare() AS c')).c, false);
+      const cust = (await q1("SELECT id FROM public.customers WHERE code = 'NG-C001'")).id;
+      for (const [sql, params] of [
+        ['SELECT public.product_save(NULL, $1::jsonb)', [JSON.stringify({ name: 'کالای ناظر', sale_price: 1000, cost_price: 500 })]],
+        ["SELECT public.record_call($1, 'no_answer', NULL, $2)", [cust, randomUUID()]],
+        ["SELECT public.loyalty_redeem($1, 1, $2)", [cust, randomUUID()]],
+        ["SELECT public.wallet_debit($1, 1000, 'x', NULL, $2)", [cust, randomUUID()]],
+        ["UPDATE public.customers SET city = 'x' WHERE id = $1", [cust]],
+        ["DELETE FROM public.customers WHERE id = $1", [cust]],
+      ]) {
+        await db.query('SAVEPOINT g');
+        let code = null;
+        try { await db.query(sql, params); } catch (e) { code = e.code; }
+        await db.query('ROLLBACK TO SAVEPOINT g');
+        assert.equal(code, '42501', `${sql}: refused for lack of permission`);
+      }
+    });
+  });
+});

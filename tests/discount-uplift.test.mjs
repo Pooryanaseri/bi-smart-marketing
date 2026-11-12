@@ -88,7 +88,7 @@ test('a real measured effect is used at its lower 95% bound; the typed value can
   });
 });
 
-test('0192: a discount with nobody in the treatment group is refused, saying why — never accepted without an estimate', async () => {
+test('0192: a discount with nobody left at all is refused, saying why — never accepted without an estimate', async () => {
   await asClaims(db, tenant(A), async () => {
     const id = await discountCampaign(10);
     await db.query(`UPDATE public.campaigns SET audience = '{"segments":["No Such Segment"]}' WHERE id = $1`, [id]);

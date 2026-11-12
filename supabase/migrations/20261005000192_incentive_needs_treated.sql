@@ -1,10 +1,12 @@
 -- =============================================================================
 -- 20261005000192_incentive_needs_treated
--- A discount or wallet-credit campaign whose treatment group came out empty
--- (everyone in the control group, or excluded by consent or the frequency cap)
--- skipped the GR-06 profit gate (it ran only for treated > 0) and was accepted
--- without an estimate. app.submit_campaign_at now refuses it with the reason
--- no_treated_customers and the group counts.
+-- A discount or wallet-credit campaign with nobody left at all — no one in the
+-- treatment group and no one held out (everyone excluded by consent or the
+-- frequency cap, or no audience) — skipped the GR-06 profit gate (it ran only
+-- for treated > 0) and was accepted without an estimate. app.submit_campaign_at
+-- now refuses it with the reason no_treated_customers and the group counts.
+-- Everyone held out in the control group stays accepted: no incentive is given
+-- and the hold-out is measured.
 -- Down: the 0143 body back.
 -- =============================================================================
 
@@ -177,10 +179,11 @@ BEGIN
       'wallet_exposure', CASE WHEN c.incentive_type = 'wallet_credit' THEN v_t * c.incentive_wallet_amount END);
   END IF;
 
-  -- 0192: an incentive needs someone to get it: with nobody in the treatment group (all in the control group, excluded
-  -- by consent or the frequency cap) GR-06 cannot be judged, so the campaign is refused, saying why — before, the gate
-  -- was skipped and the campaign accepted without an estimate
-  IF c.incentive_type IN ('discount', 'wallet_credit') AND v_t = 0 THEN
+  -- 0192: an incentive campaign with nobody left at all (no one treated and no one held out: everyone excluded by
+  -- consent or the frequency cap, or no audience) skipped the GR-06 gate and was accepted without an estimate; it is
+  -- refused, saying why. Everyone held out in the control group stays accepted: no incentive is given (no profit at
+  -- risk) and the hold-out is measured (a one-person inquiry offer, 0087).
+  IF c.incentive_type IN ('discount', 'wallet_credit') AND v_t = 0 AND v_c = 0 THEN
     UPDATE public.campaigns SET decision_note = 'no_treated_customers' WHERE id = c.id;
     RETURN jsonb_build_object('accepted', false, 'reason', 'no_treated_customers', 'treated', 0, 'control', v_c, 'excluded', v_x);
   END IF;

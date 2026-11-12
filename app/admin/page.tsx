@@ -49,7 +49,7 @@ export default async function AdminPage() {
             <button type="submit" className="btn">ثبت</button>
           </form>
           <details>
-            <summary>آستانه‌های تضمین هدف (برای همه فروشگاه‌ها)</summary>
+            <summary>مرزهای تضمین هدف (برای همه فروشگاه‌ها)</summary>
             <form action={operatorGoalSettingsAction} className="sell-form" style={{ marginBlockStart: 8 }}>
               <label>حاشیه هدف داخلی (درصد، ۰ تا ۵۰)<input name="margin_pct" defaultValue={kpi.settings.margin_pct} inputMode="numeric" dir="ltr" /></label>
               <label>پوشش فاصله با ابزارها در هدف تعهدی (برابر، ۱ تا ۳)<input name="coverage" defaultValue={kpi.settings.coverage} inputMode="decimal" dir="ltr" /></label>

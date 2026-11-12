@@ -174,7 +174,11 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'my_support_stores()', 'switch_store(uuid)',
     // 0190: the goal guarantee — the claimed store's own ended goals, judged once; extends that store's subscription as
     // billing_confirm does (owner or the nightly worker); the operator's months and reach rate, behind app.is_operator
-    'goal_guarantee_settle(date)', 'operator_goal_kpi()', 'operator_set_goal_guarantee(integer)'];
+    'goal_guarantee_settle(date)', 'operator_goal_kpi()', 'operator_set_goal_guarantee(integer)',
+    // 0194: the goal thresholds, one global row: each reader returns a number of the operator's settings and nothing of a
+    // store; changing them is behind app.is_operator, audited
+    'app.gs_margin_pct()', 'app.gs_coverage()', 'app.gs_fail_share()', 'app.gs_start_day()', 'app.gs_urgent_days()', 'app.gs_decision_days()',
+    'operator_set_goal_settings(jsonb)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

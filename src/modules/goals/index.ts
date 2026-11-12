@@ -28,7 +28,7 @@ export interface GoalProposal {
   profit_90: number; per_order: number; last_year: number | null; levers: GoalLever[]; levers_total: number; monthly_total: number; potential_total?: number;
   counted_monthly_total?: number; counted_once_total?: number;
   /** 0189: the committed goal the app stands behind, how often the store's past periods reached it, the plan's coverage */
-  committed?: number | null; committed_reach?: { reached: number | null; of: number }; coverage?: { tools: number; gap: number | null; ratio: number | null };
+  margin_pct?: number; committed?: number | null; committed_reach?: { reached: number | null; of: number }; coverage?: { tools: number; gap: number | null; ratio: number | null };
   once_total: number; cap: number | null; extra: number; proposed: number | null; growth_pct: number | null;
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }

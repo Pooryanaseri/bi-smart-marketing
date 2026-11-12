@@ -6,7 +6,7 @@ import { isoToJalali } from '@/lib/jalali.mjs';
 import { FEE_STATUS_FA, MONTHS, SUPPORT_FA } from '@/lib/billing.mjs';
 import { INDUSTRIES } from '@/lib/business-profile.mjs';
 import { amOperator, operatorGoalKpi, operatorState, STATE_FA } from '@/modules/billing';
-import { operatorCouponAction, operatorDurationAction, operatorGoalGuaranteeAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
+import { operatorCouponAction, operatorDurationAction, operatorGoalGuaranteeAction, operatorGoalSettingsAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +48,18 @@ export default async function AdminPage() {
             <label>ماه هدیه ضمانت (۰ = خاموش)<input name="months" defaultValue={kpi.months} inputMode="numeric" dir="ltr" style={{ inlineSize: 60, flex: 'none' }} /></label>
             <button type="submit" className="btn">ثبت</button>
           </form>
+          <details>
+            <summary>آستانه‌های تضمین هدف (برای همه فروشگاه‌ها)</summary>
+            <form action={operatorGoalSettingsAction} className="sell-form" style={{ marginBlockStart: 8 }}>
+              <label>حاشیه هدف داخلی (درصد، ۰ تا ۵۰)<input name="margin_pct" defaultValue={kpi.settings.margin_pct} inputMode="numeric" dir="ltr" /></label>
+              <label>پوشش فاصله با ابزارها در هدف تعهدی (برابر، ۱ تا ۳)<input name="coverage" defaultValue={kpi.settings.coverage} inputMode="decimal" dir="ltr" /></label>
+              <label>سهم دوره‌های گذشته که هدف تعهدی می‌تواند از آن جا بماند (درصد، ۵ تا ۵۰؛ ۱۰ = «۹ از ۱۰»)<input name="fail_pct" defaultValue={kpi.settings.fail_pct} inputMode="numeric" dir="ltr" /></label>
+              <label>هشدار عقب‌ماندگی از روز (۳ تا ۲۰)<input name="start_day" defaultValue={kpi.settings.start_day} inputMode="numeric" dir="ltr" /></label>
+              <label>«فوری» بعد از چند روز بی‌جبران (۱ تا ۷)<input name="urgent_days" defaultValue={kpi.settings.urgent_days} inputMode="numeric" dir="ltr" /></label>
+              <label>مهلت تصمیم مالک برای ضمانت (روز، ۱ تا ۱۴)<input name="decision_days" defaultValue={kpi.settings.decision_days} inputMode="numeric" dir="ltr" /></label>
+              <button type="submit" className="btn">ذخیره</button>
+            </form>
+          </details>
           {kpi.behind.length > 0 ? (
             <>
               <strong>عقب از برنامه، بدون جبران در ۲ روز گذشته</strong>

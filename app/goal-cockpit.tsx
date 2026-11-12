@@ -31,7 +31,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
   const { steps, next } = todayPath(path);
   const fx = actionEffects(effects);
   // «اصلاح مسیر»: behind -> the tools that cover the gap; ahead -> a higher goal checked on history (owner only)
-  const course = owner && windows ? courseCorrection(s, goalSteps(p, { callsToday: path.calls }).filter((x) => x.key !== 'dead'), windows) : null;
+  const course = owner && windows ? courseCorrection(s, goalSteps(p, { callsToday: path.calls }).filter((x) => x.key !== 'dead'), windows, Number(p.margin_pct ?? 10) / 100) : null;
   const cover = day.coverage == null ? null : Math.min(100, Math.round(day.coverage * 100));
   const planStep = (
     <div className="cockpit-plan">

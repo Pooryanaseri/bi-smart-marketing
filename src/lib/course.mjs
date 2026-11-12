@@ -13,7 +13,7 @@ const fa = (n) => Math.round(n).toLocaleString('fa-IR');
  * @returns {null | { kind: 'behind', gap: number, picks: { key: string, title: string, href: string, amount: number }[], covered: number, rest: number, lower: number | null }
  *                 | { kind: 'ahead', projection: number, raise: number, fit: ReturnType<typeof judgeTarget> }}
  */
-export function courseCorrection(s, steps, windows) {
+export function courseCorrection(s, steps, windows, margin = 0.1) {   // 0194: the operator's margin (goal_settings)
   if (!s.goal || s.state === 'reached' || s.days_elapsed < 5 || !(Number(s.days_left) > 0)) return null;
   const target = Number(s.goal.target), projection = Number(s.projection), days = Number(s.days_left);
   const share = days / 30;                                     // what a monthly tool can still bring in the days left
@@ -39,9 +39,9 @@ export function courseCorrection(s, steps, windows) {
     return { kind: 'behind', gap: Math.round(gap), ...c, lower: lower != null && lower < target ? lower : null };
   }
   // 0190: on track but with less than the 10% margin the app keeps: the same tools, to win the margin back early
-  if (projection < target * 1.1) {
-    const gap = target * 1.1 - projection;
-    return { kind: 'thin', gap: Math.round(gap), ...cover(gap), lower: null };
+  if (projection < target * (1 + margin)) {
+    const gap = target * (1 + margin) - projection;
+    return { kind: 'thin', gap: Math.round(gap), ...cover(gap), lower: null, margin };
   }
   if (projection > target * 1.2) {
     const raise = Math.round(projection / 100000) * 100000;
@@ -56,7 +56,7 @@ export function courseLine(c) {
   if (!c) return null;
   if (c.kind === 'ahead') return `با همین روند تا پایان دوره حدود ${toman(c.projection)} سود می‌ماند؛ بیشتر از هدف. هدف را بالاتر ببرید؟`;
   if (c.kind === 'thin') {
-    return `با همین روند به هدف می‌رسید، ولی حاشیه اطمینان کمتر از ۱۰٪ است (حدود ${toman(c.gap)} کم). `
+    return `با همین روند به هدف می‌رسید، ولی حاشیه اطمینان کمتر از ${fa((c.margin ?? 0.1) * 100)}٪ است (حدود ${toman(c.gap)} کم). `
       + (c.rest > 0 ? `کارهای زیر حدود ${toman(c.covered)} از آن را برمی‌گردانند.` : 'کارهای زیر حاشیه را برمی‌گردانند؛ همین حالا، نه وقتی هدف در خطر است.');
   }
   if (c.rest > 0 && c.lower) {

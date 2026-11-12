@@ -25,7 +25,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus, setSupportData } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalGuarantee, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
+import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalGuarantee, operatorSetGoalSettings, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -1239,6 +1239,21 @@ async function operatorGoalGuaranteeAction_(formData: FormData) {
   redirect('/admin?gg=saved');
 }
 
+/** 0194: the goal assurance thresholds (the database checks the ranges). */
+async function operatorGoalSettingsAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const p: Record<string, number> = {};
+  for (const k of ['margin_pct', 'coverage', 'fail_pct', 'start_day', 'urgent_days', 'decision_days']) {
+    const v = money(formData.get(k));
+    if (v === null || !Number.isFinite(v)) throw new Error('همه عددها را وارد کنید.');
+    p[k] = v;
+  }
+  await withTenant(claims, (db) => operatorSetGoalSettings(db, p));
+  revalidatePath('/admin');
+  redirect('/admin?goalset=saved');
+}
+
 async function operatorWaiveFeeAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1366,6 +1381,7 @@ export async function operatorLinesAction(formData: FormData) { return guarded((
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function operatorGoalGuaranteeAction(formData: FormData) { return guarded(() => operatorGoalGuaranteeAction_(formData)); }
+export async function operatorGoalSettingsAction(formData: FormData) { return guarded(() => operatorGoalSettingsAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }
 export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }
 export async function newArrivalsAction(formData: FormData) { return guarded(() => newArrivalsAction_(formData)); }

@@ -36,7 +36,7 @@ const money = (v) => toman(Math.round(Number(v) || 0));   // the app's one toman
 export function recoveryLine(r) {
   if (!r) return null;
   const tools = (r.tools ?? []).map((t) => `${(TOOLS[t.key]?.label ?? t.key).replace(/^\S+\s/, '')} (روزی حدود ${money(t.per_day)})`);
-  return `سهمیه جبران امروز: برای هدف با حاشیه ۱۰٪ روزی ${money(r.needed_per_day)} سود لازم است (تا حالا روزی ${money(r.avg_per_day)}؛ ${FA(r.pct)}٪ برنامه).`
+  return `سهمیه جبران امروز: برای هدف با حاشیه ${FA(r.margin_pct ?? 10)}٪ روزی ${money(r.needed_per_day)} سود لازم است (تا حالا روزی ${money(r.avg_per_day)}؛ ${FA(r.pct)}٪ برنامه).`
     + (tools.length ? ` کارهای پرسودتر: ${tools.join('، ')}.` : '');
 }
 

@@ -113,3 +113,29 @@ test('0190: the guarantee — a missed committed goal gives a month when the own
     await expectSqlError(db, 'SELECT public.operator_set_goal_guarantee(2)', [], '42501');
   });
 });
+
+test('0194: the operator\'s thresholds drive every computation; the same defaults; ranges checked; operator only', async () => {
+  const d = (await q1('SELECT to_jsonb(s) - \'id\' - \'updated_at\' AS s FROM public.goal_settings s')).s;
+  assert.deepEqual(d, { margin_pct: 10, coverage: 1.5, fail_pct: 10, start_day: 7, urgent_days: 2, decision_days: 3 });
+  await asClaims(db, ownerOf(A), async () => {
+    const before = await proposal(3);
+    assert.deepEqual([before.margin_pct, Number(before.coverage_rule), before.commit_fail_pct], [10, 1.5, 10]);
+    await expectSqlError(db, `SELECT public.operator_set_goal_settings('{"margin_pct": 20}')`, [], '42501');
+    await asSuper(() => db.query('INSERT INTO public.platform_operators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [ownerOf(A).sub]));
+    await expectSqlError(db, `SELECT public.operator_set_goal_settings('{"margin_pct": 80}')`, [], '22023');
+    await db.query(`SELECT public.operator_set_goal_settings('{"margin_pct": 20, "fail_pct": 25, "start_day": 5, "urgent_days": 1}')`);
+    const after = await proposal(3);
+    assert.deepEqual([after.margin_pct, after.commit_fail_pct], [20, 25]);
+    assert.ok(Number(after.committed) >= Number(before.committed), 'allowing more misses never lowers the committed goal');
+    // the supporter's task: the line and the urgency follow
+    const start = addDays(SEED_ANCHOR, -6), end = addDays(SEED_ANCHOR, 23);
+    await asSuper(() => db.query(`INSERT INTO public.profit_goals (seller_id, horizon_months, month_start, month_end, target_profit, baseline, proposed, proposal)
+      VALUES ($1, 1, $2, $3, 1e11, 1, 1, '{}')`, [A, start, end]));
+    const t = (await q1('SELECT public.support_tasks($1::date) AS r', [SEED_ANCHOR])).r.tasks.find((x) => x.key === 'goal_behind');
+    assert.ok(t, 'from day 5 now');
+    assert.match(t.why, /20٪ حاشیه/);
+    assert.match(t.title, /فوری: 1 روز/);
+    assert.equal(Number((await q1('SELECT public.goal_recovery_brief($1::date) AS r', [SEED_ANCHOR])).r.margin_pct), 20);
+    assert.equal(Number((await asSuper(() => q1("SELECT count(*) AS n FROM public.operator_audit WHERE action = 'goal_settings.set'"))).n), 1);
+  });
+});

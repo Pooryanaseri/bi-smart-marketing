@@ -1006,3 +1006,15 @@ input[type='checkbox'], input[type='radio'] { inline-size: 20px; block-size: 20p
 /* 0177: the dependable, likely and ambitious goals, each with its evidence */
 .goal-options { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .goal-options li { display: grid; gap: 2px; }
+
+/* touch targets: links in lists and running text get at least ~32px of height on the phone (WCAG 2.5.8) */
+.goal-steps li a, .goal-lever > a, .tap-link { display: inline-block; padding-block: 6px; }
+.goal-more > summary { list-style: none; cursor: pointer; inline-size: fit-content; }
+.goal-more > summary::-webkit-details-marker { display: none; }
+/* the same in the main content everywhere: folded headings, links in lists and the muted «more» links */
+main details > summary:not(.card-body):not(.btn) { padding-block: 5px; }
+main li > a:not(.btn), main a.muted:not(.btn) { display: inline-block; padding-block: 6px; }
+main details > summary { min-block-size: 32px; }
+main input[type="checkbox"], main input[type="radio"] { inline-size: 24px; block-size: 24px; }
+main td a:not(.btn), main p > a:not(.btn) { display: inline-block; padding-block: 4px; }
+main span > a:not(.btn) { display: inline-block; padding-block: 3px; }

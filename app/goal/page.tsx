@@ -100,7 +100,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 4 }}>
             {facts.horizons.map((x) => (
               <li key={x.months}>
-                <FilterLink href={`/goal?h=${x.months}`}>{HORIZON_FA[x.months]}</FilterLink>{' '}
+                <FilterLink href={`/goal?h=${x.months}`} className="tap-link">{HORIZON_FA[x.months]}</FilterLink>{' '}
                 <span className={`badge ${LEVEL[x.level][0]}`}>{LEVEL[x.level][1]}</span>{' '}
                 <span className="muted">{x.evidence}.</span>
               </li>
@@ -188,7 +188,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
           </ul>
         </div></article>
-        <p className="muted" style={{ margin: 0 }} id="steps-h">همه ابزارهای اپ که می‌توانند سود اضافه کنند، به ترتیب سودی که هر دقیقه وقت شما می‌آورد، با قدم امروز و مبنای عددشان (کارهای آماده امروز با یک لمس: <Link href="/#plan-h">برنامه امروز</Link>). دقیقه‌ها برآورد اپ است.</p>
+        <p className="muted" style={{ margin: 0 }} id="steps-h">همه ابزارهای اپ که می‌توانند سود اضافه کنند، به ترتیب سودی که هر دقیقه وقت شما می‌آورد، با قدم امروز و مبنای عددشان (کارهای آماده امروز با یک لمس: <Link href="/#plan-h" className="tap-link">برنامه امروز</Link>). دقیقه‌ها برآورد اپ است.</p>
         {owner && (
           <form action={ownerMinutesAction} className="inline-form">
             <label htmlFor="mins">روزی چند دقیقه برای این کارها دارید؟</label>
@@ -198,10 +198,13 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             {sp.minutes === 'saved' && <span className="badge success" role="status">ذخیره شد</span>}
           </form>
         )}
-        {[...p.levers].sort((a, b) => {
-          const sa = stepOf.get(a.key), sb = stepOf.get(b.key);
-          return (sb?.perMinute ?? -1) - (sa?.perMinute ?? -1) || (Number(b.monthly) + Number(b.once ?? 0)) - (Number(a.monthly) + Number(a.once ?? 0));
-        }).map((l) => {
+        {(() => {
+          // the five tools with the most profit a minute first; the rest folded (a short page on the phone)
+          const sorted = [...p.levers].sort((a, b) => {
+            const sa = stepOf.get(a.key), sb = stepOf.get(b.key);
+            return (sb?.perMinute ?? -1) - (sa?.perMinute ?? -1) || (Number(b.monthly) + Number(b.once ?? 0)) - (Number(a.monthly) + Number(a.once ?? 0));
+          });
+          const card = (l: (typeof sorted)[number]) => {
           const step = stepOf.get(l.key);
           return (
             <article key={l.key} className="card"><div className="card-body goal-lever">
@@ -216,7 +219,19 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
               <span className="muted">مبنا: {basisText(l.basis)}. {countedText(l)}</span>
             </div></article>
           );
-        })}
+          };
+          return (
+            <>
+              {sorted.slice(0, 5).map(card)}
+              {sorted.length > 5 && (
+                <details className="goal-more">
+                  <summary className="btn">ابزارهای دیگر ({faInt(sorted.length - 5)})</summary>
+                  <div style={{ display: 'grid', gap: 12, marginBlockStart: 12 }}>{sorted.slice(5).map(card)}</div>
+                </details>
+              )}
+            </>
+          );
+        })()}
         {dead && (
           <article className="card"><div className="card-body goal-lever">
             <Link href={dead.href}><strong>{dead.title}</strong></Link>

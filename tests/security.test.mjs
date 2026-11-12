@@ -45,9 +45,19 @@ test('C-01: outbox and job functions are not callable by end users', async () =>
 });
 
 test('C-01: a worker for seller B cannot report on seller A\'s outbox message', async () => {
-  const { id } = await q1("SELECT id FROM public.campaign_logs WHERE seller_id = $1 LIMIT 1", [A]);
-  await asClaims(db, tenant(B), () =>
-    expectSqlError(db, "SELECT public.report_send_result($1, true, 'kavenegar', '900000001')", [id], 'P0002'), 'app_worker');
+  // its own message of A (rolled back): the test does not depend on what the database already holds
+  await asClaims(db, owner(A), async () => {
+    const campaign = await newCampaign();
+    await asRole(db, 'app_worker', async () => {
+      await db.query("SELECT app.submit_campaign_at($1, '2026-10-01')", [campaign]);
+      await db.query("SELECT app.dispatch_campaign_at($1, '2026-10-01T07:00:00Z')", [campaign]);
+    });
+    const { id } = await q1('SELECT id FROM public.campaign_logs WHERE campaign_id = $1 LIMIT 1', [campaign]);
+    assert.ok(id, 'A has a message in the outbox');
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(tenant(B))]);
+    await asRole(db, 'app_worker', () =>
+      expectSqlError(db, "SELECT public.report_send_result($1, true, 'kavenegar', '900000001')", [id], 'P0002'));
+  });
 });
 
 test('C-01: a lease that expires on the last attempt is dead-lettered, not re-sent', async () => {

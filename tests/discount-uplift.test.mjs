@@ -73,12 +73,28 @@ test('a real measured effect is used at its lower 95% bound; the typed value can
   await asClaims(db, tenant(A), async () => {
     await pastDiscount('positive', [200, 120], [200, 40]);
     // Δ = 0.60 − 0.20 = 0.40; SE = √(.6·.4/200 + .2·.8/200) = 0.04472; lower = 0.40 − 1.96·SE = 0.3123
-    const high = est(await submit(await discountCampaign(90))).uplift;
+    // the evidence itself, not through a campaign's audience (who lands in the treatment group varies: 0192)
+    const evidence = async (asserted) => (await asRole(db, 'none', () => q1(
+      'SELECT app.discount_uplift_evidence($1, gen_random_uuid(), $2, 10) AS r', [A, asserted]))).r;
+    const high = await evidence(90);
+    assert.equal(high.source, 'measured');
     assert.equal(Number(high.measured_uplift_pp), 40);
     assert.equal(Number(high.lower95_uplift_pp), 31.23);
     assert.equal(Number(high.used_uplift_pp), 31.23, 'an optimistic claim cannot exceed the evidence');
-    const low = est(await submit(await discountCampaign(5))).uplift;
-    assert.equal(Number(low.used_uplift_pp), 5);
+    assert.equal(Number((await evidence(5)).used_uplift_pp), 5);
+    // and a campaign that gets a treatment group uses it
+    const r = await submit(await discountCampaign(90));
+    if (r.reason !== 'no_treated_customers') assert.equal(Number(est(r).uplift.used_uplift_pp), 31.23);
+  });
+});
+
+test('0192: a discount with nobody in the treatment group is refused, saying why — never accepted without an estimate', async () => {
+  await asClaims(db, tenant(A), async () => {
+    const id = await discountCampaign(10);
+    await db.query(`UPDATE public.campaigns SET audience = '{"segments":["No Such Segment"]}' WHERE id = $1`, [id]);
+    const r = await submit(id);
+    assert.deepEqual([r.accepted, r.reason, r.treated], [false, 'no_treated_customers', 0]);
+    assert.equal((await q1('SELECT decision_note, status FROM public.campaigns WHERE id = $1', [id])).decision_note, 'no_treated_customers');
   });
 });
 

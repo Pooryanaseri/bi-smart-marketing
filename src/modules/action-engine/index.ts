@@ -227,6 +227,7 @@ export const REASON_LABEL: Record<string, string> = {
   deadline_without_calendar_event: 'متن پیام مهلت یا فوریت دارد اما به رویداد واقعی آینده در تقویم وصل نیست.',
   fake_social_proof_or_timer: 'متن پیام آمار ساختگی یا شمارش معکوس دارد.',
   discount_above_max: 'درصد تخفیف از سقف مجاز فروشگاه بیشتر است.',
+  no_treated_customers: 'هیچ مشتری‌ای در گروه دریافت‌کننده نماند (همه در گروه کنترل یا بیرون به‌خاطر رضایت یا سقف پیام)؛ سود تخفیف قابل سنجش نیست.',
 };
 
 export const TRIGGER_LABEL: Record<string, string> = {

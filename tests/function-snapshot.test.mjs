@@ -17,10 +17,12 @@ test('the snapshot is in step with the migrations (after a migration: npm run fn
   assert.deepEqual(snapshotDiff(), []);
 });
 
+// an extension's own functions (pg_stat_statements, installed by the host or an operator) are not the migrations' to define
 test('the parsed functions are exactly the database\'s, signature by signature', async () => {
   const fns = currentFunctions();
   const rows = (await db.query(`SELECT n.nspname || '.' || p.proname AS name, pg_get_function_identity_arguments(p.oid) AS args
-    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('public', 'app') AND p.prokind = 'f'`)).rows;
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('public', 'app') AND p.prokind = 'f'
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')`)).rows;
   const inDb = new Set(rows.map((r) => `${r.name}(${argTypes(r.args).join(',')})`));
   assert.deepEqual([...fns.keys()].filter((k) => !inDb.has(k)), [], 'in the migrations, not in the database');
   assert.deepEqual([...inDb].filter((k) => !fns.has(k)), [], 'in the database, not in the migrations');

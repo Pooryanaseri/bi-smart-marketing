@@ -178,7 +178,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // 0194: the goal thresholds, one global row: each reader returns a number of the operator's settings and nothing of a
     // store; changing them is behind app.is_operator, audited
     'app.gs_margin_pct()', 'app.gs_coverage()', 'app.gs_fail_share()', 'app.gs_start_day()', 'app.gs_urgent_days()', 'app.gs_decision_days()',
-    'operator_set_goal_settings(jsonb)'];
+    'operator_set_goal_settings(jsonb)',
+    // 0195: the server's own error log (no store's data): written only by app_public_actions with masked text, read
+    // by the health-check worker and the operator (behind app.is_operator); the table has no app-role access at all
+    'record_app_error(text,text,text,text,text)', 'app_errors_recent(integer)', 'operator_app_errors(integer)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

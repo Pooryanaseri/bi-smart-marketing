@@ -15,6 +15,7 @@ import { isMain } from '../lib/is-main.mjs';
 import { providerFromEnv } from '../lib/sms-providers.mjs';
 import { CHECKS } from '../../src/modules/status/status.mjs';
 import { baleEnabled, baleProvider } from '../../src/lib/bale.mjs';
+import { errorsAlertLine } from '../../src/lib/app-errors.mjs';
 
 const JOB_SUB = '00000000-0000-0000-0000-00000000a0c8';
 
@@ -95,6 +96,7 @@ async function main() {
   if (owners && !process.env.APP_BASE_URL) console.error('owner alerts: APP_BASE_URL is required (the link in the SMS); none sent');
   const provider = owners && process.env.APP_BASE_URL ? providerFromEnv(process.env, { purpose: 'service' }) : null;
   const bale = provider && baleEnabled() ? baleProvider({ token: process.env.BALE_BOT_TOKEN }) : null;
+  let errLine = null;
   try {
     if (process.env.MESSAGING_ENABLED === 'true' || owners) {
       const credit = await recordSmsCredit(client, providerFromEnv(process.env)).catch((e) => ({ ok: false, error: e.message }));
@@ -121,10 +123,18 @@ async function main() {
         console.error(`✗ ${s.name}: health check failed: ${e.message}`);
       }
     });
+    // 0195: the server's own errors of the last hour (no store's data), for the same ops alert
+    await client.query('BEGIN');
+    try {
+      await client.query('SET LOCAL ROLE app_worker');
+      errLine = errorsAlertLine((await client.query('SELECT public.app_errors_recent(60) AS r')).rows[0].r);
+      await client.query('COMMIT');
+      if (errLine) console.log(`! ${errLine}`);
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); console.error(`✗ server errors not read: ${e.message}`); }
   } finally {
     await client.end();
   }
-  const text = alertText(results);
+  const text = [alertText(results), errLine].filter(Boolean).join('\n');
   if (text && process.env.OPS_ALERT_WEBHOOK_URL) {
     await postWebhook(process.env.OPS_ALERT_WEBHOOK_URL, text).catch((e) => console.error(`✗ webhook: ${e.message}`));
   }

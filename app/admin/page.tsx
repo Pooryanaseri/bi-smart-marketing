@@ -5,7 +5,7 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { FEE_STATUS_FA, MONTHS, SUPPORT_FA } from '@/lib/billing.mjs';
 import { INDUSTRIES } from '@/lib/business-profile.mjs';
-import { amOperator, operatorGoalKpi, operatorState, STATE_FA } from '@/modules/billing';
+import { amOperator, operatorAppErrors, operatorGoalKpi, operatorState, STATE_FA } from '@/modules/billing';
 import { operatorCouponAction, operatorDurationAction, operatorGoalGuaranteeAction, operatorGoalSettingsAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -17,9 +17,9 @@ const PAY_FA: Record<string, string> = { pending: 'نیمه‌کاره', paid: '
 export default async function AdminPage() {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  const r = await withTenant(claims, async (db) => ((await amOperator(db)) ? { s: await operatorState(db), kpi: await operatorGoalKpi(db) } : null));
+  const r = await withTenant(claims, async (db) => ((await amOperator(db)) ? { s: await operatorState(db), kpi: await operatorGoalKpi(db), errors: await operatorAppErrors(db, 24) } : null));
   if (!r) notFound();
-  const { s, kpi } = r;
+  const { s, kpi, errors } = r;
   const priced = s.plans.filter((p) => p.monthly_toman);
 
   return (
@@ -33,6 +33,27 @@ export default async function AdminPage() {
         <div className="card"><div className="card-body inline-form">
           {Object.entries(s.stores).map(([k, n]) => <span key={k} className="badge neutral">{STATE_FA[k as keyof typeof STATE_FA] ?? k}: {faInt(n)}</span>)}
         </div></div>
+      </section>
+
+      {/* 0195: the server's own errors, grouped; the health check alerts on new ones */}
+      <section className="section" aria-labelledby="err-h">
+        <div className="section-head"><h2 id="err-h">خطاهای سرور (۲۴ ساعت)</h2>
+          <span className={`badge ${errors.length ? 'warning' : 'success'}`}>{errors.length ? `${faInt(errors.reduce((t, e) => t + Number(e.count), 0))} خطا در ${faInt(errors.length)} نوع` : 'بدون خطا'}</span>
+        </div>
+        {errors.length > 0 && (
+          <div className="card"><div className="table-wrap"><table className="table-stack">
+            <thead><tr><th scope="col">مسیر</th><th scope="col">خطا</th><th scope="col">تعداد</th><th scope="col">آخرین بار</th></tr></thead>
+            <tbody>{errors.map((e) => (
+              <tr key={e.fingerprint}>
+                <td dir="ltr" style={{ textAlign: 'start' }}>{e.route} <span className="muted">({e.kind})</span></td>
+                <td dir="ltr" style={{ textAlign: 'start' }}>{e.message}{e.digest && <div className="muted">digest {e.digest}</div>}</td>
+                <td>{faInt(e.count)}</td>
+                <td>{faDate(e.last_seen)}</td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        )}
+        <p className="muted">فقط مسیر صفحه و خط اول خطا، با عددها، ایمیل و شماره‌ها پوشانده؛ هیچ داده مشتری یا فروشگاهی. بررسی سلامت هر بار خطاهای یک ساعت اخیر را هم خبر می‌دهد.</p>
       </section>
 
       {/* 0190: the app's own record on committed goals, the guarantee, and stores behind with nothing done */}

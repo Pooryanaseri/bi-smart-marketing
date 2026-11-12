@@ -151,3 +151,9 @@ export async function operatorSetGoalGuarantee(db: PoolClient, months: number) {
 export async function operatorSetGoalSettings(db: PoolClient, p: Partial<GoalSettings>) {
   await db.query('SELECT public.operator_set_goal_settings($1::jsonb)', [JSON.stringify(p)]);
 }
+
+/** 0195: the server's errors of the last hours, grouped (operator only). */
+export interface AppError { fingerprint: string; kind: string; route: string; message: string; digest: string | null; count: number; first_seen: string; last_seen: string }
+export async function operatorAppErrors(db: PoolClient, hours = 24): Promise<AppError[]> {
+  return (await db.query('SELECT public.operator_app_errors($1) AS e', [hours])).rows[0].e;
+}

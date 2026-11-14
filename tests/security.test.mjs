@@ -186,7 +186,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'app.gs_gap_days()', 'app.gs_cash_over_share()', 'app.gs_new_store_down()',
     // 0197: a success card's public page, by its code only (app_public_actions; the snapshot of percentages the owner chose
     // to share, nothing else of the store)
-    'success_card_page(text)'];
+    'success_card_page(text)',
+    // 0198: the operator makes and lists stores across tenants, behind app.is_operator, audited in operator_audit
+    'operator_create_store(jsonb)', 'operator_stores(text)', 'operator_set_support(uuid,text)', 'operator_extend_trial(uuid,integer)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     if (systemPaths.includes(r.fn)) continue;

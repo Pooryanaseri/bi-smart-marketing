@@ -17,6 +17,7 @@ import { addCompetitorSite, disableCrawler, getConnectors, recordPrice, setConne
 import { analyticsAsOf } from '@/lib/as-of';
 import { productIdBySku as pricingProductBySku, setReplacementCost } from '@/modules/pricing';
 import { parseProfileForm } from '@/lib/business-profile.mjs';
+import { starterProfile } from '@/lib/industry-kits.mjs';
 import { applyBusinessProfile, createShopIntegration, clearSmsUndeliverable, decideCalibration, setBalePreferred, setBirthdayEnabled, setClickUrl, setFeedbackSettings, setInflationAdjust, setCostSettings, setDeliverySettings, setMonthlyBudget, setOwnerNotify, setSaleReminder, setShopIntegration } from '@/modules/settings';
 import { addOccasions, shiftEvent } from '@/modules/calendar';
 import { deleteSpend, isChannel, jalaliMonthRange, saveSpend, setCustomerChannel } from '@/modules/acquisition';
@@ -25,7 +26,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus, setSupportData } from '@/modules/team';
-import { operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalGuarantee, operatorSetGoalSettings, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
+import { operatorCreateStore, operatorExtendTrial, operatorSetSupport, operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalGuarantee, operatorSetGoalSettings, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -1245,6 +1246,43 @@ async function operatorLinesAction_(formData: FormData) {
 }
 
 /** 0190: the months a missed committed goal gives (0 = off). */
+/** 0198: the operator makes a store (the database checks everything; the same form twice makes one store). */
+async function operatorCreateStoreAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const t = (k: string) => String(formData.get(k) ?? '').trim();
+  const industry = t('industry');
+  if (!starterProfile(industry)) throw new Error('صنف فروشگاه را انتخاب کنید.');
+  const billing = t('billing') === 'managed' ? 'managed' as const : 'trial' as const;
+  const days = money(formData.get('trial_days'));
+  const key = t('idempotency_key');
+  const r = await withTenant(claims, (db) => operatorCreateStore(db, {
+    idempotency_key: key, name: t('name'), industry, city: t('city') || undefined, owner_phone: t('owner_phone') || undefined,
+    owner_email: t('owner_email').toLowerCase() || undefined, billing, trial_days: billing === 'trial' && days !== null ? days : undefined,
+    support_phone: t('support_phone') || undefined,
+  }));
+  revalidatePath('/admin');
+  redirect(`/admin?store=${r.created ? 'made' : 'same'}&q=${encodeURIComponent(t('name'))}#stores-h`);
+}
+
+async function operatorStoreAction_(formData: FormData) {
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
+  const id = String(formData.get('seller') ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('فروشگاه نامعتبر است.');
+  const what = String(formData.get('what') ?? '');
+  if (what === 'support') {
+    const phone = String(formData.get('support_phone') ?? '').trim();
+    await withTenant(claims, (db) => operatorSetSupport(db, id, phone || null));
+  } else if (what === 'trial') {
+    const days = money(formData.get('days'));
+    if (days === null || !Number.isInteger(days)) throw new Error('تعداد روز را وارد کنید.');
+    await withTenant(claims, (db) => operatorExtendTrial(db, id, days));
+  } else throw new Error('کار نامعتبر است.');
+  revalidatePath('/admin');
+  redirect(`/admin?store=saved&q=${encodeURIComponent(String(formData.get('q') ?? ''))}#stores-h`);
+}
+
 async function operatorGoalGuaranteeAction_(formData: FormData) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
@@ -1398,6 +1436,8 @@ export async function operatorDurationAction(formData: FormData) { return guarde
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function operatorGoalGuaranteeAction(formData: FormData) { return guarded(() => operatorGoalGuaranteeAction_(formData)); }
 export async function successCardAction(formData: FormData) { return guarded(() => successCardAction_(formData)); }
+export async function operatorCreateStoreAction(formData: FormData) { return guarded(() => operatorCreateStoreAction_(formData)); }
+export async function operatorStoreAction(formData: FormData) { return guarded(() => operatorStoreAction_(formData)); }
 export async function operatorGoalSettingsAction(formData: FormData) { return guarded(() => operatorGoalSettingsAction_(formData)); }
 export async function invoiceHeaderAction(formData: FormData) { return guarded(() => invoiceHeaderAction_(formData)); }
 export async function productSaveAction(formData: FormData) { return guarded(() => productSaveAction_(formData)); }

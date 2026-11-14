@@ -95,6 +95,19 @@ async function verifyCodeAction_(formData: FormData) {
       }
     }
     jar.delete(INDUSTRY_COOKIE);
+    // 0198: a store the operator made carries its industry; its starting profile is applied at the owner's first
+    // login (no profile yet), as a signup's is; never blocks the login
+    if (!s.newStore) {
+      const claims = await verifySessionToken(s.accessToken);
+      if (claims?.seller_role === 'owner') {
+        await withTenant(claims, async (db) => {
+          const k = (await db.query(`SELECT s.industry FROM public.sellers s WHERE s.id = app.current_seller_id()
+            AND NOT EXISTS (SELECT 1 FROM public.business_profiles b WHERE b.seller_id = s.id)`)).rows[0]?.industry;
+          const p = k ? starterProfile(k) : null;
+          if (p) await applyBusinessProfile(db, p, true);
+        }).catch((e) => console.error(`business profile not applied at first login: ${e?.message}`));
+      }
+    }
     // a store that came from another store's page or invitation (0138); never blocks the login
     const ref = jar.get('bi_ref')?.value;
     if (s.newStore && ref && /^[sgipmfw]:[0-9A-Za-z]{10}$/.test(ref)) {

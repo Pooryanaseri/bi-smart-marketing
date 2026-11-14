@@ -158,3 +158,24 @@ export interface AppError { fingerprint: string; kind: string; route: string; me
 export async function operatorAppErrors(db: PoolClient, hours = 24): Promise<AppError[]> {
   return (await db.query('SELECT public.operator_app_errors($1) AS e', [hours])).rows[0].e;
 }
+
+/** 0198: the stores, as the operator sees them; a store made from /admin; its supporter; its trial. */
+export interface OperatorStore {
+  id: string; name: string; industry: string | null; city: string | null; status: string; created_at: string; is_demo: boolean;
+  state: SubscriptionState['state']; ends_at: string | null; made_by_operator: 'trial' | 'managed' | null;
+  owners: { phone: string | null; email: string | null }[] | null; support: { phone: string | null; name: string | null; enters_data: boolean } | null;
+  members: number; invoices_30d: number; last_invoice: string | null;
+}
+export async function operatorStores(db: PoolClient, query: string | null): Promise<OperatorStore[]> {
+  return (await db.query('SELECT public.operator_stores($1) AS l', [query])).rows[0].l;
+}
+export interface NewStore { idempotency_key: string; name: string; industry: string; city?: string; owner_phone?: string; owner_email?: string; billing: 'trial' | 'managed'; trial_days?: number; support_phone?: string }
+export async function operatorCreateStore(db: PoolClient, p: NewStore): Promise<{ seller_id: string; created: boolean; owner_login?: string }> {
+  return (await db.query('SELECT public.operator_create_store($1::jsonb) AS r', [JSON.stringify(p)])).rows[0].r;
+}
+export async function operatorSetSupport(db: PoolClient, sellerId: string, phone: string | null) {
+  await db.query('SELECT public.operator_set_support($1, $2)', [sellerId, phone]);
+}
+export async function operatorExtendTrial(db: PoolClient, sellerId: string, days: number) {
+  await db.query('SELECT public.operator_extend_trial($1, $2)', [sellerId, days]);
+}

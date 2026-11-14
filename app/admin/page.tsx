@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -5,8 +6,10 @@ import { faDate, faInt } from '@/lib/format';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { FEE_STATUS_FA, MONTHS, SUPPORT_FA } from '@/lib/billing.mjs';
 import { INDUSTRIES } from '@/lib/business-profile.mjs';
-import { amOperator, operatorAppErrors, operatorGoalKpi, operatorState, STATE_FA } from '@/modules/billing';
-import { operatorCouponAction, operatorDurationAction, operatorGoalGuaranteeAction, operatorGoalSettingsAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
+import { amOperator, operatorAppErrors, operatorGoalKpi, operatorState, operatorStores, STATE_FA } from '@/modules/billing';
+import { industryOptions, kitOf } from '@/lib/industry-kits.mjs';
+import { authProvider } from '@/lib/local-auth.mjs';
+import { operatorCreateStoreAction, operatorStoreAction, operatorCouponAction, operatorDurationAction, operatorGoalGuaranteeAction, operatorGoalSettingsAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,12 +17,16 @@ const jalali = (iso: string) => { const j = isoToJalali(new Intl.DateTimeFormat(
 const PAY_FA: Record<string, string> = { pending: 'نیمه‌کاره', paid: 'پرداخت‌شده', failed: 'ناموفق' };
 
 /** The app's operator (0119): price, discounts by length, discount codes, and how the stores stand. Not a store page. */
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  const r = await withTenant(claims, async (db) => ((await amOperator(db)) ? { s: await operatorState(db), kpi: await operatorGoalKpi(db), errors: await operatorAppErrors(db, 24) } : null));
+  const sp = await searchParams;
+  const q = (sp.q ?? '').trim().slice(0, 80);
+  const r = await withTenant(claims, async (db) => ((await amOperator(db))
+    ? { s: await operatorState(db), kpi: await operatorGoalKpi(db), errors: await operatorAppErrors(db, 24), stores: await operatorStores(db, q || null) } : null));
   if (!r) notFound();
-  const { s, kpi, errors } = r;
+  const { s, kpi, errors, stores } = r;
+  const local = authProvider() === 'local';
   const priced = s.plans.filter((p) => p.monthly_toman);
 
   return (
@@ -33,6 +40,82 @@ export default async function AdminPage() {
         <div className="card"><div className="card-body inline-form">
           {Object.entries(s.stores).map(([k, n]) => <span key={k} className="badge neutral">{STATE_FA[k as keyof typeof STATE_FA] ?? k}: {faInt(n)}</span>)}
         </div></div>
+        {sp.store === 'made' && <p className="notice" role="status">فروشگاه ساخته شد. مالک با همان شماره یا ایمیل از صفحه ورود وارد می‌شود و کد ورود برایش فرستاده می‌شود.</p>}
+        {sp.store === 'same' && <p className="notice" role="status">این فرم قبلاً فرستاده شده بود؛ فروشگاه دوباره ساخته نشد.</p>}
+        {sp.store === 'saved' && <p className="notice" role="status">ذخیره شد.</p>}
+
+        {/* 0198: a new store from here (the local login: the owner signs in with this mobile or email) */}
+        <details className="card" style={{ marginBlockStart: 12 }} open={stores.length === 0 && !q}>
+          <summary className="card-body"><strong>ساختن فروشگاه تازه</strong></summary>
+          <div className="card-body" style={{ paddingBlockStart: 0 }}>
+            {!local ? <p className="notice">ساختن فروشگاه از اینجا فقط با ورود داخلی اپ (AUTH_PROVIDER=local) کار می‌کند.</p> : (
+              <form action={operatorCreateStoreAction} className="sell-form">
+                <input type="hidden" name="idempotency_key" value={randomUUID()} />
+                <label>نام فروشگاه<input name="name" required minLength={2} maxLength={80} /></label>
+                <label>صنف
+                  <select name="industry" required defaultValue="">
+                    <option value="" disabled>انتخاب کنید</option>
+                    {industryOptions().map((g) => <optgroup key={g.group} label={g.group}>{g.options.map((o) => <option key={o.value} value={o.value}>{o.icon} {o.label}</option>)}</optgroup>)}
+                  </select>
+                </label>
+                <label>شهر (اختیاری)<input name="city" maxLength={60} /></label>
+                <label>شماره همراه مالک<input name="owner_phone" inputMode="tel" dir="ltr" placeholder="09121234567" /></label>
+                <label>ایمیل مالک (اختیاری؛ اگر شماره نیست)<input name="owner_email" type="email" dir="ltr" /></label>
+                <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+                  <legend>اشتراک</legend>
+                  <label className="inline-form"><input type="radio" name="billing" value="trial" defaultChecked /> دوره رایگان، بعد مالک خودش اشتراک می‌خرد</label>
+                  <label className="inline-form"><input type="radio" name="billing" value="managed" /> مدیریت‌شده توسط شما (بدون اشتراک در اپ؛ قرارداد و پرداخت بیرون از اپ)</label>
+                </fieldset>
+                <label>روزهای دوره رایگان (۱ تا ۹۰؛ فقط برای «دوره رایگان»)<input name="trial_days" inputMode="numeric" dir="ltr" defaultValue="14" style={{ inlineSize: 90 }} /></label>
+                <label>شماره همراه پشتیبان (اختیاری؛ یک پشتیبان برای هر فروشگاه)<input name="support_phone" inputMode="tel" dir="ltr" /></label>
+                <button type="submit" className="btn btn-primary">ساختن فروشگاه</button>
+                <p className="muted" style={{ margin: 0 }}>
+                  اگر این شماره یا ایمیل قبلاً حساب دارد، همان حساب مالک فروشگاه تازه می‌شود. منو و مرزهای تحلیلِ صنف در اولین ورود مالک چیده می‌شود.
+                  اجازه ورود داده پشتیبان را مالک در «تیم» می‌دهد.
+                </p>
+              </form>
+            )}
+          </div>
+        </details>
+
+        <form method="get" className="inline-form" style={{ marginBlock: 12 }}>
+          <label htmlFor="q">جست‌وجو (نام فروشگاه، شماره یا ایمیل)</label>
+          <input id="q" name="q" defaultValue={q} style={{ inlineSize: 200 }} />
+          <button type="submit" className="btn">بگرد</button>
+        </form>
+        {stores.length === 0 ? <p className="muted">{q ? 'فروشگاهی پیدا نشد.' : 'هنوز فروشگاهی نیست.'}</p> : (
+          <div style={{ display: 'grid', gap: 8 }}>
+            {stores.map((st) => (
+              <details key={st.id} className="card">
+                <summary className="card-body">
+                  <strong>{st.name}</strong>{' '}
+                  <span className="badge neutral">{STATE_FA[st.state] ?? st.state}</span>{st.is_demo && <> <span className="badge neutral">نمونه</span></>}{' '}
+                  <span className="muted">{kitOf(st.industry ?? '')?.label ?? '—'}{st.city ? ` · ${st.city}` : ''} · {faInt(st.invoices_30d)} فاکتور در ۳۰ روز</span>
+                </summary>
+                <div className="card-body" style={{ display: 'grid', gap: 8, paddingBlockStart: 0 }}>
+                  <p className="muted" style={{ margin: 0 }}>
+                    ساخته‌شده {faDate(st.created_at)}{st.made_by_operator ? ' (از همین صفحه)' : ''}{st.ends_at ? ` · پایان ${st.state === 'trial' ? 'دوره رایگان' : 'اشتراک'} ${faDate(st.ends_at)}` : ''}
+                    {st.last_invoice ? ` · آخرین فاکتور ${faDate(st.last_invoice)}` : ' · هنوز فاکتوری ندارد'} · {faInt(st.members)} عضو
+                  </p>
+                  <p style={{ margin: 0 }}>مالک: <bdi dir="ltr">{(st.owners ?? []).map((o) => (o.phone ? `0${o.phone.slice(3)}` : o.email)).join('، ') || '—'}</bdi>
+                    {' · '}پشتیبان: {st.support ? <><bdi dir="ltr">{st.support.phone ? `0${st.support.phone.slice(3)}` : '—'}</bdi>{st.support.name ? ` (${st.support.name})` : ''}{st.support.enters_data ? ' · اجازه ورود داده دارد' : ''}</> : 'ندارد'}</p>
+                  <form action={operatorStoreAction} className="inline-form">
+                    <input type="hidden" name="seller" value={st.id} /><input type="hidden" name="what" value="support" /><input type="hidden" name="q" value={q} />
+                    <label>پشتیبان (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label>
+                    <button type="submit" className="btn">ذخیره پشتیبان</button>
+                  </form>
+                  {(st.state === 'trial' || st.state === 'grace' || st.state === 'expired') && (
+                    <form action={operatorStoreAction} className="inline-form">
+                      <input type="hidden" name="seller" value={st.id} /><input type="hidden" name="what" value="trial" /><input type="hidden" name="q" value={q} />
+                      <label>روزهای رایگان بیشتر (۱ تا ۹۰)<input name="days" inputMode="numeric" dir="ltr" defaultValue="7" style={{ inlineSize: 70 }} /></label>
+                      <button type="submit" className="btn">افزودن</button>
+                    </form>
+                  )}
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 0195: the server's own errors, grouped; the health check alerts on new ones */}

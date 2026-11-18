@@ -1,8 +1,8 @@
 // Customer Intelligence (RFM) — public contract of the module (GR-02).
 // Segment rules live in SQL (public.customer_rfm); every row carries evidence.
 import type { PoolClient } from 'pg';
-import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
-import { pgDateToIso } from '@/lib/as-of';
+import { sourceFrom, type AnalyticsSource } from '../../lib/analytics-source.ts';
+import { pgDateToIso } from '../../lib/as-of.ts';
 
 /** Five groups (0166). 'Others', 'Regular', 'Dormant' only in history (campaign assignments before 0166). */
 export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned' | 'Regular' | 'Dormant' | 'Others';
@@ -260,4 +260,24 @@ export interface GroupsPreview { as_of: string | null; saved: boolean; now: Part
 export async function customerGroups(db: PoolClient, b: GroupBounds, save: boolean): Promise<GroupsPreview> {
   return (await db.query('SELECT public.customer_groups($1, $2, $3, $4, $5, $6) AS r',
     [b.atRisk, b.churned, b.fHigh, b.newMax, b.topPct, save])).rows[0].r;
+}
+
+
+/**
+ * REST API page adapter. Keep the date-scoped SQL function as the source of truth:
+ * unlike the dashboard snapshot reader above, this endpoint must never silently
+ * substitute an older snapshot for the requested as_of date.
+ */
+export async function getCustomerRfmPage(
+  db: PoolClient, asOf: string, segment: string | null, limit: number, offset: number,
+) {
+  const { rows } = await db.query(
+    `SELECT customer_id, customer_code, recency_days, frequency, monetary, net_profit, aov,
+            r_score, f_score, m_score, segment, evidence
+       FROM public.customer_rfm_fast($1::date)
+      WHERE $2::text IS NULL OR segment = $2
+      ORDER BY customer_code LIMIT $3 OFFSET $4`,
+    [asOf, segment, limit, offset],
+  );
+  return rows;
 }

@@ -28,6 +28,19 @@ export interface BasketRule {
   };
 }
 
+/**
+ * REST compatibility adapter: retain the live SQL function, requested as_of date,
+ * active filter and score ordering used by the existing endpoint. Do not substitute
+ * market_basket_active_rules here: its nightly snapshot has different freshness semantics.
+ */
+export async function getMarketBasketApiRows(db: PoolClient, asOf: string, activeOnly = true) {
+  const { rows } = await db.query(
+    'SELECT * FROM public.market_basket_rules($1::date) WHERE NOT $2 OR is_active ORDER BY score DESC NULLS LAST',
+    [asOf, activeOnly]
+  );
+  return rows;
+}
+
 export async function getBasketRules(db: PoolClient, asOf: string, { activeOnly = true } = {}): Promise<BasketRule[]> {
   // active rules: the nightly stored copy while current (migration 0077), same rows as the live WHERE is_active
   const { rows } = await db.query(

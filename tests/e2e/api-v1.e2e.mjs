@@ -79,6 +79,11 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
     const r = await call('GET', `/analytics/${p}`, { tok: STAFF });
     assert.equal(r.status, 200, `${p}: ${JSON.stringify(r.json)}`);
   }
+  const profitability = (await call('GET', '/analytics/profitability?days=30', { tok: STAFF })).json.data;
+  assert.equal(profitability.as_of, '2026-10-01');
+  assert.ok(profitability.summary.current && profitability.summary.previous);
+  assert.equal(typeof profitability.summary.current.revenue, 'number');
+  assert.equal(typeof profitability.summary.current.net_profit, 'number');
   const k = (await call('GET', '/analytics/kpi?days=30')).json.data.kpi;
   assert.ok(k.profit.net_profit.available && k.profit.cac.available === false && k.profit.cac.reason);
   assert.equal((await call('GET', '/analytics/kpi?days=0')).status, 422);

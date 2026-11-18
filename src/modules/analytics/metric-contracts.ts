@@ -61,7 +61,7 @@ export const METRIC_CONTRACTS = [
     owner: 'customer-intelligence',
     source: 'public.customer_rfm',
     scope: 'محاسبه مشتری در تاریخ مبنا؛ مرزبندی گروه‌ها تابع تنظیمات تحلیل فروشگاه است.',
-    consumers: ['گروه‌بندی مشتریان', 'تحلیل وفاداری', 'تحلیل مشتریان در حال رفتن', 'بازاریابی', 'REST API تحلیل RFM'],
+    consumers: ['گروه‌بندی مشتریان', 'تحلیل وفاداری', 'تحلیل مشتریان در حال رفتن', 'بازاریابی', 'REST API تحلیل تازگی، دفعات و مبلغ خرید'],
     status: 'source-identified',
   },
   {

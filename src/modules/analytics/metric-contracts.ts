@@ -33,7 +33,7 @@ export const METRIC_CONTRACTS = [
     owner: 'profitability',
     source: 'public.sales_summary',
     scope: 'فروش فاکتورهای معتبر در بازه گزارش؛ جزئیات تخفیف، مرجوعی و ابطال تابع تعریف SQL است.',
-    consumers: ['داشبورد امروز', 'گزارش فروش', 'هدف سود', 'تحلیل مشتری'],
+    consumers: ['داشبورد امروز', 'گزارش فروش', 'هدف سود', 'تحلیل مشتری', 'REST API فروش و سود'],
     status: 'source-identified',
   },
   {
@@ -42,7 +42,7 @@ export const METRIC_CONTRACTS = [
     owner: 'profitability',
     source: 'public.sales_summary',
     scope: 'سود گزارش‌شده در تحلیل فروش؛ نباید بدون تطبیق با دفاتر حسابداری «سود حسابداری» نامیده شود.',
-    consumers: ['داشبورد امروز', 'گزارش فروش', 'هدف سود', 'پیشنهادها'],
+    consumers: ['داشبورد امروز', 'گزارش فروش', 'هدف سود', 'پیشنهادها', 'REST API فروش و سود'],
     status: 'reconciliation-required',
     reconciliationNote: 'باید با بهای تمام‌شده، هزینه‌های ثبت‌شده و سیاست شناسایی درآمد در حسابداری تطبیق داده شود.',
   },

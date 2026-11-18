@@ -77,7 +77,7 @@ export const METRIC_CONTRACTS = [
     id: 'basket.affinity',
     label: 'هم‌خریدی کالاها',
     owner: 'basket-analysis',
-    source: 'public.basket_pairs_summary',
+    source: 'public.market_basket_active_rules / public.market_basket_rules',
     scope: 'رابطه خرید هم‌زمان کالاها؛ آستانه‌ها و تعریف سبد باید در SQL مرجع بماند.',
     consumers: ['پیشنهاد بسته', 'تحلیل سبد خرید', 'پیشنهاد فروش مکمل'],
     status: 'source-identified',

@@ -9,7 +9,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { signHs256 } from '../../src/lib/session-tokens.mjs';
 import { seedUuid } from '../../scripts/seed.mjs';
 
-const PORT = 3210 + Math.floor(Math.random() * 500);
+const PORT = 20000 + Math.floor(Math.random() * 20000);
 const BASE = `http://127.0.0.1:${PORT}/api/v1`;
 const SECRET = randomBytes(32).toString('hex');
 const A = seedUuid('seller:negarin');

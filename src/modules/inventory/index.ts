@@ -140,3 +140,31 @@ export function explainInventory(r: InventoryRow, fmt: (n: number | null) => str
   }
   return lines;
 }
+
+
+/**
+ * Date-exact REST adapter. The dashboard reader may use the latest snapshot on
+ * or before asOf; API routes historically call inventory_intelligence(asOf)
+ * directly. Keep that exact-date behavior and each route's original projection,
+ * filtering and ordering here so the module migration does not change the API.
+ */
+export type InventoryApiView = 'all' | 'dead-stock' | 'restock-alerts' | 'velocity';
+
+const INVENTORY_API_QUERIES: Record<InventoryApiView, string> = {
+  all: 'SELECT * FROM public.inventory_intelligence($1::date) ORDER BY sku',
+  'dead-stock': `SELECT product_id, sku, product_name, on_hand, units_sold_window, window_days, velocity, days_of_cover, days_no_sale,
+                        dead_ratio, trend, is_dead_stock, needs_restock, is_low_velocity, primary_signal, evidence
+                   FROM public.inventory_intelligence($1::date) WHERE is_dead_stock ORDER BY sku`,
+  'restock-alerts': `SELECT product_id, sku, product_name, on_hand, units_sold_window, window_days, velocity, days_of_cover, days_no_sale,
+                            dead_ratio, trend, is_dead_stock, needs_restock, is_low_velocity, primary_signal, evidence
+                       FROM public.inventory_intelligence($1::date) WHERE needs_restock ORDER BY sku`,
+  velocity: `SELECT product_id, sku, product_name, on_hand, units_sold_window, window_days, velocity, days_of_cover, days_no_sale,
+                    dead_ratio, trend, is_dead_stock, needs_restock, is_low_velocity, primary_signal, evidence
+               FROM public.inventory_intelligence($1::date) WHERE true ORDER BY velocity DESC NULLS LAST, sku`,
+};
+
+/** Execute the unchanged SQL source with the exact date and route-specific API shape. */
+export async function getInventoryApiRows(db: PoolClient, asOf: string, view: InventoryApiView) {
+  const { rows } = await db.query(INVENTORY_API_QUERIES[view], [asOf]);
+  return rows;
+}

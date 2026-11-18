@@ -61,7 +61,7 @@ export const METRIC_CONTRACTS = [
     owner: 'customer-intelligence',
     source: 'public.customer_rfm',
     scope: 'محاسبه مشتری در تاریخ مبنا؛ مرزبندی گروه‌ها تابع تنظیمات تحلیل فروشگاه است.',
-    consumers: ['گروه‌بندی مشتریان', 'تحلیل وفاداری', 'تحلیل مشتریان در حال رفتن', 'بازاریابی'],
+    consumers: ['گروه‌بندی مشتریان', 'تحلیل وفاداری', 'تحلیل مشتریان در حال رفتن', 'بازاریابی', 'REST API تحلیل RFM'],
     status: 'source-identified',
   },
   {
@@ -70,7 +70,7 @@ export const METRIC_CONTRACTS = [
     owner: 'inventory',
     source: 'public.inventory_intelligence',
     scope: 'واحد فروش‌رفته در پنجره زمانی تعریف‌شده در تابع؛ فاکتورهای نامعتبر نباید وارد شوند.',
-    consumers: ['موجودی', 'پیش‌بینی تقاضا', 'برنامه خرید', 'کالای راکد'],
+    consumers: ['موجودی', 'پیش‌بینی تقاضا', 'برنامه خرید', 'کالای راکد', 'REST API موجودی، راکد، هشدار تأمین و سرعت فروش'],
     status: 'source-identified',
   },
   {

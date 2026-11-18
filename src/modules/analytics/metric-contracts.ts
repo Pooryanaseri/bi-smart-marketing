@@ -57,7 +57,7 @@ export const METRIC_CONTRACTS = [
   },
   {
     id: 'customer.rfm',
-    label: 'عددهای مهم تازگی، خرید دوباره و مبلغ خرید مشتری',
+    label: 'تازگی، دفعات و مبلغ خرید مشتری',
     owner: 'customer-intelligence',
     source: 'public.customer_rfm',
     scope: 'محاسبه مشتری در تاریخ مبنا؛ مرزبندی گروه‌ها تابع تنظیمات تحلیل فروشگاه است.',

@@ -2,7 +2,7 @@
 // The rules themselves live in SQL (public.inventory_intelligence); this module
 // only reads them through a tenant-scoped connection and adds presentation.
 import type { PoolClient } from 'pg';
-import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
+import { sourceFrom, type AnalyticsSource } from '../../lib/analytics-source.ts';
 
 export type InventorySignal = 'restock' | 'dead_stock' | 'low_velocity' | 'healthy';
 export type Trend = 'up' | 'flat' | 'down';

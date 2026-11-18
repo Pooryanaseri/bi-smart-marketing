@@ -1,8 +1,8 @@
 // Customer Intelligence (RFM) — public contract of the module (GR-02).
 // Segment rules live in SQL (public.customer_rfm); every row carries evidence.
 import type { PoolClient } from 'pg';
-import { sourceFrom, type AnalyticsSource } from '@/lib/analytics-source';
-import { pgDateToIso } from '@/lib/as-of';
+import { sourceFrom, type AnalyticsSource } from '../../lib/analytics-source.ts';
+import { pgDateToIso } from '../../lib/as-of.ts';
 
 /** Five groups (0166). 'Others', 'Regular', 'Dormant' only in history (campaign assignments before 0166). */
 export type Segment = 'VIP' | 'Opportunity' | 'New' | 'At Risk' | 'Churned' | 'Regular' | 'Dormant' | 'Others';

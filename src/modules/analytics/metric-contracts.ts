@@ -57,11 +57,11 @@ export const METRIC_CONTRACTS = [
   },
   {
     id: 'customer.rfm',
-    label: 'شاخص‌های تازگی، تکرار و مبلغ خرید مشتری',
+    label: 'عددهای مهم تازگی، خرید دوباره و مبلغ خرید مشتری',
     owner: 'customer-intelligence',
     source: 'public.customer_rfm',
     scope: 'محاسبه مشتری در تاریخ مبنا؛ مرزبندی گروه‌ها تابع تنظیمات تحلیل فروشگاه است.',
-    consumers: ['گروه‌بندی مشتریان', 'تحلیل وفاداری', 'تحلیل ریزش', 'بازاریابی'],
+    consumers: ['گروه‌بندی مشتریان', 'تحلیل وفاداری', 'تحلیل مشتریان در حال رفتن', 'بازاریابی'],
     status: 'source-identified',
   },
   {
@@ -78,7 +78,7 @@ export const METRIC_CONTRACTS = [
     label: 'هم‌خریدی کالاها',
     owner: 'basket-analysis',
     source: 'public.market_basket_active_rules / public.market_basket_rules',
-    scope: 'رابطه خرید هم‌زمان کالاها؛ آستانه‌ها و تعریف سبد باید در SQL مرجع بماند.',
+    scope: 'رابطه خرید هم‌زمان کالاها؛ مرزها و تعریف سبد باید در SQL مرجع بماند.',
     consumers: ['پیشنهاد بسته', 'تحلیل سبد خرید', 'پیشنهاد فروش مکمل'],
     status: 'source-identified',
   },

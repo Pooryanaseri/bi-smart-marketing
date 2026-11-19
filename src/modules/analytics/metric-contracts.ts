@@ -79,7 +79,16 @@ export const METRIC_CONTRACTS = [
     owner: 'basket-analysis',
     source: 'public.market_basket_active_rules / public.market_basket_rules',
     scope: 'رابطه خرید هم‌زمان کالاها؛ مرزها و تعریف سبد باید در SQL مرجع بماند.',
-    consumers: ['پیشنهاد بسته', 'تحلیل سبد خرید', 'پیشنهاد فروش مکمل'],
+    consumers: ['پیشنهاد بسته', 'تحلیل سبد خرید', 'پیشنهاد فروش مکمل', 'REST API تحلیل سبد خرید'],
+    status: 'source-identified',
+  },
+  {
+    id: 'market.benchmark',
+    label: 'مقایسه عملکرد با هم‌صنف‌ها',
+    owner: 'profitability',
+    source: 'public.my_benchmark',
+    scope: 'میانگین‌های تجمیعی هم‌صنف؛ گروه‌های کمتر از ۵ فروشگاه نمایش داده نمی‌شوند و محاسبه در SQL مرجع است.',
+    consumers: ['تحلیل عملکرد', 'REST API مقایسه عملکرد فروشگاه'],
     status: 'source-identified',
   },
 ] as const satisfies readonly MetricContract[];

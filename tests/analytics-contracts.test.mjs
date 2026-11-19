@@ -62,3 +62,26 @@ test('inventory REST adapters preserve each route query and exact as_of date', a
     assert.deepEqual(call.params, ['2026-11-17']);
   }
 });
+
+test('market-basket REST adapter preserves live SQL, as_of, active filter and ordering', async () => {
+  const { getMarketBasketApiRows } = await import('../src/modules/recommender/index.ts');
+  for (const activeOnly of [true, false]) {
+    let call;
+    const expected = [{ antecedent_product_id: 'p1', is_active: activeOnly }];
+    const db = { query: async (sql, params) => { call = { sql, params }; return { rows: expected }; } };
+    assert.deepEqual(await getMarketBasketApiRows(db, '2026-11-17', activeOnly), expected);
+    assert.match(call.sql, /public\.market_basket_rules\(\$1::date\)/);
+    assert.match(call.sql, /WHERE NOT \$2 OR is_active ORDER BY score DESC NULLS LAST/);
+    assert.deepEqual(call.params, ['2026-11-17', activeOnly]);
+  }
+});
+
+test('benchmark REST adapter delegates unchanged to the canonical SQL function and date', async () => {
+  const { getBenchmark } = await import('../src/modules/profitability/index.ts');
+  let call;
+  const expected = { available: true, min_sellers: 5, groups: [], mine: {} };
+  const db = { query: async (sql, params) => { call = { sql, params }; return { rows: [{ b: expected }] }; } };
+  assert.deepEqual(await getBenchmark(db, '2026-11-17'), expected);
+  assert.match(call.sql, /SELECT public\.my_benchmark\(\$1::date\) AS b/);
+  assert.deepEqual(call.params, ['2026-11-17']);
+});

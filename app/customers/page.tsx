@@ -46,6 +46,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         </div>
       </header>
 
+      <nav className="topbar-actions" aria-label="کارهای مشتریان">
+        <Link className="btn" href="/#follow-up">پیگیری امروز</Link>
+        <Link className="btn" href="/report#campaigns-h">مدیریت کمپین‌ها</Link>
+      </nav>
       <form method="get" className="inline-form" style={{ marginBlockEnd: 16 }} role="search">
         <input name="q" defaultValue={q ?? ''} placeholder="نام، کد یا شماره همراه" aria-label="جست‌وجوی مشتری" style={{ inlineSize: 260, flex: 'none' }} />
         <button type="submit" className="btn">جست‌وجو</button>

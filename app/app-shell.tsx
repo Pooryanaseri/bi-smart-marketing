@@ -46,55 +46,45 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 }
 
 interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean; ownerView?: boolean; supportOnly?: boolean }
-// The five things a store does every day, always in view.
-const MAIN: NavItem[] = [
-  { href: '/', label: 'امروز', icon: 'today' },
-  { href: '/sell', label: 'ثبت فروش', icon: 'cart' },
-  { href: '/products', label: 'کالاها', icon: 'tag' },
-  { href: '/customers', label: 'مشتریان', icon: 'users' },
-  { href: '/accounting', label: 'حسابداری', icon: 'book' },
-];
-// «کیمیاگر» (BRAND.assistant: the store's own data in plain answers): always in view, under the main items and in the phone's top bar
+const TODAY: NavItem = { href: '/', label: 'امروز', icon: 'today' };
 const ASK: NavItem = { href: '/assistant', label: BRAND.assistant, icon: 'inquiry' };
-// Everything else, under «گزارش‌ها و ابزارها» (closed until opened, or while one of its pages is open).
-// `advanced`: pages this kind of store rarely needs (the layout's `folded`, from the business profile, 0093);
-// folded away, still one click off
-const TOOLS: { title: string; advanced?: boolean; items: NavItem[] }[] = [
+const GROUPS: { title: string; items: NavItem[] }[] = [
+  { title: 'فروش و کالا', items: [
+    { href: '/sell', label: 'ثبت فروش', icon: 'cart' },
+    { href: '/products', label: 'کالاها', icon: 'tag' },
+    { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
+    { href: '/basket', label: 'سبد و بسته', icon: 'basket' },
+    { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
+    { href: '/wholesale', label: 'قیمت عمده', icon: 'tag' },
+    { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },
+    { href: '/import', label: 'ورود داده', icon: 'upload' },
+  ] },
+  { title: 'مشتریان و بازاریابی', items: [
+    { href: '/customers', label: 'همه مشتریان', icon: 'users' },
+    { href: '/report#campaigns-h', label: 'مدیریت کمپین‌ها', icon: 'uplift' },
+    { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
+    { href: '/inquiries', label: 'استعلام‌ها', icon: 'inquiry' },
+    { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
+    { href: '/gifts', label: 'هدیه و استوری', icon: 'users' },
+    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
+    { href: '/content', label: 'پیشنهاد و محتوای هفته', icon: 'calendar' },
+    { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
+  ] },
+  { title: 'حسابداری', items: [
+    { href: '/accounting', label: 'دفاتر و حساب اشخاص', icon: 'book' },
+    { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerView: true },
+  ] },
   { title: 'گزارش‌ها', items: [
     { href: '/report', label: 'گزارش فروشگاه', icon: 'kpi' },
+    { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
     { href: '/goal', label: 'هدف سود', icon: 'trend' },
     { href: '/leaks', label: 'نشتی سود', icon: 'tag' },
     { href: '/hours', label: 'ساعت‌های شلوغ', icon: 'calendar' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
-    { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
     { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
-    { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
-  ] },
-  { title: 'فروش و مشتری', items: [
-    { href: '/inquiries', label: 'استعلام‌ها', icon: 'inquiry' },
-    { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
-    { href: '/gifts', label: 'هدیه و استوری', icon: 'users' },
-    { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
-    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
-  ] },
-  { title: 'بازاریابی', items: [
-    { href: '/content', label: 'پیشنهاد و محتوای هفته', icon: 'calendar' },
-    { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },
-    { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
-    { href: '/basket', label: 'سبد و بسته', icon: 'basket' },
-    { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
-    { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
-  ] },
-  { title: 'قیمت', items: [
-    { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
-    { href: '/wholesale', label: 'قیمت عمده', icon: 'tag' },
-  ] },
-  { title: 'داده و مالیات', items: [
-    { href: '/import', label: 'ورود داده', icon: 'upload' },
-    { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerView: true },
-  ] },
-  { title: 'پیشرفته', advanced: true, items: [
+    { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
+    { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
     { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },
   ] },
 ];
@@ -104,29 +94,6 @@ const FOOT: NavItem[] = [
   { href: '/support', label: 'میز پشتیبان', icon: 'status', supportOnly: true },
   { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerView: true },
 ];
-
-/** The tools this kind of store uses most (industry-kits.mjs), in its order: shown on their own, above the rest. */
-function featuredFor(featured: string[]) {
-  const all = TOOLS.flatMap((g) => g.items);
-  return featured.map((h) => all.find((i) => i.href === h)).filter((i): i is NavItem => i != null);
-}
-
-/** The tools for this store: featured pages leave their group (they are shown above), folded pages move into
- *  «پیشرفته»; a group left empty is not shown. */
-function toolsFor(folded: string[], featured: string[]) {
-  const fold = new Set(folded), top = new Set(featured);
-  const moved = TOOLS.flatMap((g) => (g.advanced ? [] : g.items.filter((i) => fold.has(i.href) && !top.has(i.href))));
-  return TOOLS.map((g) => (g.advanced
-    ? { ...g, items: [...moved, ...g.items.filter((i) => !moved.includes(i) && !top.has(i.href))] }
-    : { ...g, items: g.items.filter((i) => !fold.has(i.href) && !top.has(i.href)) }))
-    .filter((g) => g.items.length > 0);
-}
-
-/** The five main items in this kind of store's words («منو» for a cafe, «خدمات» for a salon). */
-function mainFor(industry: string | null) {
-  const v = vocabOf(industry);
-  return MAIN.map((i) => (i.href === '/products' ? { ...i, label: v.items } : i.href === '/customers' ? { ...i, label: v.customers } : i));
-}
 
 const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
 
@@ -141,31 +108,27 @@ function NavLink({ i, path }: { i: NavItem; path: string }) {
 
 function Nav({ path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
   const mine = (items: NavItem[]) => items.filter((i) => (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
-  const kit = kitOf(industry);
-  const featured = mine(featuredFor(kit?.featured ?? []));
-  const tools = toolsFor(folded, featured.map((i) => i.href)).map((g) => ({ ...g, items: mine(g.items) })).filter((g) => g.items.length > 0);
-  const inTools = tools.some((g) => g.items.some((i) => isActive(path, i.href)));
+  const featured = kitOf(industry)?.featured ?? [];
+  const vocabulary = vocabOf(industry);
   return (
     <nav aria-label="منوی اصلی" className="nav">
-      <div className="nav-group">{mine(mainFor(industry)).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
-      <Link href={ASK.href} className={`nav-ask${isActive(path, ASK.href) ? ' active' : ''}`} aria-current={isActive(path, ASK.href) ? 'page' : undefined}>
-        <Icon name={ASK.icon} /><span><strong>{ASK.label}</strong><small>بپرس: چی بفروشم؟ به کی زنگ بزنم؟</small></span>
-      </Link>
-      {kit && featured.length > 0 && (
-        <div className="nav-group nav-featured">
-          <div className="nav-title"><span aria-hidden>{kit.icon}</span> ویژه {kit.label}</div>
-          {featured.map((i) => <NavLink key={i.href} i={i} path={path} />)}
-        </div>
-      )}
-      <details className="nav-group nav-tools" open={inTools || undefined}>
-        <summary className="nav-title">گزارش‌ها و ابزارها</summary>
-        {tools.map((g) => (
-          <div key={g.title} className="nav-subgroup">
-            <div className="nav-subtitle">{g.title}</div>
-            {g.items.map((i) => <NavLink key={i.href} i={i} path={path} />)}
-          </div>
-        ))}
-      </details>
+      <NavLink i={TODAY} path={path} />
+      {GROUPS.map(group => {
+        const [first, ...rest] = mine(group.items);
+        const links = [first, ...rest.sort((a, b) => Number(featured.includes(b.href)) - Number(featured.includes(a.href)))];
+        const secondary = links.filter(i => i !== first && folded.includes(i.href) && !featured.includes(i.href));
+        const render = (i: NavItem) => <NavLink key={i.href} path={path} i={i.href === '/products' ? { ...i, label: vocabulary.items } : i} />;
+        return (
+          <details key={group.title} className="nav-group nav-tools" open={links.some(i => isActive(path, i.href)) || undefined}>
+            <summary className="nav-title">{group.title}</summary>
+            {links.filter(i => !secondary.includes(i)).map(render)}
+            {secondary.length > 0 && <details className="nav-advanced" open={secondary.some(i => isActive(path, i.href)) || undefined}>
+              <summary>ابزارهای دیگر</summary>{secondary.map(render)}
+            </details>}
+          </details>
+        );
+      })}
+      <NavLink i={ASK} path={path} />
       <div className="nav-group">{mine(FOOT).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
       {isOperator && (
         <div className="nav-group"><div className="nav-title">سرویس</div>
@@ -355,7 +318,7 @@ export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, indu
         </button>
       </header>
       {open && <div className="drawer-backdrop" onClick={() => setOpen(false)} aria-hidden />}
-      <div id="drawer" className={`drawer${open ? ' open' : ''}`} role="dialog" aria-modal="true" aria-label="منو" hidden={!open}>
+      <div id="drawer" onClick={e => { if (e.target instanceof Element && e.target.closest('a[href]')) setOpen(false); }} className={`drawer${open ? ' open' : ''}`} role="dialog" aria-modal="true" aria-label="منو" hidden={!open}>
         <div className="drawer-head">
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
@@ -392,7 +355,7 @@ export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, indu
         {children}
       </div>
       <nav className="tabbar" aria-label="کارهای اصلی">
-        {mainFor(industry).map((i) => {
+        {[TODAY, GROUPS[0].items[0], { ...GROUPS[1].items[0], label: vocabOf(industry).customers }].map((i) => {
           const active = isActive(path, i.href);
           return (
             <Link key={i.href} href={i.href} className={`tab${active ? ' active' : ''}${i.href === '/sell' ? ' tab-sell' : ''}`} aria-current={active ? 'page' : undefined}>
@@ -400,6 +363,7 @@ export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, indu
             </Link>
           );
         })}
+        <button type="button" className="tab" aria-controls="drawer" aria-expanded={open} onClick={() => setOpen(true)}><span className="tab-icon"><Icon name="menu" /></span><span className="tab-label">بیشتر</span></button>
       </nav>
     </div>
   );

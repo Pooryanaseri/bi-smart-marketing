@@ -1,3 +1,4 @@
+import { pendingSuggestionFilter } from '@/modules/suggestions';
 import type { PoolClient } from 'pg';
 import { faDec, faInt } from '@/lib/format';
 import { TRIGGER_LABEL } from '@/modules/action-engine';
@@ -51,7 +52,7 @@ export async function getInbox(db: PoolClient, asOf: string, part: 'all' | 'deci
   const sugg = (await db.query(`SELECT s.id, s.customer_id, s.title, s.description, s.expected_net_profit, s.recommended_incentive,
       coalesce(nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), ''), cu.code) AS customer
     FROM public.smart_suggestions s LEFT JOIN public.customers cu ON cu.seller_id = s.seller_id AND cu.id = s.customer_id
-    WHERE s.status = 'pending_approval' AND (s.expires_at IS NULL OR s.expires_at > now()) ORDER BY s.expected_net_profit DESC NULLS LAST LIMIT 50`)).rows;
+    WHERE ${pendingSuggestionFilter} ORDER BY s.expected_net_profit DESC NULLS LAST LIMIT 50`)).rows;
   for (const s of sugg) {
     items.push({ kind: 'suggestion', id: s.id, customerId: s.customer_id, title: `${s.title}${s.customer ? ` · ${s.customer}` : ''}`,
       summary: s.customer ? `با تأیید، این پیام برای ${s.customer} فرستاده می‌شود.` : 'با تأیید، این پیشنهاد اجرا می‌شود.',

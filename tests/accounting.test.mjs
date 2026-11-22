@@ -568,6 +568,7 @@ test('seller reference order reconciles sales analytics, the journal, wallet and
       assert.equal(detail?.lifetime_orders, list?.lifetime_orders);
       return [Number(sale.current.net_profit), Number(books.net_profit), Number(detail?.lifetime_orders ?? 0)];
     };
+    const stockBefore = await onHand(pr.id);
     const before = await read();
     const check = async (sales, books, orders) => {
       const current = await read();
@@ -575,6 +576,7 @@ test('seller reference order reconciles sales analytics, the journal, wallet and
     };
     await importOrder('completed');
     await check(30000, 30000, 1);
+    assert.equal(await onHand(pr.id), stockBefore - 1);
     const inv = await q1('SELECT id FROM public.invoices WHERE order_number = $1', [order.order_number]);
     await db.query('SELECT public.wallet_credit($1, 10000, $2, NULL, $3)', [buyer.id, 'اعتبار آزمون', key()]);
     const spend = await r('SELECT public.wallet_debit($1, 10000, $2, $3, $4) AS r', [buyer.id, 'خرید', inv.id, key()]);
@@ -586,5 +588,6 @@ test('seller reference order reconciles sales analytics, the journal, wallet and
     await db.query('SELECT public.wallet_reverse($1, $2, $3)', [spend.transaction_id, 'بازگشت اعتبار', key()]);
     await importOrder('refunded');
     await check(0, -7000, 0);
+    assert.equal(await onHand(pr.id), stockBefore);
   });
 });

@@ -1,3 +1,4 @@
+import type { CallResults } from '@/modules/calls';
 import type { PoolClient } from 'pg';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { HORIZONS, MONTHS_FA } from '@/lib/goal.mjs';
@@ -111,12 +112,11 @@ export async function getGoalHistory(db: PoolClient, asOf: string, buckets = 39)
 }
 
 /** The last 30 days' actions for «اثر کارها روی هدف» (lib/effects.mjs): measured kinds and personal messages. */
-export async function getActionEffects(db: PoolClient, labels: Record<string, string>) {
+export async function getActionEffects(db: PoolClient, labels: Record<string, string>, c: CallResults) {
   const kinds = (await db.query(`SELECT kind, measured, coalesce(incremental_net_profit, 0)::float8 AS profit
       FROM public.action_scoreboard(30) WHERE measured > 0`)).rows.map((r) => ({
     kind: r.kind as string, measured: Number(r.measured), profit: Number(r.profit),
     label: labels[r.kind] ?? (String(r.kind).startsWith('manual_') ? 'کمپین دستی' : String(r.kind)) }));
-  const c = (await db.query('SELECT public.call_results(30) AS r')).rows[0].r;
   return { kinds, messages: { count: Number(c.messages) + Number(c.calls), buyers: Number(c.buyers), net_profit: Number(c.net_profit) } };
 }
 

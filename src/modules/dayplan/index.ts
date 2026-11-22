@@ -1,3 +1,4 @@
+import { pendingSuggestionFilter } from '@/modules/suggestions';
 import type { PoolClient } from 'pg';
 import { buildDayPlan, type DayPlan } from '@/lib/dayplan.mjs';
 import type { GoalStatus } from '@/modules/goals';
@@ -20,11 +21,10 @@ export async function getDayPlan(db: PoolClient, asOf: string, month: GoalStatus
   const suggestions = (await db.query(`SELECT s.id, s.title || coalesce(' · ' || nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), ''), '') AS title,
       s.expected_net_profit AS expected
     FROM public.smart_suggestions s LEFT JOIN public.customers cu ON cu.seller_id = s.seller_id AND cu.id = s.customer_id
-    WHERE s.status = 'pending_approval' AND coalesce(s.recommended_incentive, 'none') = 'none' AND s.expected_net_profit > 0
-      AND (s.expires_at IS NULL OR s.expires_at > now())
+    WHERE ${pendingSuggestionFilter} AND coalesce(s.recommended_incentive, 'none') = 'none' AND s.expected_net_profit > 0
     ORDER BY s.expected_net_profit DESC LIMIT 10`)).rows.map((r) => ({ id: r.id as string, title: r.title as string, expected: Number(r.expected) }));
-  const review = (await db.query(`SELECT (SELECT count(*) FROM public.smart_suggestions WHERE status = 'pending_approval'
-      AND coalesce(recommended_incentive, 'none') <> 'none' AND (expires_at IS NULL OR expires_at > now()))
+  const review = (await db.query(`SELECT (SELECT count(*) FROM public.smart_suggestions s WHERE ${pendingSuggestionFilter}
+      AND coalesce(s.recommended_incentive, 'none') <> 'none')
     + (SELECT count(*) FROM public.campaigns WHERE status = 'pending_approval') AS n`)).rows[0].n;
 
   // the win-back campaign: once a month at most (no other one prepared or sent in the last 30 days)

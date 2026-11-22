@@ -281,3 +281,9 @@ export async function getCustomerRfmPage(
   );
   return rows;
 }
+
+/** Read a single customer's metrics for the requested date, including their evidence. */
+export async function getCustomerRfmDetail(db: PoolClient, asOf: string, customerId: string) {
+  const { rows } = await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, customerId]);
+  return rows[0] ?? null;
+}

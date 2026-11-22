@@ -357,6 +357,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
 
       {rfm && seg ? (
         <section className="section">
+          <p className="muted">تاریخ مبنای تحلیل مشتری {faDate(asOf)}</p>
           <div className="sales-stats">
             <div className="kpi"><div className="kpi-label">گروه</div><div className="kpi-value" style={{ fontSize: 20 }}>{SEGMENT_META[seg].label}</div><div className="kpi-note" title="امتیاز از ۵">تازگی {faInt(rfm.r_score)} · دفعات {faInt(rfm.f_score)} · مبلغ {faInt(rfm.m_score)}</div></div>
             <div className="kpi"><div className="kpi-label">آخرین خرید</div><div className="kpi-value">{faInt(rfm.recency_days)} روز</div></div>

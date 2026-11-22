@@ -208,3 +208,29 @@ test('set-based accrual: several invoices of one buyer keep a running balance; a
   assert.deepEqual((await q1("SELECT proconfig FROM pg_proc WHERE oid = 'public.accrue_loyalty(date)'::regprocedure")).proconfig.sort(),
     ['plan_cache_mode=force_generic_plan', 'search_path=""']);
 });
+
+test('store rules cap earned points and cumulative invoice benefits, using the configured conversion rate', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query(`INSERT INTO public.loyalty_programs (seller_id, toman_per_point, point_value_toman,
+      min_redeem_points, max_points_per_invoice, max_discount_per_invoice)
+      VALUES ($1, 5000, 250, 20, 20, 10000) ON CONFLICT (seller_id) DO UPDATE SET
+      toman_per_point = 5000, point_value_toman = 250, min_redeem_points = 20,
+      max_points_per_invoice = 20, max_discount_per_invoice = 10000`, [A]);
+    const c = await newCustomer();
+    const product = await q1('SELECT id FROM public.products WHERE is_active ORDER BY id LIMIT 1');
+    const sale = { idempotency_key: key(), customer_id: c, discount_amount: 5001,
+      items: [{ product_id: product.id, quantity: 1, unit_price: 50000, discount_amount: 5000 }] };
+    const tooMuch = await expectSqlError(db, 'SELECT public.acc_sale($1)', [sale], '23514');
+    assert.match(tooMuch.message, /سقف/);
+    const id = await invoice(c, 30, 500000);
+    await accrue();
+    assert.equal((await account(c)).points_balance, 20);
+    await db.query('SELECT public.loyalty_redeem($1, 20, $2)', [c, key()]);
+    assert.equal(Number((await q1('SELECT balance FROM public.wallet_accounts WHERE customer_id = $1', [c])).balance), 5000);
+    await db.query('UPDATE public.invoices SET discount_amount = 7000 WHERE id = $1', [id]);
+    const debit = 'SELECT public.wallet_debit($1, $2, $3, $4, $5)';
+    await db.query(debit, [c, 3000, 'خرید', id, key()]);
+    await expectSqlError(db, debit, [c, 1, 'خرید', id, key()], '23514');
+    assert.equal(Number((await q1('SELECT wallet_amount FROM public.invoices WHERE id = $1', [id])).wallet_amount), 3000);
+  });
+});

@@ -4,7 +4,7 @@
 const fa = (n) => Number(n).toLocaleString('fa-IR');
 
 /**
- * @param {{ loyalty: boolean, toman_per_point: number, point_value_toman: number, receipt: boolean }} s
+ * @param {{ loyalty: boolean, toman_per_point: number, point_value_toman: number, max_points_per_invoice?: number | null, receipt: boolean }} s
  * @returns {{ say: string | null, benefits: string[] }}
  */
 export function counterPitch(s) {
@@ -13,6 +13,7 @@ export function counterPitch(s) {
     benefits.push(Number(s.point_value_toman) > 0
       ? `امتیاز باشگاه: هر ${fa(s.toman_per_point)} تومان خرید یک امتیاز، و هر امتیاز ${fa(s.point_value_toman)} تومان در خریدهای بعد`
       : `امتیاز باشگاه: هر ${fa(s.toman_per_point)} تومان خرید یک امتیاز`);
+    if (s.max_points_per_invoice != null) benefits[0] += `، تا سقف ${fa(s.max_points_per_invoice)} امتیاز در هر خرید`;
   }
   if (s.receipt) benefits.push('رسید خرید با پیامک، اگر بخواهید');
   if (!benefits.length) return { say: null, benefits };

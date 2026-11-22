@@ -63,11 +63,12 @@ export async function lastPurchase(db: PoolClient, phone: string): Promise<{ pro
  * What the store gives a customer for their number (loyalty on by default, 0030; the digital receipt when on, 0130),
  * and how many of the last 30 days' valid sales carry a customer.
  */
-export interface CounterFacts { loyalty: boolean; toman_per_point: number; point_value_toman: number; receipt: boolean; with_phone: number; total: number }
+export interface CounterFacts { loyalty: boolean; toman_per_point: number; point_value_toman: number; max_points_per_invoice: number | null; receipt: boolean; with_phone: number; total: number }
 export async function getCounterFacts(db: PoolClient): Promise<CounterFacts> {
   const r = (await db.query(`SELECT coalesce((SELECT lp.enabled FROM public.loyalty_programs lp), true) AS loyalty,
       coalesce((SELECT lp.toman_per_point FROM public.loyalty_programs lp), 10000)::float8 AS toman_per_point,
       coalesce((SELECT lp.point_value_toman FROM public.loyalty_programs lp), 100)::float8 AS point_value_toman,
+      (SELECT lp.max_points_per_invoice FROM public.loyalty_programs lp) AS max_points_per_invoice,
       coalesce((SELECT ms.receipt_enabled FROM public.messaging_settings ms), false) AS receipt,
       count(*) FILTER (WHERE i.customer_id IS NOT NULL)::int AS with_phone, count(*)::int AS total
     FROM public.v_valid_invoices i WHERE i.status = 'completed' AND i.purchased_at > now() - interval '30 days'`)).rows[0];

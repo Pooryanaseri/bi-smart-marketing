@@ -30,6 +30,11 @@ export function faPct(v: number | string | null | undefined): string {
   return n === null || Number.isNaN(n) ? '—' : pctFmt.format(n);
 }
 
+export function faRiskScore(v: number | string | null | undefined): string {
+  const n = toNum(v);
+  return n === null || !Number.isFinite(n) ? '—' : `${intFmt.format(n * 100)} از ۱۰۰`;
+}
+
 /** Amounts are stored in Toman. */
 export function faToman(v: number | string | null | undefined): string {
   const n = toNum(v);

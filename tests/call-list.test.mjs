@@ -1,3 +1,4 @@
+import { getCalls } from '../src/modules/calls/index.ts';
 // Migration 0131: «۵ تماس امروز» — late regulars who agreed to marketing, with evidence; one tap records the call,
 // and the customer leaves the list for 14 days. Rolled-back transactions on the dev database.
 import { after, before, test } from 'node:test';
@@ -46,4 +47,30 @@ test('a recorded call takes the customer off the list; a second tap the same day
 test('another store\'s customer cannot be recorded', async () => {
   const b = (await db.query("SELECT id FROM public.customers WHERE seller_id = $1 LIMIT 1", [seedUuid('seller:arian')])).rows[0];
   await asClaims(db, ownerOf(A), () => expectSqlError(db, "SELECT public.record_call($1, 'reached', NULL, 'call:cross:tenant')", [b.id], 'P0002'));
+});
+
+test('personal follow-up keeps its ranking and shows sent and queued campaign history independently', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const before = await list();
+    const customer = before[0].customer_id;
+    const sentAt = await asRole(db, 'none', async () => {
+      const campaign = (await db.query(`INSERT INTO public.campaigns
+        (seller_id, name, objective, audience, message, channel, control_group_pct, attribution_window_days)
+        VALUES ($1, 'آزمون پیگیری', 'winback', '{"segments":["At Risk"]}', 'سلام، مجموعه جدید رسیده است.', 'sms', 20, 7)
+        RETURNING id`, [A])).rows[0].id;
+      await db.query(`INSERT INTO public.call_logs (seller_id, customer_id, outcome, called_at, idempotency_key)
+        VALUES ($1, $2, 'messaged', '2026-09-01T08:00Z', 'followup-personal')`, [A, customer]);
+      await db.query(`INSERT INTO public.campaign_logs (seller_id, campaign_id, customer_id, status, queued_at, idempotency_key)
+        VALUES ($1, $2, $3, 'queued', now(), 'followup-queued')`, [A, campaign, customer]);
+      return (await db.query(`INSERT INTO public.campaign_logs (seller_id, campaign_id, customer_id, status, queued_at, sent_at, idempotency_key)
+        VALUES ($1, $2, $3, 'sent', now(), now(), 'followup-sent') RETURNING sent_at`, [A, campaign, customer])).rows[0].sent_at;
+    });
+    const current = await getCalls(db, AS_OF);
+    assert.deepEqual(current.list.map(c => c.customer_id), before.map(c => c.customer_id));
+    const history = current.list[0].history;
+    assert.equal(history.pending_campaign, true);
+    assert.equal(history.last_sent_at.toISOString(), sentAt.toISOString());
+    assert.equal(history.last_personal_at.toISOString(), '2026-09-01T08:00:00.000Z');
+    assert.deepEqual(current.results, (await db.query('SELECT public.call_results(30) AS r')).rows[0].r);
+  });
 });

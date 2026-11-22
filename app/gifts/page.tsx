@@ -63,7 +63,7 @@ export default async function GiftsPage({ searchParams }: { searchParams: Promis
         <div className="card-body" style={{ display: 'grid', gap: 10 }}>
           <div className="section-head"><h2 id="receipt-h">فاکتور دیجیتال + هدیه به دوست</h2><span className="muted">{v.receiptEnabled ? 'روشن' : 'خاموش'}</span></div>
           <p style={{ margin: 0 }}>
-            پس از هر خرید، مشتریانی که پیامک را پذیرفته‌اند فاکتورشان را با یک پیوند می‌گیرند. اگر مشتری دست‌کم {faInt(v.program.min_referrer_orders)} خرید داشته و راضی بوده،
+            پس از هر خرید، مشتریانی که پیامک را پذیرفته‌اند مانده امتیاز قطعی، مانده کیف پول به تومان و پیوند فاکتور را در یک پیامک می‌گیرند. اگر مشتری دست‌کم {faInt(v.program.min_referrer_orders)} خرید داشته و راضی بوده،
             زیر فاکتور یک دکمه «{toman(v.program.referee_reward)} هدیه برای دوستت» می‌بیند و با واتس‌اپ، تلگرام یا بله برای دوستانش می‌فرستد.
             دوستش با ثبت شماره هدیه می‌گیرد؛ پس از خرید اول دوست (دست‌کم {toman(v.program.min_order_amount)}) و گذشتن مهلت مرجوعی، خود مشتری {toman(v.program.referrer_reward)} پاداش می‌گیرد.
           </p>

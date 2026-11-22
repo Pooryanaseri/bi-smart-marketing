@@ -133,7 +133,14 @@ test('digital receipt: queued once for a consenting buyer, sent under the store\
     assert.ok(mine, 'claimed');
     assert.match(mine.message, /پوشاک نگارین: فاکتور خرید شما آماده است/);
     assert.match(mine.message, /هدیه/);
-    assert.doesNotMatch(mine.message, /فقط|مهلت|[0-9۰-۹]/, 'no deadline, no number (GR-05)');
+    const [receiptText, pointsText, walletText] = mine.message.split('\n');
+    assert.doesNotMatch(receiptText, /فقط|مهلت|[0-9۰-۹]/, 'no invented scarcity or number in gift copy');
+    const balances = await asRole(db, 'none', () => q1(`SELECT
+      coalesce((SELECT points_balance FROM public.loyalty_accounts WHERE seller_id = $1 AND customer_id = $2), 0) AS points,
+      coalesce((SELECT balance FROM public.wallet_accounts WHERE seller_id = $1 AND customer_id = $2), 0) AS wallet`, [A, cu.id]));
+    const fa = new Intl.NumberFormat('fa-IR', { useGrouping: false });
+    assert.equal(pointsText, 'مانده امتیاز قطعی: ' + fa.format(balances.points));
+    assert.equal(walletText, 'مانده کیف پول: ' + fa.format(balances.wallet) + ' تومان');
     assert.equal(await asWorker(async () => (await q1("SELECT public.report_receipt_send($1, true, 'test', 'p-1', NULL, $2) AS s", [mine.request_id, at])).s), 'sent');
 
     const page = (await pub('SELECT public.receipt_page($1) AS p', [mine.code])).p;

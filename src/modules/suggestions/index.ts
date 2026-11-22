@@ -11,6 +11,9 @@ export interface Suggestion {
   status: SuggestionStatus; decisionNote: string | null; generatedAt: string; expiresAt: string;
 }
 
+/** Common eligibility for pending items. Callers retain their incentive, ranking and limit rules. */
+export const pendingSuggestionFilter = "s.status = 'pending_approval' AND (s.expires_at IS NULL OR s.expires_at > now())";
+
 const SQL = `
   SELECT s.*, cu.code AS customer_code, nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') AS customer_name,
          pr.name AS product_name

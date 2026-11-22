@@ -1,3 +1,4 @@
+import { saveLoyaltyRules } from './loyalty-action';
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -38,9 +39,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const owner = claims.seller_role === 'owner';
   // 0186: the business profile, message wording and unreachable numbers: the owner or a supporter the owner allowed
   const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));
-  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store } = await withTenant(claims, async (db) => {
+  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store, rules } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
+      rules: (await db.query('SELECT toman_per_point, point_value_toman, min_redeem_points, max_points_per_invoice, max_discount_per_invoice FROM public.loyalty_programs LIMIT 1')).rows[0],
       s: await getMarketingSettings(db), b: await getBudgetStatus(db), cost: await getCostSettings(db), shops: owner ? await listShopIntegrations(db) : [] as ShopIntegration[],
       profile, aov: await getActualAov(db), compare: profile ? await getPresetComparison(db, profile) : [], calib: await listCalibrations(db), clicks: await getClickStats(db), infl: await getInflationAdjust(db), reach: await getSmsReachability(db), bale: await getBaleLinked(db), bday: await getBirthdayCoverage(db),
       messages: await listMessageTemplates(db), store: (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name as string,
@@ -62,6 +64,23 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="topbar-actions">{owner && <Link href="/team" className="btn">تیم</Link>}{owner && <Link href="/billing" className="btn">اشتراک</Link>}<Link href="/uplift" className="btn">اثر کمپین‌ها</Link></div>
       </header>
+
+      <section className="section" id="loyalty-rules" aria-labelledby="loyalty-title">
+        <div className="section-head"><h2 id="loyalty-title">قوانین امتیاز و تخفیف</h2></div>
+        <form className="card card-body" action={saveLoyaltyRules}>
+          <fieldset disabled={!owner} style={{ display: 'grid', gap: 10, border: 0 }}>
+            <label>مبلغ خرید برای کسب یک امتیاز پایه (تومان) <input className="input" required inputMode="decimal" name="earn" defaultValue={rules?.toman_per_point ?? 10000} /></label>
+            <label>ارزش هر امتیاز هنگام تبدیل به اعتبار خرید (تومان) <input className="input" required inputMode="decimal" name="value" defaultValue={rules?.point_value_toman ?? 100} /></label>
+            <label>حداقل امتیاز لازم برای تبدیل <input className="input" required inputMode="numeric" name="minimum" defaultValue={rules?.min_redeem_points ?? 100} /></label>
+            <label>سقف امتیاز هر فاکتور پس از اعمال ضریب رده <input className="input" inputMode="numeric" name="pointsCap" placeholder="بدون سقف" defaultValue={rules?.max_points_per_invoice ?? ''} /></label>
+            <label>سقف مجموع تخفیف و مصرف کیف پول در هر فاکتور (تومان) <input className="input" inputMode="decimal" name="discountCap" placeholder="بدون سقف" defaultValue={rules?.max_discount_per_invoice ?? ''} /></label>
+            <span className="muted">با نرخ فعلی، {faInt(rules?.min_redeem_points ?? 100)} امتیاز برابر با {faDec(Number(rules?.point_value_toman ?? 100) * Number(rules?.min_redeem_points ?? 100))} تومان اعتبار خرید است. برای برداشتن سقف، کادر آن را خالی بگذارید.</span>
+            {owner && <button className="btn btn-primary" type="submit">ذخیره قوانین باشگاه</button>}
+          </fieldset>
+          {sp.msg === 'loyalty-saved' && <p role="status">قوانین باشگاه ذخیره شد.</p>}
+          {sp.msg === 'loyalty-invalid' && <p role="alert">نرخ‌ها و تعداد امتیاز باید مثبت باشند. سقف تخفیف می‌تواند صفر باشد. مبلغ را با حداکثر دو رقم اعشار و تعداد امتیاز را صحیح وارد کنید.</p>}
+        </form>
+      </section>
 
       <section className="section" aria-labelledby="profile-h">
         <div className="section-head"><h2 id="profile-h">نوع کسب‌وکار</h2>

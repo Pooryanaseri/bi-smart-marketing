@@ -543,3 +543,48 @@ test('0069: a recurring expense is booked by the worker on its day, once per mon
     await balanced();
   });
 });
+
+test('seller reference order reconciles sales analytics, the journal, wallet and RFM after a return', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query('SELECT public.acc_init()');
+    const pr = await product();
+    const buyer = await q1('SELECT id, code FROM public.customers WHERE erased_at IS NULL ORDER BY code LIMIT 1');
+    const { day, cutoff, purchased_at } = await q1(`SELECT d::text AS day, (d + 1)::text AS cutoff, now() AS purchased_at
+      FROM (SELECT (now() AT TIME ZONE 'Asia/Tehran')::date AS d) t`);
+    const order = { order_number: key(), customer_code: buyer.code, purchased_at, discount_amount: 5000,
+      items: [{ sku: pr.sku, quantity: 1, unit_price: 100000, unit_cost: 60000, discount_amount: 5000 }] };
+    const importOrder = async (status) => {
+      const result = await r('SELECT public.import_batch($1, $2, $3::jsonb) AS r',
+        ['invoices', key(), JSON.stringify([{ ...order, status }])]);
+      assert.equal(result.rejected, 0);
+      await balanced();
+    };
+    const read = async () => {
+      const sale = await r('SELECT public.sales_summary($1, 1) AS r', [cutoff]);
+      const books = await r('SELECT public.acc_profit_loss($1, $1) AS r', [day]);
+      const args = [cutoff, buyer.id];
+      const detail = await q1('SELECT lifetime_orders FROM public.customer_rfm_one($1, $2)', args);
+      const list = await q1('SELECT lifetime_orders FROM public.customer_rfm_fast($1) WHERE customer_id = $2', args);
+      assert.equal(detail?.lifetime_orders, list?.lifetime_orders);
+      return [Number(sale.current.net_profit), Number(books.net_profit), Number(detail?.lifetime_orders ?? 0)];
+    };
+    const before = await read();
+    const check = async (sales, books, orders) => {
+      const current = await read();
+      assert.deepEqual(current.map((v, i) => v - before[i]), [sales, books, orders]);
+    };
+    await importOrder('completed');
+    await check(30000, 30000, 1);
+    const inv = await q1('SELECT id FROM public.invoices WHERE order_number = $1', [order.order_number]);
+    await db.query('SELECT public.wallet_credit($1, 10000, $2, NULL, $3)', [buyer.id, 'اعتبار آزمون', key()]);
+    const spend = await r('SELECT public.wallet_debit($1, 10000, $2, $3, $4) AS r', [buyer.id, 'خرید', inv.id, key()]);
+    await balanced();
+    await check(20000, 20000, 1);
+    const rent = await q1("SELECT id FROM public.acc_accounts WHERE code = '6101'");
+    await db.query('SELECT public.acc_expense($1)', [{ account_id: rent.id, paid_from: await acc('cash'), amount: 7000, idempotency_key: key() }]);
+    await check(20000, 13000, 1);
+    await db.query('SELECT public.wallet_reverse($1, $2, $3)', [spend.transaction_id, 'بازگشت اعتبار', key()]);
+    await importOrder('refunded');
+    await check(0, -7000, 0);
+  });
+});

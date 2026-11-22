@@ -65,14 +65,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // (no transaction waits on another while holding its connection: the day plan, which needs the calls, runs after)
   const goalCard = (async () => {
     const g = await withTenant(claims, async (db) => {
-      const effects = owner ? await getActionEffects(db, TYPE_LABEL) : null;
       const history = owner ? await getGoalHistory(db, asOf) : null;
       // the goal set (3, 6 or 12 months), else the horizon the store's history can carry (never a single month)
-      return { effects, history, active: await getActiveGoal(db, asOf, history ? horizonFacts(history).recommended : 3) };
+      return { history, active: await getActiveGoal(db, asOf, history ? horizonFacts(history).recommended : 3) };
     });
-    const calls = (await main).calls.list.length;
-    const plan = await withTenant(claims, (db) => getDayPlan(db, asOf, g.active, calls));
-    return { effects: g.effects, history: g.history, goals: [g.active], plan };
+    const { calls } = await main;
+    const details = await withTenant(claims, async (db) => ({
+      effects: owner ? await getActionEffects(db, TYPE_LABEL, calls.results) : null,
+      plan: await getDayPlan(db, asOf, g.active, calls.list.length),
+    }));
+    return { ...details, history: g.history, goals: [g.active] };
   })();
   goalCard.catch(() => undefined);                              // awaited (and its error shown) by GoalSection
   const data = await main;

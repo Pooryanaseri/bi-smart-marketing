@@ -14,10 +14,35 @@ export interface CallResults { days: number; calls: number; messages: number; re
 export const OUTCOMES = ['will_buy', 'reached', 'no_answer', 'not_interested', 'wrong_number', 'messaged'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
-export async function getCalls(db: PoolClient, asOf: string): Promise<{ list: CallRow[]; results: CallResults }> {
-  const list = (await db.query('SELECT * FROM public.call_list($1::date, 5)', [asOf])).rows.map((r) => ({
+export async function getCallList(db: PoolClient, asOf: string): Promise<CallRow[]> {
+  return (await db.query<CallRow>('SELECT * FROM public.call_list($1::date, 5)', [asOf])).rows.map((r) => ({
     ...r, year_spend: Number(r.year_spend), year_profit: Number(r.year_profit) }));
-  const results = (await db.query('SELECT public.call_results(30) AS r')).rows[0].r;
+}
+
+interface ContactHistory {
+  customer_id: string;
+  last_personal_at: Date | null;
+  last_sent_at: Date | null;
+  pending_campaign: boolean;
+}
+
+export async function getCalls(db: PoolClient, asOf: string) {
+  const candidates = await getCallList(db, asOf);
+  const history = new Map<string, ContactHistory>();
+  if (candidates.length) {
+    const { rows } = await db.query<ContactHistory>(`
+      SELECT c.id AS customer_id,
+        (SELECT max(l.called_at) FROM public.call_logs l
+         WHERE l.seller_id = c.seller_id AND l.customer_id = c.id) AS last_personal_at,
+        (SELECT max(l.sent_at) FROM public.campaign_logs l
+         WHERE l.seller_id = c.seller_id AND l.customer_id = c.id AND l.sent_at IS NOT NULL) AS last_sent_at,
+        EXISTS (SELECT 1 FROM public.campaign_logs l
+         WHERE l.seller_id = c.seller_id AND l.customer_id = c.id AND l.status = 'queued') AS pending_campaign
+      FROM public.customers c WHERE c.id = ANY($1::uuid[])`, [candidates.map(c => c.customer_id)]);
+    for (const row of rows) history.set(row.customer_id, row);
+  }
+  const list = candidates.map(c => ({ ...c, history: history.get(c.customer_id) }));
+  const results: CallResults = (await db.query('SELECT public.call_results(30) AS r')).rows[0].r;
   return { list, results: { ...results, revenue: Number(results.revenue), net_profit: Number(results.net_profit) } };
 }
 

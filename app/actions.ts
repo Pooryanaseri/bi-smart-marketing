@@ -38,7 +38,7 @@ import { getDayPlan } from '@/modules/dayplan';
 import { setProductNames } from '@/modules/tourist';
 import { setWholesaleSettings } from '@/modules/wholesale';
 import { setStorefront } from '@/modules/storefront';
-import { OUTCOMES as CALL_OUTCOMES, getCalls, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
+import { OUTCOMES as CALL_OUTCOMES, getCallList, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
 import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
 import { loginIdentifier } from '@/lib/local-auth.mjs';
@@ -1096,7 +1096,7 @@ async function dayPlanAction_() {
   const asOf = analyticsAsOf();
   await withTenant(claims, async (db) => {
     const goal = await getActiveGoal(db, asOf, 3);
-    const calls = (await getCalls(db, asOf)).list.length;
+    const calls = (await getCallList(db, asOf)).length;
     const plan = await getDayPlan(db, asOf, goal, calls);
     const done: { kind: string; id?: string; title: string; expected: number }[] = [];
     for (const i of plan.items.filter((x) => x.bulk)) {

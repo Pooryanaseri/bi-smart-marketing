@@ -1,7 +1,7 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
-import { getCalls } from '@/modules/calls';
+import { getCallList } from '@/modules/calls';
 import { FLAG_FA } from '@/lib/ml/calendar.mjs';
 import { actionsFor, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
 
@@ -35,7 +35,7 @@ export async function runTool(run: Run, name: string, asOf: string, forModel = f
     case 'who_to_call':
       return run(async (db) => ({
         // the phone (for the «call» link) stays on the server: the model gets first names only
-        customers: (await getCalls(db, asOf)).list.map((c) => ({ name: forModel ? first(c.name) : c.name, days_since: c.days_since, usual_days: c.usual_days,
+        customers: (await getCallList(db, asOf)).map((c) => ({ name: forModel ? first(c.name) : c.name, days_since: c.days_since, usual_days: c.usual_days,
           favourite: c.favourite, year_profit: c.year_profit, ...(forModel ? {} : { phone: c.phone }) })),
       }));
     case 'what_to_sell':

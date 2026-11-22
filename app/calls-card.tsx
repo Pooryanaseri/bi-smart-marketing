@@ -1,6 +1,6 @@
 import { toman } from '@/lib/explain.mjs';
-import { faInt } from '@/lib/format';
-import { messageLinks, messageScript, type CallResults, type CallRow } from '@/modules/calls';
+import { faDate, faInt } from '@/lib/format';
+import { messageLinks, messageScript, type CallResults, type getCalls } from '@/modules/calls';
 import { callAction } from './actions';
 
 /**
@@ -8,9 +8,9 @@ import { callAction } from './actions';
  * ready personal message opened in the seller's own SMS or WhatsApp with the text written (0155); nothing is sent until
  * they press send. One tap records it, and the answer if one comes. No phone calls: a message is easier for the seller.
  */
-export function CallsCard({ list, results, store, own = null }: { list: CallRow[]; results: CallResults; store: string; own?: string | null }) {
+export function CallsCard({ list, results, store, own = null }: { list: Awaited<ReturnType<typeof getCalls>>['list']; results: CallResults; store: string; own?: string | null }) {
   if (list.length === 0 && results.calls === 0 && results.messages === 0) return null;
-  const row = (c: CallRow) => {
+  const row = (c: typeof list[number]) => {
     const msg = messageLinks(c.phone, messageScript(c.name, store, c.favourite, own));
     return (<li key={c.customer_id}>
               <div className="calls-row">
@@ -19,6 +19,9 @@ export function CallsCard({ list, results, store, own = null }: { list: CallRow[
                   <div className="muted">
                     {faInt(c.days_since)} روز است نیامده (معمولاً هر {faInt(c.usual_days)} روز)؛ در سال {toman(c.year_spend)} خرید و {toman(c.year_profit)} سود
                   </div>
+                  {c.history?.last_personal_at && <div className="muted">آخرین پیگیری ثبت‌شده: {faDate(c.history.last_personal_at)}</div>}
+                  {c.history?.last_sent_at && <div className="muted">آخرین پیام تبلیغاتی ارسال‌شده: {faDate(c.history.last_sent_at)}</div>}
+                  {c.history?.pending_campaign && <div className="muted">یک پیام تبلیغاتی برای این مشتری در صف ارسال است.</div>}
                 </div>
                 <div className="calls-reach">
                   <a className="btn btn-primary" href={msg.sms}>پیامک</a>

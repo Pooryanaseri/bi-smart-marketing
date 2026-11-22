@@ -4,7 +4,7 @@ import type { TenantClaims } from '@/lib/auth';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faInt, faTomanCompact } from '@/lib/format';
+import { faDate, faTomanCompact } from '@/lib/format';
 import { getDataQuality } from '@/modules/ingestion';
 import { getSalesSummary } from '@/modules/profitability';
 import { getInbox } from '@/modules/today';
@@ -93,11 +93,50 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="home-hero-date">{faDate(asOf)}</div>
         </div>
         <div className="topbar-actions">
-          <Link href="/sell" className="btn btn-primary wide-only">ثبت فروش</Link>
+          <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
           <Link href="/report" className="btn">گزارش فروشگاه</Link>
         </div>
       </header>
 
+      {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
+      <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
+      <QualityNotice q={data.quality} />
+
+
+      {!data.quality.last_purchase_at && <Link href="/import" className="btn">ورود فایل فروش</Link>}
+      <div id="follow-up">
+        {data.calls.list.length === 0 && <p className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
+        <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
+      </div>
+      {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}
+      <details className="home-more" open={goal ? true : undefined}>
+        <summary>هدف سود و برنامهٔ امروز</summary>
+        <Suspense fallback={<GoalWaiting />}>
+          <GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting} />
+        </Suspense>
+      </details>
+      <details className="home-more">
+        <summary>فروش و سود این هفته</summary>
+        <section className="kpis home-kpis" aria-label="این هفته، در برابر هفته قبل">
+          <div className="kpi primary">
+            <div className="kpi-label">فروش ۷ روز اخیر</div>
+            <div className="kpi-value">{faTomanCompact(c.revenue)}</div>
+            <Delta cur={c.revenue} prev={p.revenue} vs="هفته قبل" />
+          </div>
+          <div className="kpi success">
+            <div className="kpi-label">سود حاصل از فروش ۷ روز اخیر</div>
+            <div className="kpi-value">{faTomanCompact(c.net_profit)}</div>
+            <Delta cur={c.net_profit} prev={p.net_profit} vs="هفته قبل" />
+          </div>
+        </section>
+        <p className="kpis-vs">▲▼ نسبت به هفته قبل</p>
+        <Link href="/report">مشاهده گزارش فروشگاه</Link>
+      </details>
+
+      {/* streamed after the top of the page: the alerts, then the rest one tap away */}
+      <Suspense fallback={<p className="muted">در حال آماده کردن هشدارها…</p>}>
+        <HomeAlerts claims={claims} asOf={asOf} owner={owner} />
+      </Suspense>
       <Link href="/assistant" className="home-ask">
         <span aria-hidden style={{ fontSize: 24 }}>💬</span>
         <span className="ha-q"><strong>{BRAND.assistant}</strong><small>{BRAND.assistantLine}: «امروز چی بفروشم؟»، «به کی زنگ بزنم؟»، «چی سفارش بدم؟»</small></span>
@@ -108,43 +147,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <Link href="/settings#notify-h">روشن کردن خلاصه صبح</Link></p>
       )}
       <InstallApp />
-      {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
-      <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
-      <QualityNotice q={data.quality} />
-
-
-      <section className="kpis home-kpis" aria-label="این هفته، در برابر هفته قبل">
-        <div className="kpi primary">
-          <div className="kpi-label">فروش ۷ روز اخیر</div>
-          <div className="kpi-value">{faTomanCompact(c.revenue)}</div>
-          <Delta cur={c.revenue} prev={p.revenue} vs="هفته قبل" />
-        </div>
-        <div className="kpi success">
-          <div className="kpi-label">سود حاصل از فروش ۷ روز اخیر</div>
-          <div className="kpi-value">{faTomanCompact(c.net_profit)}</div>
-          <Delta cur={c.net_profit} prev={p.net_profit} vs="هفته قبل" />
-        </div>
-        <div className={`kpi ${waiting ? 'warning' : 'info'}`}>
-          <div className="kpi-label">منتظر تصمیم شما</div>
-          <div className="kpi-value">{faInt(waiting)}</div>
-          <div className="kpi-note">{waiting ? 'پایین همین صفحه' : 'کاری منتظر نیست'}</div>
-        </div>
-      </section>
-      <p className="kpis-vs">▲▼ نسبت به هفته قبل</p>
-
-      {/* one card: where the goal stands, today's steps with today's plan, and what the actions brought */}
-      <Suspense fallback={<GoalWaiting />}>
-        <GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting} />
-      </Suspense>
-
-      <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
-
-      <Inbox items={data.items} owner={owner} part="decisions" />
-
-      {/* streamed after the top of the page: the alerts, then the rest one tap away */}
-      <Suspense fallback={<p className="muted">در حال آماده کردن هشدارها…</p>}>
-        <HomeAlerts claims={claims} asOf={asOf} owner={owner} />
-      </Suspense>
       <Suspense fallback={null}>
         <HomeMore claims={claims} asOf={asOf} owner={owner} week={week} />
       </Suspense>

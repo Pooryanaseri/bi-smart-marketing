@@ -364,7 +364,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
             <div className="kpi"><div className="kpi-label">بهای تمام‌شده کالای فروش‌رفته</div><div className="kpi-value">{faInt(d.pl.cost_of_sales)}</div></div>
             <div className="kpi"><div className="kpi-label">سود ناخالص</div><div className="kpi-value">{faInt(d.pl.gross_profit)}</div></div>
             <div className="kpi"><div className="kpi-label">هزینه‌ها</div><div className="kpi-value">{faInt(d.pl.total_expenses)}</div></div>
-            <div className="kpi"><div className="kpi-label">سود خالص</div><div className={`kpi-value${d.pl.net_profit < 0 ? ' danger-text' : ''}`}>{faInt(d.pl.net_profit)}</div>
+            <div className="kpi"><div className="kpi-label">سود خالص دوره</div><div className={`kpi-value${d.pl.net_profit < 0 ? ' danger-text' : ''}`}>{faInt(d.pl.net_profit)}</div>
               <div className="kpi-note">{faDate(from)} تا {faDate(to)} · تومان</div></div>
           </div>
           {d.pl.expenses.length > 0 && (

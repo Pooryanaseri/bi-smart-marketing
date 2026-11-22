@@ -42,7 +42,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <header className="topbar">
         <div>
           <h1>مشتریان</h1>
-          <div className="muted">{faInt(data.rfmResult.total)} مشتری خریدار · تحلیل تا {faDate(asOf)}</div>
+          <div className="muted">{faInt(data.rfmResult.total)} مشتری خریدار · تاریخ مبنای تحلیل {faDate(data.rfmResult.source.kind === 'snapshot' ? data.rfmResult.source.asOf : asOf)}</div>
         </div>
       </header>
 

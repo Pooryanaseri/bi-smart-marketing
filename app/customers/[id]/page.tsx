@@ -5,7 +5,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faDec, faInt, faPct, faRiskScore, faToman, faTomanCompact } from '@/lib/format';
-import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
+import { CHANNEL_LABEL, explainSegment, getCustomerRfmDetail, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
 import { cashOnlyAction, customerTaxAction, creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, returnReasonAction, reverseWalletAction, setChannelConsentAction, clearSmsUndeliverableAction } from '../../actions';
 import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
 import { BENEFIT_LABEL, getLoyaltyAccount } from '@/modules/loyalty';
@@ -60,7 +60,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               referred_by_customer_id IS NOT NULL AS referred, sms_undeliverable_at, sms_undeliverable_reason, bale_link_code, consent_bale, bale_linked_at, cash_only, tax_id, page_code
          FROM public.customers WHERE id = $1`, [id])).rows[0];
     if (!c) return null;
-    const rfm = (await db.query('SELECT * FROM public.customer_rfm_one($1::date, $2)', [asOf, id])).rows[0] ?? null;
+    const rfm = await getCustomerRfmDetail(db, asOf, id);
     const feedback = (await db.query(`SELECT score, comment, answered_at FROM public.feedback_requests
       WHERE customer_id = $1 AND answered_at IS NOT NULL ORDER BY answered_at DESC LIMIT 5`, [id])).rows;
     const price = (await db.query('SELECT score, band, components, recommended_incentives, evidence FROM public.price_sensitivity_one($1::date, $2)', [asOf, id])).rows[0] ?? null;

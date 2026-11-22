@@ -9,7 +9,7 @@ import { basisText, countedText, fitDay, GOAL_PROMISE, goalSteps, minutesText, s
 import { getGoalCosts, getGoalExecution, getGoalHistory, getGoalPlan, getGoalRecording, getGoalScorecard, getSuccessCandidates, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
-import { getCalls } from '@/modules/calls';
+import { getCallList } from '@/modules/calls';
 import { getScoreboard } from '@/modules/team';
 import { whyWeek, money as wMoney, type WeekDrivers } from '@/lib/whyweek.mjs';
 import { WHATIF_LEVERS, whatIf, type WhatIfBase, type WhatIfKey, type WhatIfTerm } from '@/lib/whatif.mjs';
@@ -49,7 +49,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
     const s = plan.find((x) => x.horizon === h) ?? plan[0];
     const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
     const drivers: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) AS d', [asOf])).rows[0].d;
-    return { plan, callsToday: (await getCalls(db, asOf)).list.length, board: await getScoreboard(db, s.month_start, asOf), wBase, drivers,
+    return { plan, callsToday: (await getCallList(db, asOf)).length, board: await getScoreboard(db, s.month_start, asOf), wBase, drivers,
       // «کارنامه ابزارها»: only on its tab (0173)
       card: tab === 'history' ? await getGoalScorecard(db, asOf, 30) : null,
       // 0175: the owner's minutes a day for these steps

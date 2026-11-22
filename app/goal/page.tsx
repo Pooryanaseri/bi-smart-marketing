@@ -125,7 +125,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           <div className="muted">از {faDate(s.month_start)} تا {faDate(s.month_end)} · {faInt(s.days_elapsed)} روز گذشته، {faInt(s.days_left)} روز مانده</div>
           {s.goal ? (
             <>
-              <p style={{ margin: 0, fontSize: 18 }}>هدف: <strong>{toman(s.goal.target)}</strong> سود خالص{s.goal.growth_pct != null && <> · رشد {pct(s.goal.growth_pct)} نسبت به روند معمول</>}</p>
+              <p style={{ margin: 0, fontSize: 18 }}>هدف: <strong>{toman(s.goal.target)}</strong> سود حاصل از فروش{s.goal.growth_pct != null && <> · رشد {pct(s.goal.growth_pct)} نسبت به روند معمول</>}</p>
               {fit && <p className={`goal-fit ${fit.tone}`} style={{ margin: 0 }}><strong>این هدف: {fit.title}.</strong> {fit.detail}</p>}
               {/* 0189: the committed figure kept with the goal: what the app stands behind (and the guarantee is judged on) */}
               {s.goal.evidence?.committed != null && (
@@ -158,12 +158,12 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           ) : <p style={{ margin: 0 }}>هنوز هدفی برای این دوره ثبت نشده است.
             {p.committed != null && <> هدف تعهدی: <strong>{toman(p.committed)}</strong>{p.committed_reach?.reached != null && <> (در {faInt(p.committed_reach.reached)} از {faInt(p.committed_reach.of)} دوره گذشته رسیدید)</>}؛ اپ پشت این عدد است.</>}
             {p.proposed != null && <> با اجرای کامل برنامه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</>}</p>}
-          <p className="muted" style={{ margin: 0 }}>سود خالص یعنی فروش منهای قیمت خرید کالا و تخفیف، فقط از فاکتورهای معتبر (لغوشده و نامعتبر حساب نمی‌شود). «رشد» یعنی نسبت به سود معمول همین مدت با روند ۹۰ روز اخیر{p.season_basis === 'last_year' ? ' و فصل پارسال' : ''}.</p>
+          <p className="muted" style={{ margin: 0 }}>سود حاصل از فروش یعنی فروش پس از کسر بهای کالا، تخفیف‌ها و اعتبار کیف پول مصرف‌شده، فقط از فاکتورهای معتبر (لغوشده و نامعتبر حساب نمی‌شود). «رشد» یعنی نسبت به سود معمول همین مدت با روند ۹۰ روز اخیر{p.season_basis === 'last_year' ? ' و فصل پارسال' : ''}.</p>
           {owner ? (
             <form action={profitGoalAction} className="inline-form">
               <input type="hidden" name="back" value="goal" />
               <input type="hidden" name="horizon" value={String(h)} />
-              <GoalTargetInput label={`هدف سود خالص ${HORIZON_FA[h]} (تومان)`} baseline={Number(p.baseline)}
+              <GoalTargetInput label={`هدف سود حاصل از فروش ${HORIZON_FA[h]} (تومان)`} baseline={Number(p.baseline)}
                 proposed={p.proposed == null ? null : Number(p.proposed)} windows={windows}
                 defaultValue={String(s.goal?.target != null ? Math.round(Number(s.goal.target)) : p.committed ?? p.proposed ?? '')} />
               <button type="submit" className="btn btn-primary">{s.goal ? 'تغییر هدف' : 'ثبت هدف'}</button>
@@ -233,10 +233,10 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         <article className="card"><div className="card-body" style={{ display: 'grid', gap: 6 }}>
           <p style={{ margin: 0 }}>{proposalLine(p)}</p>
           <ul className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>
-            {p.months.map((m) => <li key={m.from}>{faDate(m.from)} تا {faDate(m.to)}: {toman(m.net_profit)} سود خالص</li>)}
+            {p.months.map((m) => <li key={m.from}>{faDate(m.from)} تا {faDate(m.to)}: {toman(m.net_profit)} سود حاصل از فروش</li>)}
             <li>{faInt(p.orders_90)} فاکتور در ۹۰ روز اخیر؛ سود معمول هر فاکتور {toman(p.per_order)}.</li>
             {p.season_basis === 'last_year' && <li>فصل: همین بازه پارسال {pct((Number(p.season_index) - 1) * 100)} نسبت به ۹۰ روز پیش از آن تفاوت داشت؛ همین نسبت روی روند امسال اعمال شد (بین نصف تا دو برابر).</li>}
-            {p.last_year != null && <li>همین بازه پارسال: {toman(p.last_year)} سود خالص{p.growth_vs_last_year_pct != null && <>؛ پیشنهاد {pct(p.growth_vs_last_year_pct)} نسبت به آن</>}.</li>}
+            {p.last_year != null && <li>همین بازه پارسال: {toman(p.last_year)} سود حاصل از فروش{p.growth_vs_last_year_pct != null && <>؛ پیشنهاد {pct(p.growth_vs_last_year_pct)} نسبت به آن</>}.</li>}
             <li>ابزارها، همان‌قدر که شاهد دارند (سنجیده ۱۰۰٪، دیده‌شده یا برآورد ۵۰٪، فرض ۲۵٪؛ ابزاری که ۹۰ روز به کار نرفته صفر): {toman(p.levers_total)}{p.potential_total != null && Number(p.potential_total) > Number(p.levers_total) && <> از توان کل {toman(p.potential_total)}</>}.</li>
             {p.new_store && <li>فروشگاه هنوز ۹۰ روز فروش ندارد ({faInt(p.history_days ?? 0)} روز): روند از روزهای خود فروشگاه حساب شد (دست‌کم ۳۰ روز)، و هدف تعهدی {faInt(p.new_store_pct ?? 20)}٪ پایین‌تر از آن و بدون ابزارهاست تا ابزارها در همین فروشگاه سابقه پیدا کنند.</li>}
             {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
@@ -317,7 +317,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       {tab === 'whatif' && <section aria-labelledby="wi-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="wi-h" style={{ margin: 0 }}>اگر… (ماشین‌حساب سود)</h2></div>
         <p className="muted" style={{ margin: 0 }}>
-          یک ماه معمول شما (۹۰ روز اخیر تقسیم بر ۳، فقط فاکتورهای معتبر): فروش {toman(wBase.revenue)}، سود خالص {toman(wBase.net_profit)}.
+          یک ماه معمول شما (۹۰ روز اخیر تقسیم بر ۳، فقط فاکتورهای معتبر): فروش {toman(wBase.revenue)}، سود حاصل از فروش {toman(wBase.net_profit)}.
           {' '}عددها را عوض کنید تا ببینید سود ماه چقدر می‌شود{s.goal ? ` و چند درصد هدف ماهانه (${toman(Number(s.goal.target) / h)}) را می‌پوشاند` : ''}.
         </p>
         <form method="get" action="/goal" className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
@@ -352,7 +352,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         <div className="section-head"><h2 id="team-h" style={{ margin: 0 }}>{seesAll ? 'تیم فروش: سهم هر نفر از سود این دوره' : 'سهم شما از سود این دوره'}</h2></div>
         {board.length === 0 ? <p className="muted">هنوز در این دوره فروشی ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
-            <thead><tr><th scope="col">فروشنده</th><th scope="col" className="num">سود خالص</th><th scope="col" className="num">سهم از سود</th>{s.goal && <th scope="col" className="num">سهم از هدف</th>}
+            <thead><tr><th scope="col">فروشنده</th><th scope="col" className="num">سود حاصل از فروش</th><th scope="col" className="num">سهم از سود</th>{s.goal && <th scope="col" className="num">سهم از هدف</th>}
               <th scope="col" className="num">فاکتور</th><th scope="col" className="num">مشتری شناخته</th><th scope="col" className="num">پیشنهاد سر صندوق</th><th scope="col" className="num">تخفیف دستی</th></tr></thead>
             <tbody>{board.map((r, k) => (
               <tr key={r.user_id ?? 'system'}>

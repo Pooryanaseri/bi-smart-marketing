@@ -35,6 +35,7 @@ export async function getSalesSummary(db: PoolClient, asOf: string, days = 30): 
   const s = rows[0].s;
   return {
     ...s,
+    definitions: { ...s.definitions, net_profit: "Completed invoice item revenue less item discounts, product costs, invoice discounts and wallet credit spent." },
     current: numify(s.current), previous: numify(s.previous),
     repeat_purchase_rate: s.repeat_purchase_rate === null ? null : Number(s.repeat_purchase_rate),
     daily: (s.daily ?? []).map((d: DailyPoint) => ({ day: d.day, revenue: Number(d.revenue), net_profit: Number(d.net_profit), orders: Number(d.orders) })),

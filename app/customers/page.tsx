@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
+import { faDate, faDec, faInt, faPct, faRiskScore, faTomanCompact } from '@/lib/format';
 import {
   ERASE_NOTICE, explainSegment, getCustomerOverview, searchCustomers, SEGMENT_META, SEGMENT_ORDER,
 } from '@/modules/customer-intelligence';
@@ -121,7 +121,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                       <th className="num">آخرین خرید</th>
                       <th className="num">دفعات (سال)</th>
                       <th className="num">مبلغ (سال)</th>
-                      <th className="num">احتمال رفتن</th>
+                      <th className="num">امتیاز خطر ریزش</th>
                       <th>چرا؟</th>
                     </tr>
                   </thead>
@@ -138,14 +138,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                         <td className="num">{faInt(c.recencyDays)} روز پیش</td>
                         <td className="num">{faInt(c.frequency)}</td>
                         <td className="num">{faTomanCompact(c.monetary)}</td>
-                        <td className="num">{faPct(c.churnProbability)}</td>
+                        <td className="num">{faRiskScore(c.churnProbability)}</td>
                         <td className="wrap">
                           <details className="evidence">
                             <summary>{explainSegment(c, fmt)}</summary>
                             <ul>
                               <li>میانگین فاصله خرید: {faDec(c.ipiDays)} روز{c.evidence.values.ipi_is_seller_median_fallback ? ' (میانه فروشگاه، چون یک خرید دارد)' : ''}</li>
                               <li>خرید بعدی مورد انتظار: {faDate(c.expectedNextPurchase)}</li>
-                              <li>میانگین سبد: {faTomanCompact(c.aov)} · سود خالص سال: {faTomanCompact(c.netProfit)}</li>
+                              <li>میانگین سبد: {faTomanCompact(c.aov)} · سود حاصل از فروش سال: {faTomanCompact(c.netProfit)}</li>
                               <li>ارزش عمر تخمینی (با فرض ادامه رابطه): {faTomanCompact(c.clv)}</li>
                               <li>نرخ مرجوعی: {faPct(c.returnRate)} · سهم خرید تخفیف‌دار: {faPct(c.discountRatio)}</li>
                               <li>اقدام پیشنهادی: {SEGMENT_META[c.segment].action}</li>

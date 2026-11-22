@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faDateTime, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
+import { faDate, faDateTime, faDec, faInt, faPct, faRiskScore, faToman, faTomanCompact } from '@/lib/format';
 import { CHANNEL_LABEL, explainSegment, SEGMENT_META, type ConsentChannel, type Segment } from '@/modules/customer-intelligence';
 import { cashOnlyAction, customerTaxAction, creditWalletAction, customerChannelAction, decideReferralAction, inviteReferralAction, redeemPointsAction, returnReasonAction, reverseWalletAction, setChannelConsentAction, clearSmsUndeliverableAction } from '../../actions';
 import { FRAUD_FA, getReferralView, INELIGIBLE_FA, REFERRAL_STATUS } from '@/modules/referral';
@@ -121,7 +121,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               analysis={rfm.lifetime_orders >= 3 && rfm.expected_next_purchase
                 ? `بر اساس فاصله خریدهایش، خرید بعدی حدود ${faDate(rfm.expected_next_purchase)} انتظار می‌رود.`
                 : 'هنوز خرید کافی برای پیش‌بینی زمان خرید بعدی ندارد.'}
-              action={SEGMENT_META[seg].action} value={`سود خالص از این مشتری: ${faTomanCompact(rfm.net_profit)}`} />,
+              action={SEGMENT_META[seg].action} value={`سود حاصل از فروش به این مشتری: ${faTomanCompact(rfm.net_profit)}`} />,
             cts && cts.contribution < 0 && rfm.lifetime_orders >= 2 && (
               <Finding key="cts" tone="bad" title="با هزینه‌ها زیان‌ده است"
                 data={`سود فاکتورها ${faTomanCompact(cts.lifetime_net_profit)} · مرجوعی ${faTomanCompact(cts.return_costs)} · ارسال و کارمزد و پیام`}
@@ -361,8 +361,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <div className="kpi"><div className="kpi-label">گروه</div><div className="kpi-value" style={{ fontSize: 20 }}>{SEGMENT_META[seg].label}</div><div className="kpi-note" title="امتیاز از ۵">تازگی {faInt(rfm.r_score)} · دفعات {faInt(rfm.f_score)} · مبلغ {faInt(rfm.m_score)}</div></div>
             <div className="kpi"><div className="kpi-label">آخرین خرید</div><div className="kpi-value">{faInt(rfm.recency_days)} روز</div></div>
             <div className="kpi"><div className="kpi-label">خرید در بازه / کل</div><div className="kpi-value">{faInt(rfm.frequency)} / {faInt(rfm.lifetime_orders)}</div></div>
-            <div className="kpi"><div className="kpi-label">سود خالص (بازه)</div><div className="kpi-value">{faTomanCompact(rfm.net_profit)}</div></div>
-            <div className="kpi"><div className="kpi-label">احتمال رفتن</div><div className="kpi-value">{faPct(rfm.churn_probability)}</div></div>
+            <div className="kpi"><div className="kpi-label">سود حاصل از فروش (بازه)</div><div className="kpi-value">{faTomanCompact(rfm.net_profit)}</div></div>
+            <div className="kpi"><div className="kpi-label">امتیاز خطر ریزش</div><div className="kpi-value">{faRiskScore(rfm.churn_probability)}</div><div className="kpi-note">از آخرین خرید {faInt(rfm.recency_days)} روز گذشته است.{rfm.ipi_days != null && <> فاصلهٔ مرجع خرید {faDec(rfm.ipi_days)} روز است.</>}</div></div>
             <div className="kpi"><div className="kpi-label">خرید بعدی مورد انتظار</div><div className="kpi-value" style={{ fontSize: 18 }}>{faDate(rfm.expected_next_purchase)}</div></div>
           </div>
           <p className="muted" style={{ marginBlockStart: 8 }}>
@@ -377,7 +377,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 {' '}· ارزش عمر مشتری: {faTomanCompact(rfm.clv)}
               </summary>
               <ul>
-                <li>سود خالص فاکتورها: {faTomanCompact(cts.lifetime_net_profit)} (از فروش {faTomanCompact(cts.lifetime_revenue)})</li>
+                <li>سود حاصل از فروش فاکتورها: {faTomanCompact(cts.lifetime_net_profit)} (از فروش {faTomanCompact(cts.lifetime_revenue)})</li>
                 <li>ارسال: {cts.shipping_paid == null ? 'هزینه ارسال وارد نشده' : `دریافتی ${faTomanCompact(cts.shipping_charged)} − پرداختی ${faTomanCompact(cts.shipping_paid)}`}</li>
                 <li>کارمزد پرداخت: {faTomanCompact(cts.payment_fees)}{!cts.entered.payment_fee && !cts.entered.cod_fee ? ' (کارمزدها وارد نشده)' : ''}
                   {cts.orders_without_payment_method > 0 ? ` · ${faInt(cts.orders_without_payment_method)} فاکتور بدون روش پرداخت (بی‌کارمزد حساب شد)` : ''}</li>
@@ -398,8 +398,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <thead><tr><th>پیش‌بینی</th><th className="num">مقدار</th><th>منبع</th><th>مهم‌ترین عوامل</th></tr></thead>
             <tbody>{predictions.map((p) => (
               <tr key={p.model_key}>
-                <td>{MODEL_FA[p.model_key].title}</td>
-                <td className="num">{p.probability != null ? faPct(p.probability) : faTomanCompact(Number(p.predicted_value))}</td>
+                <td>{p.model_key === 'churn_logreg' ? 'امتیاز خطر ریزش' : MODEL_FA[p.model_key].title}</td>
+                <td className="num">{p.model_key === 'churn_logreg' ? faRiskScore(p.probability) : p.probability != null ? faPct(p.probability) : faTomanCompact(Number(p.predicted_value))}</td>
                 <td>{p.source === 'model' ? <>مدل <bdi dir="ltr">{p.model_version}</bdi></> : 'قاعده (مدل فعال نیست)'}</td>
                 <td className="wrap">{p.source === 'model'
                   ? (p.explanation.top_contributions ?? []).map((t) => `${FEATURE_FA[t.feature] ?? t.feature} ${raises(t) ? '↑' : '↓'}`).join('، ')
@@ -407,7 +407,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </tr>
             ))}</tbody>
           </table></div></div>
-          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. احتمال رفتن قاعده‌محور: {rfm?.churn_probability == null ? '—' : faPct(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
+          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. امتیاز خطر ریزش قاعده‌محور: {rfm?.churn_probability == null ? '—' : faRiskScore(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
         </Details>
       )}
 
@@ -466,7 +466,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <div className="card">
           {invoices.length === 0 ? <div className="empty">فاکتوری ثبت نشده است.</div> : (
             <div className="table-wrap"><table className="table-stack">
-              <thead><tr><th>زمان</th><th>شماره</th><th>وضعیت</th><th className="num">مبلغ</th><th className="num">سود خالص</th><th>اقلام</th></tr></thead>
+              <thead><tr><th>زمان</th><th>شماره</th><th>وضعیت</th><th className="num">مبلغ</th><th className="num">سود حاصل از فروش</th><th>اقلام</th></tr></thead>
               <tbody>{invoices.map((i) => {
                 const st = STATUS[i.status] ?? { label: i.status, tone: 'info', counted: false };
                 return (

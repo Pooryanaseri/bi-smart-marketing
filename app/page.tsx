@@ -118,7 +118,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <Delta cur={c.revenue} prev={p.revenue} vs="هفته قبل" />
         </div>
         <div className="kpi success">
-          <div className="kpi-label">سود خالص ۷ روز اخیر</div>
+          <div className="kpi-label">سود حاصل از فروش ۷ روز اخیر</div>
           <div className="kpi-value">{faTomanCompact(c.net_profit)}</div>
           <Delta cur={c.net_profit} prev={p.net_profit} vs="هفته قبل" />
         </div>

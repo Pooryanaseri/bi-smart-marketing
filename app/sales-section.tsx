@@ -36,20 +36,20 @@ function Stat({ label, value, children }: { label: string; value: string; childr
 export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }) {
   const c = s.current, p = s.previous;
   return (
-    <Details id="sales-h" title={<>فروش و سود خالص در {faInt(s.days)} روز منتهی به {faDate(s.as_of)}</>} extra={<><span className="muted">فقط فاکتورهای معتبر</span></>}>
+    <Details id="sales-h" title={<>فروش و سود حاصل از فروش در {faInt(s.days)} روز منتهی به {faDate(s.as_of)}</>} extra={<><span className="muted">فقط فاکتورهای معتبر</span></>}>
       <div className="sales-stats">
         <Stat label="درآمد" value={faTomanCompact(c.revenue)}><Delta cur={c.revenue} prev={p.revenue} /></Stat>
-        <Stat label="سود خالص" value={faTomanCompact(c.net_profit)}><Delta cur={c.net_profit} prev={p.net_profit} /></Stat>
-        <Stat label="حاشیه سود خالص" value={faPct(c.margin)}><Delta cur={c.margin} prev={p.margin} points /></Stat>
+        <Stat label="سود حاصل از فروش" value={faTomanCompact(c.net_profit)}><Delta cur={c.net_profit} prev={p.net_profit} /></Stat>
+        <Stat label="حاشیه سود فروش" value={faPct(c.margin)}><Delta cur={c.margin} prev={p.margin} points /></Stat>
         <Stat label="سفارش" value={faInt(c.orders)}><Delta cur={c.orders} prev={p.orders} /></Stat>
         <Stat label="میانگین سبد" value={faTomanCompact(c.aov)}><Delta cur={c.aov} prev={p.aov} /></Stat>
-        <Stat label="سهم مشتری بازگشتی" value={faPct(c.returning_share)}>
+        <Stat label="سهم خریداران قدیمی دوره" value={faPct(c.returning_share)}>
           <span className="delta muted">{faInt(c.returning_customers)} بازگشتی · {faInt(c.new_customers)} جدید</span>
         </Stat>
-        <Stat label="نرخ خرید تکراری" value={faPct(s.repeat_purchase_rate)}>
-          <span className="delta muted">از {faInt(s.buyers_lifetime)} خریدار تا امروز</span>
+        <Stat label="سهم خریداران با خرید مجدد" value={faPct(s.repeat_purchase_rate)}>
+          <span className="delta muted">از {faInt(s.buyers_lifetime)} خریدار تا پایان دوره</span>
         </Stat>
-        <Stat label="نرخ مرجوعی" value={faPct(c.return_rate)}><Delta cur={c.return_rate} prev={p.return_rate} invert /></Stat>
+        <Stat label="نرخ مرجوعی فاکتورها" value={faPct(c.return_rate)}><Delta cur={c.return_rate} prev={p.return_rate} invert /></Stat>
       </div>
       <div className="two-col" style={{ marginBlockStart: 16 }}>
         <div className="card"><div className="card-body"><SalesChart points={s.daily} /></div></div>
@@ -57,7 +57,7 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
           <h3 style={{ marginBlockStart: 0, fontSize: 15 }}>سودآورترین دسته‌ها</h3>
           {(s.top_categories ?? []).length === 0 ? <div className="empty">داده‌ای نیست.</div> : (
             <div className="table-wrap"><table className="table-stack">
-              <thead><tr><th>دسته</th><th className="num">سود خالص</th><th className="num">درآمد</th></tr></thead>
+              <thead><tr><th>دسته</th><th className="num">سود ردیف‌های کالا</th><th className="num">درآمد</th></tr></thead>
               <tbody>{(s.top_categories ?? []).map((t) => (
                 <tr key={t.category}><td>{t.category}</td><td className="num">{faTomanCompact(t.net_profit)}</td><td className="num">{faTomanCompact(t.revenue)}</td></tr>
               ))}</tbody>
@@ -71,10 +71,10 @@ export function SalesSection({ s, bench }: { s: SalesSummary; bench: Benchmark }
       <details className="evidence" style={{ marginBlockStart: 8 }}>
         <summary>تعریف عددهای مهم</summary>
         <ul>
-          <li>سود خالص: جمع سود ردیف‌ها (تعداد × قیمت − تخفیف − تعداد × بها) منهای تخفیف فاکتور؛ هزینه پیام کمپین جداگانه در هر کمپین آمده است.</li>
-          <li>مشتری جدید: اولین خرید معتبرش در همین دوره است؛ بقیه بازگشتی‌اند.</li>
-          <li>نرخ خرید تکراری: سهم خریدارانی که دست‌کم ۲ خرید معتبر داشته‌اند.</li>
-          <li>نرخ مرجوعی: فاکتورهای مرجوعی ÷ (تکمیل‌شده + مرجوعی) در دوره.</li>
+          <li>سود حاصل از فروش: جمع سود ردیف‌ها (تعداد × قیمت − تخفیف − تعداد × بها) منهای تخفیف فاکتور و اعتبار کیف پول مصرف‌شده؛ هزینه پیام کمپین جداگانه در هر کمپین آمده است.</li>
+          <li>سهم خریداران قدیمی دوره برابر است با تعداد خریداران این دوره که پیش از شروع آن هم خرید داشته‌اند، تقسیم بر کل خریداران همین دوره.</li>
+          <li>سهم خریداران با خرید مجدد: تعداد خریداران با دست‌کم دو خرید معتبر، تقسیم بر کل خریداران از ابتدا تا پایان دوره. اگر هر دو خرید اول مشتری در همین دوره باشد، او در این شاخص شمرده می‌شود و برای همین دوره مشتری جدید است.</li>
+          <li>نرخ مرجوعی فاکتورها: فاکتورهای مرجوعی ÷ (تکمیل‌شده + مرجوعی) در دوره.</li>
           <li>روزها به وقت تهران؛ فاکتورهای لغو، تقلبی و نامعتبر کنار گذاشته می‌شوند.</li>
         </ul>
       </details>

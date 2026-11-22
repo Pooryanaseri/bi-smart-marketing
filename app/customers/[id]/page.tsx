@@ -363,7 +363,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <div className="kpi"><div className="kpi-label">آخرین خرید</div><div className="kpi-value">{faInt(rfm.recency_days)} روز</div></div>
             <div className="kpi"><div className="kpi-label">خرید در بازه / کل</div><div className="kpi-value">{faInt(rfm.frequency)} / {faInt(rfm.lifetime_orders)}</div></div>
             <div className="kpi"><div className="kpi-label">سود حاصل از فروش (بازه)</div><div className="kpi-value">{faTomanCompact(rfm.net_profit)}</div></div>
-            <div className="kpi"><div className="kpi-label">امتیاز خطر ریزش</div><div className="kpi-value">{faRiskScore(rfm.churn_probability)}</div><div className="kpi-note">از آخرین خرید {faInt(rfm.recency_days)} روز گذشته است.{rfm.ipi_days != null && <> فاصلهٔ مرجع خرید {faDec(rfm.ipi_days)} روز است.</>}</div></div>
+            <div className="kpi"><div className="kpi-label">امتیاز خطر از دست دادن مشتری</div><div className="kpi-value">{faRiskScore(rfm.churn_probability)}</div><div className="kpi-note">از آخرین خرید {faInt(rfm.recency_days)} روز گذشته است.{rfm.ipi_days != null && <> فاصلهٔ مرجع خرید {faDec(rfm.ipi_days)} روز است.</>}</div></div>
             <div className="kpi"><div className="kpi-label">خرید بعدی مورد انتظار</div><div className="kpi-value" style={{ fontSize: 18 }}>{faDate(rfm.expected_next_purchase)}</div></div>
           </div>
           <p className="muted" style={{ marginBlockStart: 8 }}>
@@ -399,7 +399,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <thead><tr><th>پیش‌بینی</th><th className="num">مقدار</th><th>منبع</th><th>مهم‌ترین عوامل</th></tr></thead>
             <tbody>{predictions.map((p) => (
               <tr key={p.model_key}>
-                <td>{p.model_key === 'churn_logreg' ? 'امتیاز خطر ریزش' : MODEL_FA[p.model_key].title}</td>
+                <td>{p.model_key === 'churn_logreg' ? 'امتیاز خطر از دست دادن مشتری' : MODEL_FA[p.model_key].title}</td>
                 <td className="num">{p.model_key === 'churn_logreg' ? faRiskScore(p.probability) : p.probability != null ? faPct(p.probability) : faTomanCompact(Number(p.predicted_value))}</td>
                 <td>{p.source === 'model' ? <>مدل <bdi dir="ltr">{p.model_version}</bdi></> : 'قاعده (مدل فعال نیست)'}</td>
                 <td className="wrap">{p.source === 'model'
@@ -408,7 +408,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               </tr>
             ))}</tbody>
           </table></div></div>
-          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. امتیاز خطر ریزش قاعده‌محور: {rfm?.churn_probability == null ? '—' : faRiskScore(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
+          <p className="muted">↑ یعنی آن عامل مقدار پیش‌بینی را بالا برده و ↓ پایین. امتیاز خطر از دست دادن مشتری قاعده‌محور: {rfm?.churn_probability == null ? '—' : faRiskScore(rfm.churn_probability)}. ارزش ۱۸۰ روزه سود خالص مورد انتظار است، نه فروش.</p>
         </Details>
       )}
 

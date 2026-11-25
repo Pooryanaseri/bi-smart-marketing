@@ -15,6 +15,7 @@ const SECRET = randomBytes(32).toString('hex');
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
 let server;
+let serverErrors = '';
 
 const token = (seller, key, role) => signHs256({
   sub: seedUuid(`user:${key}:${role}`), role: 'authenticated', aud: 'authenticated', iss: 'api-e2e',
@@ -44,7 +45,7 @@ before(async () => {
   });
   let log = '';
   server.stdout.on('data', (d) => { log += d; });
-  server.stderr.on('data', (d) => { log += d; });
+  server.stderr.on('data', (d) => { log += d; serverErrors = (serverErrors + d).slice(-4000); });
   for (let i = 0; i < 120; i++) {
     try { await fetch(`http://127.0.0.1:${PORT}/login`); return; } catch { await new Promise((r) => setTimeout(r, 500)); }
   }
@@ -260,4 +261,16 @@ test('campaigns: create a draft, launch runs the gates, results are honest befor
   const urgent = await call('POST', '/campaigns', { body: { name: 'فوری', objective: 'winback', segments: ['At Risk'], message: 'فقط امروز! آخرین فرصت' } });
   const ul = await call('POST', `/campaigns/${urgent.json.data.campaign.id}/launch`);
   assert.equal(ul.status, 422, 'fake urgency never passes the gate (GR-05)');
+});
+
+test('owner can open Settings and reach the subscription page', async () => {
+  const opts = { headers: { cookie: `bi_session=${OWNER}` }, redirect: 'manual' };
+  const settings = await fetch(new URL('/settings', BASE), opts);
+  assert.equal(settings.status, 200, serverErrors);
+  const html = await settings.text();
+  assert.ok(html.includes('id="loyalty-title"'), 'settings form rendered: ' + serverErrors);
+  assert.ok(html.includes('href="/billing"'), 'subscription link rendered');
+  const billing = await fetch(new URL('/billing', BASE), opts);
+  assert.equal(billing.status, 200);
+  assert.ok((await billing.text()).includes('<h1>اشتراک</h1>'), 'billing page rendered');
 });

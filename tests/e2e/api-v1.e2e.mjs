@@ -117,6 +117,12 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
     assert.deepEqual(result.json.data.tools, [tool]);
     if (expected) assert.ok(result.json.data.reply.includes(expected), result.json.data.reply);
   }
+  const goals = await call('POST', '/assistant/chat', { tok: STAFF, body: { message: 'چقدر تا هدف فروش سه ماهه مانده؟' }, key: null });
+  assert.equal(goals.status, 200);
+  assert.deepEqual(goals.json.data.tools, ['goal_progress']);
+  assert.ok(goals.json.data.reply.indexOf('درآمد فروش') >= 0);
+  assert.ok(goals.json.data.reply.indexOf('سود ثبت‌شده') > goals.json.data.reply.indexOf('درآمد فروش'));
+  assert.equal(goals.json.data.actions[0].href, '/goal?h=3');
   // where to act: a call link per listed customer and the call list, built on the server
   assert.ok(Array.isArray(chat.json.data.actions));
   assert.ok(chat.json.data.actions.every((x) => x.href.startsWith('tel:') || x.href.startsWith('/')), JSON.stringify(chat.json.data.actions));

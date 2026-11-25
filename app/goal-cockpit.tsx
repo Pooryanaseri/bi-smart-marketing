@@ -58,7 +58,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
     </div>
   );
   return (
-    <section className={`card goal-card cockpit${v ? ` ${v.tone}` : ''}`} aria-labelledby="goal-h">
+    <section className="card goal-card cockpit" aria-labelledby="goal-h">
       <div className="card-body" style={{ display: 'grid', gap: 10 }}>
         <div className="today-path-head">
           <h2 id="goal-h">🎯 هدف {HORIZON_FA[s.horizon]} ({s.name})</h2>
@@ -69,7 +69,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
         {flash === 'high' && <p className="notice" role="status" style={{ margin: 0 }}>هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است.</p>}
         {s.goal && v ? (
           <>
-            <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف">
+            <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف سود">
               <span style={{ inlineSize: `${v.pct}%` }} />
             </div>
             <p style={{ margin: 0 }}><strong>{v.percent}</strong> {v.headline}</p>

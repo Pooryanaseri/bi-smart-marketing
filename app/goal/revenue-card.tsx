@@ -10,6 +10,7 @@ export function RevenueCard({ s, edit, owner }: { s: GoalStatus; edit?: boolean;
   return <section id="revenue-goal" aria-label="هدف درآمد فروش">
     <h3>هدف اول · درآمد فروش</h3>
     <p>فروش ثبت‌شده <strong>{toman(actual)}</strong>{target !== null && <> از {toman(target)} هدف دوره · {pct(actual * 100 / target)} تحقق</>}</p>
+    {target !== null && <progress aria-label="پیشرفت هدف درآمد" max={100} value={Math.min(100, 100 * actual / target)} />}
     {gap === 0 && <p>به هدف درآمد رسیدید.</p>}
     {gap !== null && gap > 0 && <p>{toman(gap)} تا هدف باقی مانده است. از امروز تا پایان دوره روزانه {toman(Math.ceil(gap / (s.days_left + 1)))} فروش لازم دارید.</p>}
     {target === null && <p>برای این دوره هدف درآمد ثبت نشده است.</p>}

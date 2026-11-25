@@ -1,3 +1,4 @@
+import { RevenueCard } from './revenue-card';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
@@ -86,7 +87,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>هدف سود</h1>
+          <h1>هدف درآمد و سود</h1>
           <div className="muted">هدف‌ها از روی فروش واقعی خود فروشگاه؛ هر عدد با شاهدش</div>
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
@@ -94,10 +95,14 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       <nav className="goal-tabs" aria-label="دوره هدف">
         {plan.map((x) => (
           <FilterLink key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>
-            {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.goal ? ` · ${pct(x.achieved_pct)}` : ''}
+            {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.revenue.target !== null ? ` · درآمد ${pct(100 * x.revenue.actual / x.revenue.target)}` : ''}{x.goal ? ` · سود ${pct(x.achieved_pct)}` : ''}
           </FilterLink>
         ))}
       </nav>
+      <div className="card card-body">
+        {sp.goal === 'revenue' && <p role="status">هدف درآمد ثبت شد.</p>}
+        <RevenueCard s={s} owner={owner} edit/>
+      </div>
       <details className="card" style={{ marginBlockEnd: 16 }}>
         <summary className="card-body"><strong id="span-h">کدام دوره؟</strong> <span className="muted">پیشنهاد اپ: ⭐ {HORIZON_FA[facts.recommended]} (از روی سابقه فروشگاه)</span></summary>
         <div className="card-body" style={{ display: 'grid', gap: 8, paddingBlockStart: 0 }}>
@@ -143,9 +148,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
               )}
               {v && (
                 <>
-                  <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف"><span style={{ inlineSize: `${v.pct}%` }} /></div>
+                  <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف سود"><span style={{ inlineSize: `${v.pct}%` }} /></div>
                   <div className="kpis goal-kpis">
-                    <div className="kpi primary"><div className="kpi-label">رسیدن به هدف</div><div className="kpi-value">{pct(s.achieved_pct)}</div><div className="kpi-note">{pct(s.time_pct)} زمان گذشته</div></div>
+                    <div className="kpi primary"><div className="kpi-label">تحقق هدف سود</div><div className="kpi-value">{pct(s.achieved_pct)}</div><div className="kpi-note">{pct(s.time_pct)} زمان گذشته</div></div>
                     <div className="kpi info"><div className="kpi-label">با همین روند تا پایان {span}</div><div className="kpi-value">{v.projectedPct != null ? pct(v.projectedPct) : '—'}</div><div className="kpi-note">{v.projection != null ? toman(v.projection) : 'هنوز زود است'}</div></div>
                     <div className="kpi success"><div className="kpi-label">رشد با روند فعلی</div><div className="kpi-value">{v.projection != null ? pct(s.growth_so_far_pct) : '—'}</div><div className="kpi-note">هدف: {pct(s.goal.growth_pct)}</div></div>
                   </div>
@@ -155,7 +160,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
                 </>
               )}
             </>
-          ) : <p style={{ margin: 0 }}>هنوز هدفی برای این دوره ثبت نشده است.
+          ) : <p style={{ margin: 0 }}>هنوز هدف سود برای این دوره ثبت نشده است.
             {p.committed != null && <> هدف تعهدی: <strong>{toman(p.committed)}</strong>{p.committed_reach?.reached != null && <> (در {faInt(p.committed_reach.reached)} از {faInt(p.committed_reach.of)} دوره گذشته رسیدید)</>}؛ اپ پشت این عدد است.</>}
             {p.proposed != null && <> با اجرای کامل برنامه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</>}</p>}
           <p className="muted" style={{ margin: 0 }}>سود حاصل از فروش یعنی فروش پس از کسر بهای کالا، تخفیف‌ها و اعتبار کیف پول مصرف‌شده، فقط از فاکتورهای معتبر (لغوشده و نامعتبر حساب نمی‌شود). «رشد» یعنی نسبت به سود معمول همین مدت با روند ۹۰ روز اخیر{p.season_basis === 'last_year' ? ' و فصل پارسال' : ''}.</p>

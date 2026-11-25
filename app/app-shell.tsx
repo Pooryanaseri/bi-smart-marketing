@@ -77,7 +77,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'گزارش‌ها', items: [
     { href: '/report', label: 'گزارش فروشگاه', icon: 'kpi' },
     { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
-    { href: '/goal', label: 'هدف سود', icon: 'trend' },
+    { href: '/goal', label: 'هدف درآمد و سود', icon: 'trend' },
     { href: '/leaks', label: 'نشتی سود', icon: 'tag' },
     { href: '/hours', label: 'ساعت‌های شلوغ', icon: 'calendar' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },

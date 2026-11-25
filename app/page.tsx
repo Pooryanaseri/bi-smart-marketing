@@ -15,6 +15,7 @@ import { CallsCard } from './calls-card';
 import { getCalls } from '@/modules/calls';
 import { getOwnTemplate } from '@/modules/messages';
 import { getDailyTarget } from '@/modules/target';
+import { ProfitProgress } from './profit-progress';
 import { GoalCockpit } from './goal-cockpit';
 import { getActionEffects, getActiveGoal, getGoalHistory } from '@/modules/goals';
 import { horizonFacts, pastWindows } from '@/lib/goal-realism.mjs';
@@ -63,12 +64,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // the goal card is the slow part on a large store without a nightly worker (what each tool can add): started at
   // once on its own connection and streamed into its place; the rest of the page does not wait for it
   // (no transaction waits on another while holding its connection: the day plan, which needs the calls, runs after)
-  const goalCard = (async () => {
-    const g = await withTenant(claims, async (db) => {
+  const goalPeriod = withTenant(claims, async (db) => {
       const history = owner ? await getGoalHistory(db, asOf) : null;
       // the goal set (3, 6 or 12 months), else the horizon the store's history can carry (never a single month)
       return { history, active: await getActiveGoal(db, asOf, history ? horizonFacts(history).recommended : 3) };
-    });
+  });
+  const goalCard = (async () => {
+    const g = await goalPeriod;
     const { calls } = await main;
     const details = await withTenant(claims, async (db) => ({
       effects: owner ? await getActionEffects(db, TYPE_LABEL, calls.results) : null,
@@ -98,6 +100,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
+      <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف سود</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
+        <ProfitProgress period={goalPeriod} owner={owner} />
+      </Suspense>
+
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />
@@ -110,7 +116,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
       {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}
       <details className="home-more" open={goal ? true : undefined}>
-        <summary>هدف سود و برنامهٔ امروز</summary>
+        <summary>برنامهٔ امروز و جزئیات هدف سود</summary>
         <Suspense fallback={<GoalWaiting />}>
           <GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting} />
         </Suspense>

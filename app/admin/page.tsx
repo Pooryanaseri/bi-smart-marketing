@@ -190,7 +190,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <strong>{plan.name_fa}</strong> <span className="muted" dir="ltr">{plan.key}</span>
               <span className={`badge ${plan.active ? 'success' : 'warning'}`}>{plan.active ? 'در فروش' : 'فروش خاموش'}</span>
             </div>
-            {plan.key === 'assisted_quarter' ? <p>بسته سه‌ماهه با پشتیبانی اجرایی، ۲۰ میلیون تومان.</p> : <form action={operatorPlanAction} className="sell-form">
+            {plan.key === 'assisted_quarter' ? <form action={operatorPlanAction} className="sell-form"><p>بسته سه‌ماهه با پشتیبانی اجرایی، ۲۰ میلیون تومان.</p>
+              <input type="hidden" name="key" value={plan.key}/><input type="hidden" name="name" value={plan.name_fa}/>
+              <input type="hidden" name="monthly_toman" value={plan.monthly_toman ?? ''}/><input type="hidden" name="support" value="standard"/>
+              <input type="hidden" name="success_cap_multiple" value="1"/>
+              <label><input type="checkbox" name="active" defaultChecked={plan.active}/> در فروش باشد</label><button className="btn">ذخیره</button></form> : <form action={operatorPlanAction} className="sell-form">
               <input type="hidden" name="key" value={plan.key} />
               <label>نام<input name="name" defaultValue={plan.name_fa} required maxLength={60} /></label>
               <label>قیمت ماهانه (تومان)<input name="monthly_toman" defaultValue={plan.monthly_toman ?? ''} inputMode="numeric" dir="ltr" /></label>

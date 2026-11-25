@@ -198,3 +198,12 @@ test('assisted quarter has one payable amount and a data-entry capable support l
     assert.equal((await quote(3,'FAKE')).ok,false);
   });
 });
+
+test('owner confirms delivery before recording the first action', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    await db.query("INSERT INTO public.service_journeys(seller_id,path) VALUES (app.current_seller_id(),'partial')");
+    await db.query('UPDATE public.service_journeys SET delivered_at=now() WHERE delivered_at IS NULL');
+    assert.equal((await db.query('UPDATE public.service_journeys SET acted_at=now() WHERE delivered_at IS NOT NULL AND acted_at IS NULL')).rowCount,1);
+    assert.equal((await db.query('UPDATE public.service_journeys SET acted_at=now() WHERE acted_at IS NULL')).rowCount,0);
+  });
+});

@@ -89,22 +89,23 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           {plans.length === 0 || Object.values(quotes).every((q) => q.length === 0) ? <p className="notice">قیمت اشتراک هنوز تعیین نشده است. با ارائه‌دهنده سرویس تماس بگیرید.</p>
             : <>{!online && <p className="notice">پرداخت آنلاین هنوز راه‌اندازی نشده است. سطح‌ها و قیمت‌ها را ببینید؛ برای پرداخت با ارائه‌دهنده سرویس تماس بگیرید.</p>}
             {advice && (() => {
-              const p = plans.find((x) => x.key === advice.tier);
+              const recommended = advice.tier === 'support' && quotes.assisted_quarter?.length ? 'assisted_quarter' : advice.tier;
+              const p = plans.find((x) => x.key === recommended);
               const q3 = p ? (quotes[p.key] as (Quote & { months: number })[]).find((q) => q.months === 3) : undefined;
               return p ? (
                 <div className="card" aria-labelledby="advice-h"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
                   <strong id="advice-h">سطح پیشنهادی برای فروشگاه شما: {p.name_fa} ({SUPPORT_FA[p.support].title}){q3 ? ` — سه‌ماهه ${faInt(q3.amount_rial! / 10)} تومان` : ''}</strong>
                   <ul style={{ margin: 0, paddingInlineStart: 20 }}>{advice.why.map((t) => <li key={t}>{t}</li>)}</ul>
-                  <p className="muted" style={{ margin: 0 }}>این فقط پیشنهاد است و از روی نیاز فروشگاه به کمک، نه توان پرداخت، ساخته شده؛ هر سطحی را می‌توانید انتخاب کنید و قیمت هر سطح فقط به اندازه فروشگاه بستگی دارد.</p>
+                  <p className="muted" style={{ margin: 0 }}>این فقط پیشنهاد است و از روی نیاز فروشگاه به کمک، نه توان پرداخت، ساخته شده؛ هر سطحی را می‌توانید انتخاب کنید و مبلغ نهایی هر گزینه را پیش از پرداخت می‌بینید.</p>
                 </div></div>
               ) : null;
             })()}
             {sizeLine && (
               <p className="notice" style={{ margin: 0 }}>
-                {sizeLine} قیمت‌های زیر با همین اندازه حساب شده و برای کل دوره ثابت است؛ آخر دوره حسابی نمی‌شود و فقط تمدید بعدی با اندازه آن روز قیمت می‌خورد.
+                {sizeLine} قیمت سطح‌های وابسته به اندازه با همین اندازه حساب شده و برای کل دوره ثابت است؛ آخر دوره حسابی نمی‌شود و فقط تمدید بعدی با اندازه آن روز قیمت می‌خورد.
               </p>
             )}
-            {plans.map((p) => (
+            {plans.filter(p => quotes[p.key]?.length).map((p) => (
               <div key={p.key} className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
                 <strong>{p.name_fa}{p.floor_monthly_toman != null ? ` (${SUPPORT_FA[p.support].title})` : ''}{p.key !== 'assisted_quarter' && p.floor_monthly_toman == null && `: ماهی ${faInt(p.monthly_toman)} تومان`}</strong>
                 {p.floor_monthly_toman != null && <ul style={{ margin: 0, paddingInlineStart: 20 }}>{SUPPORT_FA[p.support].includes.map((t) => <li key={t}>{t}</li>)}</ul>}
@@ -114,12 +115,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                   <p>ورود دستی از روی دفتر یا عکس جزو قیمت ثابت بسته نیست؛ حجم و هزینه این کار با توافق جداگانه تعیین می‌شود. در پایان دوره، کارهای ثبت‌شده و نتیجه قابل‌اندازه‌گیری در گزارش دوره دیده می‌شود.</p>
                 </div>}
                 {p.success_rate_pct != null && <p className="muted" style={{ margin: 0 }}>{successTermsText(p)}</p>}
-                <form method="get" className="inline-form" aria-label="کد تخفیف">
+                {p.key !== 'assisted_quarter' && <form method="get" className="inline-form" aria-label="کد تخفیف">
                   <input name="coupon" defaultValue={coupon ?? ''} placeholder="کد تخفیف (اگر دارید)" maxLength={20} dir="ltr" style={{ inlineSize: 200, flex: 'none' }} aria-label="کد تخفیف" />
                   <button type="submit" className="btn">اعمال</button>
                   {coupon && couponOk === false && <span className="badge danger">کد معتبر نیست</span>}
                   {coupon && couponOk && <span className="badge success">کد {coupon} اعمال شد</span>}
-                </form>
+                </form>}
                 <div className="billing-options">
                   {(quotes[p.key] as (Quote & { months: number })[]).map((q) => (
                     <form key={q.months} action={billingStartAction} className="billing-option">

@@ -1,4 +1,7 @@
 import 'server-only';
+import { getActiveGoal, getGoalPlan } from '@/modules/goals';
+import { toman } from '@/lib/explain.mjs';
+import { pct } from '@/lib/goal.mjs';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
@@ -239,6 +242,17 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
+  if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question) && !wantsGuidance(question)) {
+    const months = /(?:۱۲|12|دوازده)\s*ماه/.test(question) ? 12 : /(?:۶|6|شش)\s*ماه/.test(question) ? 6 : /(?:۳|3|سه)\s*ماه/.test(question) ? 3 : null;
+    const s = await run(async db => months ? (await getGoalPlan(db, asOf, [months]))[0] : getActiveGoal(db, asOf, 3));
+    const line = (label: string, actual: number, target: number | null) =>
+      label + ' ' + toman(actual) + (target === null ? '؛ هدف ثبت نشده است.' : ' از ' + toman(target) + ' (' + pct(actual * 100 / target) + '). ' +
+        (actual >= target ? 'به هدف رسیدید.' : toman(target - actual) + ' تا هدف مانده است.'));
+    const reply = [s.name, line('درآمد فروش', s.revenue.actual, s.revenue.target),
+      line('سود ثبت‌شده', s.profit_so_far, s.goal ? Number(s.goal.target) : null),
+      s.revenue.covered !== null && s.revenue.covered < 100 ? 'بهای خرید مثبت برای همه اقلام در ' + pct(s.revenue.covered) + ' مبلغ فروش ثبت شده است.' : ''].filter(Boolean).join('\n');
+    return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: ['goal_progress'], actions: [{ label: 'هدف درآمد و سود', href: '/goal?h=' + s.horizon }] };
+  }
   if (periodDays(question) === null || comparisonWindows(question)?.includes(null)) {
     const reply = 'بازه را بین ۱ تا ۳۶۶ روز مشخص کن.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [] };

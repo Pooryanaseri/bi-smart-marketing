@@ -1,3 +1,4 @@
+import { RevenueCard } from './revenue-card';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
@@ -86,7 +87,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>هدف سود</h1>
+          <h1>هدف درآمد و سود</h1>
           <div className="muted">هدف‌ها از روی فروش واقعی خود فروشگاه؛ هر عدد با شاهدش</div>
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
@@ -94,10 +95,14 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       <nav className="goal-tabs" aria-label="دوره هدف">
         {plan.map((x) => (
           <FilterLink key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>
-            {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.goal ? ` · ${pct(x.achieved_pct)}` : ''}
+            {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.goal ? ` · سود ${pct(x.achieved_pct)}` : ''}
           </FilterLink>
         ))}
       </nav>
+      <div className="card card-body">
+        {sp.goal === 'revenue' && <p role="status">هدف درآمد ثبت شد.</p>}
+        <RevenueCard s={s} owner={owner} edit/>
+      </div>
       <details className="card" style={{ marginBlockEnd: 16 }}>
         <summary className="card-body"><strong id="span-h">کدام دوره؟</strong> <span className="muted">پیشنهاد اپ: ⭐ {HORIZON_FA[facts.recommended]} (از روی سابقه فروشگاه)</span></summary>
         <div className="card-body" style={{ display: 'grid', gap: 8, paddingBlockStart: 0 }}>

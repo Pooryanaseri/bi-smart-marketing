@@ -1,3 +1,4 @@
+import { RevenueCard } from './goal/revenue-card';
 import Link from 'next/link';
 import { toman } from '@/lib/explain.mjs';
 import { faDateTime, faInt } from '@/lib/format';
@@ -60,9 +61,10 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
     <section className={`card goal-card cockpit${v ? ` ${v.tone}` : ''}`} aria-labelledby="goal-h">
       <div className="card-body" style={{ display: 'grid', gap: 10 }}>
         <div className="today-path-head">
-          <h2 id="goal-h">🎯 هدف {HORIZON_FA[s.horizon]} ({s.name}){s.goal && <>: {toman(s.goal.target)}</>}</h2>
-          <Link href="/goal" className="muted">جزئیات</Link>
+          <h2 id="goal-h">🎯 هدف {HORIZON_FA[s.horizon]} ({s.name})</h2>
+          <Link href={`/goal?h=${s.horizon}`} className="muted">جزئیات</Link>
         </div>
+        <RevenueCard s={s} owner={owner}/>
         {flash === 'set' && <p className="notice" role="status" style={{ margin: 0 }}>هدف ثبت شد. هر روز همین‌جا می‌بینید کجای راه هستید.</p>}
         {flash === 'high' && <p className="notice" role="status" style={{ margin: 0 }}>هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است.</p>}
         {s.goal && v ? (
@@ -159,7 +161,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
           <summary>کف هزینه‌های ثابت این ماه و دوره‌های دیگر هدف</summary>
           <div style={{ display: 'grid', gap: 8, marginBlockStart: 8 }}>
             <TargetCard t={target} owner={owner} embedded />
-            <p style={{ margin: 0 }}><Link href="/goal">هدف‌های ۳، ۶ و ۱۲ ماهه و شواهد هر عدد در «هدف سود»</Link></p>
+            <p style={{ margin: 0 }}><Link href="/goal">هدف‌های ۳، ۶ و ۱۲ ماهه و شواهد هر عدد در «هدف درآمد و سود»</Link></p>
           </div>
         </details>
       </div>

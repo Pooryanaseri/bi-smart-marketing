@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { FilterLink } from '../filter-link';
 import { pct } from '@/lib/goal.mjs';
 import { toman } from '@/lib/explain.mjs';
 import type { GoalStatus } from '@/modules/goals';
@@ -22,7 +22,7 @@ export function RevenueCard({ s, edit, owner }: { s: GoalStatus; edit?: boolean;
         <label>هدف درآمد دوره (تومان) <input name="target" inputMode="numeric" dir="ltr" required defaultValue={target ?? ''}/></label>
         <button className="btn" type="submit">ثبت هدف درآمد</button>
       </form>}
-    </> : <Link href={`/goal?h=${s.horizon}#revenue-goal`}>جزئیات هدف درآمد</Link>}
+    </> : <FilterLink href={`/goal?h=${s.horizon}#revenue-goal`}>جزئیات هدف درآمد</FilterLink>}
     <h3>هدف دوم · سود حاصل از فروش</h3>
     <p>سود ثبت‌شده <strong>{toman(s.profit_so_far)}</strong>{s.goal ? <> از {toman(s.goal.target)} هدف دوره · {pct(s.achieved_pct)} تحقق</> : ' · هدف سود تعیین نشده است'}</p>
     {covered !== null && covered < 100 && <p className="muted">سود با داده‌های فعلی محاسبه شده است. برای {pct(covered)} مبلغ فروش، تمام اقلام بهای خرید مثبت دارند.</p>}

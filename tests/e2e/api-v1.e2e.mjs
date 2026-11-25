@@ -261,3 +261,15 @@ test('campaigns: create a draft, launch runs the gates, results are honest befor
   const ul = await call('POST', `/campaigns/${urgent.json.data.campaign.id}/launch`);
   assert.equal(ul.status, 422, 'fake urgency never passes the gate (GR-05)');
 });
+
+test('owner can open Settings and reach the subscription page', async () => {
+  const opts = { headers: { cookie: `bi_session=${OWNER}` }, redirect: 'manual' };
+  const settings = await fetch(new URL('/settings', BASE), opts);
+  assert.equal(settings.status, 200);
+  const html = await settings.text();
+  assert.ok(html.includes('id="loyalty-title"'), 'settings form rendered');
+  assert.ok(html.includes('href="/billing"'), 'subscription link rendered');
+  const billing = await fetch(new URL('/billing', BASE), opts);
+  assert.equal(billing.status, 200);
+  assert.ok((await billing.text()).includes('id="hist-h"'), 'billing history rendered');
+});

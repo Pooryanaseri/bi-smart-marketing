@@ -18,3 +18,5 @@ export function reportEnd(question: string, asOf: string): string;
 export function wantsGuidance(question: string): boolean;
 export function comparisonWindows(question: string): (number | null)[] | null;
 export function questionParts(message: string): string[];
+
+export function salesItem(text: string): string | null;

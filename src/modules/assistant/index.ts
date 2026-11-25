@@ -3,6 +3,8 @@ import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
 import { plain } from '@/lib/plain-words.mjs';
+import { salesPeriod } from '@/lib/sales-period.mjs';
+import { salesItem } from '@/lib/assistant.mjs';
 import { listProducts } from '@/modules/products';
 import { getSalesSummary } from '@/modules/profitability';
 import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
@@ -44,6 +46,24 @@ export async function runTool(run: Run, name: string, asOf: string, forModel = f
   switch (name) {
     case 'business_guidance':
       return { allowed: wantsGuidance(question), instruction: 'اگر درخواست راهنمایی عمومی است، یک پیشنهاد عملی با برچسب «پیشنهاد عمومی» بده. درباره داده یا نتیجه فروشگاه ادعایی نکن.' };
+    case 'product_sales': {
+      const term = salesItem(question);
+      if (!term) return { options: [] };
+      const period = salesPeriod(question, asOf, periodDays(question) ?? 30, reportEnd(question, asOf));
+      return run(async db => {
+        const matches = await listProducts(db, term.replace(/[\\%_]/g, '\\$&'), true);
+        const exact = matches.filter(p => p.sku.toLowerCase() === term.toLowerCase() || p.name === term);
+        const candidates = exact.length ? exact : matches;
+        if (candidates.length !== 1) return { options: candidates.slice(0, 5).map(p => p.name + ' (' + p.sku + ')') };
+        const p = candidates[0];
+        const { rows } = await db.query(`SELECT coalesce(sum(it.quantity), 0) AS units,
+          coalesce(sum(it.quantity * it.unit_price - it.discount_amount), 0) AS revenue
+          FROM public.invoice_items it JOIN public.v_valid_invoices i ON (it.seller_id,it.invoice_id)=(i.seller_id,i.id)
+          WHERE it.product_id=$1 AND i.status='completed' AND i.purchased_at >= app.day_start($2::date)
+          AND i.purchased_at < app.day_start($3::date)`, [p.id, period.start, period.end]);
+        return { product: p.name + ' (' + p.sku + ')', label: period.label, ...rows[0] };
+      });
+    }
     case 'product_lookup': {
       const term = productTerm(question);
       if (!term) return { term: null, products: [] };
@@ -56,8 +76,7 @@ export async function runTool(run: Run, name: string, asOf: string, forModel = f
     }
     case 'product_ranking': {
       const by = /سود/.test(question) ? 'profit' : /مبلغ|درآمد|ریال|تومان/.test(question) ? 'revenue' : 'units';
-      const days = periodDays(question) ?? 30;
-      const end = reportEnd(question, asOf);
+      const { days, end, label } = salesPeriod(question, asOf, periodDays(question) ?? 30, reportEnd(question, asOf));
       return run(async db => {
         const { rows } = await db.query(`SELECT p.name, sum(it.quantity) AS units,
             sum(it.quantity * it.unit_price - it.discount_amount) AS revenue, sum(it.net_profit) AS profit
@@ -66,25 +85,27 @@ export async function runTool(run: Run, name: string, asOf: string, forModel = f
           WHERE i.status = 'completed' AND i.purchased_at >= app.day_start($1::date - $2::integer)
             AND i.purchased_at < app.day_start($1::date)
           GROUP BY p.id, p.name ORDER BY ${by} DESC NULLS LAST, p.id LIMIT 5`, [end, days]);
-        return { days, end, by, products: rows };
+        return { days, end, by, products: rows, basis: label + ' · اقلام فاکتورهای تکمیل‌شده' };
       });
     }
     case 'app_guide': return guideTopic(question);
     case 'sales_report':
       return run(async db => {
         // The report's upper boundary is exclusive; include today's invoices only when asked.
-        const end = reportEnd(question, asOf);
-        const { as_of, days, current, previous, top_categories } = await getSalesSummary(db, end, periodDays(question) ?? 30);
+        const period = salesPeriod(question, asOf, periodDays(question) ?? 30, reportEnd(question, asOf));
+        const end = period.end;
+        const { as_of, days, current, previous, top_categories } = await getSalesSummary(db, end, period.days);
         const windows = comparisonWindows(question);
         if (windows && windows[1] !== null) {
           const other = await getSalesSummary(db, end, windows[1]);
           return { as_of, days, current, previous: other.current, windows };
         }
-        return { as_of, days, current, previous, top_categories: top_categories?.slice(0, 5) };
+        return { as_of, days, current, previous, basis: 'کل فروشگاه · ' + period.label + ' · فاکتورهای ثبت‌شده، مقایسه با بازه هم‌طول پیشین', top_categories: top_categories?.slice(0, 5) };
       });
     case 'performance':
       return run(async db => {
-        const summary = await getKpiSummary(db, asOf, periodDays(question) ?? 30);
+        const period = salesPeriod(question, asOf, periodDays(question) ?? 30, reportEnd(question, asOf));
+        const summary = await getKpiSummary(db, period.end, period.days);
         const all = (Object.keys(SECTION_META) as KpiSection[]).flatMap(section =>
           Object.entries(summary[section]).map(([key, metric]) => {
             const qualified = section + '.' + key;
@@ -172,7 +193,7 @@ async function answerByRules(run: Run, message: string, asOf: string, reason?: s
   const tool = namedMetric && ['clarify', 'performance', 'customer_segments', 'what_to_order', 'what_to_sell'].includes(intent) ? 'performance' : intent;
   const readsData = !['clarify', 'general_advice'].includes(tool);
   const r = !readsData ? {} : await runTool(run, tool, asOf, false, message);
-  const reply = ruleAnswer(tool, r, message);
+  const reply = [r.basis, ruleAnswer(tool, r, message)].filter(Boolean).join('\n');
   return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: readsData ? [tool] : [], actions: actionsFor(tool, r),
     ...(reason ? { fallback_reason: reason } : {}) };
 }
@@ -222,7 +243,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
     const reply = 'بازه را بین ۱ تا ۳۶۶ روز مشخص کن.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [] };
   }
-  if (!llmEnabled()) return answerByRules(run, question, asOf);
+  if (!llmEnabled() || salesItem(question)) return answerByRules(run, question, asOf);
   const messages: Msg[] = [
     { role: 'system', content: SYSTEM_PROMPT },
     ...history.slice(-6).map((t) => ({ role: t.role, content: t.text }) as Msg),

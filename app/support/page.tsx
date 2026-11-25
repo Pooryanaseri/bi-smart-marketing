@@ -24,7 +24,11 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   const stores = await withTenant(claims, (db) => mySupportStores(db));
   const desk = await Promise.all(stores.map(async (s) => withTenant(claimsFor(claims, s.seller_id), async (db) => ({
     store: s, tasks: await supportTasks(db, asOf), week: await supportWeekSummary(db, asOf),
+    period: (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
+      CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log
+      WHERE done_at>=b.lo AND done_at<b.hi) t`)).rows[0],
   }))));
+  const rate = Number(process.env.SUPPORT_HOURLY_COST_TOMAN);
   const open = desk.reduce((n, d) => n + d.tasks.tasks.filter((t) => !t.done).length, 0);
 
   return (
@@ -34,7 +38,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       </header>
       {done && <p className="notice" role="status">ثبت شد.</p>}
       {desk.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مالک فروشگاه باید شما را در «تیم» با نقش «پشتیبان» اضافه کند.</p>}
-      {desk.map(({ store, tasks, week }) => {
+      {desk.map(({ store, tasks, week, period }) => {
         const daily = tasks.tasks.filter((t) => t.kind === 'daily');
         const weekly = tasks.tasks.filter((t) => t.kind === 'weekly');
         return (
@@ -47,6 +51,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
               )}
             </div>
             <p className="muted">این هفته: {faInt(week.tasks)} کار انجام شد، {faInt(week.minutes)} دقیقه.</p>
+            <p>{period.contract ? 'دوره قرارداد' : '۹۰ روز اخیر'}: زمان {faInt(Number(period.timed))} از {faInt(Number(period.tasks))} کار ثبت شد. هزینه زمان ثبت‌شده: {Number.isFinite(rate) && rate > 0 && period.minutes != null ? faInt(Math.round(Number(period.minutes) * rate / 60)) + ' تومان' : 'برای محاسبه به زمان ثبت‌شده و نرخ ساعتی پشتیبانی نیاز است'}.</p>
             <h3 style={{ marginBlock: 8 }}>امروز</h3>
             {daily.length === 0 ? <p className="muted">امروز کار فوری‌ای نیست.</p> : daily.map((t) => <Task key={t.key} t={t} seller={store.seller_id} current={store.current} />)}
             <h3 style={{ marginBlock: 8 }}>این هفته (از {faDate(tasks.week)})</h3>

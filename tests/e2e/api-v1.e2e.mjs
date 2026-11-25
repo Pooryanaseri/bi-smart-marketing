@@ -107,6 +107,7 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
     ['نرخ خرید دوم چقدر است؟', 'performance', 'نرخ خرید دوم'],
     ['کدام مشتری‌ها هنوز خرید دوم نکردند؟', 'single_purchase', 'دقیقاً یک خرید'],
     ['چی سفارش بدم؟', 'what_to_order', null],
+    ['فروش «NG-P01» این ماه چقدر بود؟','product_sales','فاکتورهای تکمیل‌شده'],
     ['کدام کالاها پرفروش هستند؟', 'product_ranking', 'تعداد فروش'],
     ['موجودی «missing-assistant-product-271828» چقدره؟', 'product_lookup', 'پیدا نکردم'],
     ['فروش ۷ روز اخیر را با ۳۰ روز اخیر مقایسه کن', 'sales_report', 'هم‌پوشانی'],
@@ -284,6 +285,9 @@ test('owner can open Settings and reach the subscription page', async () => {
   const html = await settings.text();
   assert.ok(html.includes('id="loyalty-title"'), 'settings form rendered: ' + serverErrors);
   assert.ok(html.includes('href="/billing"'), 'subscription link rendered');
+  const review = await fetch(new URL('/service-review',BASE),opts);
+  assert.equal(review.status,200,serverErrors);
+  assert.ok((await review.text()).includes('اولین خروجی فروشگاه'), serverErrors);
   const billing = await fetch(new URL('/billing', BASE), opts);
   assert.equal(billing.status, 200);
   assert.ok((await billing.text()).includes('<h1>اشتراک</h1>'), 'billing page rendered');

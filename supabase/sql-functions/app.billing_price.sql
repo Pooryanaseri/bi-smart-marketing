@@ -18,7 +18,7 @@ BEGIN
     IF p_months IS DISTINCT FROM 3 THEN RETURN jsonb_build_object('ok', false, 'reason', 'months'); END IF;
     IF v_code IS NOT NULL THEN RETURN jsonb_build_object('ok', false, 'reason', 'coupon'); END IF;
     RETURN jsonb_build_object('ok', true, 'amount_rial', 200000000, 'list_rial', 200000000,
-      'duration_pct', 0, 'coupon_pct', 0, 'support', pl.support, 'size', NULL);
+      'duration_pct', 0, 'coupon_pct', NULL, 'support', pl.support, 'size', NULL);
   END IF;
   IF v_code IS NOT NULL THEN
     SELECT * INTO c FROM public.billing_coupons WHERE code = v_code;

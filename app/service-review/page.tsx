@@ -42,6 +42,7 @@ export default async function ServiceReview() {
       <p>{faInt(Number(summary.contacts))} پیگیری ثبت شده است. از {faInt(Number(summary.invoices))} فاکتور تکمیل‌شده، {faInt(Number(summary.identified))} فاکتور مشتری مشخص دارد.</p>
       <p>مبلغ کل فروش ثبت‌شده: {summary.sales == null ? 'فاکتوری در این بازه ثبت نشده' : faInt(Number(summary.sales)) + ' تومان'}. برای سنجش سهم بازاریابی، نتیجه کمپین و گروه مقایسه را ببین.</p>
       <p>کمپین‌های مشوق‌دار شروع‌شده در دوره با نتیجه ثبت‌شده: {faInt(Number(summary.measured))}. سود اضافه برآوردشده نسبت به گروه مقایسه: {summary.delta == null ? 'هنوز نتیجه قابل محاسبه نداریم' : faInt(Number(summary.delta)) + ' تومان'}.</p>
+      <p>پیشنهاد دوره بعد: {Number(summary.invoices) === 0 ? 'ابتدا ثبت فاکتور را منظم کنید.' : Number(summary.identified) < Number(summary.invoices)/2 ? 'در خریدهای بعدی، مشتری شناخته‌شده را به فاکتور وصل کنید تا پیگیری‌ها قابل سنجش شوند.' : Number(summary.contacts) === 0 ? 'با فهرست تماس امروز یک پیگیری ثبت کنید.' : 'نتیجه پیگیری‌های انجام‌شده را مرور و اقدام بعدی را انتخاب کنید.'}</p>
       <Link href="/uplift">اثر اندازه‌گیری‌شده کمپین‌ها</Link> · <Link href="/billing">بررسی تمدید</Link>
     </div></section></main>;
 }

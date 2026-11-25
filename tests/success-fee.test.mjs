@@ -192,6 +192,8 @@ test('assisted quarter has one payable amount and a data-entry capable support l
     const quote = async (months, coupon) => (await q1('SELECT public.billing_quote($1,$2,$3) AS q',['assisted_quarter',months,coupon])).q;
     assert.equal((await quote(3,null)).amount_rial,200000000);
     assert.equal((await quote(3,null)).support,'standard');
+    const payment = (await q1("SELECT public.billing_start('assisted_quarter',3,'sandbox',$1,NULL) AS p",[randomUUID()])).p;
+    assert.equal(Number(payment.amount_rial),200000000);
     assert.equal((await quote(6,null)).ok,false);
     assert.equal((await quote(3,'FAKE')).ok,false);
   });

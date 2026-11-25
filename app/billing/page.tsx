@@ -109,9 +109,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 <strong>{p.name_fa}{p.floor_monthly_toman != null ? ` (${SUPPORT_FA[p.support].title})` : ''}{p.key !== 'assisted_quarter' && p.floor_monthly_toman == null && `: ماهی ${faInt(p.monthly_toman)} تومان`}</strong>
                 {p.floor_monthly_toman != null && <ul style={{ margin: 0, paddingInlineStart: 20 }}>{SUPPORT_FA[p.support].includes.map((t) => <li key={t}>{t}</li>)}</ul>}
                 {p.key === 'assisted_quarter' && <div>
-                  <p>سه ماه همکاری با پشتیبان. فایل فروش یا خروجی حسابداری را تحویل می‌دهید. دسترسی ورود اطلاعات را مالک در بخش تیم تعیین می‌کند.</p>
+                  <p>سه ماه همکاری با پشتیبان. برای بازبینی هفتگی، فایل فروش یا خروجی حسابداری را تحویل می‌دهید. دسترسی ورود اطلاعات را مالک در بخش تیم تعیین می‌کند.</p>
                   <p>اولین تحویل با سابقه کافی، فهرست مشتریان قابل پیگیری و دلیل انتخاب است. با سابقه ناقص، ابتدا گزارش کیفیت داده و مسیر ثبت فروش را می‌گیرید.</p>
-                  <p>مقدار ورود دستی از روی دفتر و دفعات تحویل فایل را پیش از پرداخت با پشتیبان مشخص کنید. در پایان دوره، کارهای ثبت‌شده و نتیجه قابل‌اندازه‌گیری در گزارش دوره دیده می‌شود.</p>
+                  <p>ورود دستی از روی دفتر یا عکس جزو قیمت ثابت بسته نیست؛ حجم و هزینه این کار با توافق جداگانه تعیین می‌شود. در پایان دوره، کارهای ثبت‌شده و نتیجه قابل‌اندازه‌گیری در گزارش دوره دیده می‌شود.</p>
                 </div>}
                 {p.success_rate_pct != null && <p className="muted" style={{ margin: 0 }}>{successTermsText(p)}</p>}
                 <form method="get" className="inline-form" aria-label="کد تخفیف">

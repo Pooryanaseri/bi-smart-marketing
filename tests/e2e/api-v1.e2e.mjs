@@ -102,6 +102,17 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.deepEqual(chat.json.data.tools, ['who_to_call']);
   assert.equal(chat.json.data.input_mode, 'voice');
   assert.ok(chat.json.data.reply && chat.json.data.speak.lang === 'fa-IR');
+  for (const [message, tool, expected] of [
+    ['چند مشتری جدید در ۳۰ روز اخیر داشتم؟', 'sales_report', Number(profitability.summary.current.new_customers).toLocaleString('fa-IR')],
+    ['نرخ خرید دوم چقدر است؟', 'performance', 'نرخ خرید دوم'],
+    ['کدام مشتری‌ها هنوز خرید دوم نکردند؟', 'single_purchase', 'دقیقاً یک خرید'],
+    ['چی سفارش بدم؟', 'what_to_order', null],
+  ]) {
+    const result = await call('POST', '/assistant/chat', { body: { message }, key: null });
+    assert.equal(result.status, 200, message);
+    assert.deepEqual(result.json.data.tools, [tool]);
+    if (expected) assert.ok(result.json.data.reply.includes(expected), result.json.data.reply);
+  }
   // where to act: a call link per listed customer and the call list, built on the server
   assert.ok(Array.isArray(chat.json.data.actions));
   assert.ok(chat.json.data.actions.every((x) => x.href.startsWith('tel:') || x.href.startsWith('/')), JSON.stringify(chat.json.data.actions));

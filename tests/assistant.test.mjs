@@ -120,3 +120,16 @@ test('separate actionable questions without splitting product names or compariso
   const q = 'قیمت «نمک و فلفل» چنده؟';
   assert.deepEqual(questionParts(q),[q]);
 });
+
+test('Iranian calendar boundaries and scoped sales questions', async () => {
+  const {salesPeriod} = await import('../src/lib/sales-period.mjs');
+  const {salesItem} = await import('../src/lib/assistant.mjs');
+  const period = q => salesPeriod(q,'2026-11-25',30,'2026-11-25');
+  assert.equal(period('از شنبه تا امروز').start,'2026-11-21');
+  assert.equal(period('هفته قبل').end,'2026-11-21');
+  assert.equal(period('این ماه').end,'2026-11-26');
+  assert.equal(period('این ماه').start,period('از اول آذر').start);
+  assert.equal(period('ماه قبل').end,period('این ماه').start);
+  assert.equal(salesItem('شال نخی این هفته چقدر فروخته؟'),'شال نخی');
+  assert.equal(ruleIntent('فروش «A-123» این ماه چقدر بود؟'),'product_sales');
+});

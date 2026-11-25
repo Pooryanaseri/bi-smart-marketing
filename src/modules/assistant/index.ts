@@ -2,6 +2,7 @@ import 'server-only';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
+import { plain } from '@/lib/plain-words.mjs';
 import { getSalesSummary } from '@/modules/profitability';
 import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
 import { FLAG_FA } from '@/lib/ml/calendar.mjs';
@@ -30,11 +31,11 @@ const MAX_ROUNDS = 4;
 const metricAliases: Record<string, RegExp> = {
   campaign_roi: /بازده کمپین|سودآوری کمپین|بازگشت هزینه کمپین/,
   retention_rate: /نگهداشت/, repeat_purchase_rate: /نرخ بازگشت مشتری/,
-  churn_rate: /نرخ ریزش/, cac: /هزینه جذب/, inventory_turnover: /گردش موجودی/,
+  cac: /هزینه جذب/, inventory_turnover: /گردش موجودی/,
   delivery_rate: /نرخ تحویل/, second_purchase_rate: /نرخ خرید دوم/,
 };
 function metricMatch(key: string, label: string, question: string) {
-  return question.includes(label) || metricAliases[key]?.test(question);
+  return plain(question).includes(label) || metricAliases[key]?.test(question);
 }
 
 /** Each tool: a compact JSON. forModel: what leaves for the model carries customers' first names only. */

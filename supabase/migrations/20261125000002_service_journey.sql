@@ -7,6 +7,10 @@ CREATE TABLE public.service_journeys (
   acted_at timestamptz,
   CHECK (acted_at IS NULL OR delivered_at IS NOT NULL)
 );
+CREATE TRIGGER service_journeys_enforce_seller_id BEFORE INSERT OR UPDATE ON public.service_journeys
+  FOR EACH ROW EXECUTE FUNCTION app.enforce_seller_id();
+CREATE TRIGGER zz_service_journeys_support_guard BEFORE INSERT OR UPDATE OR DELETE ON public.service_journeys
+  FOR EACH STATEMENT EXECUTE FUNCTION app.guard_support_write();
 ALTER TABLE public.service_journeys ENABLE ROW LEVEL SECURITY;
 CREATE POLICY service_owner ON public.service_journeys FOR ALL TO authenticated
   USING (seller_id = (SELECT app.current_seller_id()) AND (SELECT app.current_seller_role()) = 'owner')

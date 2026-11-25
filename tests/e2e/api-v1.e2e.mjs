@@ -298,3 +298,34 @@ test('owner can open Settings and reach the subscription page', async () => {
   assert.equal(billing.status, 200);
   assert.ok((await billing.text()).includes('<h1>اشتراک</h1>'), 'billing page rendered');
 });
+
+async function assertPage(path, tok, marker) {
+  const res = await fetch(new URL(path, BASE), { headers: {cookie: 'bi_session=' + tok}, redirect: 'manual' });
+  const body = await res.text();
+  assert.equal(res.status, 200, path + ' ' + serverErrors);
+  assert.ok(body.includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
+  assert.doesNotMatch(body, /NEXT_HTTP_ERROR_FALLBACK;500|\$RX\(|<!--\$!--><template[^>]+data-dgst|id="__next_error__"/, path + ' streamed a rendering error: ' + serverErrors);
+}
+
+test('signed-in store pages finish rendering for owner and staff', async () => {
+  for (const tok of [OWNER, STAFF]) {
+    for (const [path, marker] of [['/', 'id="profit-progress-title"'], ['/goal', 'id="revenue-goal"'], ['/sell', '<h1>ثبت فروش'], ['/report', '<h1>گزارش فروشگاه'], ['/assistant', '<h1>کیمیاگر']]) {
+      await assertPage(path, tok, marker);
+    }
+  }
+});
+
+test('today and goals remain readable while the revenue migration is pending', async () => {
+  // Same disposable database as the API write tests. Restore before the next suite.
+  const { client } = await import('../helpers.mjs');
+  const db = client();
+  await db.connect();
+  try {
+    await db.query('ALTER TABLE public.revenue_goals RENAME TO test_pending_revenue_goals');
+    try {
+      for (const path of ['/', '/goal']) await assertPage(path, OWNER, 'ثبت هدف درآمد پس از به‌روزرسانی');
+    } finally {
+      await db.query('ALTER TABLE public.test_pending_revenue_goals RENAME TO revenue_goals');
+    }
+  } finally { await db.end(); }
+});

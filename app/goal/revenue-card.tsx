@@ -13,11 +13,12 @@ export function RevenueCard({ s, edit, owner }: { s: GoalStatus; edit?: boolean;
     {target !== null && <progress aria-label="پیشرفت هدف درآمد" max={100} value={Math.min(100, 100 * actual / target)} />}
     {gap === 0 && <p>به هدف درآمد رسیدید.</p>}
     {gap !== null && gap > 0 && <p>{toman(gap)} تا هدف باقی مانده است. از امروز تا پایان دوره روزانه {toman(Math.ceil(gap / (s.days_left + 1)))} فروش لازم دارید.</p>}
-    {target === null && <p>برای این دوره هدف درآمد ثبت نشده است.</p>}
+    {target === null && s.revenue.available && <p>برای این دوره هدف درآمد ثبت نشده است.</p>}
+    {!s.revenue.available && <p>ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.</p>}
     {edit ? <>
       <p className="muted">فروش کالا پس از تخفیف، بدون مالیات و ارسال، از فاکتورهای تکمیل‌شده. فاکتور برگشتی از فروش خارج می‌شود.</p>
       {owner && <p>وصول ثبت‌شده در اسناد فروش و دریافت طی دوره (صندوق، بانک و کارت‌خوان) · {collected === null ? 'سند وصول در این دوره ثبت نشده است' : toman(collected)}</p>}
-      {owner && <form action={revenueGoalAction} className="inline-form">
+      {owner && s.revenue.available && <form action={revenueGoalAction} className="inline-form">
         <input type="hidden" name="horizon" value={s.horizon}/>
         <label>هدف درآمد دوره (تومان) <input name="target" inputMode="numeric" dir="ltr" required defaultValue={target ?? ''}/></label>
         <button className="btn" type="submit">ثبت هدف درآمد</button>

@@ -40,7 +40,7 @@ export interface GoalProposal {
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }
 export interface GoalStatus {
-  revenue: { target: number | null; actual: number; covered: number | null; collected: number | null };
+  revenue: { available: boolean; target: number | null; actual: number; covered: number | null; collected: number | null };
   horizon: number; month_start: string; month_end: string; name: string; as_of: string;
   goal: { target: number; baseline: number; proposed: number | null; set_at: string; evidence: GoalProposal; growth_pct: number | null } | null;
   profit_so_far: number; profit_today: number; days_total: number; days_elapsed: number; days_left: number;
@@ -73,21 +73,36 @@ function periodName(start: string, end: string) {
  * The period of a horizon today: the goal already set for it that runs through asOf (a 3-month goal set in Aban is
  * still Aban-Dey in Azar), else a new one from this month.
  */
-async function periodFor(db: PoolClient, asOf: string, horizon: number) {
-  const r = (await db.query(`SELECT month_start::text AS start, month_end::text AS end FROM (SELECT horizon_months, month_start, month_end FROM public.profit_goals UNION ALL SELECT horizon_months, month_start, month_end FROM public.revenue_goals) goals
+async function hasRevenueGoals(db: PoolClient): Promise<boolean> {
+  return (await db.query("SELECT to_regclass('public.revenue_goals') IS NOT NULL AS available")).rows[0].available;
+}
+
+function goalPeriodsSource(available: boolean) {
+  const columns = 'horizon_months, month_start, month_end, updated_at';
+  return available
+    ? `(SELECT ${columns} FROM public.profit_goals UNION ALL SELECT ${columns} FROM public.revenue_goals) goals`
+    : 'public.profit_goals';
+}
+
+async function periodFor(db: PoolClient, asOf: string, horizon: number, available: boolean) {
+  const r = (await db.query(`SELECT month_start::text AS start, month_end::text AS end FROM ${goalPeriodsSource(available)}
     WHERE horizon_months = $1 AND $2::date BETWEEN month_start AND month_end ORDER BY month_start DESC LIMIT 1`, [horizon, asOf])).rows[0];
   return r ? { horizon, start: r.start as string, end: r.end as string, name: periodName(r.start, r.end) } : goalPeriod(asOf, horizon);
 }
 
 /** The horizons at once (the levers are computed once): 3, 6 and 12 months; a goal is never a single month. */
 export async function getGoalPlan(db: PoolClient, asOf: string, horizons: number[] = HORIZONS): Promise<GoalStatus[]> {
+  return readGoalPlan(db, asOf, horizons, await hasRevenueGoals(db));
+}
+
+async function readGoalPlan(db: PoolClient, asOf: string, horizons: number[], available: boolean): Promise<GoalStatus[]> {
   const periods: { horizon: number; start: string; end: string; name: string }[] = [];
-  for (const h of horizons) periods.push(await periodFor(db, asOf, h));
+  for (const h of horizons) periods.push(await periodFor(db, asOf, h, available));
   const r = (await db.query('SELECT public.goal_plan($1::date, $2::jsonb) AS r', [asOf, JSON.stringify(periods.map((p) => ({ horizon: p.horizon, start: p.start, end: p.end })))])).rows[0].r;
   const results: GoalStatus[] = [];
   for (const [i, status] of (r.periods as GoalStatus[]).entries()) {
     const p = periods[i];
-    const revenue = (await db.query<GoalStatus['revenue']>(`
+    const revenue = (await db.query<Omit<GoalStatus['revenue'], 'available'>>(`
       WITH sales AS (
         SELECT i.subtotal - i.discount_amount AS total_amount, EXISTS (SELECT 1 FROM public.invoice_items it WHERE it.invoice_id=i.id)
           AND NOT EXISTS (SELECT 1 FROM public.invoice_items it WHERE it.invoice_id=i.id AND it.cost_price <= 0) AS costed
@@ -96,20 +111,21 @@ export async function getGoalPlan(db: PoolClient, asOf: string, horizons: number
       )
       SELECT coalesce(sum(total_amount),0)::float8 AS actual,
         (100 * coalesce(sum(total_amount) FILTER (WHERE costed),0) / nullif(sum(total_amount),0))::float8 AS covered,
-        (SELECT target::float8 FROM public.revenue_goals WHERE horizon_months=$3 AND month_start=$1::date) AS target,
+        ${available ? '(SELECT target::float8 FROM public.revenue_goals WHERE horizon_months=$3 AND month_start=$1::date)' : 'NULL::float8'} AS target,
         (SELECT sum(l.debit-l.credit)::float8 FROM public.acc_entries e
            LEFT JOIN public.acc_entries original ON original.id=e.reverses_id
            JOIN public.acc_lines l ON l.entry_id=e.id JOIN public.acc_accounts a ON a.id=l.account_id
            WHERE e.entry_date BETWEEN $1::date AND $2::date AND a.kind IN ('cash','bank','pos')
              AND coalesce(original.kind,e.kind) IN ('sale','receipt')) AS collected
-      FROM sales`, [p.start, asOf, p.horizon])).rows[0];
-    results.push({ ...status, name: p.name, revenue });
+      FROM sales`, available ? [p.start, asOf, p.horizon] : [p.start, asOf])).rows[0];
+    results.push({ ...status, name: p.name, revenue: { ...revenue, available } });
   }
   return results;
 }
 
 export async function setRevenueGoal(db: PoolClient, asOf: string, horizon: number, target: number) {
-  const p = await periodFor(db, asOf, horizon);
+  if (!(await hasRevenueGoals(db))) throw new Error('ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.');
+  const p = await periodFor(db, asOf, horizon, true);
   await db.query(`INSERT INTO public.revenue_goals (horizon_months, month_start, month_end, target)
     VALUES ($1,$2,$3,$4) ON CONFLICT (seller_id,horizon_months,month_start)
     DO UPDATE SET target=excluded.target, updated_at=now()`, [horizon, p.start, p.end, target]);
@@ -117,7 +133,7 @@ export async function setRevenueGoal(db: PoolClient, asOf: string, horizon: numb
 
 /** Owner: the goal of a horizon (the proposal is recomputed on the server and kept as evidence). */
 export async function setProfitGoal(db: PoolClient, asOf: string, horizon: number, target: number) {
-  const p = await periodFor(db, asOf, horizon);
+  const p = await periodFor(db, asOf, horizon, await hasRevenueGoals(db));
   return (await db.query('SELECT public.set_profit_goal($1, $2::date, $3::date, $4::date, $5) AS r', [horizon, p.start, p.end, asOf, target])).rows[0].r as {
     horizon: number; target: number; baseline: number; proposed: number | null; growth_pct: number | null; too_high: boolean };
 }
@@ -169,10 +185,11 @@ export async function getTodayNeed(db: PoolClient, asOf: string): Promise<{ targ
  * one, the horizon the store's history can carry (`fallback`, lib/goal-realism.mjs), with its proposal.
  */
 export async function getActiveGoal(db: PoolClient, asOf: string, fallback: number): Promise<GoalStatus> {
-  const r = (await db.query(`SELECT horizon_months AS h FROM (SELECT horizon_months,month_start,month_end,updated_at FROM public.profit_goals UNION ALL SELECT horizon_months,month_start,month_end,updated_at FROM public.revenue_goals) goals WHERE horizon_months IN (3, 6, 12)
+  const available = await hasRevenueGoals(db);
+  const r = (await db.query(`SELECT horizon_months AS h FROM ${goalPeriodsSource(available)} WHERE horizon_months IN (3, 6, 12)
     AND $1::date BETWEEN month_start AND month_end ORDER BY updated_at DESC LIMIT 1`, [asOf])).rows[0];
   const h = r?.h ?? (HORIZONS.includes(fallback) ? fallback : 3);
-  return (await getGoalPlan(db, asOf, [h]))[0];
+  return (await readGoalPlan(db, asOf, [h], available))[0];
 }
 
 /** «کارنامه ابزارها» (0173): per tool, the promise kept at the start of the last `days`, what it brought and its uses. */

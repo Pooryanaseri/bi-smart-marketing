@@ -186,3 +186,13 @@ test('0179: committing longer is cheaper — 6 months 5% off, 12 months 10% off 
     assert.deepEqual([await amount('support', 3), await amount('support', 6), await amount('support', 12)], [30_000_000, 57_000_000, 108_000_000]);
   });
 });
+
+test('assisted quarter has one payable amount and a data-entry capable support level', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const quote = async (months, coupon) => (await q1('SELECT public.billing_quote($1,$2,$3) AS q',['assisted_quarter',months,coupon])).q;
+    assert.equal((await quote(3,null)).amount_rial,200000000);
+    assert.equal((await quote(3,null)).support,'standard');
+    assert.equal((await quote(6,null)).ok,false);
+    assert.equal((await quote(3,'FAKE')).ok,false);
+  });
+});

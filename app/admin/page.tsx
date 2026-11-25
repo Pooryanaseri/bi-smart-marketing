@@ -27,7 +27,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   if (!r) notFound();
   const { s, kpi, errors, stores } = r;
   const local = authProvider() === 'local';
-  const priced = s.plans.filter((p) => p.monthly_toman);
+  const priced = s.plans.filter((p) => p.monthly_toman && p.key !== 'assisted_quarter');
 
   return (
     <main className="shell">
@@ -190,7 +190,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <strong>{plan.name_fa}</strong> <span className="muted" dir="ltr">{plan.key}</span>
               <span className={`badge ${plan.active ? 'success' : 'warning'}`}>{plan.active ? 'در فروش' : 'فروش خاموش'}</span>
             </div>
-            <form action={operatorPlanAction} className="sell-form">
+            {plan.key === 'assisted_quarter' ? <p>بسته سه‌ماهه با پشتیبانی اجرایی، ۲۰ میلیون تومان.</p> : <form action={operatorPlanAction} className="sell-form">
               <input type="hidden" name="key" value={plan.key} />
               <label>نام<input name="name" defaultValue={plan.name_fa} required maxLength={60} /></label>
               <label>قیمت ماهانه (تومان)<input name="monthly_toman" defaultValue={plan.monthly_toman ?? ''} inputMode="numeric" dir="ltr" /></label>
@@ -203,7 +203,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <label>سقف سهم (چند برابر مبلغ ثابت)<input name="success_cap_multiple" defaultValue={plan.success_cap_multiple} inputMode="decimal" dir="ltr" /></label>
               <label className="sell-check"><input type="checkbox" name="active" defaultChecked={plan.active} /> <span>در فروش باشد</span></label>
               <button type="submit" className="btn btn-primary">ذخیره</button>
-            </form>
+            </form>}
           </div></div>
         ))}
       </section>

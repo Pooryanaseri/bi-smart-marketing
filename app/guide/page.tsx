@@ -48,7 +48,8 @@ const ROLES: { key: string; title: string; who: string; parts: { when: string; s
 
 /** «راهنما»: who does what, when, and where; and the few words the app uses, said simply. */
 export default async function GuidePage() {
-  if (!(await getSessionClaims())) redirect('/');
+  const claims = await getSessionClaims();
+  if (!claims) redirect('/');
   return (
     <main className="shell guide">
       <header className="topbar">
@@ -58,6 +59,7 @@ export default async function GuidePage() {
         </div>
         <div className="topbar-actions"><Link href="/" className="btn btn-primary">امروز</Link></div>
       </header>
+      {claims.seller_role === 'owner' && <p><Link href="/service-review">مالک فروشگاه: انتخاب مسیر شروع و بررسی نتیجه دوره</Link></p>}
       <nav className="goal-tabs" aria-label="نقش">
         {ROLES.map((r) => <a key={r.key} href={`#${r.key}`} className="btn">{r.title}</a>)}
         <a href="#words" className="btn">واژه‌ها</a>

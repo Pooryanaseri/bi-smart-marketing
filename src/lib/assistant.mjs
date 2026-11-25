@@ -13,7 +13,7 @@ const toman = (v) => {
 };
 
 /** Tool names the model may call; each is read-only and runs under the caller's own tenant (RLS). */
-export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments', 'sales_report', 'single_purchase', 'performance', 'app_guide', 'product_lookup', 'product_ranking', 'business_guidance'];
+export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments', 'sales_report', 'single_purchase', 'performance', 'app_guide', 'product_lookup', 'product_ranking', 'business_guidance', 'product_sales'];
 
 /** Function definitions for OpenAI-compatible function calling (DeepSeek): none takes an argument. */
 export const TOOLS = [
@@ -29,6 +29,7 @@ export const TOOLS = [
   { name: 'product_lookup', description: 'قیمت و موجودی کالای مشخص بر اساس نام یا کد کالا در سؤال.' },
   { name: 'product_ranking', description: 'پرفروش‌ترین و پرسودترین کالاها در بازه درخواست‌شده با تعداد، فروش و سود ثبت‌شده.' },
   { name: 'business_guidance', description: 'فقط برای درخواست ایده یا آموزش عمومی کسب‌وکار مانند طراحی ویترین و متن معرفی؛ بدون ادعا درباره وضعیت فروشگاه.' },
+  { name: 'product_sales', description: 'تعداد و مبلغ فروش یک کالای معین در بازه پرسش، از اقلام فاکتورهای تکمیل‌شده.' },
 ].map((t) => ({ ...t, parameters: { type: 'object', properties: {}, additionalProperties: false } }));
 
 export const SYSTEM_PROMPT = `تو «کیمیاگر»، مشاور هوشمند یک مغازه در بازار جنوب ایران هستی و با صاحب مغازه حرف می‌زنی که پشت پیشخوان ایستاده و وقت ندارد.
@@ -154,8 +155,18 @@ const RULES = [
 ];
 
 /** Without a model: which tool answers this question (the first rule that matches; «today» by default). */
+export function salesItem(text) {
+  if (!/فروش|فروخت|فروشم|فروخته/.test(text) || /پرفروش|چی بفروشم|چگونه|چطور بفروشم/.test(text)) return null;
+  const quoted = text.match(/[«"]([^»"]{1,100})[»"]/);
+  if (quoted) return quoted[1].trim();
+  const cleaned = norm(text).replace(/(?:این|هفته|ماه) (?:هفته|ماه|قبل|گذشته)|از شنبه(?: تا امروز)?|از اول [آ-ی]+|[۰-۹0-9٠-٩]+ روز(?: اخیر| گذشته)?|امروز|دیروز/g, ' ').replace(/\s+/g, ' ').trim();
+  const term = cleaned.match(/^(.+?) (?:چقدر|چند تا|چند عدد) فروخت/)?.[1] ?? cleaned.match(/^فروش (.+?) (?:چقدر|چند)/)?.[1];
+  return term && !/فروش|فاکتور|سود|درآمد|فروشگاه|^کل$|^من$|^ما$/.test(term) ? term : null;
+}
+
 export function ruleIntent(text) {
   const s = norm(text);
+  if (salesItem(s)) return 'product_sales';
   if (comparisonWindows(s) && /فروش|سود|فاکتور|درآمد/.test(s) && !/کالا|محصول|کمپین/.test(s)) return 'sales_report';
   if (generalAdvice(s)) return 'general_advice';
   if (/پرفروش|پر فروش|پرسود|پر سود|بیشترین (فروش|سود)|بیشتر از همه فروخت/.test(s) && !/مشتری|ساعت|روز هفته|شعبه/.test(s)) return 'product_ranking';
@@ -168,6 +179,9 @@ export function ruleIntent(text) {
 /** Without a model: the answer from one tool's result, in the same short colloquial style. */
 export function ruleAnswer(tool, r, question = '') {
   switch (tool) {
+    case 'product_sales':
+      if (!r.product) return r.options?.length ? 'چند کالا پیدا شد. فروش را با کد دقیق بین « » بپرس: ' + r.options.join('، ') : 'کالای مشخصی پیدا نشد. نام یا کد دقیق را بین « » بنویس.';
+      return r.product + ' · ' + r.label + ' · فاکتورهای تکمیل‌شده: ' + n(r.units) + ' عدد، ' + n(r.revenue) + ' تومان فروش اقلام پس از تخفیف ردیف.';
     case 'product_lookup': {
       if (!r.term) return 'نام یا کد کالا را بین « » بنویس تا قیمت و موجودی‌اش را پیدا کنم.';
       if (!r.products.length) return 'در فهرست کالاهای فعال برای «' + r.term + '» موردی پیدا نکردم. کد کالا یا نام دیگری را بنویس.';
@@ -269,6 +283,7 @@ export function actionsFor(tool, r) {
     case 'what_to_order':
       if ((r?.products ?? []).length) out.push({ label: 'فهرست خرید و نقطه سفارش', href: '/forecast' });
       break;
+    case 'product_sales':
     case 'product_lookup':
     case 'product_ranking':
       out.push({ label: 'فهرست کالاها', href: '/products' });

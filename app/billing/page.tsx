@@ -64,7 +64,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     <main className="shell">
       <header className="topbar">
         <div><h1>اشتراک</h1><div className="muted">وضعیت: {STATE_FA[sub.state]}</div></div>
-        <div className="topbar-actions"><Link href="/settings" className="btn">تنظیمات</Link></div>
+        <div className="topbar-actions"><Link href="/service-review" className="btn">گزارش دوره و اولین خروجی</Link><Link href="/settings" className="btn">تنظیمات</Link></div>
       </header>
 
       {pay && PAY_FA[pay] && <p className={`notice${PAY_FA[pay].bad ? ' danger-notice' : ''}`} role="status">{PAY_FA[pay].text}</p>}
@@ -106,8 +106,13 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             )}
             {plans.map((p) => (
               <div key={p.key} className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-                <strong>{p.name_fa}{p.floor_monthly_toman != null ? ` (${SUPPORT_FA[p.support].title})` : ''}{p.floor_monthly_toman == null && `: ماهی ${faInt(p.monthly_toman)} تومان`}</strong>
+                <strong>{p.name_fa}{p.floor_monthly_toman != null ? ` (${SUPPORT_FA[p.support].title})` : ''}{p.key !== 'assisted_quarter' && p.floor_monthly_toman == null && `: ماهی ${faInt(p.monthly_toman)} تومان`}</strong>
                 {p.floor_monthly_toman != null && <ul style={{ margin: 0, paddingInlineStart: 20 }}>{SUPPORT_FA[p.support].includes.map((t) => <li key={t}>{t}</li>)}</ul>}
+                {p.key === 'assisted_quarter' && <div>
+                  <p>سه ماه همکاری با پشتیبان. فایل فروش یا خروجی حسابداری را تحویل می‌دهید. دسترسی ورود اطلاعات را مالک در بخش تیم تعیین می‌کند.</p>
+                  <p>اولین تحویل با سابقه کافی، فهرست مشتریان قابل پیگیری و دلیل انتخاب است. با سابقه ناقص، ابتدا گزارش کیفیت داده و مسیر ثبت فروش را می‌گیرید.</p>
+                  <p>مقدار ورود دستی از روی دفتر و دفعات تحویل فایل را پیش از پرداخت با پشتیبان مشخص کنید. در پایان دوره، کارهای ثبت‌شده و نتیجه قابل‌اندازه‌گیری در گزارش دوره دیده می‌شود.</p>
+                </div>}
                 {p.success_rate_pct != null && <p className="muted" style={{ margin: 0 }}>{successTermsText(p)}</p>}
                 <form method="get" className="inline-form" aria-label="کد تخفیف">
                   <input name="coupon" defaultValue={coupon ?? ''} placeholder="کد تخفیف (اگر دارید)" maxLength={20} dir="ltr" style={{ inlineSize: 200, flex: 'none' }} aria-label="کد تخفیف" />

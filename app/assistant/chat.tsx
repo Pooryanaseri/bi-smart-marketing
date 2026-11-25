@@ -8,7 +8,7 @@ interface Recognition { lang: string; interimResults: boolean; maxAlternatives: 
   onresult: ((e: { results: { 0: { transcript: string; confidence: number } }[] }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null }
 type RecognitionCtor = new () => Recognition;
 
-const QUICK = ['چی بفروشم؟', 'به کی زنگ بزنم؟', 'چی سفارش بدم؟', 'کارهای امروز'];
+const QUICK = ['چی بفروشم؟', 'به کی زنگ بزنم؟', 'چی سفارش بدم؟', 'کارهای امروز', 'چرا فروش ۷ روز اخیر کم شد؟', 'نرخ خرید دوم چقدر است؟'];
 
 /**
  * The chat: typed or spoken questions (Web Speech API, fa-IR; nothing is recorded or uploaded, only the recognised text

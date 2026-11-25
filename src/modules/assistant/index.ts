@@ -2,8 +2,11 @@ import 'server-only';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
+import { plain } from '@/lib/plain-words.mjs';
+import { getSalesSummary } from '@/modules/profitability';
+import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
 import { FLAG_FA } from '@/lib/ml/calendar.mjs';
-import { actionsFor, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
+import { actionsFor, contextualQuestion, guideTopic, periodDays, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
 
 /**
  * «کیمیاگر» (POST /api/v1/assistant/chat): a question in, a short Persian answer out. The tools read what the app
@@ -25,9 +28,60 @@ export interface ChatAnswer { reply: string; speak: { text: string; lang: 'fa-IR
 const first = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || 'مشتری';
 const MAX_ROUNDS = 4;
 
+const metricAliases: Record<string, RegExp> = {
+  campaign_roi: /بازده کمپین|سودآوری کمپین|بازگشت هزینه کمپین/,
+  retention_rate: /نگهداشت/, repeat_purchase_rate: /نرخ بازگشت مشتری/,
+  cac: /هزینه جذب/, inventory_turnover: /گردش موجودی/,
+  delivery_rate: /نرخ تحویل/, second_purchase_rate: /نرخ خرید دوم/,
+};
+function metricMatch(key: string, label: string, question: string) {
+  return plain(question).includes(label) || metricAliases[key]?.test(question);
+}
+
 /** Each tool: a compact JSON. forModel: what leaves for the model carries customers' first names only. */
-export async function runTool(run: Run, name: string, asOf: string, forModel = false): Promise<Record<string, unknown>> {
+export async function runTool(run: Run, name: string, asOf: string, forModel = false, question = ''): Promise<Record<string, unknown>> {
   switch (name) {
+    case 'app_guide': return guideTopic(question);
+    case 'sales_report':
+      return run(async db => {
+        // The report's upper boundary is exclusive; include today's invoices only when asked.
+        const end = /امروز/.test(question) && !/دیروز/.test(question)
+          ? new Date(Date.parse(asOf + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10) : asOf;
+        const { as_of, days, current, previous, top_categories } = await getSalesSummary(db, end, periodDays(question) ?? 30);
+        return { as_of, days, current, previous, top_categories: top_categories?.slice(0, 5) };
+      });
+    case 'performance':
+      return run(async db => {
+        const summary = await getKpiSummary(db, asOf, periodDays(question) ?? 30);
+        const all = (Object.keys(SECTION_META) as KpiSection[]).flatMap(section =>
+          Object.entries(summary[section]).map(([key, metric]) => {
+            const qualified = section + '.' + key;
+            const label = KPI_LABEL[qualified] ?? KPI_LABEL[key] ?? key;
+            const number = Number(metric.value);
+            const percent = metric.unit === 'ratio' && key !== 'campaign_roi';
+            const units: Record<string, string> = { toman: 'تومان', ratio: 'برابر', days: 'روز', hours: 'ساعت', items: 'قلم', units_per_day: 'در روز', ms: 'میلی‌ثانیه', score_0_100: 'از ۱۰۰' };
+            const display = metric.available && metric.value != null && Number.isFinite(number)
+              ? (percent ? number * 100 : number).toLocaleString('fa-IR', { maximumFractionDigits: 2 }) + ' ' + (percent ? 'درصد' : units[metric.unit ?? ''] ?? '')
+              : reasonFa(metric.reason) || 'داده کافی برای محاسبه ثبت نشده';
+            return { key, label, display: display.trim(), definition: KPI_DEF_FA[qualified] ?? KPI_DEF_FA[key] };
+          }));
+        const matches = all.filter(item => metricMatch(item.key, item.label, question));
+        const topic = /کمپین/.test(question) ? 'کمپین' : /رفرال|معرفی دوستان/.test(question) ? 'معرفی' : '';
+        const items = matches.length ? matches : topic ? all.filter(item => item.label.includes(topic)) : forModel ? all : [];
+        return { days: summary.days, period: summary.period, activity_period: summary.activity_period, items };
+      });
+    case 'single_purchase':
+      return run(async db => {
+        const { rows } = await db.query(`SELECT c.first_name, c.last_name, count(*) OVER () AS total
+          FROM public.customers c JOIN (
+            SELECT seller_id, customer_id FROM public.v_valid_invoices
+            WHERE status = 'completed' AND customer_id IS NOT NULL AND purchased_at < app.day_start($1::date)
+            GROUP BY seller_id, customer_id HAVING count(*) = 1
+          ) one ON one.seller_id = c.seller_id AND one.customer_id = c.id
+          ORDER BY c.id LIMIT 5`, [asOf]);
+        return { as_of: asOf, total: Number(rows[0]?.total ?? 0), names: rows.map(row =>
+          (forModel ? row.first_name : [row.first_name, row.last_name].filter(Boolean).join(' ')) || 'مشتری بدون نام') };
+      });
     case 'today_tasks':
       return run(async (db) => ({
         tasks: (await getInbox(db, asOf)).slice(0, 5).map((i) => ({ title: i.title, kind: i.kind, expected_net_profit: i.expectedProfit, needs_your_ok: i.decidable, link: i.link })),
@@ -49,6 +103,7 @@ export async function runTool(run: Run, name: string, asOf: string, forModel = f
       });
     case 'what_to_order':
       return run(async (db) => ({
+        calculated: (await db.query('SELECT EXISTS (SELECT 1 FROM public.product_reorder_points) AS ready')).rows[0].ready,
         products: (await db.query(`SELECT p.name AS product, r.order_qty, r.on_hand, r.reorder_point, r.evidence -> 'calendar_effects' AS effects
             FROM public.product_reorder_points r JOIN public.products p ON p.seller_id = r.seller_id AND p.id = r.product_id
            WHERE r.order_qty > 0 ORDER BY r.order_qty DESC LIMIT 5`)).rows.map((r) => ({
@@ -80,10 +135,13 @@ export function modelView(name: string, r: Record<string, unknown>): Record<stri
 }
 
 async function answerByRules(run: Run, message: string, asOf: string, reason?: string): Promise<ChatAnswer> {
-  const tool = ruleIntent(message);
-  const r = await runTool(run, tool, asOf);
-  const reply = ruleAnswer(tool, r);
-  return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: [tool], actions: actionsFor(tool, r),
+  const namedMetric = Object.entries(KPI_LABEL).some(([key, label]) => metricMatch(key, label, message));
+  const intent = ruleIntent(message);
+  const tool = namedMetric && ['clarify', 'performance', 'customer_segments', 'what_to_order', 'what_to_sell'].includes(intent) ? 'performance' : intent;
+  const readsData = !['clarify', 'general_advice'].includes(tool);
+  const r = !readsData ? {} : await runTool(run, tool, asOf, false, message);
+  const reply = ruleAnswer(tool, r, message);
+  return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: readsData ? [tool] : [], actions: actionsFor(tool, r),
     ...(reason ? { fallback_reason: reason } : {}) };
 }
 
@@ -119,7 +177,12 @@ async function complete(messages: Msg[], env = process.env): Promise<Completion>
 
 /** One question (with up to the last 6 turns as context) -> a short answer. */
 export async function answer(run: Run, message: string, history: ChatTurn[], asOf: string): Promise<ChatAnswer> {
-  if (!llmEnabled()) return answerByRules(run, message, asOf);
+  const question = contextualQuestion(message, history);
+  if (periodDays(question) === null) {
+    const reply = 'بازه را بین ۱ تا ۳۶۶ روز مشخص کن.';
+    return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [] };
+  }
+  if (!llmEnabled() || ruleIntent(question) === 'general_advice') return answerByRules(run, question, asOf);
   const messages: Msg[] = [
     { role: 'system', content: SYSTEM_PROMPT },
     ...history.slice(-6).map((t) => ({ role: t.role, content: t.text }) as Msg),
@@ -130,11 +193,11 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const choice = (await complete(messages)).choices?.[0];
-      if (!choice) return answerByRules(run, message, asOf, 'empty_answer');
+      if (!choice) return answerByRules(run, question, asOf, 'empty_answer');
       const calls = choice.message.tool_calls ?? [];
       if (!calls.length) {
         const reply = (choice.message.content ?? '').trim();
-        if (!reply || choice.finish_reason === 'content_filter') return answerByRules(run, message, asOf, reply ? 'model_declined' : 'empty_answer');
+        if (!used.length || !reply || choice.finish_reason === 'content_filter') return answerByRules(run, question, asOf, reply ? 'model_declined' : 'empty_answer');
         return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'llm', tools: used, actions: mergeActions(acts) };
       }
       messages.push({ role: 'assistant', content: choice.message.content ?? null, tool_calls: calls });
@@ -146,16 +209,16 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
         }
         used.push(call.function.name);
         // read once: the links come from the full result (the phone stays on the server), the model gets its own view
-        const full = await runTool(run, call.function.name, asOf);
+        const full = await runTool(run, call.function.name, asOf, ['performance', 'single_purchase'].includes(call.function.name), question);
         acts.push(actionsFor(call.function.name, full));
         messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(modelView(call.function.name, full)) });
       }
     }
-    return answerByRules(run, message, asOf, 'too_many_rounds');
+    return answerByRules(run, question, asOf, 'too_many_rounds');
   } catch (e) {
     if (e instanceof ModelError) {
       console.warn(`[assistant] model unavailable (${e.status ?? 'network'}): falling back to rules`);
-      return answerByRules(run, message, asOf, e.status === 429 ? 'model_rate_limited' : 'model_unavailable');
+      return answerByRules(run, question, asOf, e.status === 429 ? 'model_rate_limited' : 'model_unavailable');
     }
     throw e;
   }

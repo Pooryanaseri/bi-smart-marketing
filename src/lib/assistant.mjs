@@ -13,7 +13,7 @@ const toman = (v) => {
 };
 
 /** Tool names the model may call; each is read-only and runs under the caller's own tenant (RLS). */
-export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments'];
+export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments', 'sales_report', 'single_purchase', 'performance', 'app_guide'];
 
 /** Function definitions for OpenAI-compatible function calling (DeepSeek): none takes an argument. */
 export const TOOLS = [
@@ -22,6 +22,10 @@ export const TOOLS = [
   { name: 'what_to_sell', description: 'چه چیزی را امروز پیشنهاد بدهم: کالای مکمل پرسود سر صندوق، بسته‌های پیشنهادی و کالای راکدی که باید آب شود. برای «چی بفروشم؟».' },
   { name: 'what_to_order', description: 'کالاهایی که به نقطه سفارش رسیده‌اند و چند عدد باید سفارش داد (از پیش‌بینی هفتگی با اثر نوروز و فصل). برای «چی سفارش بدم؟».' },
   { name: 'customer_segments', description: 'خلاصه گروه‌های مشتری: ویژه، در خطر، ازدست‌رفته، تازه؛ و محلی، گردشگر، عمده‌فروش. برای «مشتری‌هام چطورن؟».' },
+  { name: 'sales_report', description: 'مقایسه دو دوره فروشگاه: فروش، تعداد فاکتور، سود، مرجوعی، میانگین خرید و مشتری تازه و بازگشتی. افت فروش را با تغییر عددهای ثبت‌شده توضیح بده.' },
+  { name: 'single_purchase', description: 'تعداد و نمونه مشتریان با دقیقاً یک خرید معتبر تا تاریخ تحلیل؛ افرادی که هنوز خرید دوم نکرده‌اند.' },
+  { name: 'performance', description: 'عددهای مهم گزارش کیمیا شامل خرید دوم، رفتن مشتری، بازده کمپین، موجودی، معرفی دوستان، هزینه جذب و تحویل پیام‌ها. تعریف و واحد هر عدد همراه آن است.' },
+  { name: 'app_guide', description: 'راهنمای انجام کار در کیمیا؛ بخش مرتبط با پرسش فروشنده.' },
 ].map((t) => ({ ...t, parameters: { type: 'object', properties: {}, additionalProperties: false } }));
 
 export const SYSTEM_PROMPT = `تو «کیمیاگر»، مشاور هوشمند یک مغازه در بازار جنوب ایران هستی و با صاحب مغازه حرف می‌زنی که پشت پیشخوان ایستاده و وقت ندارد.
@@ -39,10 +43,60 @@ export function cleanMessage(text, max = 500) {
   return s && s.length <= max ? s : null;
 }
 
+export function generalAdvice(message) {
+  const text = norm(message);
+  if (!/چطور|چگونه|راهکار|پیشنهادت|چه کار|چیکار|ایده|راهنمایی/.test(text)) return null;
+  if (/جذب|مشتری جدید.*پیدا/.test(text)) return 'برای جذب مشتری، یک کانال معرفی انتخاب کن. در اولین خرید، منبع آشنایی را ثبت کن تا بتوانی هزینه همان کانال را به تعداد خریداران جدیدش تقسیم کنی.';
+  if (/وفادار|خرید دوم|برگردون|برگردان|حفظ مشتری/.test(text)) return 'از مشتری‌های تک‌خرید شروع کن. با رضایت مشتری، یک پیشنهاد مرتبط با خرید قبلی‌اش بفرست و خرید دوم را در یک بازه مشخص پیگیری کن.';
+  if (/فروش.*(بالا|بیشتر|افزایش)|افزایش فروش/.test(text)) return 'اول مشخص کن مسئله از تعداد فاکتورهاست یا مبلغ هر خرید. اگر مبلغ هر خرید پایین آمده، پیشنهاد کالای مکمل را روی یک گروه امتحان کن و سود هر فاکتور را بسنج.';
+  if (/کمپین|بازاریابی/.test(text)) return 'برای کمپین یک گروه مشتری و یک هدف قابل‌اندازه‌گیری انتخاب کن. بخشی از همان گروه را تصادفی کنار بگذار تا بتوانی اثر پیام را با خرید طبیعی مقایسه کنی.';
+  return null;
+}
+
+export function periodDays(message) {
+  const text = norm(message).replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)));
+  const explicit = text.match(/(\d+)\s*(روز|هفته|ماه)/);
+  if (explicit) {
+    const days = Number(explicit[1]) * ({ روز: 1, هفته: 7, ماه: 30 }[explicit[2]]);
+    return days >= 1 && days <= 366 ? days : null;
+  }
+  if (/هفته/.test(text)) return 7;
+  if (/دیروز|امروز/.test(text)) return 1;
+  return 30;
+}
+
+export function contextualQuestion(message, history = []) {
+  if (!/^(حالا |پس )?(کدومشون|کدامشان|کدام یک|اول کدوم|مهم ترینشون|برای .+ چی|هفته چی|ماه چی)/.test(norm(message))) return message;
+  const previous = [...history].reverse().find(turn => turn.role === 'user');
+  if (!previous) return message;
+  return message + ' — درباره ' + previous.text;
+}
+
+const guideTopics = [
+  [/اکسل|ورود داده|درون ریزی|فایل/, 'ورود داده', '/import', 'در بخش ورود داده، فایل فروش را انتخاب کن و نتیجه بررسی هر ردیف را ببین.'],
+  [/ثبت فروش|ثبت فاکتور/, 'ثبت فروش', '/sell', 'از بخش ثبت فروش شروع کن. اگر مشتری مشخص است، او را هم روی فاکتور انتخاب کن.'],
+  [/حسابداری|هزینه ها/, 'حسابداری', '/accounting', 'برای بررسی اسناد و هزینه‌های ثبت‌شده، بخش حسابداری را باز کن.'],
+  [/رقیب|رقبا/, 'رقبا', '/competitors', 'اطلاعات ثبت‌شده درباره رقبا را در بخش رقبا بررسی کن.'],
+  [/کمپین|اثر پیام/, 'اثر کمپین', '/uplift', 'برای بررسی اثر کمپین، نتیجه گروه دریافت‌کننده را با گروه مقایسه ببین.'],
+  [/قیمت گذاری|تخفیف/, 'قیمت‌گذاری', '/pricing', 'برای بررسی پیشنهادهای قیمت و تخفیف به صفحه قیمت‌گذاری برو.'],
+  [/هدف/, 'هدف سود', '/goal', 'هدف سود و پیشرفت ثبت‌شده را در صفحه هدف ببین.'],
+  [/تنظیمات|پیامک/, 'تنظیمات', '/settings', 'تنظیمات فروشگاه و پیام‌ها را در صفحه تنظیمات بررسی کن.'],
+];
+export function guideTopic(question) {
+  const topic = guideTopics.find(([pattern]) => pattern.test(norm(question)));
+  const [, label, href, reply] = topic ?? [null, 'راهنمای کیمیا', '/guide', 'در راهنمای کیمیا، مراحل کار مالک، فروشنده و پشتیبان را می‌بینی.'];
+  return { label, href, reply };
+}
+
 const RULES = [
+  { tool: 'app_guide', re: /راهنما|کجاست|از کجا|کجا.*ثبت|چطور.*(وارد|ثبت|تنظیم)|چجوری.*(وارد|ثبت|تنظیم)|فایل.*وارد/ },
+  { tool: 'single_purchase', re: /خرید دوم.*(نکرد|ندار)|تک خرید|یک بار خرید|یکبار خرید/ },
+  { tool: 'performance', re: /کمپین|نرخ خرید دوم|نرخ بازگشت مشتری|نرخ ریزش|گردش موجودی|هزینه جذب|حاشیه ناخالص|نرخ تحویل|رفرال|معرفی دوستان/ },
+  { tool: 'sales_report', re: /فروش.*(امروز|دیروز)|(?:امروز|دیروز).*فروش/ },
+  { tool: 'sales_report', re: /(?:^| )فروشم|فروش.*(چقدر|چطور|کم شد|زیاد شد|هفته|ماه|افت)|افت فروش|کاهش فروش|درآمد|سود خالص|فاکتور|مرجوعی|مشتری.*(جدید|تازه|بازگشتی)|مشتری.*قدیمی/ },
   { tool: 'who_to_call', re: /زنگ|تماس|بزنگم|تلفن|کی رو بگیرم/ },
   { tool: 'what_to_order', re: /سفارش|بخرم|خرید کنم|موجودی|تموم|ته کشید|انبار/ },
-  { tool: 'what_to_sell', re: /بفروشم|فروش|پیشنهاد بدم|چی بدم|بسته|باندل|مکمل|راکد|بفروشیم/ },
+  { tool: 'what_to_sell', re: /بفروشم|پیشنهاد بدم|چی بدم|بسته|باندل|مکمل|راکد|بفروشیم/ },
   { tool: 'customer_segments', re: /مشتری|گروه|گردشگر|توریست|عمده|محلی|وی ?آی ?پی/ },
   { tool: 'today_tasks', re: /امروز|کار|چیکار|چه کار|برنامه|تأیید|تایید/ },
 ];
@@ -50,15 +104,44 @@ const RULES = [
 /** Without a model: which tool answers this question (the first rule that matches; «today» by default). */
 export function ruleIntent(text) {
   const s = norm(text);
-  return RULES.find((r) => r.re.test(s))?.tool ?? 'today_tasks';
+  if (generalAdvice(s)) return 'general_advice';
+  const match = RULES.find(r => r.re.test(s));
+  if (match?.tool === 'app_guide' && guideTopic(s).href === '/guide' && !/کیمیا|راهنما|اپ/.test(s)) return 'clarify';
+  return match?.tool ?? (/^سلام[!؟. ]*$/.test(s) ? 'today_tasks' : 'clarify');
 }
 
 /** Without a model: the answer from one tool's result, in the same short colloquial style. */
-export function ruleAnswer(tool, r) {
+export function ruleAnswer(tool, r, question = '') {
   switch (tool) {
+    case 'general_advice': return 'پیشنهاد عمومی: ' + generalAdvice(question);
+    case 'app_guide': return r.reply;
+    case 'single_purchase':
+      return `تا پیش از ${r.as_of}، ${n(r.total)} مشتری با دقیقاً یک خرید ثبت شده است.` + (r.names.length ? '\nچند نمونه: ' + r.names.join('، ') : '');
+    case 'clarify':
+      return 'دقیق‌تر بگو دنبال کدام عدد یا تصمیمی؛ مثلاً «سود خالص ۷ روز اخیر چقدر بود؟» یا «به کی زنگ بزنم؟».';
+    case 'performance':
+      return r.items?.length ? r.items.map(item => item.label + ' — ' + item.display).join('\n') : 'اسم شاخص را بگو؛ مثلاً نرخ خرید دوم، گردش موجودی یا بازگشت هزینه کمپین.';
+    case 'sales_report': {
+      const { current, previous, days, as_of } = r;
+      const fields = [
+        ['new_customers', 'مشتریان تازه', /جدید|تازه/], ['returning_customers', 'مشتریان بازگشتی', /بازگشتی|قدیمی/],
+        ['net_profit', 'سود خالص (تومان)', /سود/], ['returned_orders', 'فاکتورهای مرجوعی', /مرجوعی/],
+        ['orders', 'فاکتورهای تکمیل‌شده', /تعداد.*فاکتور/], ['aov', 'میانگین فاکتور (تومان)', /میانگین/],
+        ['revenue', 'فروش (تومان)', /فروش|درآمد/],
+      ];
+      let selected = fields.filter(([, , pattern]) => pattern.test(question));
+      if (!selected.length || (/فروش|درآمد/.test(question) && /چرا|علت|افت|کاهش/.test(question))) selected = [fields[6], fields[4], fields[5]];
+      const value = x => x == null ? 'نامشخص' : n(x);
+      const rows = selected.map(([key, label]) => label + ' از ' + value(previous[key]) + ' به ' + value(current[key]) + ' رسید.');
+      return 'مقایسه دو بازه ' + n(days) + ' روزه تا پیش از ' + as_of + '، بر اساس فاکتورهای ثبت‌شده:\n' + rows.join('\n');
+    }
     case 'who_to_call': {
       const l = r?.customers ?? [];
       if (!l.length) return 'امروز مشتری همیشگی‌ای نیست که مدتی نیامده باشد و بشود بهش پیام داد.';
+      if (/کدومشون|کدامشان|اول کدوم|مهم ترینشون/.test(norm(question))) {
+        const c = l[0];
+        return `اولویت اول فهرست تماس: ${c.name}؛ ${n(c.days_since)} روز از آخرین خرید گذشته و فاصله معمول خریدش ${n(c.usual_days)} روز است.`;
+      }
       return `امروز به این‌ها پیام بده:\n${l.slice(0, 3).map((c, i) => `${n(i + 1)}. ${c.name}، ${n(c.days_since)} روزه نیومده (معمولاً هر ${n(c.usual_days)} روز)${c.favourite ? `، ${c.favourite} دوست داره` : ''}`).join('\n')}\nفقط احوال‌پرسی؛ تخفیف لازم نیست.`;
     }
     case 'what_to_sell': {
@@ -70,6 +153,7 @@ export function ruleAnswer(tool, r) {
     }
     case 'what_to_order': {
       const l = r?.products ?? [];
+      if (!l.length && !r?.calculated) return 'هنوز نتیجه محاسبه نقطه سفارش برای فروشگاه در دسترس نیست.';
       if (!l.length) return 'فعلاً کالایی به نقطه سفارش نرسیده.';
       return `این‌ها رو سفارش بده:\n${l.slice(0, 3).map((p, i) => `${n(i + 1)}. ${p.product}: ${n(p.order_qty)} تا (موجودی ${n(p.on_hand)})${p.events?.length ? `، ${p.events.join(' و ')} در پیشه` : ''}`).join('\n')}`;
     }
@@ -77,6 +161,9 @@ export function ruleAnswer(tool, r) {
       const s = r?.segments ?? {};
       const m = r?.market ?? {};
       const parts = [];
+      if (s.new) parts.push(n(s.new) + ' مشتری تازه');
+      if (s.churned) parts.push(n(s.churned) + ' مشتری ازدست‌رفته');
+      if (m.local) parts.push(n(m.local) + ' مشتری محلی');
       if (s.at_risk) parts.push(`${n(s.at_risk)} مشتری دارن می‌رن`);
       if (s.vip) parts.push(`${n(s.vip)} مشتری ویژه داری`);
       if (m.tourist) parts.push(`${n(m.tourist)} گردشگر`);
@@ -112,6 +199,16 @@ export function actionsFor(tool, r) {
     case 'what_to_order':
       if ((r?.products ?? []).length) out.push({ label: 'فهرست خرید و نقطه سفارش', href: '/forecast' });
       break;
+    case 'app_guide':
+      out.push({ label: r.label, href: r.href });
+      break;
+    case 'sales_report':
+      out.push({ label: 'گزارش فروش', href: '/report' });
+      break;
+    case 'performance':
+      out.push({ label: 'عددهای مهم فروشگاه', href: '/kpi' });
+      break;
+    case 'single_purchase':
     case 'customer_segments':
       out.push({ label: 'گروه‌های مشتری', href: '/customers' });
       break;

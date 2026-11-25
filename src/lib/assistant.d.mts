@@ -3,8 +3,12 @@ export const TOOLS: { name: string; description: string; parameters: { type: 'ob
 export const SYSTEM_PROMPT: string;
 export function cleanMessage(text: unknown, max?: number): string | null;
 export function ruleIntent(text: string): string;
-export function ruleAnswer(tool: string, result: unknown): string;
+export function ruleAnswer(tool: string, result: unknown, question?: string): string;
 export function speakable(text: string): string;
 
 export function actionsFor(tool: string, r: Record<string, unknown> | null | undefined): { label: string; href: string }[];
 export function mergeActions(lists: { label: string; href: string }[][]): { label: string; href: string }[];
+
+export function periodDays(message: string): number | null;
+export function contextualQuestion(message: string, history?: {role: string; text: string}[]): string;
+export function guideTopic(question: string): {label: string; href: string; reply: string};

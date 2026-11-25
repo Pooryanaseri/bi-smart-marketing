@@ -1,7 +1,7 @@
 // «کیمیاگر»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsFor, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
+import { actionsFor, contextualQuestion, periodDays, guideTopic, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
 
 test('the counter questions go to the right tool', () => {
   assert.equal(ruleIntent('چی بفروشم؟'), 'what_to_sell');
@@ -60,4 +60,36 @@ test('actions: where to act on an answer, from the tool results (never the model
   const merged = mergeActions([calls, actionsFor('customer_segments', {}), calls]);
   assert.equal(merged.length, 4, 'no repeats');
   assert.equal(mergeActions([Array.from({ length: 10 }, (_, i) => ({ label: String(i), href: `/x${i}` }))]).length, 7);
+});
+
+test('merchant questions use matching evidence and preserve the reference of a follow-up', () => {
+  for (const [question, expected] of [
+    ['چرا این هفته فروشم کم شد؟', 'sales_report'], ['چند مشتری جدید دارم؟', 'sales_report'],
+    ['کدام مشتری‌ها هنوز خرید دوم نکردند؟', 'single_purchase'], ['نرخ خرید دوم چند است؟', 'performance'],
+    ['چطوری اکسل رو وارد کنم؟', 'app_guide'], ['پایتخت کجاست؟', 'clarify'],
+    ['هوا چطوره؟', 'clarify'],
+  ]) assert.equal(ruleIntent(question), expected);
+  assert.equal(guideTopic('چطور اکسل وارد کنم؟').href, '/import');
+  const q = contextualQuestion('حالا کدومشون مهم‌تره؟', [{role:'user',text:'به کی زنگ بزنم؟'}]);
+  assert.equal(ruleIntent(q), 'who_to_call');
+  assert.match(ruleAnswer('who_to_call', {customers:[{name:'مریم',days_since:45,usual_days:20}]}, q), /اولویت اول.*مریم/);
+});
+
+test('rolling reports compare invoices, preserve zero, and identify missing data', () => {
+  assert.equal(periodDays('۱۴ روز اخیر'), 14);
+  assert.equal(periodDays('۲ هفته اخیر'), 14);
+  assert.equal(periodDays('۳۷۰ روز اخیر'), null);
+  const report = {days:7,as_of:'2026-11-25',previous:{new_customers:0},current:{new_customers:12}};
+  assert.match(ruleAnswer('sales_report', report, 'چند مشتری جدید دارم؟'), /از ۰ به ۱۲/);
+  assert.match(ruleAnswer('what_to_order', {products:[],calculated:false}), /در دسترس نیست/);
+  assert.match(ruleAnswer('what_to_order', {products:[],calculated:true}), /به نقطه سفارش نرسیده/);
+  assert.match(ruleAnswer('customer_segments', {segments:{new:12},market:{local:12}}), /۱۲ مشتری تازه/);
+});
+
+test('general guidance is labelled separately from store measurements', () => {
+  const q = 'چطور فروش رو بیشتر کنم؟';
+  assert.equal(ruleIntent(q), 'general_advice');
+  assert.match(ruleAnswer('general_advice', {}, q), /^پیشنهاد عمومی/);
+  assert.equal(periodDays('فروش امروز چقدر بود؟'), 1);
+  assert.equal(ruleIntent('فروش امروز'), 'sales_report');
 });

@@ -1,7 +1,7 @@
 // «کیمیاگر»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsFor, contextualQuestion, periodDays, guideTopic, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
+import { actionsFor, comparisonWindows, questionParts, productTerm, reportEnd, contextualQuestion, periodDays, guideTopic, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
 
 test('the counter questions go to the right tool', () => {
   assert.equal(ruleIntent('چی بفروشم؟'), 'what_to_sell');
@@ -92,4 +92,31 @@ test('general guidance is labelled separately from store measurements', () => {
   assert.match(ruleAnswer('general_advice', {}, q), /^پیشنهاد عمومی/);
   assert.equal(periodDays('فروش امروز چقدر بود؟'), 1);
   assert.equal(ruleIntent('فروش امروز'), 'sales_report');
+});
+
+test('lookup distinguishes a product from restocking and remembers its name', () => {
+  const first = 'موجودی شال نخی چقدره؟';
+  assert.equal(ruleIntent(first), 'product_lookup');
+  assert.equal(productTerm(first), 'شال نخی');
+  const follow = contextualQuestion('قیمتش چنده؟', [{role:'user',text:first}]);
+  assert.equal(productTerm(follow), 'شال نخی');
+  assert.match(ruleAnswer('product_lookup', {term:'شال',products:[]}), /پیدا نکردم/);
+  assert.match(ruleAnswer('product_lookup', {term:'شال',products:[{name:'شال',sku:'A',sale_price:12,on_hand:0}]}), /موجودی: ۰/);
+  assert.equal(ruleIntent('گردش موجودی چقدر است؟'), 'performance');
+});
+
+test('explicit rolling comparisons and follow-up periods retain their meaning', () => {
+  assert.deepEqual(comparisonWindows('فروش ٧ روز اخیر را با ۳۰ روز اخیر مقایسه کن'), [7,30]);
+  assert.deepEqual(comparisonWindows('فروش ۷ روز را با ۴۰۰ روز مقایسه کن'), [7,null]);
+  assert.equal(reportEnd('فروش امروز', '2025-12-31'), '2026-01-01');
+  const follow = contextualQuestion('ماه چی؟', [{role:'user',text:'پرفروش‌ترین کالاهای ۷ روز اخیر کدامند؟'}]);
+  assert.equal(periodDays(follow),30);
+  assert.equal(ruleIntent(follow),'product_ranking');
+  assert.match(ruleAnswer('product_ranking',{days:7,end:'2026-01-01',by:'profit',products:[]}), /پیدا نشد/);
+});
+
+test('separate actionable questions without splitting product names or comparison windows', () => {
+  assert.deepEqual(questionParts('چی سفارش بدم؟ و به کی زنگ بزنم؟'), ['چی سفارش بدم','به کی زنگ بزنم']);
+  const q = 'قیمت «نمک و فلفل» چنده؟';
+  assert.deepEqual(questionParts(q),[q]);
 });

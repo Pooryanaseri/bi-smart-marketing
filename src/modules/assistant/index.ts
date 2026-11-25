@@ -3,10 +3,11 @@ import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
 import { plain } from '@/lib/plain-words.mjs';
+import { listProducts } from '@/modules/products';
 import { getSalesSummary } from '@/modules/profitability';
 import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
 import { FLAG_FA } from '@/lib/ml/calendar.mjs';
-import { actionsFor, contextualQuestion, guideTopic, periodDays, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
+import { actionsFor, contextualQuestion, comparisonWindows, questionParts, productTerm, reportEnd, wantsGuidance, guideTopic, periodDays, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '@/lib/assistant.mjs';
 
 /**
  * «کیمیاگر» (POST /api/v1/assistant/chat): a question in, a short Persian answer out. The tools read what the app
@@ -41,13 +42,44 @@ function metricMatch(key: string, label: string, question: string) {
 /** Each tool: a compact JSON. forModel: what leaves for the model carries customers' first names only. */
 export async function runTool(run: Run, name: string, asOf: string, forModel = false, question = ''): Promise<Record<string, unknown>> {
   switch (name) {
+    case 'business_guidance':
+      return { allowed: wantsGuidance(question), instruction: 'اگر درخواست راهنمایی عمومی است، یک پیشنهاد عملی با برچسب «پیشنهاد عمومی» بده. درباره داده یا نتیجه فروشگاه ادعایی نکن.' };
+    case 'product_lookup': {
+      const term = productTerm(question);
+      if (!term) return { term: null, products: [] };
+      return run(async db => {
+        const matches = await listProducts(db, term.replace(/[\\%_]/g, '\\$&'), false);
+        const exact = matches.filter(p => p.name === term || p.sku.toLowerCase() === term.toLowerCase());
+        const products = (exact.length ? exact : matches).slice(0, 5).map(({name, sku, sale_price, on_hand}) => ({name, sku, sale_price, on_hand}));
+        return { term, products };
+      });
+    }
+    case 'product_ranking': {
+      const by = /سود/.test(question) ? 'profit' : /مبلغ|درآمد|ریال|تومان/.test(question) ? 'revenue' : 'units';
+      const days = periodDays(question) ?? 30;
+      const end = reportEnd(question, asOf);
+      return run(async db => {
+        const { rows } = await db.query(`SELECT p.name, sum(it.quantity) AS units,
+            sum(it.quantity * it.unit_price - it.discount_amount) AS revenue, sum(it.net_profit) AS profit
+          FROM public.v_valid_invoices i JOIN public.invoice_items it ON (it.seller_id, it.invoice_id) = (i.seller_id, i.id)
+          JOIN public.products p ON (p.seller_id, p.id) = (it.seller_id, it.product_id)
+          WHERE i.status = 'completed' AND i.purchased_at >= app.day_start($1::date - $2::integer)
+            AND i.purchased_at < app.day_start($1::date)
+          GROUP BY p.id, p.name ORDER BY ${by} DESC NULLS LAST, p.id LIMIT 5`, [end, days]);
+        return { days, end, by, products: rows };
+      });
+    }
     case 'app_guide': return guideTopic(question);
     case 'sales_report':
       return run(async db => {
         // The report's upper boundary is exclusive; include today's invoices only when asked.
-        const end = /امروز/.test(question) && !/دیروز/.test(question)
-          ? new Date(Date.parse(asOf + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10) : asOf;
+        const end = reportEnd(question, asOf);
         const { as_of, days, current, previous, top_categories } = await getSalesSummary(db, end, periodDays(question) ?? 30);
+        const windows = comparisonWindows(question);
+        if (windows && windows[1] !== null) {
+          const other = await getSalesSummary(db, end, windows[1]);
+          return { as_of, days, current, previous: other.current, windows };
+        }
         return { as_of, days, current, previous, top_categories: top_categories?.slice(0, 5) };
       });
     case 'performance':
@@ -177,12 +209,20 @@ async function complete(messages: Msg[], env = process.env): Promise<Completion>
 
 /** One question (with up to the last 6 turns as context) -> a short answer. */
 export async function answer(run: Run, message: string, history: ChatTurn[], asOf: string): Promise<ChatAnswer> {
+  const parts = questionParts(message);
+  if (parts.length > 1) {
+    const replies: ChatAnswer[] = [];
+    for (const part of parts) replies.push(await answer(run, part, history, asOf));
+    const reply = replies.map((item, i) => parts[i] + '؟\n' + item.reply).join('\n\n');
+    return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: replies.some(r => r.mode === 'llm') ? 'llm' : 'rules',
+      actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
+  }
   const question = contextualQuestion(message, history);
-  if (periodDays(question) === null) {
+  if (periodDays(question) === null || comparisonWindows(question)?.includes(null)) {
     const reply = 'بازه را بین ۱ تا ۳۶۶ روز مشخص کن.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [] };
   }
-  if (!llmEnabled() || ruleIntent(question) === 'general_advice') return answerByRules(run, question, asOf);
+  if (!llmEnabled()) return answerByRules(run, question, asOf);
   const messages: Msg[] = [
     { role: 'system', content: SYSTEM_PROMPT },
     ...history.slice(-6).map((t) => ({ role: t.role, content: t.text }) as Msg),
@@ -203,6 +243,9 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       messages.push({ role: 'assistant', content: choice.message.content ?? null, tool_calls: calls });
       for (const call of calls) {
         // every tool takes no arguments: whatever the model sends in them is ignored
+        if (call.function.name === 'business_guidance' && !wantsGuidance(question)) {
+          return answerByRules(run, question, asOf);
+        }
         if (!TOOL_NAMES.includes(call.function.name)) {
           messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'unknown tool' }) });
           continue;

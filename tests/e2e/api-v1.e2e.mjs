@@ -107,6 +107,9 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
     ['نرخ خرید دوم چقدر است؟', 'performance', 'نرخ خرید دوم'],
     ['کدام مشتری‌ها هنوز خرید دوم نکردند؟', 'single_purchase', 'دقیقاً یک خرید'],
     ['چی سفارش بدم؟', 'what_to_order', null],
+    ['کدام کالاها پرفروش هستند؟', 'product_ranking', 'تعداد فروش'],
+    ['موجودی «missing-assistant-product-271828» چقدره؟', 'product_lookup', 'پیدا نکردم'],
+    ['فروش ۷ روز اخیر را با ۳۰ روز اخیر مقایسه کن', 'sales_report', 'هم‌پوشانی'],
   ]) {
     const result = await call('POST', '/assistant/chat', { body: { message }, key: null });
     assert.equal(result.status, 200, message);

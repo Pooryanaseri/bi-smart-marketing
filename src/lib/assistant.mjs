@@ -13,7 +13,7 @@ const toman = (v) => {
 };
 
 /** Tool names the model may call; each is read-only and runs under the caller's own tenant (RLS). */
-export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments', 'sales_report', 'single_purchase', 'performance', 'app_guide'];
+export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments', 'sales_report', 'single_purchase', 'performance', 'app_guide', 'product_lookup', 'product_ranking', 'business_guidance'];
 
 /** Function definitions for OpenAI-compatible function calling (DeepSeek): none takes an argument. */
 export const TOOLS = [
@@ -26,6 +26,9 @@ export const TOOLS = [
   { name: 'single_purchase', description: 'تعداد و نمونه مشتریان با دقیقاً یک خرید معتبر تا تاریخ تحلیل؛ افرادی که هنوز خرید دوم نکرده‌اند.' },
   { name: 'performance', description: 'عددهای مهم گزارش کیمیا شامل خرید دوم، رفتن مشتری، بازده کمپین، موجودی، معرفی دوستان، هزینه جذب و تحویل پیام‌ها. تعریف و واحد هر عدد همراه آن است.' },
   { name: 'app_guide', description: 'راهنمای انجام کار در کیمیا؛ بخش مرتبط با پرسش فروشنده.' },
+  { name: 'product_lookup', description: 'قیمت و موجودی کالای مشخص بر اساس نام یا کد کالا در سؤال.' },
+  { name: 'product_ranking', description: 'پرفروش‌ترین و پرسودترین کالاها در بازه درخواست‌شده با تعداد، فروش و سود ثبت‌شده.' },
+  { name: 'business_guidance', description: 'فقط برای درخواست ایده یا آموزش عمومی کسب‌وکار مانند طراحی ویترین و متن معرفی؛ بدون ادعا درباره وضعیت فروشگاه.' },
 ].map((t) => ({ ...t, parameters: { type: 'object', properties: {}, additionalProperties: false } }));
 
 export const SYSTEM_PROMPT = `تو «کیمیاگر»، مشاور هوشمند یک مغازه در بازار جنوب ایران هستی و با صاحب مغازه حرف می‌زنی که پشت پیشخوان ایستاده و وقت ندارد.
@@ -49,12 +52,13 @@ export function generalAdvice(message) {
   if (/جذب|مشتری جدید.*پیدا/.test(text)) return 'برای جذب مشتری، یک کانال معرفی انتخاب کن. در اولین خرید، منبع آشنایی را ثبت کن تا بتوانی هزینه همان کانال را به تعداد خریداران جدیدش تقسیم کنی.';
   if (/وفادار|خرید دوم|برگردون|برگردان|حفظ مشتری/.test(text)) return 'از مشتری‌های تک‌خرید شروع کن. با رضایت مشتری، یک پیشنهاد مرتبط با خرید قبلی‌اش بفرست و خرید دوم را در یک بازه مشخص پیگیری کن.';
   if (/فروش.*(بالا|بیشتر|افزایش)|افزایش فروش/.test(text)) return 'اول مشخص کن مسئله از تعداد فاکتورهاست یا مبلغ هر خرید. اگر مبلغ هر خرید پایین آمده، پیشنهاد کالای مکمل را روی یک گروه امتحان کن و سود هر فاکتور را بسنج.';
+  if (/ویترین/.test(text)) return 'یک گروه کالا را در مرکز دید بگذار، قیمتش را خوانا بنویس و یک کالای مکمل کنارش بچین. طی چند روز تعداد پرس‌وجو و خرید همان گروه را ثبت کن.';
   if (/کمپین|بازاریابی/.test(text)) return 'برای کمپین یک گروه مشتری و یک هدف قابل‌اندازه‌گیری انتخاب کن. بخشی از همان گروه را تصادفی کنار بگذار تا بتوانی اثر پیام را با خرید طبیعی مقایسه کنی.';
   return null;
 }
 
 export function periodDays(message) {
-  const text = norm(message).replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)));
+  const text = norm(message).replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) % 16));
   const explicit = text.match(/(\d+)\s*(روز|هفته|ماه)/);
   if (explicit) {
     const days = Number(explicit[1]) * ({ روز: 1, هفته: 7, ماه: 30 }[explicit[2]]);
@@ -65,11 +69,59 @@ export function periodDays(message) {
   return 30;
 }
 
+// Two explicitly requested rolling windows share an end date. Calendar periods are different.
+export function comparisonWindows(question) {
+  const spans = [...norm(question).matchAll(/([۰-۹٠-٩0-9]+)\s*(روز|هفته|ماه)(?:ه)?(?: اخیر| گذشته)?/g)];
+  if (spans.length !== 2 || !/مقایسه|نسبت به|در برابر|با/.test(question)) return null;
+  return spans.map(span => periodDays(span[0]));
+}
+
+export function questionParts(message) {
+  const parts = message.split(/[؟?]\s*(?:و\s+)?|؛|\s+و\s+(?=(?:به کی|چی سفارش|کدام کالا|پرفروش|قیمت |موجودی |نرخ |سود خالص))/)
+    .map(part => part.trim()).filter(Boolean);
+  return parts.length > 1 && parts.length <= 3 && parts.every(part => ruleIntent(part) !== 'clarify') ? parts : [message];
+}
+
 export function contextualQuestion(message, history = []) {
-  if (!/^(حالا |پس )?(کدومشون|کدامشان|کدام یک|اول کدوم|مهم ترینشون|برای .+ چی|هفته چی|ماه چی)/.test(norm(message))) return message;
-  const previous = [...history].reverse().find(turn => turn.role === 'user');
-  if (!previous) return message;
-  return message + ' — درباره ' + previous.text;
+  const text = norm(message);
+  const prior = history.filter(turn => turn.role === 'user').map(turn => turn.text);
+  const productFollowUp = /^(حالا |پس )?(قیمتش|موجودیش|موجودی اش|چند تا ازش)/;
+  if (productFollowUp.test(text)) {
+    for (const earlier of prior.reverse()) {
+      if (productFollowUp.test(norm(earlier))) continue;
+      const product = productTerm(earlier);
+      if (product) return 'کالای «' + product + '» ' + message;
+      break;
+    }
+  }
+  const periodFollowUp = /^(?:حالا |پس |برای )*(?:[۰-۹٠-٩0-9]+ روز(?: اخیر| گذشته)?|امروز|دیروز|هفته|ماه)(?: چی| چطور| چه طور)[؟? ]*$/;
+  if (periodFollowUp.test(text)) {
+    const earlier = [...prior].reverse().find(item => !periodFollowUp.test(norm(item)));
+    if (earlier && ['sales_report', 'product_ranking', 'performance'].includes(ruleIntent(earlier))) {
+      return message + ' — ' + earlier.replace(/(?:[۰-۹٠-٩0-9]+\s*)?(?:روزه?|هفته|ماه)(?: اخیر| گذشته)?|امروز|دیروز/g, '');
+    }
+  }
+  if (!/^(حالا |پس )?(کدومشون|کدامشان|کدام یک|اول کدوم|مهم ترینشون|برای .+ چی)/.test(text)) return message;
+  return prior.length ? message + ' — درباره ' + prior[prior.length - 1] : message;
+}
+
+export function productTerm(question) {
+  const text = norm(question);
+  const quoted = text.match(/[«"]([^»"]{1,100})[»"]/);
+  if (quoted) return quoted[1].trim();
+  const match = text.match(/^(?:موجودی|قیمت)\s+(?:(?:کالا|محصول)ی?\s+)?(.+?)(?:\s+(?:چقدره?|چنده?|چند تاست|چند است|چند تاس|چقدر است|رو بگو|را بگو|چیه|چیه الان))?[؟?]*$/);
+  const term = match?.[1]?.trim();
+  return term && term.length <= 100 && !/^(انبار|فروشگاه|چقدر|چند|کل|در معرض|کالاها)/.test(term) ? term : null;
+}
+
+export function reportEnd(question, asOf) {
+  return /امروز/.test(question) && !/دیروز/.test(question)
+    ? new Date(Date.parse(asOf + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10) : asOf;
+}
+
+export function wantsGuidance(text) {
+  return /ایده|چطور|چگونه|چجوری|پیشنهاد بده|طراحی کن|بنویس|آموزش/.test(text)
+    && /ویترین|تبلیغ|بازاریابی|کمپین|فروشگاه|معرفی محصول|بسته بندی|وفاداری|جذب مشتری/.test(text);
 }
 
 const guideTopics = [
@@ -104,7 +156,10 @@ const RULES = [
 /** Without a model: which tool answers this question (the first rule that matches; «today» by default). */
 export function ruleIntent(text) {
   const s = norm(text);
+  if (comparisonWindows(s) && /فروش|سود|فاکتور|درآمد/.test(s) && !/کالا|محصول|کمپین/.test(s)) return 'sales_report';
   if (generalAdvice(s)) return 'general_advice';
+  if (/پرفروش|پر فروش|پرسود|پر سود|بیشترین (فروش|سود)|بیشتر از همه فروخت/.test(s) && !/مشتری|ساعت|روز هفته|شعبه/.test(s)) return 'product_ranking';
+  if (productTerm(s) && /قیمت|موجودی|چند تا ازش/.test(s) && !/گردش موجودی|ارزش موجودی|تغییر قیمت|قیمت گذاری/.test(s)) return 'product_lookup';
   const match = RULES.find(r => r.re.test(s));
   if (match?.tool === 'app_guide' && guideTopic(s).href === '/guide' && !/کیمیا|راهنما|اپ/.test(s)) return 'clarify';
   return match?.tool ?? (/^سلام[!؟. ]*$/.test(s) ? 'today_tasks' : 'clarify');
@@ -113,6 +168,16 @@ export function ruleIntent(text) {
 /** Without a model: the answer from one tool's result, in the same short colloquial style. */
 export function ruleAnswer(tool, r, question = '') {
   switch (tool) {
+    case 'product_lookup': {
+      if (!r.term) return 'نام یا کد کالا را بین « » بنویس تا قیمت و موجودی‌اش را پیدا کنم.';
+      if (!r.products.length) return 'در فهرست کالاهای فعال برای «' + r.term + '» موردی پیدا نکردم. کد کالا یا نام دیگری را بنویس.';
+      return r.products.map(p => p.name + ' (' + p.sku + ') — قیمت فروش: ' + n(p.sale_price) + ' تومان، موجودی: ' + (p.on_hand == null ? 'نامشخص' : n(p.on_hand))).join('\n');
+    }
+    case 'product_ranking': {
+      const heading = 'در ' + n(r.days) + ' روز تا پیش از ' + r.end + '، بر اساس ' + ({ profit: 'سود اقلام', revenue: 'مبلغ فروش', units: 'تعداد فروش' }[r.by]);
+      if (!r.products.length) return heading + ' فروش ثبت‌شده‌ای برای رتبه‌بندی پیدا نشد.';
+      return heading + ':\n' + r.products.map((p, i) => n(i + 1) + '. ' + p.name + ' — ' + n(p.units) + ' عدد، فروش ' + n(p.revenue) + ' تومان، سود اقلام ' + (p.profit == null ? 'نامشخص' : n(p.profit) + ' تومان')).join('\n');
+    }
     case 'general_advice': return 'پیشنهاد عمومی: ' + generalAdvice(question);
     case 'app_guide': return r.reply;
     case 'single_purchase':
@@ -120,7 +185,7 @@ export function ruleAnswer(tool, r, question = '') {
     case 'clarify':
       return 'دقیق‌تر بگو دنبال کدام عدد یا تصمیمی؛ مثلاً «سود خالص ۷ روز اخیر چقدر بود؟» یا «به کی زنگ بزنم؟».';
     case 'performance':
-      return r.items?.length ? r.items.map(item => item.label + ' — ' + item.display).join('\n') : 'اسم شاخص را بگو؛ مثلاً نرخ خرید دوم، گردش موجودی یا بازگشت هزینه کمپین.';
+      return r.items?.length ? r.items.map(item => item.label + ' — ' + item.display + (/تعریف|یعنی|چطور حساب|چگونه محاسبه/.test(question) && item.definition ? '؛ ' + item.definition : '')).join('\n') : 'اسم شاخص را بگو؛ مثلاً نرخ خرید دوم، گردش موجودی یا بازگشت هزینه کمپین.';
     case 'sales_report': {
       const { current, previous, days, as_of } = r;
       const fields = [
@@ -133,6 +198,11 @@ export function ruleAnswer(tool, r, question = '') {
       if (!selected.length || (/فروش|درآمد/.test(question) && /چرا|علت|افت|کاهش/.test(question))) selected = [fields[6], fields[4], fields[5]];
       const value = x => x == null ? 'نامشخص' : n(x);
       const rows = selected.map(([key, label]) => label + ' از ' + value(previous[key]) + ' به ' + value(current[key]) + ' رسید.');
+      if (r.windows) {
+        return 'بازه ' + n(r.windows[0]) + ' روزه در برابر ' + n(r.windows[1]) + ' روزه، هر دو تا پیش از ' + as_of + ':\n' +
+          selected.map(([key, label]) => label + ': ' + value(current[key]) + ' و ' + value(previous[key])).join('\n') +
+          '\nاین دو بازه هم‌پوشانی دارند.';
+      }
       return 'مقایسه دو بازه ' + n(days) + ' روزه تا پیش از ' + as_of + '، بر اساس فاکتورهای ثبت‌شده:\n' + rows.join('\n');
     }
     case 'who_to_call': {
@@ -198,6 +268,10 @@ export function actionsFor(tool, r) {
       break;
     case 'what_to_order':
       if ((r?.products ?? []).length) out.push({ label: 'فهرست خرید و نقطه سفارش', href: '/forecast' });
+      break;
+    case 'product_lookup':
+    case 'product_ranking':
+      out.push({ label: 'فهرست کالاها', href: '/products' });
       break;
     case 'app_guide':
       out.push({ label: r.label, href: r.href });

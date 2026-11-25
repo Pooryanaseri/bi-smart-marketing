@@ -12,3 +12,9 @@ export function mergeActions(lists: { label: string; href: string }[][]): { labe
 export function periodDays(message: string): number | null;
 export function contextualQuestion(message: string, history?: {role: string; text: string}[]): string;
 export function guideTopic(question: string): {label: string; href: string; reply: string};
+
+export function productTerm(question: string): string | null;
+export function reportEnd(question: string, asOf: string): string;
+export function wantsGuidance(question: string): boolean;
+export function comparisonWindows(question: string): (number | null)[] | null;
+export function questionParts(message: string): string[];

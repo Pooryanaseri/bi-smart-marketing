@@ -133,3 +133,63 @@ test('Iranian calendar boundaries and scoped sales questions', async () => {
   assert.equal(salesItem('شال نخی این هفته چقدر فروخته؟'),'شال نخی');
   assert.equal(ruleIntent('فروش «A-123» این ماه چقدر بود؟'),'product_sales');
 });
+
+test('store questions keep the metric and use only the requested calendar period', () => {
+  assert.equal(ruleIntent('سودم چقدر شد؟'), 'sales_report');
+  const follow = contextualQuestion('ماه قبلش چطور؟', [{role:'user',text:'فروش این ماه چقدر بود؟'}]);
+  assert.equal(ruleIntent(follow), 'sales_report');
+  assert.match(follow, /ماه قبل/);
+  assert.doesNotMatch(follow, /این ماه/);
+  assert.deepEqual(questionParts('موجودی کیف و فروش این هفته چقدره؟'), ['موجودی کیف', 'فروش این هفته چقدره']);
+  assert.equal(ruleIntent('هوای امروز چطوره؟'), 'clarify');
+  assert.equal(ruleIntent('بهترین مشتری من کیه؟'), 'customer_criterion');
+  assert.equal(cleanMessage({message:'فروش'}), null);
+});
+
+test('reorder answer separates missing, expired, assessed zero and positive forecasts', () => {
+  const ask = result => ruleAnswer('what_to_order', result);
+  assert.match(ask({calculated:false,products:[]}), /در دسترس نیست/);
+  const run = {calculated:true,forecast_date:'2026-11-25',total:4,assessed:2};
+  assert.match(ask({...run,assessed:0}), /برآورد سفارش با موجودی مشخص ندارم/);
+  assert.match(ask({...run,products:[]}), /۲ از ۴.*\n.*به نقطه سفارش نرسیده/);
+  assert.match(ask({...run,products:[{product:'کیف',order_qty:3,on_hand:0}]}), /کیف: ۳/);
+});
+
+test('general advice sends a fixed topic and falls back on invalid or unavailable service', async () => {
+  const {guidanceTopic,requestGuidance} = await import('../src/lib/assistant-guidance.mjs');
+  const topic = guidanceTopic('برای ویترین فروشگاه مشتری آزمایشی ۰۹۱۲۰۰۰۰۰۰۰ ایده بده');
+  const ask = send => requestGuidance(topic, {}, Date.now()+3000, send);
+  const success = await ask(async (_url, request) => {
+    const body=JSON.parse(request.body);
+    assert.deepEqual(body.messages.slice(1), [{role:'user',content:'ویترین'}]);
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'کالاهای مکمل را کنار هم نمایش بده.'}}]});
+  });
+  assert.match(success.reply,/پیشنهاد عمومی/);
+  for (const send of [async()=>new Response('{'),async()=>new Response('',{status:429}),async()=>{throw new Error('timeout')},
+    async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'فروش شما ۲۱۰ تومان است'}}]})]) {
+    assert.ok((await ask(send)).reason);
+  }
+  let sent=false;
+  await requestGuidance('مشتری آزمایشی',{},Date.now()+3000,()=>{sent=true});
+  assert.equal(sent,false);
+});
+
+test('thirty merchant help queries reach the documented application pages', async () => {
+  const {access} = await import('node:fs/promises');
+  for (const [path, queries] of [
+    ['/import',['راهنمای اکسل','ورود داده کجاست؟','فایل اکسل را چطور وارد کنم؟','فایل xls باز نمیشه','از کجا فایل فروش وارد کنم؟']],
+    ['/sell',['راهنمای ثبت فروش','ثبت فروش کجاست؟','از کجا ثبت فاکتور کنم؟','راهنمای ثبت فاکتور']],
+    ['/accounting',['حسابداری کجاست؟','راهنمای حسابداری','فاکتور اشتباه را چطور باطل کنم؟','ابطال فاکتور از کجا در حسابداری است؟']],
+    ['/competitors',['رقبا کجاست؟','راهنمای رقبا','از کجا رقیب را ببینم؟']],
+    ['/uplift',['راهنمای کمپین','اثر پیام کجاست؟','نتیجه کمپین را کجا ببینم؟']],
+    ['/pricing',['راهنمای تخفیف','قیمت گذاری کجاست؟','از کجا تخفیف را تنظیم کنم؟']],
+    ['/goal',['راهنمای هدف درآمد','هدف سود کجاست؟','هدف فروش را کجا ثبت کنم؟','از کجا هدف دوره را ببینم؟']],
+    ['/settings',['تنظیمات کجاست؟','راهنمای پیامک','از کجا تنظیمات را پیدا کنم؟','پیامک را کجا تنظیم کنم؟']],
+  ]) {
+    await access(new URL('../app'+path+'/page.tsx',import.meta.url));
+    for (const query of queries) {
+      assert.equal(ruleIntent(query),'app_guide',query);
+      assert.equal(guideTopic(query).href,path,query);
+    }
+  }
+});

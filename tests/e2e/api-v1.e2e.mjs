@@ -39,7 +39,7 @@ async function call(method, path, { tok = OWNER, body, key = randomUUID(), heade
 before(async () => {
   if (!process.env.RUNTIME_DATABASE_URL) throw new Error('RUNTIME_DATABASE_URL is required (a throwaway, seeded database)');
   server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT), '-H', '127.0.0.1'], {
-    env: { ...process.env, JWT_SECRET: SECRET, SUPABASE_URL: '', ANALYTICS_AS_OF: '2026-10-01', RATE_LIMIT_PER_MIN: '1000',
+    env: { ...process.env, JWT_SECRET: SECRET, SUPABASE_URL: '', ANALYTICS_AS_OF: '2026-10-01', RATE_LIMIT_PER_MIN: '1000', ASSISTANT_RATE_PER_MIN: '100', ASSISTANT_LLM_ENABLED: 'true', ASSISTANT_API_KEY: 'local-fixture', ASSISTANT_BASE_URL: 'http://127.0.0.1:1',
            NODE_ENV: 'production', DEV_LOGIN_ENABLED: 'false' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -203,6 +203,20 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.ok(Array.isArray(seas.seasons) && Array.isArray(seas.events));
   const dead = (await call('GET', '/inventory/dead-stock')).json.data.products;
   assert.ok(dead.every((x) => x.is_dead_stock));
+});
+
+test('assistant reports the signed-in seller’s own profit and keeps its follow-up period', async () => {
+  for (const tok of [STAFF, OWNER_B]) {
+    const reference = await call('GET', '/analytics/profitability?days=7', {tok});
+    const result = await call('POST','/assistant/chat',{tok,key:null,body:{message:'سودم ۷ روز اخیر چقدر شد؟'}});
+    assert.equal(result.status,200);
+    const profit = reference.json.data.summary.current.net_profit;
+    assert.ok(result.json.data.reply.includes('به ' + Number(profit).toLocaleString('fa-IR',{maximumFractionDigits:0}) + ' رسید'));
+    const follow = await call('POST','/assistant/chat',{tok,key:null,body:{message:'ماه قبلش چطور؟',history:[{role:'user',text:'فروش این ماه چقدر بود؟'}]}});
+    assert.deepEqual(follow.json.data.tools,['sales_report']);
+    const rank = await call('POST','/assistant/chat',{tok,key:null,body:{message:'تعداد خرید',history:[{role:'user',text:'بهترین مشتری من کیه؟'}]}});
+    assert.deepEqual(rank.json.data.tools,['customer_ranking']);
+  }
 });
 
 test('writes need an Idempotency-Key; a cookie write from another origin is refused', async () => {

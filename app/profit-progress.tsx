@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { faInt, faTomanCompact } from '@/lib/format';
-import { goalVerdict, HORIZON_FA, pct } from '@/lib/goal.mjs';
+import { HORIZON_FA, pct } from '@/lib/goal.mjs';
 import type { GoalStatus } from '@/modules/goals';
-import { RevenueProgress } from './goal/revenue-card';
 import styles from './profit-progress.module.css';
 
 export async function ProfitProgress({ period, owner }: {
@@ -10,33 +9,39 @@ export async function ProfitProgress({ period, owner }: {
   owner: boolean;
 }) {
   const { active: s } = await period;
-  const verdict = goalVerdict(s);
-  const reached = s.state === 'reached';
+  const { actual, target, available, covered } = s.revenue;
+  const percent = target !== null && target > 0 ? actual * 100 / target : null;
+  const bar = Math.max(0, Math.min(100, percent ?? 0));
   return (
     <section className={styles.card} aria-labelledby="revenue-progress-title">
       <header className={styles.header}>
         <div><h2 id="revenue-progress-title">هدف درآمد فروش {HORIZON_FA[s.horizon]}</h2><span>{s.name}</span></div>
-        <Link href={`/goal?h=${s.horizon}`}>{s.revenue.target !== null ? 'جزئیات هدف درآمد' : owner && s.revenue.available ? 'تعیین هدف درآمد' : 'مشاهدهٔ دوره'}</Link>
+        <Link href={`/goal?h=${s.horizon}#revenue-goal`}>{s.revenue.target !== null ? 'جزئیات هدف درآمد' : owner && s.revenue.available ? 'تعیین هدف درآمد' : 'مشاهدهٔ دوره'}</Link>
       </header>
-      <RevenueProgress s={s} owner={owner} />
-      <h3 id="profit-progress-title">هدف دوم · سود حاصل از فروش</h3>
-      {s.goal && verdict ? (
+      {percent !== null && target !== null ? (
         <>
-          <div className={styles.summary}><strong>{pct(s.achieved_pct)}</strong><span>از هدف محقق شده</span></div>
-          <div className={styles.track} role="progressbar" aria-label="پیشرفت هدف سود" aria-valuemin={0} aria-valuemax={100}
-            aria-valuenow={verdict.pct} aria-valuetext={pct(s.achieved_pct)}>
-            <span style={{ inlineSize: `${verdict.pct}%` }} />
+          <div className={styles.summary}><strong>{pct(percent)}</strong><span>از هدف درآمد فروش محقق شده</span></div>
+          <div className={styles.track} role="progressbar" aria-label="پیشرفت هدف درآمد فروش" aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={bar} aria-valuetext={pct(percent)}>
+            <span style={{ inlineSize: `${bar}%` }} />
           </div>
-          <div className={styles.pace}><b>{reached ? 'به هدف رسیدید' : s.state === 'ahead' ? 'طبق برنامه یا جلوتر' : 'عقب‌تر از برنامه'}</b>
+          <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : percent >= s.time_pct ? 'فروش طبق برنامه یا جلوتر است' : 'فروش از برنامه عقب است'}</b>
             <span>{pct(s.time_pct)} از دوره گذشته · {faInt(s.days_left)} روز مانده</span></div>
           <dl className={styles.figures}>
-            <div><dt>سود محقق‌شده</dt><dd>{faTomanCompact(s.profit_so_far)}</dd></div>
-            <div><dt>هدف دوره</dt><dd>{faTomanCompact(s.goal.target)}</dd></div>
-            <div><dt>{reached ? 'بیش از هدف' : 'مانده تا هدف'}</dt>
-              <dd>{faTomanCompact(reached ? Math.max(0, s.profit_so_far - s.goal.target) : s.remaining)}</dd></div>
+            <div><dt>درآمد فروش ثبت‌شده</dt><dd>{faTomanCompact(actual)}</dd></div>
+            <div><dt>هدف درآمد دوره</dt><dd>{faTomanCompact(target)}</dd></div>
+            <div><dt>مانده تا هدف درآمد</dt><dd>{faTomanCompact(Math.max(0, target - actual))}</dd></div>
           </dl>
         </>
-      ) : <p>هنوز برای این دوره هدف سود ثبت نشده است.{owner ? ' مبلغ هدف را تعیین کنید تا پیشرفت فروشگاه را همین‌جا ببینید.' : ' مالک فروشگاه می‌تواند هدف این دوره را تعیین کند.'}</p>}
+      ) : <>
+        <div className={styles.summary}><strong>{faTomanCompact(actual)}</strong><span>درآمد فروش ثبت‌شده در دوره</span></div>
+        <p>{available ? 'برای این دوره هنوز هدف درآمد فروش تعیین نشده است.' : 'ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.'}</p>
+      </>}
+      <details>
+        <summary id="profit-progress-title">هدف دوم · سود حاصل از فروش</summary>
+        <p>سود ثبت‌شده {faTomanCompact(s.profit_so_far)}{s.goal ? <> از هدف {faTomanCompact(s.goal.target)} · {pct(s.achieved_pct)} تحقق</> : ' · هدف سود تعیین نشده است'}</p>
+        {covered !== null && covered < 100 && <p>بهای خرید همهٔ اقلام برای {pct(covered)} مبلغ فروش ثبت شده است.</p>}
+      </details>
     </section>
   );
 }

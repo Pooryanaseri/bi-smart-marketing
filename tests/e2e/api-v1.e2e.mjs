@@ -361,3 +361,32 @@ test('quick sale form renders before the per-invoice loyalty cap migration', asy
     }
   } finally { await db.end(); }
 });
+
+test('home headline and progress bar follow the revenue target even with a separate profit goal', async () => {
+  const {client} = await import('../helpers.mjs');
+  const db = client();
+  await db.connect();
+  const target = 123456789;
+  try {
+    const {rows:[period]} = await db.query(
+      "SELECT month_start, month_end, horizon_months FROM public.profit_goals WHERE seller_id=$1 AND '2026-10-01'::date BETWEEN month_start AND month_end ORDER BY updated_at DESC LIMIT 1", [A]);
+    const start = period?.month_start ?? '2026-09-23';
+    const end = period?.month_end ?? '2026-12-21';
+    const horizon = period?.horizon_months ?? 3;
+    const key = [A, horizon, start];
+    const {rows:[old]} = await db.query('SELECT target,updated_at FROM public.revenue_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);
+    await db.query('INSERT INTO public.revenue_goals(seller_id,horizon_months,month_start,month_end,target) VALUES($1,$2,$3,$4,$5) ON CONFLICT(seller_id,horizon_months,month_start) DO UPDATE SET target=excluded.target,updated_at=now()', [...key,end,target]);
+    try {
+      const body = await (await fetch(new URL('/', BASE), {headers:{cookie:'bi_session='+OWNER}})).text();
+      const card = body.split('id="revenue-progress-title"')[1]?.split('</section>')[0] ?? '';
+      const {rows:[{actual}]} = await db.query("SELECT coalesce(sum(subtotal-discount_amount),0) AS actual FROM public.v_valid_invoices WHERE seller_id=$1 AND status='completed' AND purchased_at>=app.day_start($2::date) AND purchased_at<app.day_start('2026-10-02'::date)", [A,start]);
+      const percentage = (Number(actual)*100/target).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪';
+      assert.ok(card.includes('<strong>'+percentage+'</strong>'), 'headline matches revenue from completed invoices');
+      assert.ok(card.includes('aria-label="پیشرفت هدف درآمد فروش"'));
+      assert.ok(card.includes('<details><summary id="profit-progress-title">'));
+    } finally {
+      if (old) await db.query('UPDATE public.revenue_goals SET target=$4,updated_at=$5 WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',[...key,old.target,old.updated_at]);
+      else await db.query('DELETE FROM public.revenue_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);
+    }
+  } finally { await db.end(); }
+});

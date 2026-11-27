@@ -27,15 +27,23 @@ export const POST = apiQuery(async ({ body, run }) => {
   const mode = input.mode === 'voice' ? 'voice' : 'text';
   const confidence = typeof input.transcript_confidence === 'number' ? input.transcript_confidence : null;
   const history: ChatTurn[] = Array.isArray(body.history)
-    ? (body.history as { role?: unknown; text?: unknown }[]).flatMap((t) => {
+    ? (body.history as { role?: unknown; text?: unknown }[]).slice(-6).flatMap((t) => {
         const text = cleanMessage(t?.text, 2000);
         return (t?.role === 'user' || t?.role === 'assistant') && text ? [{ role: t.role as ChatTurn['role'], text }] : [];
-      }).slice(-6)
+      })
     : [];
   // a voice transcript the browser itself doubts: ask again rather than act on a misheard question
   if (mode === 'voice' && confidence !== null && confidence < 0.5) {
     const reply = 'خوب نشنیدم؛ یک بار دیگه بگو.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
   }
-  return { ...(await answer(run, message, history, analyticsAsOf())), input_mode: mode };
+  const started = Date.now();
+  try {
+    const result = await answer(run, message, history, analyticsAsOf());
+    console.info('[assistant]', {mode: result.mode, tools: result.tools, fallback: result.fallback_reason, elapsed_ms: Date.now() - started});
+    return { ...result, input_mode: mode };
+  } catch (error) {
+    console.warn('[assistant]', {status: 'failed', elapsed_ms: Date.now() - started});
+    throw error;
+  }
 }, { perMin: Number(process.env.ASSISTANT_RATE_PER_MIN ?? 10) });

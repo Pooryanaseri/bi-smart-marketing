@@ -13,10 +13,11 @@ const toman = (v) => {
 };
 
 /** Tool names the model may call; each is read-only and runs under the caller's own tenant (RLS). */
-export const TOOL_NAMES = ['today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments', 'sales_report', 'single_purchase', 'performance', 'app_guide', 'product_lookup', 'product_ranking', 'business_guidance', 'product_sales'];
+export const TOOL_NAMES = ['customer_ranking', 'today_tasks', 'who_to_call', 'what_to_sell', 'what_to_order', 'customer_segments', 'sales_report', 'single_purchase', 'performance', 'app_guide', 'product_lookup', 'product_ranking', 'business_guidance', 'product_sales'];
 
 /** Function definitions for OpenAI-compatible function calling (DeepSeek): none takes an argument. */
 export const TOOLS = [
+  { name: 'customer_ranking', description: 'مشتری‌های برتر از نظر مبلغ، سود ثبت‌شده یا تعداد فاکتور در دوره.' },
   { name: 'today_tasks', description: 'کارهای امروز: پیشنهادهای هوشمند منتظر تأیید یا آماده اجرا، با سود خالص مورد انتظار هرکدام. برای «امروز چکار کنم؟».' },
   { name: 'who_to_call', description: 'مشتری‌های همیشگی که از موعد خریدشان گذشته و رضایت پیام دارند، به ترتیب ارزش؛ با چند روز گذشته، فاصله معمول و دسته محبوب. برای «به کی زنگ بزنم؟».' },
   { name: 'what_to_sell', description: 'چه چیزی را امروز پیشنهاد بدهم: کالای مکمل پرسود سر صندوق، بسته‌های پیشنهادی و کالای راکدی که باید آب شود. برای «چی بفروشم؟».' },
@@ -43,6 +44,7 @@ const norm = (s) => String(s ?? '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک'
 
 /** A transcript from the browser's speech recognition or typed text, cleaned; null when empty or too long. */
 export function cleanMessage(text, max = 500) {
+  if (typeof text !== 'string') return null;
   const s = norm(text);
   return s && s.length <= max ? s : null;
 }
@@ -78,14 +80,22 @@ export function comparisonWindows(question) {
 }
 
 export function questionParts(message) {
-  const parts = message.split(/[؟?]\s*(?:و\s+)?|؛|\s+و\s+(?=(?:به کی|چی سفارش|کدام کالا|پرفروش|قیمت |موجودی |نرخ |سود خالص))/)
-    .map(part => part.trim()).filter(Boolean);
+  const quoted = [];
+  const masked = message.replace(/«[^»]*»|"[^"]*"/g, value => {
+    quoted.push(value);
+    return '\u0001' + quoted.length + '\u0002';
+  });
+  const parts = masked.split(/[؟?]\s*(?:و\s+)?|؛|\s+و\s+(?=(?:فروش (?:این|امروز|دیروز|هفته|ماه)|به کی|چی سفارش|کدام کالا|پرفروش|قیمت |موجودی |نرخ |سود خالص))/)
+    .map(part => part.trim().replace(/\u0001(\d+)\u0002/g, (_, i) => quoted[Number(i) - 1] ?? '')).filter(Boolean);
   return parts.length > 1 && parts.length <= 3 && parts.every(part => ruleIntent(part) !== 'clarify') ? parts : [message];
 }
 
 export function contextualQuestion(message, history = []) {
   const text = norm(message);
   const prior = history.filter(turn => turn.role === 'user').map(turn => turn.text);
+  if (prior.length && /بهترین مشتری/.test(prior[prior.length - 1]) && /^(?:بر اساس |از نظر )?(?:مبلغ|سود|تعداد|تکرار)/.test(text)) {
+    return prior[prior.length - 1] + ' بر اساس ' + text;
+  }
   const productFollowUp = /^(حالا |پس )?(قیمتش|موجودیش|موجودی اش|چند تا ازش)/;
   if (productFollowUp.test(text)) {
     for (const earlier of prior.reverse()) {
@@ -95,11 +105,11 @@ export function contextualQuestion(message, history = []) {
       break;
     }
   }
-  const periodFollowUp = /^(?:حالا |پس |برای )*(?:[۰-۹٠-٩0-9]+ روز(?: اخیر| گذشته)?|امروز|دیروز|هفته|ماه)(?: چی| چطور| چه طور)[؟? ]*$/;
+  const periodFollowUp = /^(?:حالا |پس |برای )*(?:[۰-۹٠-٩0-9]+ روز(?: اخیر| گذشته)?|امروز|دیروز|(?:هفته|ماه)(?: قبلش?| گذشته)?)(?: چی| چطور| چه طور)[؟? ]*$/;
   if (periodFollowUp.test(text)) {
     const earlier = [...prior].reverse().find(item => !periodFollowUp.test(norm(item)));
     if (earlier && ['sales_report', 'product_ranking', 'performance'].includes(ruleIntent(earlier))) {
-      return message + ' — ' + earlier.replace(/(?:[۰-۹٠-٩0-9]+\s*)?(?:روزه?|هفته|ماه)(?: اخیر| گذشته)?|امروز|دیروز/g, '');
+      return earlier.replace(/(?:این|همین) (?:ماه|هفته)|(?:ماه|هفته) (?:قبل|گذشته|جاری)/g, '').replace(/(?:[۰-۹٠-٩0-9]+\s*)?(?:روزه?|هفته|ماه)(?: اخیر| گذشته)?|امروز|دیروز/g, '') + ' — ' + message.replace('قبلش', 'قبل');
     }
   }
   if (!/^(حالا |پس )?(کدومشون|کدامشان|کدام یک|اول کدوم|مهم ترینشون|برای .+ چی)/.test(text)) return message;
@@ -125,10 +135,12 @@ export function wantsGuidance(text) {
     && /ویترین|تبلیغ|بازاریابی|کمپین|فروشگاه|معرفی محصول|بسته بندی|وفاداری|جذب مشتری/.test(text);
 }
 
+// Procedures from docs/guide/kimia-data-entry.docx, sections on sales, accounting and imports.
 const guideTopics = [
-  [/اکسل|ورود داده|درون ریزی|فایل/, 'ورود داده', '/import', 'در بخش ورود داده، فایل فروش را انتخاب کن و نتیجه بررسی هر ردیف را ببین.'],
-  [/ثبت فروش|ثبت فاکتور/, 'ثبت فروش', '/sell', 'از بخش ثبت فروش شروع کن. اگر مشتری مشخص است، او را هم روی فاکتور انتخاب کن.'],
-  [/حسابداری|هزینه ها/, 'حسابداری', '/accounting', 'برای بررسی اسناد و هزینه‌های ثبت‌شده، بخش حسابداری را باز کن.'],
+  [/فاکتور.*(?:ابطال|باطل)/, 'ابطال فاکتور', '/accounting', 'حسابداری ← اسناد را باز کن و سند فاکتور اشتباه را برای ابطال انتخاب کن تا سابقه آن حفظ شود.'],
+  [/اکسل|ورود داده|درون ریزی|فایل/, 'ورود داده', '/import', 'مالک یا پشتیبان دارای مجوز ورود داده، از گزارش‌ها و ابزارها ← داده و مالیات ← ورود داده، فایل فروش را انتخاب کن. فایل قدیمی xls را در اکسل با Save As به xlsx یا csv تبدیل کن. نتیجه بررسی ردیف‌ها را ببین.'],
+  [/ثبت فروش|ثبت فاکتور/, 'ثبت فروش', '/sell', 'مالک یا کارمند از دکمه ثبت فروش در نوار پایین شروع می‌کند. اگر مشتری مشخص است، او را هم روی فاکتور انتخاب کن.'],
+  [/حسابداری|هزینه ها/, 'حسابداری', '/accounting', 'در حسابداری، زبانه اسناد را برای بررسی سند باز کن. فروش ثبت‌شده از پیشخوان همان فاکتور حسابداری است؛ آن را دوباره وارد نکن.'],
   [/رقیب|رقبا/, 'رقبا', '/competitors', 'اطلاعات ثبت‌شده درباره رقبا را در بخش رقبا بررسی کن.'],
   [/کمپین|اثر پیام/, 'اثر کمپین', '/uplift', 'برای بررسی اثر کمپین، نتیجه گروه دریافت‌کننده را با گروه مقایسه ببین.'],
   [/قیمت گذاری|تخفیف/, 'قیمت‌گذاری', '/pricing', 'برای بررسی پیشنهادهای قیمت و تخفیف به صفحه قیمت‌گذاری برو.'],
@@ -142,7 +154,7 @@ export function guideTopic(question) {
 }
 
 const RULES = [
-  { tool: 'app_guide', re: /راهنما|کجاست|از کجا|کجا.*ثبت|چطور.*(وارد|ثبت|تنظیم)|چجوری.*(وارد|ثبت|تنظیم)|فایل.*وارد/ },
+  { tool: 'app_guide', re: /راهنما|کجاست|از کجا|کجا.*(?:ثبت|ببین|وارد|پیدا|تنظیم)|چطور.*(وارد|ثبت|تنظیم)|چجوری.*(وارد|ثبت|تنظیم)|فایل.*وارد/ },
   { tool: 'single_purchase', re: /خرید دوم.*(نکرد|ندار)|تک خرید|یک بار خرید|یکبار خرید/ },
   { tool: 'performance', re: /کمپین|نرخ خرید دوم|نرخ بازگشت مشتری|نرخ ریزش|گردش موجودی|هزینه جذب|حاشیه ناخالص|نرخ تحویل|رفرال|معرفی دوستان/ },
   { tool: 'sales_report', re: /فروش.*(امروز|دیروز)|(?:امروز|دیروز).*فروش/ },
@@ -166,6 +178,10 @@ export function salesItem(text) {
 
 export function ruleIntent(text) {
   const s = norm(text);
+  if (/هوا(?:ی|شناسی)? .*چطور|آب و هوا/.test(s)) return 'clarify';
+  if (/بهترین مشتری/.test(s)) return /سود|مبلغ|تکرار|تعداد/.test(s) ? 'customer_ranking' : 'customer_criterion';
+  if (/سودم|سود (?:این|امروز|دیروز|هفته|ماه)/.test(s) && !/کالا|محصول|مشتری|کمپین/.test(s)) return 'sales_report';
+  if (/فایل.*(?:xls|اکسل)|اکسل.*(?:خطا|نمی|نمیشه)|فاکتور.*(?:ابطال|باطل)/.test(s)) return 'app_guide';
   if (salesItem(s)) return 'product_sales';
   if (comparisonWindows(s) && /فروش|سود|فاکتور|درآمد/.test(s) && !/کالا|محصول|کمپین/.test(s)) return 'sales_report';
   if (generalAdvice(s)) return 'general_advice';
@@ -190,12 +206,14 @@ export function ruleAnswer(tool, r, question = '') {
     case 'product_ranking': {
       const heading = 'در ' + n(r.days) + ' روز تا پیش از ' + r.end + '، بر اساس ' + ({ profit: 'سود اقلام', revenue: 'مبلغ فروش', units: 'تعداد فروش' }[r.by]);
       if (!r.products.length) return heading + ' فروش ثبت‌شده‌ای برای رتبه‌بندی پیدا نشد.';
-      return heading + ':\n' + r.products.map((p, i) => n(i + 1) + '. ' + p.name + ' — ' + n(p.units) + ' عدد، فروش ' + n(p.revenue) + ' تومان، سود اقلام ' + (p.profit == null ? 'نامشخص' : n(p.profit) + ' تومان')).join('\n');
+      return heading + ':\n' + r.products.map((p, i) => n(i + 1) + '. ' + p.name + ' — ' + n(p.units) + ' عدد، فروش ' + n(p.revenue) + ' تومان، سود اقلام ' + (p.profit == null ? 'نامشخص' : n(p.profit) + ' تومان') + (p.costs_complete === false ? ' (بهای خرید ناقص)' : '')).join('\n');
     }
     case 'general_advice': return 'پیشنهاد عمومی: ' + generalAdvice(question);
     case 'app_guide': return r.reply;
     case 'single_purchase':
       return `تا پیش از ${r.as_of}، ${n(r.total)} مشتری با دقیقاً یک خرید ثبت شده است.` + (r.names.length ? '\nچند نمونه: ' + r.names.join('، ') : '');
+    case 'customer_ranking': return r.customers.length ? r.label + ' · رتبه بر اساس ' + r.metric + '\n' + r.customers.map(c => c.name + ' — ' + n(c.value) + ' ' + r.unit).join('\n') : 'در این بازه فاکتور تکمیل‌شده با مشتری مشخص پیدا نشد.';
+    case 'customer_criterion': return 'بهترین مشتری را با مبلغ خرید، سود خریدها یا تعداد مراجعه می‌سنجی؟ برای دیدن فهرست، بخش مشتری‌ها را باز کن.';
     case 'clarify':
       return 'دقیق‌تر بگو دنبال کدام عدد یا تصمیمی؛ مثلاً «سود خالص ۷ روز اخیر چقدر بود؟» یا «به کی زنگ بزنم؟».';
     case 'performance':
@@ -217,7 +235,8 @@ export function ruleAnswer(tool, r, question = '') {
           selected.map(([key, label]) => label + ': ' + value(current[key]) + ' و ' + value(previous[key])).join('\n') +
           '\nاین دو بازه هم‌پوشانی دارند.';
       }
-      return 'مقایسه دو بازه ' + n(days) + ' روزه تا پیش از ' + as_of + '، بر اساس فاکتورهای ثبت‌شده:\n' + rows.join('\n');
+      const cause = /چرا|علت|افت|کاهش/.test(question) ? '\nاین تغییرها نشانه‌اند؛ برای بررسی علت، ترکیب کالاها و تعداد مراجعه‌ها را هم بررسی کن.' : '';
+      return 'مقایسه دو بازه ' + n(days) + ' روزه تا پیش از ' + as_of + '، بر اساس فاکتورهای ثبت‌شده:\n' + rows.join('\n') + cause;
     }
     case 'who_to_call': {
       const l = r?.customers ?? [];
@@ -237,9 +256,11 @@ export function ruleAnswer(tool, r, question = '') {
     }
     case 'what_to_order': {
       const l = r?.products ?? [];
+      if (r?.calculated && r.assessed === 0) return 'آخرین تاریخ محاسبه: ' + r.forecast_date + '؛ برای این هفته برآورد سفارش با موجودی مشخص ندارم.';
+      const coverage = r?.total ? 'برآورد هفتگی تا ' + r.forecast_date + '؛ موجودی و محاسبه معتبر برای ' + n(r.assessed) + ' از ' + n(r.total) + ' کالای دارای سابقه پیش‌بینی.\n' : '';
       if (!l.length && !r?.calculated) return 'هنوز نتیجه محاسبه نقطه سفارش برای فروشگاه در دسترس نیست.';
-      if (!l.length) return 'فعلاً کالایی به نقطه سفارش نرسیده.';
-      return `این‌ها رو سفارش بده:\n${l.slice(0, 3).map((p, i) => `${n(i + 1)}. ${p.product}: ${n(p.order_qty)} تا (موجودی ${n(p.on_hand)})${p.events?.length ? `، ${p.events.join(' و ')} در پیشه` : ''}`).join('\n')}`;
+      if (!l.length) return coverage + 'در کالاهای بررسی‌شده فعلاً کالایی به نقطه سفارش نرسیده.';
+      return coverage + `این‌ها رو سفارش بده:\n${l.slice(0, 3).map((p, i) => `${n(i + 1)}. ${p.product}: ${n(p.order_qty)} تا (موجودی ${n(p.on_hand)})${p.events?.length ? `، ${p.events.join(' و ')} در پیشه` : ''}`).join('\n')}`;
     }
     case 'customer_segments': {
       const s = r?.segments ?? {};
@@ -298,6 +319,8 @@ export function actionsFor(tool, r) {
       out.push({ label: 'عددهای مهم فروشگاه', href: '/kpi' });
       break;
     case 'single_purchase':
+    case 'customer_ranking':
+    case 'customer_criterion':
     case 'customer_segments':
       out.push({ label: 'گروه‌های مشتری', href: '/customers' });
       break;

@@ -100,7 +100,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
-      <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف سود</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
+      <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
 
@@ -116,7 +116,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
       {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}
       <details className="home-more" open={goal ? true : undefined}>
-        <summary>برنامهٔ امروز و جزئیات هدف سود</summary>
+        <summary>برنامهٔ امروز و جزئیات هدف درآمد و سود</summary>
         <Suspense fallback={<GoalWaiting />}>
           <GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting} />
         </Suspense>

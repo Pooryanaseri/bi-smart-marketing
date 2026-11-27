@@ -39,7 +39,7 @@ async function call(method, path, { tok = OWNER, body, key = randomUUID(), heade
 before(async () => {
   if (!process.env.RUNTIME_DATABASE_URL) throw new Error('RUNTIME_DATABASE_URL is required (a throwaway, seeded database)');
   server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT), '-H', '127.0.0.1'], {
-    env: { ...process.env, JWT_SECRET: SECRET, SUPABASE_URL: '', ANALYTICS_AS_OF: '2026-10-01', RATE_LIMIT_PER_MIN: '1000',
+    env: { ...process.env, JWT_SECRET: SECRET, SUPABASE_URL: '', ANALYTICS_AS_OF: '2026-10-01', RATE_LIMIT_PER_MIN: '1000', ASSISTANT_RATE_PER_MIN: '100', ASSISTANT_LLM_ENABLED: 'true', ASSISTANT_API_KEY: 'local-fixture', ASSISTANT_BASE_URL: 'http://127.0.0.1:1',
            NODE_ENV: 'production', DEV_LOGIN_ENABLED: 'false' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -205,6 +205,20 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.ok(dead.every((x) => x.is_dead_stock));
 });
 
+test('assistant reports the signed-in seller’s own profit and keeps its follow-up period', async () => {
+  for (const tok of [STAFF, OWNER_B]) {
+    const reference = await call('GET', '/analytics/profitability?days=7', {tok});
+    const result = await call('POST','/assistant/chat',{tok,key:null,body:{message:'سودم ۷ روز اخیر چقدر شد؟'}});
+    assert.equal(result.status,200);
+    const profit = reference.json.data.summary.current.net_profit;
+    assert.ok(result.json.data.reply.includes('به ' + Number(profit).toLocaleString('fa-IR',{maximumFractionDigits:0}) + ' رسید'));
+    const follow = await call('POST','/assistant/chat',{tok,key:null,body:{message:'ماه قبلش چطور؟',history:[{role:'user',text:'فروش این ماه چقدر بود؟'}]}});
+    assert.deepEqual(follow.json.data.tools,['sales_report']);
+    const rank = await call('POST','/assistant/chat',{tok,key:null,body:{message:'تعداد خرید',history:[{role:'user',text:'بهترین مشتری من کیه؟'}]}});
+    assert.deepEqual(rank.json.data.tools,['customer_ranking']);
+  }
+});
+
 test('writes need an Idempotency-Key; a cookie write from another origin is refused', async () => {
   const c = (await call('GET', '/customers?limit=1')).json.data.customers[0];
   const noKey = await call('POST', `/customers/${c.id}/consent`, { body: { channel: 'sms', granted: false }, key: null });
@@ -297,4 +311,82 @@ test('owner can open Settings and reach the subscription page', async () => {
   const billing = await fetch(new URL('/billing', BASE), opts);
   assert.equal(billing.status, 200);
   assert.ok((await billing.text()).includes('<h1>اشتراک</h1>'), 'billing page rendered');
+});
+
+async function assertPage(path, tok, marker) {
+  const res = await fetch(new URL(path, BASE), { headers: {cookie: 'bi_session=' + tok}, redirect: 'manual' });
+  const body = await res.text();
+  assert.equal(res.status, 200, path + ' ' + serverErrors);
+  assert.ok(body.includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
+  if (path === '/') {
+    const income = body.indexOf('id="revenue-progress-title"');
+    assert.ok(income >= 0 && body.indexOf('id="profit-progress-title"') > income);
+  }
+  assert.doesNotMatch(body, /NEXT_HTTP_ERROR_FALLBACK;500|\$RX\(|<!--\$!--><template[^>]+data-dgst|id="__next_error__"/, path + ' streamed a rendering error: ' + serverErrors);
+}
+
+test('signed-in store pages finish rendering for owner and staff', async () => {
+  for (const tok of [OWNER, STAFF]) {
+    for (const [path, marker] of [['/', 'id="profit-progress-title"'], ['/goal', 'id="revenue-goal"'], ['/sell', '<h1>ثبت فروش'], ['/report', '<h1>گزارش فروشگاه'], ['/assistant', '<h1>کیمیاگر']]) {
+      await assertPage(path, tok, marker);
+    }
+  }
+});
+
+test('today and goals remain readable while the revenue migration is pending', async () => {
+  // Same disposable database as the API write tests. Restore before the next suite.
+  const { client } = await import('../helpers.mjs');
+  const db = client();
+  await db.connect();
+  try {
+    await db.query('ALTER TABLE public.revenue_goals RENAME TO test_pending_revenue_goals');
+    try {
+      for (const path of ['/', '/goal']) await assertPage(path, OWNER, 'ثبت هدف درآمد پس از به‌روزرسانی');
+    } finally {
+      await db.query('ALTER TABLE public.test_pending_revenue_goals RENAME TO revenue_goals');
+    }
+  } finally { await db.end(); }
+});
+
+test('quick sale form renders before the per-invoice loyalty cap migration', async () => {
+  const {client} = await import('../helpers.mjs');
+  const db = client();
+  await db.connect();
+  try {
+    await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN max_points_per_invoice TO test_pending_cap');
+    try {
+      for (const token of [OWNER, STAFF]) await assertPage('/sell', token, 'class="sell-form"');
+    } finally {
+      await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN test_pending_cap TO max_points_per_invoice');
+    }
+  } finally { await db.end(); }
+});
+
+test('home headline and progress bar follow the revenue target even with a separate profit goal', async () => {
+  const {client} = await import('../helpers.mjs');
+  const db = client();
+  await db.connect();
+  const target = 123456789;
+  try {
+    const {rows:[period]} = await db.query(
+      "SELECT month_start, month_end, horizon_months FROM public.profit_goals WHERE seller_id=$1 AND '2026-10-01'::date BETWEEN month_start AND month_end ORDER BY updated_at DESC LIMIT 1", [A]);
+    const start = period?.month_start ?? '2026-09-23';
+    const end = period?.month_end ?? '2026-12-21';
+    const horizon = period?.horizon_months ?? 3;
+    const key = [A, horizon, start];
+    const {rows:[old]} = await db.query('SELECT target,updated_at FROM public.revenue_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);
+    await db.query('INSERT INTO public.revenue_goals(seller_id,horizon_months,month_start,month_end,target) VALUES($1,$2,$3,$4,$5) ON CONFLICT(seller_id,horizon_months,month_start) DO UPDATE SET target=excluded.target,updated_at=now()', [...key,end,target]);
+    try {
+      const body = await (await fetch(new URL('/', BASE), {headers:{cookie:'bi_session='+OWNER}})).text();
+      const card = body.split('id="revenue-progress-title"')[1]?.split('</section>')[0] ?? '';
+      const {rows:[{actual}]} = await db.query("SELECT coalesce(sum(subtotal-discount_amount),0) AS actual FROM public.v_valid_invoices WHERE seller_id=$1 AND status='completed' AND purchased_at>=app.day_start($2::date) AND purchased_at<app.day_start('2026-10-02'::date)", [A,start]);
+      const percentage = (Number(actual)*100/target).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪';
+      assert.ok(card.includes('<strong>'+percentage+'</strong>'), 'headline matches revenue from completed invoices');
+      assert.ok(card.includes('aria-label="پیشرفت هدف درآمد فروش"'));
+      assert.ok(card.includes('<details><summary id="profit-progress-title">'));
+    } finally {
+      if (old) await db.query('UPDATE public.revenue_goals SET target=$4,updated_at=$5 WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',[...key,old.target,old.updated_at]);
+      else await db.query('DELETE FROM public.revenue_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);
+    }
+  } finally { await db.end(); }
 });

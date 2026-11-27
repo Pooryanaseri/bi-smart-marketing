@@ -68,7 +68,7 @@ export async function getCounterFacts(db: PoolClient): Promise<CounterFacts> {
   const r = (await db.query(`SELECT coalesce((SELECT lp.enabled FROM public.loyalty_programs lp), true) AS loyalty,
       coalesce((SELECT lp.toman_per_point FROM public.loyalty_programs lp), 10000)::float8 AS toman_per_point,
       coalesce((SELECT lp.point_value_toman FROM public.loyalty_programs lp), 100)::float8 AS point_value_toman,
-      (SELECT lp.max_points_per_invoice FROM public.loyalty_programs lp) AS max_points_per_invoice,
+      (SELECT (to_jsonb(lp) ->> 'max_points_per_invoice')::integer FROM public.loyalty_programs lp) AS max_points_per_invoice,
       coalesce((SELECT ms.receipt_enabled FROM public.messaging_settings ms), false) AS receipt,
       count(*) FILTER (WHERE i.customer_id IS NOT NULL)::int AS with_phone, count(*)::int AS total
     FROM public.v_valid_invoices i WHERE i.status = 'completed' AND i.purchased_at > now() - interval '30 days'`)).rows[0];

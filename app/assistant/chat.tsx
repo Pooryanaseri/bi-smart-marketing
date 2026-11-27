@@ -39,17 +39,19 @@ export function AssistantChat() {
     try {
       const res = await fetch('/api/v1/assistant/chat', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message: q, history, input: { ...input, lang: 'fa-IR' } }),
+        body: JSON.stringify({ message: q, history: history.slice(-6).map(({role, text}) => ({role, text})), input: { ...input, lang: 'fa-IR' } }),
       });
       const j = await res.json();
-      if (!res.ok) throw new Error(j?.error?.message ?? 'خطا');
-      setTurns((t) => [...t, { role: 'assistant', text: j.data.reply, actions: j.data.actions ?? [] }]);
+      if (!res.ok) throw new Error([j?.error?.message ?? 'دریافت پاسخ ممکن نشد', j?.error?.request_id && 'شناسه پیگیری ' + j.error.request_id].filter(Boolean).join(' · '));
+      setTurns((t) => [...t, { role: 'assistant', text: j.data.reply + (['model_unavailable', 'model_rate_limited', 'invalid_answer'].includes(j.data.fallback_reason) ? '\nپاسخ جایگزین کیمیا نمایش داده شد.' : ''), actions: j.data.actions ?? [] }]);
       if (speak && 'speechSynthesis' in window) {
         const u = new SpeechSynthesisUtterance(j.data.speak.text);
         u.lang = j.data.speak.lang;
         window.speechSynthesis.speak(u);
       }
     } catch (e) {
+      setText(q);
+      setTurns(history);
       setError((e as Error).message || 'جواب نیامد؛ دوباره بپرس.');
     } finally {
       setBusy(false);

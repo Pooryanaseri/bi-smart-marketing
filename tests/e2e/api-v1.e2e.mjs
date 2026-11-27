@@ -318,6 +318,10 @@ async function assertPage(path, tok, marker) {
   const body = await res.text();
   assert.equal(res.status, 200, path + ' ' + serverErrors);
   assert.ok(body.includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
+  if (path === '/') {
+    const income = body.indexOf('id="revenue-progress-title"');
+    assert.ok(income >= 0 && body.indexOf('id="profit-progress-title"') > income);
+  }
   assert.doesNotMatch(body, /NEXT_HTTP_ERROR_FALLBACK;500|\$RX\(|<!--\$!--><template[^>]+data-dgst|id="__next_error__"/, path + ' streamed a rendering error: ' + serverErrors);
 }
 
@@ -340,6 +344,20 @@ test('today and goals remain readable while the revenue migration is pending', a
       for (const path of ['/', '/goal']) await assertPage(path, OWNER, 'ثبت هدف درآمد پس از به‌روزرسانی');
     } finally {
       await db.query('ALTER TABLE public.test_pending_revenue_goals RENAME TO revenue_goals');
+    }
+  } finally { await db.end(); }
+});
+
+test('quick sale form renders before the per-invoice loyalty cap migration', async () => {
+  const {client} = await import('../helpers.mjs');
+  const db = client();
+  await db.connect();
+  try {
+    await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN max_points_per_invoice TO test_pending_cap');
+    try {
+      for (const token of [OWNER, STAFF]) await assertPage('/sell', token, 'class="sell-form"');
+    } finally {
+      await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN test_pending_cap TO max_points_per_invoice');
     }
   } finally { await db.end(); }
 });

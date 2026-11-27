@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { faInt, faTomanCompact } from '@/lib/format';
 import { goalVerdict, HORIZON_FA, pct } from '@/lib/goal.mjs';
 import type { GoalStatus } from '@/modules/goals';
+import { RevenueProgress } from './goal/revenue-card';
 import styles from './profit-progress.module.css';
 
 export async function ProfitProgress({ period, owner }: {
@@ -12,11 +13,13 @@ export async function ProfitProgress({ period, owner }: {
   const verdict = goalVerdict(s);
   const reached = s.state === 'reached';
   return (
-    <section className={styles.card} aria-labelledby="profit-progress-title">
+    <section className={styles.card} aria-labelledby="revenue-progress-title">
       <header className={styles.header}>
-        <div><h2 id="profit-progress-title">هدف سود {HORIZON_FA[s.horizon]}</h2><span>{s.name}</span></div>
-        <Link href={`/goal?h=${s.horizon}`}>{s.goal ? 'جزئیات هدف' : owner ? 'تعیین هدف' : 'مشاهدهٔ دوره'}</Link>
+        <div><h2 id="revenue-progress-title">هدف درآمد فروش {HORIZON_FA[s.horizon]}</h2><span>{s.name}</span></div>
+        <Link href={`/goal?h=${s.horizon}`}>{s.revenue.target !== null ? 'جزئیات هدف درآمد' : owner && s.revenue.available ? 'تعیین هدف درآمد' : 'مشاهدهٔ دوره'}</Link>
       </header>
+      <RevenueProgress s={s} owner={owner} />
+      <h3 id="profit-progress-title">هدف دوم · سود حاصل از فروش</h3>
       {s.goal && verdict ? (
         <>
           <div className={styles.summary}><strong>{pct(s.achieved_pct)}</strong><span>از هدف محقق شده</span></div>

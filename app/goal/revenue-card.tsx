@@ -4,11 +4,10 @@ import { toman } from '@/lib/explain.mjs';
 import type { GoalStatus } from '@/modules/goals';
 import { revenueGoalAction } from './revenue-action';
 
-export function RevenueCard({ s, edit, owner }: { s: GoalStatus; edit?: boolean; owner: boolean }) {
-  const { actual, target, covered, collected } = s.revenue;
+export function RevenueProgress({ s, edit, owner }: { s: GoalStatus; edit?: boolean; owner: boolean }) {
+  const { actual, target, collected } = s.revenue;
   const gap = target === null ? null : Math.max(0, target - actual);
-  return <section id="revenue-goal" aria-label="هدف درآمد فروش">
-    <h3>هدف اول · درآمد فروش</h3>
+  return <>
     <p>فروش ثبت‌شده <strong>{toman(actual)}</strong>{target !== null && <> از {toman(target)} هدف دوره · {pct(actual * 100 / target)} تحقق</>}</p>
     {target !== null && <progress aria-label="پیشرفت هدف درآمد" max={100} value={Math.min(100, 100 * actual / target)} />}
     {gap === 0 && <p>به هدف درآمد رسیدید.</p>}
@@ -24,6 +23,14 @@ export function RevenueCard({ s, edit, owner }: { s: GoalStatus; edit?: boolean;
         <button className="btn" type="submit">ثبت هدف درآمد</button>
       </form>}
     </> : <FilterLink href={`/goal?h=${s.horizon}#revenue-goal`}>جزئیات هدف درآمد</FilterLink>}
+  </>;
+}
+
+export function RevenueCard({ s, edit, owner }: { s: GoalStatus; edit?: boolean; owner: boolean }) {
+  const { covered } = s.revenue;
+  return <section id="revenue-goal" aria-label="هدف درآمد فروش">
+    <h3>هدف اول · درآمد فروش</h3>
+    <RevenueProgress s={s} edit={edit} owner={owner} />
     <h3>هدف دوم · سود حاصل از فروش</h3>
     <p>سود ثبت‌شده <strong>{toman(s.profit_so_far)}</strong>{s.goal ? <> از {toman(s.goal.target)} هدف دوره · {pct(s.achieved_pct)} تحقق</> : ' · هدف سود تعیین نشده است'}</p>
     {covered !== null && covered < 100 && <p className="muted">سود با داده‌های فعلی محاسبه شده است. برای {pct(covered)} مبلغ فروش، تمام اقلام بهای خرید مثبت دارند.</p>}

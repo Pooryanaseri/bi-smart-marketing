@@ -14,17 +14,24 @@ const paths = {
 export default async function ServiceReview() {
   const claims = await getSessionClaims();
   if (claims?.seller_role !== 'owner') redirect('/');
-  const { journey, summary } = await withTenant(claims, async db => {
+  const review = await withTenant(claims, async db => {
+    const { rows: [schema] } = await db.query(`SELECT to_regclass('public.service_journeys') IS NOT NULL AND
+      to_regprocedure('public.service_review_period()') IS NOT NULL AS ready`);
+    if (!schema.ready) return null;
     const journey = (await db.query('SELECT path, started_at, delivered_at, acted_at FROM public.service_journeys WHERE seller_id=app.current_seller_id()')).rows[0];
     const summary = (await db.query(`SELECT b.*, t.*, i.*, c.*, m.* FROM public.service_review_period() b
     CROSS JOIN LATERAL (SELECT count(*) tasks, count(minutes) timed, sum(minutes) minutes FROM public.support_task_log WHERE done_at >= b.lo AND done_at < b.hi) t
-    CROSS JOIN LATERAL (SELECT count(*) invoices,count(customer_id) identified, sum(total_amount) sales FROM public.v_valid_invoices WHERE status='completed' AND purchased_at >= b.lo AND purchased_at < b.hi) i
+    CROSS JOIN LATERAL (SELECT count(*) invoices,count(customer_id) identified, sum(subtotal - discount_amount) sales FROM public.v_valid_invoices WHERE status='completed' AND purchased_at >= b.lo AND purchased_at < b.hi) i
     CROSS JOIN LATERAL (SELECT count(*) contacts FROM public.call_logs WHERE called_at >= b.lo AND called_at < b.hi) c
     CROSS JOIN LATERAL (SELECT count(realized_delta) AS measured, sum(realized_delta) AS delta
       FROM public.expectation_vs_realized((b.hi AT TIME ZONE 'Asia/Tehran')::date + 1)
       WHERE starts_at >= b.lo AND starts_at < b.hi) m`)).rows[0];
     return {journey,summary};
   });
+  if (!review) return <main className="shell"><h1>شروع همکاری و گزارش دوره</h1>
+    <p role="status">گزارش همکاری پس از به‌روزرسانی پایگاه داده فعال می‌شود.</p>
+    <Link href="/report">مشاهده گزارش فروشگاه</Link></main>;
+  const { journey, summary } = review;
   const path = paths[journey?.path as keyof typeof paths];
   return <main className="shell"><h1>شروع همکاری و گزارش دوره</h1>
     <section className="card"><div className="card-body"><h2>اولین خروجی فروشگاه</h2>
@@ -40,7 +47,7 @@ export default async function ServiceReview() {
       <p>{faDate(summary.lo)} تا {faDate(summary.hi)}</p>
       <p>پشتیبانی: {faInt(Number(summary.tasks))} کار انجام شد. زمان {faInt(Number(summary.timed))} کار ثبت شده است{summary.minutes != null ? '، جمعاً ' + faInt(Number(summary.minutes)) + ' دقیقه' : ''}.</p>
       <p>{faInt(Number(summary.contacts))} پیگیری ثبت شده است. از {faInt(Number(summary.invoices))} فاکتور تکمیل‌شده، {faInt(Number(summary.identified))} فاکتور مشتری مشخص دارد.</p>
-      <p>مبلغ کل فروش ثبت‌شده: {summary.sales == null ? 'فاکتوری در این بازه ثبت نشده' : faInt(Number(summary.sales)) + ' تومان'}. برای سنجش سهم بازاریابی، نتیجه کمپین و گروه مقایسه را ببین.</p>
+      <p>درآمد فروش کالا پس از تخفیف، بدون مالیات و ارسال: {summary.sales == null ? 'فاکتوری در این بازه ثبت نشده' : faInt(Number(summary.sales)) + ' تومان'}. برای سنجش سهم بازاریابی، نتیجه کمپین و گروه مقایسه را ببین.</p>
       <p>کمپین‌های مشوق‌دار شروع‌شده در دوره با نتیجه ثبت‌شده: {faInt(Number(summary.measured))}. سود اضافه برآوردشده نسبت به گروه مقایسه: {summary.delta == null ? 'هنوز نتیجه قابل محاسبه نداریم' : faInt(Number(summary.delta)) + ' تومان'}.</p>
       <p>پیشنهاد دوره بعد: {Number(summary.invoices) === 0 ? 'ابتدا ثبت فاکتور را منظم کنید.' : Number(summary.identified) < Number(summary.invoices)/2 ? 'در خریدهای بعدی، مشتری شناخته‌شده را به فاکتور وصل کنید تا پیگیری‌ها قابل سنجش شوند.' : Number(summary.contacts) === 0 ? 'با فهرست تماس امروز یک پیگیری ثبت کنید.' : 'نتیجه پیگیری‌های انجام‌شده را مرور و اقدام بعدی را انتخاب کنید.'}</p>
       <Link href="/uplift">اثر اندازه‌گیری‌شده کمپین‌ها</Link> · <Link href="/billing">بررسی تمدید</Link>

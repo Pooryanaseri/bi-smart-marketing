@@ -186,10 +186,14 @@ export async function getTodayNeed(db: PoolClient, asOf: string): Promise<{ targ
  */
 export async function getActiveGoal(db: PoolClient, asOf: string, fallback: number): Promise<GoalStatus> {
   const available = await hasRevenueGoals(db);
-  const r = (await db.query(`SELECT horizon_months AS h FROM ${goalPeriodsSource(available)} WHERE horizon_months IN (3, 6, 12)
-    AND $1::date BETWEEN month_start AND month_end ORDER BY updated_at DESC LIMIT 1`, [asOf])).rows[0];
-  const h = r?.h ?? (HORIZONS.includes(fallback) ? fallback : 3);
+  const h = await activeHorizon(db, asOf, fallback, available);
   return (await readGoalPlan(db, asOf, [h], available))[0];
+}
+
+export async function activeHorizon(db: PoolClient, asOf: string, fallback: number, available?: boolean): Promise<number> {
+  const r = (await db.query(`SELECT horizon_months AS h FROM ${goalPeriodsSource(available ?? await hasRevenueGoals(db))} WHERE horizon_months IN (3, 6, 12)
+    AND $1::date BETWEEN month_start AND month_end ORDER BY updated_at DESC, horizon_months LIMIT 1`, [asOf])).rows[0];
+  return r?.h ?? (HORIZONS.includes(fallback) ? fallback : 3);
 }
 
 /** «کارنامه ابزارها» (0173): per tool, the promise kept at the start of the last `days`, what it brought and its uses. */

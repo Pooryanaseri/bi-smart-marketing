@@ -355,7 +355,10 @@ test('quick sale form renders before the per-invoice loyalty cap migration', asy
   try {
     await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN max_points_per_invoice TO test_pending_cap');
     try {
-      for (const token of [OWNER, STAFF]) await assertPage('/sell', token, 'class="sell-form"');
+      for (const token of [OWNER, STAFF]) {
+        await assertPage('/sell', token, 'class="sell-form"');
+        await assertPage('/settings', token, 'ویرایش قوانین باشگاه پس از به‌روزرسانی');
+      }
     } finally {
       await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN test_pending_cap TO max_points_per_invoice');
     }
@@ -390,3 +393,14 @@ test('home headline and progress bar follow the revenue target even with a separ
     }
   } finally { await db.end(); }
 });
+
+for (const path of [
+  '/settings', '/customers', '/products', '/returns', '/basket', '/pricing', '/wholesale', '/preorders',
+  '/import', '/replenishment', '/inquiries', '/acquisition', '/gifts', '/carts', '/content', '/calendar',
+  '/accounting', '/tax', '/kpi', '/leaks', '/hours', '/insights', '/forecast', '/competitors', '/uplift',
+  '/tourist', '/models', '/guide', '/status', '/team', '/service-review',
+]) {
+  test('owner navigation renders ' + path, async () => {
+    await assertPage(path, OWNER, '<h1');
+  });
+}

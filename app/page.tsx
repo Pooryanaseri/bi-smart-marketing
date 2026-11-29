@@ -111,7 +111,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {!data.quality.last_purchase_at && <Link href="/import" className="btn">ورود فایل فروش</Link>}
       <div id="follow-up">
-        {data.calls.list.length === 0 && <p className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
+        {data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
         <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
       </div>
       {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}

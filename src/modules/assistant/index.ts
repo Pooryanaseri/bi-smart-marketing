@@ -2,13 +2,13 @@ import { guidanceTopic, requestGuidance } from '@/lib/assistant-guidance.mjs';
 import 'server-only';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
-import { pct } from '@/lib/goal.mjs';
+import { HORIZONS, pct } from '@/lib/goal.mjs';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
 import { plain } from '@/lib/plain-words.mjs';
 import { salesPeriod } from '@/lib/sales-period.mjs';
-import { salesItem } from '@/lib/assistant.mjs';
+import { requestedGoalMonths, salesItem } from '@/lib/assistant.mjs';
 import { listProducts } from '@/modules/products';
 import { getSalesSummary } from '@/modules/profitability';
 import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
@@ -216,8 +216,12 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
   }
   const question = contextualQuestion(message, history);
   if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question) && !wantsGuidance(question)) {
-    const months = /(?:۱۲|12|دوازده)\s*ماه/.test(question) ? 12 : /(?:۶|6|شش)\s*ماه/.test(question) ? 6 : /(?:۳|3|سه)\s*ماه/.test(question) ? 3 : null;
-    const s = await run(async db => months ? (await getGoalPlan(db, asOf, [months]))[0] : getActiveGoal(db, asOf, 3));
+    const months = requestedGoalMonths(question);
+    if (months !== null && !HORIZONS.includes(months)) {
+      const reply = 'هدف‌های فروشگاه برای دوره‌های ۳، ۶ و ۱۲ ماهه ثبت می‌شوند. دوره موردنظر را در صفحه هدف انتخاب کنید.';
+      return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
+    }
+    const s = await run(async db => months === null ? getActiveGoal(db, asOf) : (await getGoalPlan(db, asOf, [months]))[0]);
     const line = (label: string, actual: number, target: number | null) =>
       label + ' ' + toman(actual) + (target === null ? '؛ هدف ثبت نشده است.' : ' از ' + toman(target) + ' (' + pct(actual * 100 / target) + '). ' +
         (actual >= target ? 'به هدف رسیدید.' : toman(target - actual) + ' تا هدف مانده است.'));

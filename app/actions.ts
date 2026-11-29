@@ -1095,7 +1095,7 @@ async function dayPlanAction_() {
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه برنامه روز را تأیید می‌کند.');
   const asOf = analyticsAsOf();
   await withTenant(claims, async (db) => {
-    const goal = await getActiveGoal(db, asOf, 3);
+    const goal = await getActiveGoal(db, asOf);
     const calls = (await getCallList(db, asOf)).length;
     const plan = await getDayPlan(db, asOf, goal, calls);
     const done: { kind: string; id?: string; title: string; expected: number }[] = [];

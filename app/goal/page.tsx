@@ -7,7 +7,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { basisText, countedText, fitDay, GOAL_PROMISE, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
-import { getGoalCosts, getGoalExecution, getGoalHistory, getGoalPlan, getGoalRecording, getGoalScorecard, getSuccessCandidates, jalaliName } from '@/modules/goals';
+import { activeHorizon, getGoalCosts, getGoalExecution, getGoalHistory, getGoalPlan, getGoalRecording, getGoalScorecard, getSuccessCandidates, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
 import { getCallList } from '@/modules/calls';
@@ -35,13 +35,14 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const seesAll = seesOwnerViews(claims);   // 0183: the supporter reads the whole team's share
   const sp = await searchParams;
   const asOf = analyticsAsOf();
-  // which period the store's own history can carry (lib/goal-realism.mjs): the page opens on the one the app proposes
-  const { hist, facts } = await withTenant(claims, async (db) => {
+  // Honour an explicit period, otherwise open the same period as the dashboard.
+  const { hist, facts, h } = await withTenant(claims, async (db) => {
     const hist = await getGoalHistory(db, asOf);
-    return { hist, facts: horizonFacts(hist) };
+    const facts = horizonFacts(hist);
+    const requested = Number(sp.h);
+    const h = HORIZONS.includes(requested) ? requested : await activeHorizon(db, asOf, owner ? facts.recommended : 3);
+    return { hist, facts, h };
   });
-  // the goal is 3, 6 or 12 months: what the store's history can carry (a young store starts with 3)
-  const h = HORIZONS.includes(Number(sp.h)) ? Number(sp.h) : HORIZONS.includes(facts.recommended) ? facts.recommended : 3;
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];

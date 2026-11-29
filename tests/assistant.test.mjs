@@ -1,7 +1,7 @@
 // «کیمیاگر»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsFor, comparisonWindows, questionParts, productTerm, reportEnd, contextualQuestion, periodDays, guideTopic, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
+import { requestedGoalMonths, actionsFor, comparisonWindows, questionParts, productTerm, reportEnd, contextualQuestion, periodDays, guideTopic, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
 
 test('the counter questions go to the right tool', () => {
   assert.equal(ruleIntent('چی بفروشم؟'), 'what_to_sell');
@@ -191,5 +191,12 @@ test('thirty merchant help queries reach the documented application pages', asyn
       assert.equal(ruleIntent(query),'app_guide',query);
       assert.equal(guideTopic(query).href,path,query);
     }
+  }
+});
+
+test('goal periods retain full numbers and understand store terminology', () => {
+  for (const [text, months] of [['هدف درآمد', null], ['هدف فروش ١٢ ماهه', 12], ['هدف شش‌ماهه', 6],
+    ['هدف سه ماهه', 3], ['هدف یک‌ساله', 12], ['هدف ۱۶ ماهه', 16], ['هدف دو ساله', 24], ['هدف ماهانه', 1]]) {
+    assert.equal(requestedGoalMonths(text), months, text);
   }
 });

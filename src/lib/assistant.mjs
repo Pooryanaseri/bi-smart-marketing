@@ -3,6 +3,8 @@
 // router that answers without a language model (the default, and the fallback when the model is off, unreachable or
 // declines), and the composer of those answers. Every number comes from a tool result; nothing here invents one.
 
+import { toLatinDigits } from './digits.mjs';
+
 const intFmt = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
 const n = (v) => intFmt.format(Math.round(Number(v ?? 0)));
 const toman = (v) => {
@@ -77,6 +79,17 @@ export function comparisonWindows(question) {
   const spans = [...norm(question).matchAll(/([۰-۹٠-٩0-9]+)\s*(روز|هفته|ماه)(?:ه)?(?: اخیر| گذشته)?/g)];
   if (spans.length !== 2 || !/مقایسه|نسبت به|در برابر|با/.test(question)) return null;
   return spans.map(span => periodDays(span[0]));
+}
+
+/** null means no horizon was requested. Keep the full number so 16 months cannot match 6. */
+export function requestedGoalMonths(question) {
+  const text = toLatinDigits(norm(question));
+  const words = { یک: 1, دو: 2, سه: 3, چهار: 4, پنج: 5, شش: 6, هفت: 7, هشت: 8, نه: 9, ده: 10, یازده: 11, دوازده: 12 };
+  const match = text.match(/(?:^|[^\p{L}\d])(\d+|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده)\s*(ماه|سال)/u);
+  if (match) return (words[match[1]] ?? Number(match[1])) * (match[2] === 'سال' ? 12 : 1);
+  if (/سالانه/.test(text)) return 12;
+  if (/ماهانه/.test(text)) return 1;
+  return null;
 }
 
 export function questionParts(message) {

@@ -404,3 +404,17 @@ for (const path of [
     await assertPage(path, OWNER, '<h1');
   });
 }
+
+test('service review provides a working report link during schema rollout', async () => {
+  const {client} = await import('../helpers.mjs');
+  const db = client();
+  await db.connect();
+  try {
+    await db.query('ALTER TABLE public.service_journeys RENAME TO test_pending_journeys');
+    try {
+      await assertPage('/service-review', OWNER, 'گزارش همکاری پس از به‌روزرسانی');
+    } finally {
+      await db.query('ALTER TABLE public.test_pending_journeys RENAME TO service_journeys');
+    }
+  } finally { await db.end(); }
+});

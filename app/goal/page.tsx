@@ -35,7 +35,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const seesAll = seesOwnerViews(claims);   // 0183: the supporter reads the whole team's share
   const sp = await searchParams;
   const asOf = analyticsAsOf();
-  // which period the store's own history can carry (lib/goal-realism.mjs): the page opens on the one the app proposes
+  // Honour an explicit period, otherwise open the same period as the dashboard.
   const { hist, facts, h } = await withTenant(claims, async (db) => {
     const hist = await getGoalHistory(db, asOf);
     const facts = horizonFacts(hist);
@@ -43,7 +43,6 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
     const h = HORIZONS.includes(requested) ? requested : await activeHorizon(db, asOf, owner ? facts.recommended : 3);
     return { hist, facts, h };
   });
-  // the goal is 3, 6 or 12 months: what the store's history can carry (a young store starts with 3)
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];

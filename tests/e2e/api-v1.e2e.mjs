@@ -418,3 +418,16 @@ test('service review provides a working report link during schema rollout', asyn
     }
   } finally { await db.end(); }
 });
+
+test('measure full signed-in dashboard, report and goal responses on the seeded store', async () => {
+  for (const [path, marker] of [['/', 'id="revenue-progress-title"'], ['/goal', 'id="revenue-goal"'], ['/report', '<h1>گزارش فروشگاه']]) {
+    const samples = [];
+    for (let i = 0; i < 8; i++) {
+      const start = performance.now();
+      await assertPage(path, OWNER, marker);
+      if (i > 0) samples.push(Math.round(performance.now() - start));
+    }
+    samples.sort((a, b) => a - b);
+    console.log('PERF full response', path, 'median_ms', samples[3], 'samples_ms', samples.join(','));
+  }
+});

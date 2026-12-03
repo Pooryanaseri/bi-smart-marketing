@@ -136,8 +136,10 @@ async function readGoalPlan(db: PoolClient, asOf: string, horizons: number[], av
           AND i.purchased_at >= app.day_start($1::date) AND i.purchased_at < app.day_start($2::date + 1)
       )
       SELECT coalesce(sum(total_amount),0)::float8 AS actual,
-        (sum(total_amount) FILTER (WHERE purchased_at >= app.day_start($2::date - 7) AND purchased_at < app.day_start($2::date)))::float8 AS recent_week,
-        (sum(total_amount) FILTER (WHERE purchased_at >= app.day_start($2::date - 14) AND purchased_at < app.day_start($2::date - 7)))::float8 AS preceding_week,
+        (sum(total_amount) FILTER (WHERE purchased_at >= (SELECT app.day_start($2::date - 7))
+          AND purchased_at < (SELECT app.day_start($2::date))))::float8 AS recent_week,
+        (sum(total_amount) FILTER (WHERE purchased_at >= (SELECT app.day_start($2::date - 14))
+          AND purchased_at < (SELECT app.day_start($2::date - 7))))::float8 AS preceding_week,
         (100 * coalesce(sum(total_amount) FILTER (WHERE costed),0) / nullif(sum(total_amount),0))::float8 AS covered,
         ${available ? '(SELECT target::float8 FROM public.revenue_goals WHERE horizon_months=$3 AND month_start=$1::date)' : 'NULL::float8'} AS target,
         (SELECT sum(l.debit-l.credit)::float8 FROM public.acc_entries e

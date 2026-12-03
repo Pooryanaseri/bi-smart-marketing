@@ -30,6 +30,32 @@ export interface Benchmark {
 const numify = <T extends object>(o: T): T =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v])) as T;
 
+/** Figures used by the home weekly narrative. Only look up purchase history for this fortnight's buyers. */
+export async function getWeeklySalesComparison(db: PoolClient, asOf: string) {
+  type Figures = Pick<PeriodStats, 'revenue' | 'orders' | 'net_profit' | 'discount_cost' | 'customers' | 'new_customers' | 'aov'>;
+  const { rows } = await db.query<Figures>(`
+    WITH recent AS MATERIALIZED (
+      SELECT customer_id, total_amount, net_profit, discount_amount, purchased_at >= app.day_start($1::date - 7) AS current_week
+      FROM public.v_valid_invoices WHERE status = 'completed'
+        AND purchased_at >= app.day_start($1::date - 14) AND purchased_at < app.day_start($1::date)
+    ), buyers AS (
+      SELECT DISTINCT current_week, customer_id FROM recent WHERE customer_id IS NOT NULL
+    ), counts AS (
+      SELECT b.current_week, count(*)::int AS customers, count(*) FILTER (WHERE NOT EXISTS (
+        SELECT 1 FROM public.v_valid_invoices old WHERE old.status = 'completed' AND old.customer_id = b.customer_id
+          AND old.purchased_at < app.day_start($1::date - CASE WHEN b.current_week THEN 7 ELSE 14 END)
+      ))::int AS new_customers FROM buyers b GROUP BY b.current_week
+    )
+    SELECT coalesce(sum(r.total_amount),0)::float8 AS revenue, coalesce(sum(r.net_profit),0)::float8 AS net_profit,
+      coalesce(sum(r.discount_amount),0)::float8 AS discount_cost, count(r.current_week)::int AS orders,
+      round(sum(r.total_amount) / nullif(count(r.current_week),0))::float8 AS aov,
+      coalesce(c.customers,0) AS customers, coalesce(c.new_customers,0) AS new_customers
+    FROM (VALUES (true),(false)) w(current_week)
+    LEFT JOIN recent r USING (current_week) LEFT JOIN counts c USING (current_week)
+    GROUP BY w.current_week, c.customers, c.new_customers ORDER BY w.current_week DESC`, [asOf]);
+  return { current: rows[0], previous: rows[1] };
+}
+
 export async function getSalesSummary(db: PoolClient, asOf: string, days = 30): Promise<SalesSummary> {
   const { rows } = await db.query('SELECT public.sales_summary($1::date, $2) AS s', [asOf, days]);
   const s = rows[0].s;

@@ -7,7 +7,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { basisText, countedText, fitDay, GOAL_PROMISE, goalSteps, minutesText, scorecardRows, goalVerdict, HORIZON_FA, HORIZONS, pct, proposalLine, TOOLS } from '@/lib/goal.mjs';
-import { activeHorizon, getGoalCosts, getGoalExecution, getGoalHistory, getGoalPlan, getGoalRecording, getGoalScorecard, getSuccessCandidates, jalaliName } from '@/modules/goals';
+import { activeHorizon, getGoalCosts, getGoalExecution, getGoalHistory, getGoalNavigation, getGoalPlan, getGoalRecording, getGoalScorecard, getSuccessCandidates, jalaliName } from '@/modules/goals';
 import { horizonFacts, judgeTarget, pastWindows } from '@/lib/goal-realism.mjs';
 import { GoalTargetInput } from '../goal-target-input';
 import { getCallList } from '@/modules/calls';
@@ -46,16 +46,16 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
   const tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? (keysAsked(sp) ? 'whatif' : 'how')) as (typeof TABS)[number][0];
-  const { plan, callsToday, board, wBase, drivers, card, minutes, exec, rec, costs, wins } = await withTenant(claims, async (db) => {
-    const plan = await getGoalPlan(db, asOf);
-    const s = plan.find((x) => x.horizon === h) ?? plan[0];
-    const wBase: WhatIfBase = (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b;
-    const drivers: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) AS d', [asOf])).rows[0].d;
-    return { plan, callsToday: (await getCallList(db, asOf)).length, board: await getScoreboard(db, s.month_start, asOf), wBase, drivers,
+  const { s, navigation, callsToday, board, wBase, drivers, card, minutes, exec, rec, costs, wins } = await withTenant(claims, async (db) => {
+    const [s] = await getGoalPlan(db, asOf, [h]);
+    const navigation = await getGoalNavigation(db, asOf, s);
+    const wBase: WhatIfBase | null = tab === 'whatif' ? (await db.query('SELECT public.whatif_baseline($1::date) AS b', [asOf])).rows[0].b : null;
+    const drivers: WeekDrivers | null = tab === 'week' ? (await db.query('SELECT public.week_drivers($1::date) AS d', [asOf])).rows[0].d : null;
+    return { s, navigation, callsToday: tab === 'how' ? (await getCallList(db, asOf)).length : 0, board: tab === 'team' ? await getScoreboard(db, s.month_start, asOf) : [], wBase, drivers,
       // «کارنامه ابزارها»: only on its tab (0173)
       card: tab === 'history' ? await getGoalScorecard(db, asOf, 30) : null,
       // 0175: the owner's minutes a day for these steps
-      minutes: (await db.query<{ m: number | null }>('SELECT owner_minutes_per_day AS m FROM public.analytics_settings')).rows[0]?.m ?? null,
+      minutes: tab === 'how' ? (await db.query<{ m: number | null }>('SELECT owner_minutes_per_day AS m FROM public.analytics_settings')).rows[0]?.m ?? null : null,
       // 0190: how the recovery was carried out on the days behind the internal line
       exec: await getGoalExecution(db, asOf),
       // 0196: the sales recorded in full; the profit after the store's costs (the owner and the supporter)
@@ -64,7 +64,6 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       // 0197: reached goals the owner may share
       wins: tab === 'history' && owner ? await getSuccessCandidates(db, asOf) : [] };
   });
-  const s = plan.find((x) => x.horizon === h) ?? plan[0];
   const p = s.proposal;
   const v = goalVerdict(s);
   const windows = pastWindows(hist.buckets, h);
@@ -80,8 +79,8 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const keys = Object.keys(WHATIF_LEVERS) as WhatIfKey[];
   const latin = (x: string) => x.replace(FA_DIGITS, latinDigit).replace('٫', '.');
   const asked = Object.fromEntries(keys.map((k) => [k, Number(latin(String(sp[`w_${k}`] ?? '').trim())) || 0]));
-  const wi = whatIf(wBase, asked, s.goal ? Number(s.goal.target) / h : null);
-  const ww = whyWeek(drivers, s.goal && s.per_day_needed != null ? Number(s.per_day_needed) * 7 : null);
+  const wi = wBase && whatIf(wBase, asked, s.goal ? Number(s.goal.target) / h : null);
+  const ww = drivers && whyWeek(drivers, s.goal && s.per_day_needed != null ? Number(s.per_day_needed) * 7 : null);
   const term = (t: WhatIfTerm) => `${t.label} ${t.kind === 'toman' ? toman(t.value) : t.kind === 'pct' ? pct(t.value * 100) : faInt(t.value)}`;
 
   return (
@@ -94,9 +93,9 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
       <nav className="goal-tabs" aria-label="دوره هدف">
-        {plan.map((x) => (
+        {navigation.map((x) => (
           <FilterLink key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>
-            {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.revenue.target !== null ? ` · درآمد ${pct(100 * x.revenue.actual / x.revenue.target)}` : ''}{x.goal ? ` · سود ${pct(x.achieved_pct)}` : ''}
+            {x.horizon === facts.recommended ? '⭐ ' : ''}{HORIZON_FA[x.horizon]}{x.revenuePct !== null ? ` · درآمد ${pct(x.revenuePct)}` : ''}{x.profitPct != null ? ` · سود ${pct(x.profitPct)}` : ''}
           </FilterLink>
         ))}
       </nav>
@@ -300,7 +299,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         )}
       </section>}
 
-      {tab === 'week' && (ww.tone === 'none' ? <p className="muted">هنوز فروش کافی برای مقایسه این هفته با یک هفته معمول نیست.</p> : (
+      {tab === 'week' && ww && (ww.tone === 'none' ? <p className="muted">هنوز فروش کافی برای مقایسه این هفته با یک هفته معمول نیست.</p> : (
         <section aria-labelledby="ww-h" style={{ display: 'grid', gap: 8, marginBlockStart: 16 }}>
           <div className="section-head"><h2 id="ww-h" style={{ margin: 0 }}>چرا این هفته این‌طور شد؟</h2></div>
           <article className={`card${ww.tone === 'bad' ? ' warn' : ''}`}><div className="card-body" style={{ display: 'grid', gap: 8 }}>
@@ -320,7 +319,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </section>
       ))}
 
-      {tab === 'whatif' && <section aria-labelledby="wi-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+      {tab === 'whatif' && wBase && wi && <section aria-labelledby="wi-h" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="wi-h" style={{ margin: 0 }}>اگر… (ماشین‌حساب سود)</h2></div>
         <p className="muted" style={{ margin: 0 }}>
           یک ماه معمول شما (۹۰ روز اخیر تقسیم بر ۳، فقط فاکتورهای معتبر): فروش {toman(wBase.revenue)}، سود حاصل از فروش {toman(wBase.net_profit)}.

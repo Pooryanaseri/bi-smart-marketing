@@ -89,7 +89,7 @@ test('hand discounts: the leaks page\'s rule, the wholesale tool\'s part taken o
 
 test('set_profit_goal (app_definer) reads the levers with the leaks in them', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const r = (await q1('SELECT public.set_profit_goal(3, $1::date, ($1::date + 90), $1::date, 50000000) AS r', [SEED_ANCHOR])).r;
+    const r = (await q1("SELECT public.set_profit_goal(3, d, d + 90, d, 50000000) AS r FROM (SELECT (now() AT TIME ZONE app.business_tz())::date AS d) dates")).r;
     assert.ok(r);
   });
 });

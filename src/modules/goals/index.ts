@@ -91,6 +91,31 @@ async function periodFor(db: PoolClient, asOf: string, horizon: number, availabl
   return r ? { horizon, start: r.start as string, end: r.end as string, name: periodName(r.start, r.end) } : goalPeriod(asOf, horizon);
 }
 
+/** Navigation only shows attainment. Proposals, collections and history belong to the selected period. */
+export async function getGoalNavigation(db: PoolClient, asOf: string, selected: GoalStatus) {
+  const available = selected.revenue.available;
+  const { rows } = await db.query<{ horizon: number; revenuePct: number | null; profitPct: number | null }>(`
+    WITH active AS (
+      SELECT DISTINCT ON (horizon_months) horizon_months, month_start
+      FROM ${goalPeriodsSource(available)}
+      WHERE horizon_months = ANY($2::int[]) AND $1::date BETWEEN month_start AND month_end
+      ORDER BY horizon_months, month_start DESC
+    )
+    SELECT g.horizon_months AS horizon,
+      ${available ? '100 * a.revenue::float8 / nullif(r.target::float8,0)' : 'NULL::float8'} AS "revenuePct",
+      round(a.profit / nullif(p.target_profit,0) * 100, 1)::float8 AS "profitPct"
+    FROM active g LEFT JOIN public.profit_goals p USING (horizon_months, month_start)
+    ${available ? 'LEFT JOIN public.revenue_goals r USING (horizon_months, month_start)' : ''}
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(subtotal - discount_amount),0) AS revenue, coalesce(sum(net_profit),0) AS profit
+      FROM public.v_valid_invoices WHERE status='completed' AND purchased_at >= app.day_start(g.month_start)
+        AND purchased_at < app.day_start($1::date + 1)
+    ) a`, [asOf, HORIZONS.filter((h) => h !== selected.horizon)]);
+  return HORIZONS.map((horizon) => horizon === selected.horizon
+    ? { horizon, revenuePct: selected.revenue.target ? 100 * selected.revenue.actual / selected.revenue.target : null, profitPct: selected.achieved_pct }
+    : rows.find((row) => row.horizon === horizon) ?? { horizon, revenuePct: null, profitPct: null });
+}
+
 /** The horizons at once (the levers are computed once): 3, 6 and 12 months; a goal is never a single month. */
 export async function getGoalPlan(db: PoolClient, asOf: string, horizons: number[] = HORIZONS): Promise<GoalStatus[]> {
   return readGoalPlan(db, asOf, horizons, await hasRevenueGoals(db));
@@ -147,13 +172,19 @@ export async function getGoalHistory(db: PoolClient, asOf: string, buckets = 39)
   const r = (await db.query(`
     WITH f AS (SELECT min(purchased_at) AS first FROM public.v_valid_invoices WHERE status = 'completed'),
     b AS (
-      SELECT k, $1::date - (k + 1) * 30 + 1 AS d_from, $1::date - k * 30 AS d_to FROM generate_series(0, $2::int - 1) k
+      SELECT k, $1::date - (k + 1) * 30 + 1 AS d_from FROM generate_series(0, $2::int - 1) k
+    ), totals AS (
+      SELECT (($1::date - (i.purchased_at AT TIME ZONE app.business_tz())::date) / 30) AS k,
+        sum(i.net_profit) AS profit
+      FROM public.v_valid_invoices i WHERE i.status = 'completed'
+        AND i.purchased_at >= app.day_start($1::date - $2::int * 30 + 1)
+        AND i.purchased_at < app.day_start($1::date + 1)
+      GROUP BY 1
     )
     SELECT (SELECT first FROM f)::date::text AS first_sale,
-      coalesce(jsonb_agg(coalesce((SELECT sum(i.net_profit) FROM public.v_valid_invoices i WHERE i.status = 'completed'
-          AND i.purchased_at >= app.day_start(b.d_from) AND i.purchased_at < app.day_start(b.d_to + 1)), 0) ORDER BY b.k DESC)
-        FILTER (WHERE (SELECT first FROM f) IS NOT NULL AND app.day_start(b.d_from) >= (SELECT first FROM f) - interval '1 day'), '[]') AS buckets
-    FROM b`, [asOf, buckets])).rows[0];
+      coalesce(jsonb_agg(coalesce(t.profit, 0) ORDER BY b.k DESC)
+        FILTER (WHERE app.day_start(b.d_from) >= (SELECT first FROM f) - interval '1 day'), '[]') AS buckets
+    FROM b LEFT JOIN totals t USING (k)`, [asOf, buckets])).rows[0];
   return { first_sale: r.first_sale, buckets: (r.buckets as (string | number)[]).map(Number) };
 }
 

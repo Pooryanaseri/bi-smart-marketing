@@ -6,7 +6,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faTomanCompact } from '@/lib/format';
 import { getDataQuality } from '@/modules/ingestion';
-import { getSalesSummary } from '@/modules/profitability';
+import { getWeeklySalesComparison } from '@/modules/profitability';
 import { getInbox } from '@/modules/today';
 import { getMoneyOnTable } from '@/modules/money';
 import { MoneyCard } from './money-card';
@@ -52,7 +52,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { done, goal } = await searchParams;
   const main = withTenant(claims, async (db) => ({
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
-    week: await getSalesSummary(db, asOf, 7),
+    week: await getWeeklySalesComparison(db, asOf),
     items: await getInbox(db, asOf, 'decisions'),
     quality: await getDataQuality(db),
     calls: await getCalls(db, asOf),

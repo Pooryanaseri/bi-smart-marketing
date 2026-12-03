@@ -44,3 +44,5 @@ export function minutesText(m: number): string;
 export const STEP_MINUTES: Record<string, (l: GoalLeverIn, callsToday?: number) => number>;
 export function countedText(l: { weight?: number | string; unused?: boolean }): string;
 export const GOAL_PROMISE: string;
+export function revenueFollowUp(path: { shortfall: number } | null, levers: GoalLeverIn[]):
+  {href: string; label: string; evidence: string; reason: string} | null;

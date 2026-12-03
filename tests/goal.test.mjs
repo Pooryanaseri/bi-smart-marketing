@@ -146,3 +146,19 @@ test('0175: steps ranked by profit per minute of the owner\'s time; the day\'s m
   assert.deepEqual(fitDay(steps, 30).fits, ['winback', 'calls', 'wholesale'], 'a later step that fits still fits');
   assert.deepEqual(fitDay(steps, null), { fits: ['winback', 'calls', 'price', 'wholesale'], used: 67, budget: null });
 });
+
+test('time-limited selection matches exhaustive feasible choices on a small portfolio', async () => {
+  const { fitDay } = await import('../src/lib/goal.mjs');
+  const steps = [[6,13],[5,10],[5,10]].map(([minutes,monthly],i) => ({key:String(i),minutes,monthly,once:0}));
+  for (let budget=1;budget<=16;budget++) {
+    let best=0;
+    for (let mask=0;mask<2**steps.length;mask++) {
+      const set=steps.filter((_,i)=>mask & (1<<i));
+      if (set.reduce((s,x)=>s+x.minutes,0)<=budget) best=Math.max(best,set.reduce((s,x)=>s+x.monthly,0));
+    }
+    const plan=fitDay(steps,budget);
+    assert.ok(plan.used<=budget);
+    assert.equal(plan.fits.reduce((s,key)=>s+steps[Number(key)].monthly,0),best);
+  }
+  assert.deepEqual(fitDay(steps,10).fits,['1','2']);
+});

@@ -1,7 +1,7 @@
 import { revenuePath } from '@/lib/revenue-path.mjs';
 import Link from 'next/link';
 import { faInt, faTomanCompact } from '@/lib/format';
-import { HORIZON_FA, pct } from '@/lib/goal.mjs';
+import { HORIZON_FA, pct, revenueFollowUp } from '@/lib/goal.mjs';
 import type { GoalStatus } from '@/modules/goals';
 import styles from './profit-progress.module.css';
 
@@ -13,6 +13,7 @@ export async function ProfitProgress({ period, owner }: {
   const { actual, target, available, covered } = s.revenue;
   const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
   const percent = path?.percent ?? null;
+  const next = revenueFollowUp(path, s.proposal.levers);
   const bar = Math.max(0, Math.min(100, percent ?? 0));
   return (
     <section className={styles.card} aria-labelledby="revenue-progress-title">
@@ -34,6 +35,7 @@ export async function ProfitProgress({ period, owner }: {
             <div><dt>هدف درآمد دوره</dt><dd>{faTomanCompact(target)}</dd></div>
             <div><dt>مانده تا هدف درآمد</dt><dd>{faTomanCompact(path.remaining)}</dd></div>
           </dl>
+          {next && <details><summary>کدام فرصت فروش را بررسی کنم؟</summary><p>{next.evidence} {next.reason}</p><Link href={next.href}>{next.label}</Link></details>}
         </>
       ) : <>
         <div className={styles.summary}><strong>{faTomanCompact(actual)}</strong><span>درآمد فروش ثبت‌شده در دوره</span></div>

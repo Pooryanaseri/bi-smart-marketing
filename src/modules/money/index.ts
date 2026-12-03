@@ -24,7 +24,7 @@ export async function getMoneyOnTable(db: PoolClient, asOf: string, owner: boole
   const items: MoneyItem[] = [];
 
   // customers drifting away: what they bought in a year (the segments' own totals)
-  const rfm = await getCustomerOverview(db, asOf, null);
+  const rfm = await getCustomerOverview(db, asOf, null, false);
   const seg = (k: string) => rfm.segments.find((s) => s.segment === k);
   const atRisk = seg('At Risk'), churned = seg('Churned');
   const leavingValue = n(atRisk?.monetary) + n(churned?.monetary);

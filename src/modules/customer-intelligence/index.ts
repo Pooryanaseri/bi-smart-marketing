@@ -67,24 +67,27 @@ export interface SegmentSummary { segment: Segment; customers: number; monetary:
  * all), from the latest snapshot on or before asOf; live only when no snapshot exists yet. Totals and the list are
  * worked out in SQL: a large store's snapshot (50k customers with their evidence) took 1.7 s to send whole to the app.
  */
-export async function getCustomerOverview(db: PoolClient, asOf: string, segment: Segment | null):
+export async function getCustomerOverview(db: PoolClient, asOf: string, segment: Segment | null, includeTop = true):
   Promise<{ segments: SegmentSummary[]; total: number; top: RfmRow[]; source: AnalyticsSource }> {
   const { rows: [snap] } = await db.query<{ as_of: string | null }>(
     'SELECT max(as_of)::text AS as_of FROM public.customer_metrics_daily WHERE as_of <= $1::date', [asOf]);
-  if (!snap?.as_of) {
+  if (!snap?.as_of && includeTop) {
     const live = await getCustomerRfm(db, asOf);
     const segments = summarizeSegments(live.rows);
     return { segments, total: live.rows.length, top: (segment ? live.rows.filter((r) => r.segment === segment) : live.rows).slice(0, 25), source: live.source };
   }
-  const { rows: agg } = await db.query(`
+  const { rows: agg } = snap?.as_of ? await db.query(`
     SELECT m.segment, count(*)::int AS customers, sum(m.monetary) AS monetary, sum(m.net_profit) AS net_profit,
            count(*) FILTER (WHERE cu.marketing_consent AND NOT cu.archived_for_marketing)::int AS contactable, max(m.computed_at) AS computed_at
     FROM public.customer_metrics_daily m
     JOIN public.customers cu ON cu.seller_id = m.seller_id AND cu.id = m.customer_id
-    WHERE m.as_of = $1::date GROUP BY m.segment`, [snap.as_of]);
-  const { rows: top } = await db.query(`${SNAPSHOT_SELECT}
+    WHERE m.as_of = $1::date GROUP BY m.segment`, [snap.as_of]) : await db.query(`
+    SELECT segment, count(*)::int AS customers, sum(monetary) AS monetary, sum(net_profit) AS net_profit,
+      count(*) FILTER (WHERE marketing_consent)::int AS contactable, NULL::timestamptz AS computed_at
+    FROM public.customer_rfm_fast($1::date) GROUP BY segment`, [asOf]);
+  const top = includeTop && snap?.as_of ? (await db.query(`${SNAPSHOT_SELECT}
     WHERE m.as_of = $1::date AND ($2::text IS NULL OR m.segment = $2)
-    ORDER BY m.monetary DESC, cu.code LIMIT 25`, [snap.as_of, segment]);
+    ORDER BY m.monetary DESC, cu.code LIMIT 25`, [snap.as_of, segment])).rows : [];
   const by = new Map(agg.map((r) => [r.segment, r]));
   const segments = SEGMENT_ORDER.map((seg) => {
     const r = by.get(seg);
@@ -93,7 +96,7 @@ export async function getCustomerOverview(db: PoolClient, asOf: string, segment:
   const computedAt = agg.reduce<Date | null>((a, r) => (a && a > r.computed_at ? a : r.computed_at), null);
   return {
     segments, total: agg.reduce((a, r) => a + r.customers, 0), top: mapRfm(top),
-    source: computedAt ? { kind: 'snapshot', asOf: snap.as_of, computedAt: new Date(computedAt).toISOString() } : { kind: 'live' },
+    source: computedAt && snap?.as_of ? { kind: 'snapshot', asOf: snap.as_of, computedAt: new Date(computedAt).toISOString() } : { kind: 'live' },
   };
 }
 

@@ -51,7 +51,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     return {
       sellerName: seller.rows[0]?.name ?? '—',
       inventoryResult: await getInventoryIntelligence(db, asOf),
-      rfmResult: await getCustomerOverview(db, asOf, null),
+      rfmResult: await getCustomerOverview(db, asOf, null, false),
       basket: await getBasketRules(db, asOf),
       campaigns: await getCampaigns(db),
       messagingEnabled: await getMessagingEnabled(db),

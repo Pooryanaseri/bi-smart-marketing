@@ -431,3 +431,9 @@ test('measure full signed-in dashboard, report and goal responses on the seeded 
     console.log('PERF full response', path, 'median_ms', samples[3], 'samples_ms', samples.join(','));
   }
 });
+
+test('goal detail tabs still load when opened directly', async () => {
+  for (const [tab, marker] of [['whatif','id="wi-h"'], ['team','id="team-h"'], ['history','id="hist-h"'], ['week','این هفته']]) {
+    await assertPage('/goal?h=6&tab=' + tab, OWNER, marker);
+  }
+});

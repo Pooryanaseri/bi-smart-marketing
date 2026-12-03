@@ -24,12 +24,13 @@ export function buildDayPlan(x) {
     items.push({ kind: 'till', title: `سر صندوق: هر کی ${x.till.with} برد، ${x.till.product} را پیشنهاد بده`, expected: Math.round(Number(x.till.expected)), bulk: false });
   }
   items.sort((a, b) => b.expected - a.expected);
-  const expected = items.reduce((s, i) => s + i.expected, 0);
+  // Only the till estimate is expressed per trading day. Audience overlap and
+  // conversion windows for the other actions are unknown.
+  const expected = items.length === 1 && items[0].kind === 'till' ? items[0].expected : null;
   const needed = Number(x.needed) > 0 ? Number(x.needed) : null;
-  const coverage = needed ? expected / needed : null;
-  const pct = coverage == null ? null : Math.round(coverage * 100);
+  const coverage = expected !== null && needed !== null ? expected / needed : null;
   const headline = !items.length ? 'امروز کار آماده‌ای برای سود بیشتر نیست.'
-    : needed == null ? `این برنامه حدود ${toman(expected)} سود می‌آورد.`
-    : `${x.source === 'goal' ? 'برای ماندن روی هدف' : 'برای یک روز معمول'} امروز ${toman(needed)} سود لازم است؛ این برنامه حدود ${toman(expected)} می‌آورد (${intFmt.format(pct)}٪ آن).`;
+    : expected === null ? 'برآورد هر اقدام را جدا ببینید. زمان اثر و مشتریان مشترک اجازه محاسبه سهم کل برنامه از سود امروز را نمی‌دهند.'
+    : `سود برآوردی فروش مکمل در یک روز کاری: ${toman(expected)}.`;
   return { items, expected, coverage, headline, bulkCount: items.filter((i) => i.bulk).length, review: x.review ?? 0 };
 }

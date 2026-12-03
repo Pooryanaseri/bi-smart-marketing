@@ -437,3 +437,19 @@ test('goal detail tabs still load when opened directly', async () => {
     await assertPage('/goal?h=6&tab=' + tab, OWNER, marker);
   }
 });
+
+test('two signed-in stores can open their dashboards, goals and reports concurrently', async () => {
+  const paths = [['/', 'id="revenue-progress-title"'], ['/goal', 'id="revenue-goal"'], ['/report', '<h1>گزارش فروشگاه']];
+  const clients = [OWNER, OWNER_B].flatMap(token => paths.map(([path,marker]) => ({token,path,marker})));
+  const samples = [];
+  for (let wave = 0; wave < 6; wave++) {
+    await Promise.all(clients.map(async ({token,path,marker}) => {
+      const start = performance.now();
+      await assertPage(path, token, marker);
+      if (wave > 0) samples.push(Math.round(performance.now() - start));
+    }));
+  }
+  samples.sort((a,b) => a-b);
+  console.log('PERF concurrent stores=2 clients=6 samples=' + samples.length,
+    'p50_ms', samples[Math.ceil(samples.length * 0.5)-1], 'p95_ms', samples[Math.ceil(samples.length * 0.95)-1]);
+});

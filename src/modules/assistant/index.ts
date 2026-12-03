@@ -1,8 +1,9 @@
+import { revenuePath, revenueScenarios } from '@/lib/revenue-path.mjs';
 import { guidanceTopic, requestGuidance } from '@/lib/assistant-guidance.mjs';
 import 'server-only';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
-import { HORIZONS, pct } from '@/lib/goal.mjs';
+import { HORIZONS, pct, revenueFollowUp } from '@/lib/goal.mjs';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
@@ -215,20 +216,27 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
-  if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question) && !wantsGuidance(question)) {
+  if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question)) {
     const months = requestedGoalMonths(question);
     if (months !== null && !HORIZONS.includes(months)) {
       const reply = 'هدف‌های فروشگاه برای دوره‌های ۳، ۶ و ۱۲ ماهه ثبت می‌شوند. دوره موردنظر را در صفحه هدف انتخاب کنید.';
       return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
     }
     const s = await run(async db => months === null ? getActiveGoal(db, asOf) : (await getGoalPlan(db, asOf, [months]))[0]);
+    const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
+    const scenarioAsked = /پیش.?بینی|پایان دوره|سرعت فروش|اگر.*فروش|با این روند/.test(question);
+    const scenarios = scenarioAsked && revenueScenarios(s.revenue, s.days_elapsed, s.days_total);
+    const next = revenueFollowUp(path, s.proposal.levers);
     const line = (label: string, actual: number, target: number | null) =>
       label + ' ' + toman(actual) + (target === null ? '؛ هدف ثبت نشده است.' : ' از ' + toman(target) + ' (' + pct(actual * 100 / target) + '). ' +
         (actual >= target ? 'به هدف رسیدید.' : toman(target - actual) + ' تا هدف مانده است.'));
     const reply = [s.name, s.revenue.available ? line('درآمد فروش', s.revenue.actual, s.revenue.target) : 'درآمد فروش ' + toman(s.revenue.actual) + '؛ ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.',
+      path && `سهم برنامه تا پایان امروز ${toman(path.scheduled)}؛ مانده تا این سهم ${toman(path.shortfall)}. از امروز تا پایان دوره روزانه ${toman(path.dailyFromToday)} فروش لازم است.`,
+      scenarioAsked && (scenarios ? `با فرض توقف فروش امروز و تکرار میانگین هفته اخیر از فردا، فروش پایان دوره ${toman(scenarios.recent.end)} و کسری ${toman(scenarios.recent.gap)} می‌شود. با سرعت هفته پیش از آن، فروش ${toman(scenarios.preceding.end)} و کسری ${toman(scenarios.preceding.gap)} می‌شود. این مقایسه سناریویی است.` : 'برای مقایسه سرعت فروش، هدف فعال، دو هفته کامل دارای فروش در همین دوره و دست‌کم یک روز باقی‌مانده لازم است.'),
+      next && (next.evidence + ' ' + next.reason),
       line('سود ثبت‌شده', s.profit_so_far, s.goal ? Number(s.goal.target) : null),
       s.revenue.covered !== null && s.revenue.covered < 100 ? 'بهای خرید مثبت برای همه اقلام در ' + pct(s.revenue.covered) + ' مبلغ فروش ثبت شده است.' : ''].filter(Boolean).join('\n');
-    return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: ['goal_progress'], actions: [{ label: 'هدف درآمد و سود', href: '/goal?h=' + s.horizon }] };
+    return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: ['goal_progress'], actions: [...(next ? [{ label: next.label, href: next.href }] : []), { label: 'هدف درآمد و سود', href: '/goal?h=' + s.horizon }] };
   }
   if (periodDays(question) === null || comparisonWindows(question)?.includes(null)) {
     const reply = 'بازه را بین ۱ تا ۳۶۶ روز مشخص کن.';

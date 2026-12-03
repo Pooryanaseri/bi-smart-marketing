@@ -41,7 +41,7 @@ export interface GoalProposal {
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }
 export interface GoalStatus {
-  revenue: { available: boolean; target: number | null; actual: number; covered: number | null; collected: number | null };
+  revenue: { available: boolean; target: number | null; actual: number; recent_week: number | null; preceding_week: number | null; covered: number | null; collected: number | null };
   horizon: number; month_start: string; month_end: string; name: string; as_of: string;
   goal: { target: number; baseline: number; proposed: number | null; set_at: string; evidence: GoalProposal; growth_pct: number | null } | null;
   profit_so_far: number; profit_today: number; days_total: number; days_elapsed: number; days_left: number;
@@ -130,12 +130,16 @@ async function readGoalPlan(db: PoolClient, asOf: string, horizons: number[], av
     const p = periods[i];
     const revenue = (await db.query<Omit<GoalStatus['revenue'], 'available'>>(`
       WITH sales AS (
-        SELECT i.subtotal - i.discount_amount AS total_amount, EXISTS (SELECT 1 FROM public.invoice_items it WHERE it.invoice_id=i.id)
+        SELECT i.purchased_at, i.subtotal - i.discount_amount AS total_amount, EXISTS (SELECT 1 FROM public.invoice_items it WHERE it.invoice_id=i.id)
           AND NOT EXISTS (SELECT 1 FROM public.invoice_items it WHERE it.invoice_id=i.id AND it.cost_price <= 0) AS costed
         FROM public.v_valid_invoices i WHERE i.status='completed'
           AND i.purchased_at >= app.day_start($1::date) AND i.purchased_at < app.day_start($2::date + 1)
       )
       SELECT coalesce(sum(total_amount),0)::float8 AS actual,
+        (sum(total_amount) FILTER (WHERE purchased_at >= (SELECT app.day_start($2::date - 7))
+          AND purchased_at < (SELECT app.day_start($2::date))))::float8 AS recent_week,
+        (sum(total_amount) FILTER (WHERE purchased_at >= (SELECT app.day_start($2::date - 14))
+          AND purchased_at < (SELECT app.day_start($2::date - 7))))::float8 AS preceding_week,
         (100 * coalesce(sum(total_amount) FILTER (WHERE costed),0) / nullif(sum(total_amount),0))::float8 AS covered,
         ${available ? '(SELECT target::float8 FROM public.revenue_goals WHERE horizon_months=$3 AND month_start=$1::date)' : 'NULL::float8'} AS target,
         (SELECT sum(l.debit-l.credit)::float8 FROM public.acc_entries e

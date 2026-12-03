@@ -247,7 +247,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             {p.cap != null && Number(p.levers_total) > Number(p.cap) && <li>سود اضافه حداکثر ۳۰٪ سود معمول ({toman(p.cap)}) در نظر گرفته شد تا هدف دست‌یافتنی بماند.</li>}
           </ul>
         </div></article>
-        <p className="muted" style={{ margin: 0 }} id="steps-h">همه ابزارهای اپ که می‌توانند سود اضافه کنند، به ترتیب سودی که هر دقیقه وقت شما می‌آورد، با قدم امروز و مبنای عددشان (کارهای آماده امروز با یک لمس: <Link href="/#plan-h" className="tap-link">برنامه امروز</Link>). دقیقه‌ها برآورد اپ است.</p>
+        <p className="muted" style={{ margin: 0 }} id="steps-h">همه ابزارهای اپ که می‌توانند سود اضافه کنند، به ترتیب سودی که هر دقیقه وقت شما می‌آورد، با قدم امروز و مبنای عددشان (کارهای آماده امروز با یک لمس: <Link href="/#plan-h" className="tap-link">برنامه امروز</Link>). با تعیین وقت، کیمیا ترکیبی را مشخص می‌کند که در زمان شما جا شود و مجموع برآورد ماه اول آن بیشتر باشد. این سناریو فقط محدودیت زمان را می‌سنجد؛ سود مشترک اقدامات ممکن است هم‌پوشانی داشته باشد.</p>
         {owner && (
           <form action={ownerMinutesAction} className="inline-form">
             <label htmlFor="mins">روزی چند دقیقه برای این کارها دارید؟</label>

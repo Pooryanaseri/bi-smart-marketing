@@ -39,12 +39,13 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
       {day.items.length > 0 && (
         // folded: the count and what they bring stay in sight, each item and its profit one tap away
         <details className="plan-items">
-          <summary>{faInt(day.items.length)} کار، حدود {toman(day.items.reduce((t, i) => t + Number(i.expected), 0))} سود{cover != null && <> · {faInt(cover)}٪ سود لازم امروز</>}</summary>
+          <summary>{faInt(day.items.length)} کار پیشنهادی{cover != null && <> · {faInt(cover)}٪ سود لازم امروز</>}</summary>
+          <p className="muted">{day.headline}</p>
           <ol className="goal-steps">
             {day.items.map((i, k) => (
               <li key={`${i.kind}-${i.id ?? k}`}>
                 {i.bulk ? <strong>{i.title}</strong> : <Link href={HREF[i.kind] ?? '/'}><strong>{i.title}</strong></Link>}
-                <span className="muted"> · حدود {toman(i.expected)} سود{i.bulk ? '' : ' · کار دستی'}</span>
+                <span className="muted"> · حدود {toman(i.expected)} سود برآوردی{i.kind === 'winback' ? ' در ماه' : i.kind === 'till' ? ' در یک روز کاری' : ''}{i.bulk ? '' : ' · کار دستی'}</span>
               </li>
             ))}
           </ol>

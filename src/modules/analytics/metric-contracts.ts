@@ -28,6 +28,15 @@ export interface MetricContract {
 
 export const METRIC_CONTRACTS = [
   {
+    id: 'goals.merchandise_revenue',
+    label: 'درآمد فروش کالا برای هدف دوره',
+    owner: 'goals',
+    source: 'readGoalPlan / public.v_valid_invoices',
+    scope: 'مجموع subtotal منهای discount_amount در فاکتورهای تکمیل‌شده و معتبر، از شروع دوره تا روز مبنا به وقت کسب‌وکار.',
+    consumers: ['امروز', 'صفحه هدف', 'کیمیاگر'],
+    status: 'source-identified',
+  },
+  {
     id: 'sales.revenue',
     label: 'فروش معتبر',
     owner: 'profitability',

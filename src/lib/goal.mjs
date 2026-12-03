@@ -218,8 +218,34 @@ export function scorecardRows(card, levers = []) {
 export function fitDay(steps, minutes) {
   const real = steps.filter((x) => x.key !== 'dead');
   if (!(Number(minutes) > 0)) return { fits: real.map((x) => x.key), used: real.reduce((t, x) => t + x.minutes, 0), budget: null };
-  const fits = []; let used = 0;
-  for (const x of real) if (used + x.minutes <= minutes) { fits.push(x.key); used += x.minutes; }
-  return { fits, used, budget: Number(minutes) };
+  // Discrete steps cannot be split. Compare feasible combinations within the
+  // owner's time using the same first-month estimates as the displayed ranking.
+  const budget = Number(minutes);
+  const limit = Math.min(Math.floor(budget), real.reduce((sum, step) => sum + step.minutes, 0));
+  const options = Array.from({ length: limit + 1 }, () => ({ value: 0, used: 0, fits: [] }));
+  for (const step of real) {
+    for (let t = limit; t >= step.minutes; t--) {
+      const prior = options[t - step.minutes];
+      const value = prior.value + step.monthly + step.once;
+      const used = prior.used + step.minutes;
+      if (value > options[t].value || (value === options[t].value && used < options[t].used)) {
+        options[t] = { value, used, fits: [...prior.fits, step.key] };
+      }
+    }
+  }
+  return { fits: options[limit].fits, used: options[limit].used, budget };
 }
 export const minutesText = (m) => `حدود ${intFmt.format(m)} دقیقه`;
+
+// Prefer an already expressed buying intention while the active revenue target is
+// behind schedule. The recorded conversion rate describes the store's history.
+export function revenueFollowUp(path, levers) {
+  if (!path || path.shortfall <= 0) return null;
+  const candidates = levers.filter(l => ['inquiries', 'carts', 'preorders'].includes(l.key)
+    && l.basis === 'observed' && Number(l.people) > 0 && (Number(l.monthly) > 0 || Number(l.once) > 0)
+    && Number(l.rate) > 0 && Number(l.rate) <= 1);
+  const [best] = candidates.sort((a, b) => Number(b.rate) - Number(a.rate) || Number(b.people) - Number(a.people));
+  if (!best) return null;
+  return { href: TOOLS[best.key].href, label: TOOLS[best.key].label, evidence: why(best),
+    reason: 'در میان فرصت‌های خریدِ ثبت‌شده، این مسیر سابقه تبدیل بالاتری دارد. مبلغ فروش پس از ثبت خرید در هدف حساب می‌شود.' };
+}

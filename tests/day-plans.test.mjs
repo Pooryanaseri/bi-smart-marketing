@@ -36,3 +36,14 @@ test('staff cannot approve the plan; another store sees nothing of it', async ()
     assert.equal((await db.query('SELECT count(*)::int AS n FROM public.day_plans WHERE seller_id = $1', [A])).rows[0].n, 0);
   });
 });
+
+test('repeat daily approval skips the work after the plan is recorded in its tenant transaction', async () => {
+  const { approveDayOnce } = await import('../src/modules/dayplan/approval.ts');
+  await asClaims(db, ownerOf(A), async () => {
+    let calls = 0;
+    const save = async () => { calls++; await rec([{kind: 'calls', title: 'تماس', expected: 100}]); };
+    await approveDayOnce(db, today, save);
+    await approveDayOnce(db, today, save);
+    assert.equal(calls, 1);
+  });
+});

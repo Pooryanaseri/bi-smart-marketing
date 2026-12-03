@@ -15,9 +15,9 @@ after(() => db.end());
 const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 const asSuper = async (fn) => { await db.query('RESET ROLE'); try { return await fn(); } finally { await db.query('SET LOCAL ROLE authenticated'); } };
 const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const proposal = async (months) => {
-  const l = (await q1('SELECT public.goal_levers($1::date) AS l', [SEED_ANCHOR])).l;
-  return (await q1('SELECT public.goal_period_proposal($1::date, $2::date, $1::date, $3::jsonb) AS p', [SEED_ANCHOR, addDays(SEED_ANCHOR, 30 * months - 1), JSON.stringify(l)])).p;
+const proposal = async (months, asOf = SEED_ANCHOR) => {
+  const l = (await q1('SELECT public.goal_levers($1::date) AS l', [asOf])).l;
+  return (await q1('SELECT public.goal_period_proposal($1::date, $2::date, $1::date, $3::jsonb) AS p', [asOf, addDays(asOf, 30 * months - 1), JSON.stringify(l)])).p;
 };
 const actualOf = async (from, to) => Number((await q1(`SELECT coalesce(sum(net_profit), 0) AS p FROM public.v_valid_invoices
   WHERE status = 'completed' AND purchased_at >= app.day_start($1::date) AND purchased_at < app.day_start($2::date + 1)`, [from, to])).p);
@@ -37,10 +37,12 @@ test('0189: the committed goal — the 1-in-10 bad period of the store\'s own hi
     // the trend part stands on 9 of 10 past periods; the tools' part (÷ 1.5) is extra work the history cannot show
     assert.ok(g.filter((x) => x >= down - 1e-9).length / g.length >= 0.9, 'the trend part: reached in 9 of 10 past periods or more');
     if (Number(p.levers_total) <= 0) assert.ok(p.committed_reach.reached / p.committed_reach.of >= 0.9, 'no tools counted: the committed goal is the trend part (rounded down)');
-    // kept with the goal when set
-    const r = (await q1('SELECT public.set_profit_goal(3, $1::date, $2::date, $1::date, $3) AS r', [SEED_ANCHOR, addDays(SEED_ANCHOR, 89), Number(p.proposed)])).r;
+    // Writes require a current business date. Compare the saved proposal for that same date.
+    const { today } = await q1("SELECT (now() AT TIME ZONE app.business_tz())::date::text AS today");
+    const current = await proposal(3, today);
+    const r = (await q1('SELECT public.set_profit_goal(3, $1::date, $2::date, $1::date, $3) AS r', [today, addDays(today, 89), Number(p.proposed)])).r;
     assert.ok(r);
-    assert.equal(Number((await q1('SELECT proposal ->> \'committed\' AS c FROM public.profit_goals WHERE horizon_months = 3 AND month_start = $1', [SEED_ANCHOR])).c), want);
+    assert.deepEqual((await q1('SELECT proposal FROM public.profit_goals WHERE horizon_months = 3 AND month_start = $1', [today])).proposal.committed, current.committed);
     // the page's options: the committed goal first, then the full plan
     const o = goalOptions(p, { growths: g });
     assert.equal(o[0].level, 'committed');

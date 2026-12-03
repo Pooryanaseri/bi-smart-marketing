@@ -1,5 +1,6 @@
 'use server';
 
+import { approveDayOnce } from '@/modules/dayplan/approval';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { guarded } from '@/lib/flash';
@@ -1094,7 +1095,7 @@ async function dayPlanAction_() {
   const claims = await getSessionClaims();
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه برنامه روز را تأیید می‌کند.');
   const asOf = analyticsAsOf();
-  await withTenant(claims, async (db) => {
+  await withTenant(claims, (db) => approveDayOnce(db, asOf, async () => {
     const goal = await getActiveGoal(db, asOf);
     const calls = (await getCallList(db, asOf)).length;
     const plan = await getDayPlan(db, asOf, goal, calls);
@@ -1115,7 +1116,7 @@ async function dayPlanAction_() {
     for (const i of plan.items.filter((x) => !x.bulk)) done.push({ kind: i.kind, title: i.title, expected: i.expected });
     await db.query('SELECT public.record_day_plan($1::date, $2, $3, $4::jsonb)',
       [asOf, plan.needed, done.reduce((t, x) => t + x.expected, 0), JSON.stringify(done)]);
-  });
+  }));
   revalidatePath('/');
   redirect('/?done=dayplan#plan-h');
 }

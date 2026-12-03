@@ -1,3 +1,4 @@
+import { revenuePath } from '@/lib/revenue-path.mjs';
 import { FilterLink } from '../filter-link';
 import { pct } from '@/lib/goal.mjs';
 import { toman } from '@/lib/explain.mjs';
@@ -6,12 +7,13 @@ import { revenueGoalAction } from './revenue-action';
 
 export function RevenueProgress({ s, edit, owner }: { s: GoalStatus; edit?: boolean; owner: boolean }) {
   const { actual, target, collected } = s.revenue;
-  const gap = target === null ? null : Math.max(0, target - actual);
+  const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
   return <>
     <p>فروش ثبت‌شده <strong>{toman(actual)}</strong>{target !== null && <> از {toman(target)} هدف دوره · {pct(actual * 100 / target)} تحقق</>}</p>
     {target !== null && <progress aria-label="پیشرفت هدف درآمد" max={100} value={Math.min(100, 100 * actual / target)} />}
-    {gap === 0 && <p>به هدف درآمد رسیدید.</p>}
-    {gap !== null && gap > 0 && <p>{toman(gap)} تا هدف باقی مانده است. از امروز تا پایان دوره روزانه {toman(Math.ceil(gap / (s.days_left + 1)))} فروش لازم دارید.</p>}
+    {path?.remaining === 0 && <p>به هدف درآمد رسیدید.</p>}
+    {path && path.remaining > 0 && <p>{toman(path.remaining)} تا هدف باقی مانده است. از امروز تا پایان دوره روزانه {toman(path.dailyFromToday)} فروش لازم دارید.</p>}
+    {path && <p>سهم برنامه تا پایان امروز {toman(path.scheduled)} است. {path.shortfall > 0 ? `برای رسیدن به این سهم ${toman(path.shortfall)} فروش مانده است.` : 'این سهم محقق شده است.'}</p>}
     {target === null && s.revenue.available && <p>برای این دوره هدف درآمد ثبت نشده است.</p>}
     {!s.revenue.available && <p>ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.</p>}
     {edit ? <>

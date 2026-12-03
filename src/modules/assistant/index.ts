@@ -1,3 +1,4 @@
+import { revenuePath } from '@/lib/revenue-path.mjs';
 import { guidanceTopic, requestGuidance } from '@/lib/assistant-guidance.mjs';
 import 'server-only';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
@@ -215,17 +216,19 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
-  if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question) && !wantsGuidance(question)) {
+  if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question) && (!wantsGuidance(question) || /شکاف|عقب|مانده|مونده|روزانه|طبق برنامه/.test(question))) {
     const months = requestedGoalMonths(question);
     if (months !== null && !HORIZONS.includes(months)) {
       const reply = 'هدف‌های فروشگاه برای دوره‌های ۳، ۶ و ۱۲ ماهه ثبت می‌شوند. دوره موردنظر را در صفحه هدف انتخاب کنید.';
       return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
     }
     const s = await run(async db => months === null ? getActiveGoal(db, asOf) : (await getGoalPlan(db, asOf, [months]))[0]);
+    const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
     const line = (label: string, actual: number, target: number | null) =>
       label + ' ' + toman(actual) + (target === null ? '؛ هدف ثبت نشده است.' : ' از ' + toman(target) + ' (' + pct(actual * 100 / target) + '). ' +
         (actual >= target ? 'به هدف رسیدید.' : toman(target - actual) + ' تا هدف مانده است.'));
     const reply = [s.name, s.revenue.available ? line('درآمد فروش', s.revenue.actual, s.revenue.target) : 'درآمد فروش ' + toman(s.revenue.actual) + '؛ ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.',
+      path && `سهم برنامه تا پایان امروز ${toman(path.scheduled)}؛ مانده تا این سهم ${toman(path.shortfall)}. از امروز تا پایان دوره روزانه ${toman(path.dailyFromToday)} فروش لازم است.`,
       line('سود ثبت‌شده', s.profit_so_far, s.goal ? Number(s.goal.target) : null),
       s.revenue.covered !== null && s.revenue.covered < 100 ? 'بهای خرید مثبت برای همه اقلام در ' + pct(s.revenue.covered) + ' مبلغ فروش ثبت شده است.' : ''].filter(Boolean).join('\n');
     return { reply, speak: { text: speakable(reply), lang: 'fa-IR' }, mode: 'rules', tools: ['goal_progress'], actions: [{ label: 'هدف درآمد و سود', href: '/goal?h=' + s.horizon }] };

@@ -198,6 +198,8 @@ jobs:
         run: npm run build
 
       - name: REST API v1 end to end (built app over HTTP; runtime login, random JWT secret)
+        env:
+          KIMIA_SCALE_TEST: "1"
         run: npm run test:api
 
       - name: Outside services end to end (Zarinpal verify through the built app, the morning message to Bale; stand-ins)

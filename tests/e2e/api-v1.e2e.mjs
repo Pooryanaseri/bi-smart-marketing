@@ -549,3 +549,22 @@ test('owner can evaluate purchase cash on the goal decision page separately from
   await assertPage('/goal/decisions?h=3&purchase=۱۰۰۰۰۰۰&cash=0',OWNER,'هر گزینه یک سفارش جداگانه است');
   await assertPage('/goal/decisions?h=3&purchase=0',OWNER,'برای مقایسه سفارش بعدی');
 });
+
+test('assistant uses the same purchase budget and horizon as the signed-in restock page', async () => {
+  const ask = (tok,message) => call('POST','/assistant/chat',{tok,key:null,body:{message}});
+  const message = 'برای هدف شش ماهه با ۲٫۵ میلیون تومان چه کالایی بخرم؟';
+  const owner = await ask(OWNER,message);
+  assert.equal(owner.status,200);
+  assert.deepEqual(owner.json.data.tools,['goal_restock']);
+  const href = owner.json.data.actions[0].href;
+  assert.equal(href,'/goal/decisions?h=6&purchase=2500000#purchase-goal');
+  await assertPage(href,OWNER,'هر گزینه یک سفارش جداگانه است');
+  const zero = await ask(OWNER,'با بودجه خرید کالا ۰ تومان چی بخرم؟');
+  assert.match(zero.json.data.reply,/بودجه خرید صفر است/);
+  const unclear = await ask(OWNER,'با این بودجه چه کالاهایی بخرم؟');
+  assert.deepEqual(unclear.json.data.actions,[]);
+  assert.match(unclear.json.data.reply,/عدد و واحد پول/);
+  const staff = await ask(STAFF,message);
+  assert.deepEqual(staff.json.data.tools,[]);
+  assert.deepEqual(staff.json.data.actions,[]);
+});

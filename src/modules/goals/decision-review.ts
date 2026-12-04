@@ -39,10 +39,14 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
 
 }
 
-export async function goalDecisionContext(db: PoolClient, goal: GoalStatus, cash = Infinity, minMargin = 0) {
+export function goalGap(goal: GoalStatus) {
   const path = revenuePath(goal.revenue, goal.days_elapsed, goal.days_total);
   const scenario = revenueScenarios(goal.revenue, goal.days_elapsed, goal.days_total);
-  const gap = scenario?.recent.gap ?? path?.remaining ?? 0;
+  return {path,scenario,gap:scenario?.recent.gap ?? path?.remaining ?? 0};
+}
+
+export async function goalDecisionContext(db: PoolClient, goal: GoalStatus, cash = Infinity, minMargin = 0) {
+  const {path,scenario,gap} = goalGap(goal);
   const inputs = await getDecisionInputs(db, gap, cash, minMargin);
   return { path, scenario, gap, inputs };
 }

@@ -6,8 +6,7 @@ import { withTenant } from '@/lib/db';
 import { faInt, faDate } from '@/lib/format';
 import { toman } from '@/lib/explain.mjs';
 import { toLatinDigits } from '@/lib/digits.mjs';
-import { getBuyPlan } from '@/modules/forecast';
-import { restockPlan } from '@/lib/goal-restock.mjs';
+import { getGoalRestock } from '@/modules/goals/restock';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { getContactSales } from '@/modules/goals/contact-sales';
@@ -39,16 +38,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
-    let restock: ReturnType<typeof restockPlan> = {alternatives:[],basket:null};
-    if (purchase > 0) {
-      const lines = await getBuyPlan(db,asOf,purchase);
-      const prices = await db.query<{id:string;price:number}>(
-        'SELECT id,sale_price::float8 AS price FROM public.products WHERE id=ANY($1::uuid[])',
-        [lines.filter(line=>line.need_qty>0).map(line=>line.product_id)]);
-      const byId = new Map(prices.rows.map(p=>[p.id,p.price]));
-      restock = restockPlan(lines.map(line=>({...line,sale_price:byId.get(line.product_id) ?? null})),
-        purchase,gap,goal.days_total-goal.days_elapsed);
-    }
+    const restock = await getGoalRestock(db,asOf,purchase,gap,goal.days_total-goal.days_elapsed);
     return {goal,path,inputs,ledger,effect,details,gap,scenario,restock};
   });
   const minutes = limit(query.minutes, inputs.minutes ?? 24, 1440);

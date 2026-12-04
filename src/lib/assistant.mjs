@@ -442,3 +442,14 @@ export function portfolioRequest(message, history = []) {
 const editWords = new Set(('حالا پس فقط با اگر برای به جای به ازای هر پیشنهاد بررسی امروز وقت وقتم زمان بودجه سقف هزینه بدون ' +
   'تومان تومن ریال هزار میلیون میلیارد درصد حاشیه سود حداقل حداکثر دقیقه ساعت و ' +
   'چی چطور چه طور باشد باشه بشه بشود کن بکن رو را بگذار بذار تغییر بده دارم داریم تا یا صفر یک دو سه چهار پنج شش هفت هشت نه ده پانزده بیست سی').split(/\s+/));
+
+// Keep general reorder and customer-basket questions on their existing routes.
+export function restockRequest(question) {
+  const text = norm(question);
+  if (!/بخرم|بخریم|سفارش (?:بدهم|بدم|بدهیم)|سبد خرید کالا/.test(text) ||
+      !/بودجه|تومان|تومن|ریال|هدف|سبد خرید کالا/.test(text)) return undefined;
+  const labelled = text.replace(/بودجه(?: ی)? خرید(?: کالا)?/g,'بودجه')
+    .replace(/با\s+(?=[0-9۰-۹٠-٩.,٬٫]+\s*(?:هزار|میلیون|میلیارد)?\s*(?:تومان|تومن|ریال))/g,'با بودجه ');
+  const limits = portfolioLimits(labelled);
+  return {cash:limits && Object.keys(limits).length===1 && limits.cash!==undefined ? limits.cash : null};
+}

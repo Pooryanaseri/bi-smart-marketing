@@ -1,7 +1,8 @@
 import { revenuePath, revenueScenarios } from '@/lib/revenue-path.mjs';
 import { guidanceTopic, requestGuidance } from '@/lib/assistant-guidance.mjs';
 import 'server-only';
-import { goalDecisionContext } from '@/modules/goals/decision-review';
+import { getGoalRestock } from '@/modules/goals/restock';
+import { goalGap, goalDecisionContext } from '@/modules/goals/decision-review';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getContactSales } from '@/modules/goals/contact-sales';
 import { getHoldoutEffect } from '@/modules/uplift';
@@ -13,7 +14,7 @@ import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
 import { plain } from '@/lib/plain-words.mjs';
 import { salesPeriod } from '@/lib/sales-period.mjs';
-import { portfolioRequest, requestedGoalMonths, salesItem } from '@/lib/assistant.mjs';
+import { restockRequest, portfolioRequest, requestedGoalMonths, salesItem } from '@/lib/assistant.mjs';
 import { listProducts } from '@/modules/products';
 import { getSalesSummary } from '@/modules/profitability';
 import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
@@ -220,16 +221,41 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
+  const purchase = restockRequest(question);
   const portfolio = portfolioRequest(message,history);
   const portfolioAsked = portfolio !== undefined;
   const contactsAsked = /هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question);
   const progressAsked = /هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question);
   const months = portfolio ? portfolio.months : requestedGoalMonths(question);
-  if ((portfolioAsked || contactsAsked || progressAsked) && months !== null && !HORIZONS.includes(months)) {
+  if ((purchase || portfolioAsked || contactsAsked || progressAsked) && months !== null && !HORIZONS.includes(months)) {
     const reply = 'هدف‌های فروشگاه برای دوره‌های ۳، ۶ و ۱۲ ماهه ثبت می‌شوند. دوره موردنظر را در صفحه هدف انتخاب کنید.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
   }
   const readGoal = (db: PoolClient) => months === null ? getActiveGoal(db,asOf) : getGoalPlan(db,asOf,[months]).then(([goal])=>goal);
+  if (purchase) {
+    const cash = purchase.cash;
+    if (cash === null) {
+      const reply = 'برای مقایسه سبد خرید، بودجه خرید کالا را با یک عدد و واحد پول بگو؛ مثلاً «با ۳ میلیون تومان چه کالایی بخرم؟».';
+      return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:[],actions:[]};
+    }
+    const result = await run(async db => {
+      const role = (await db.query('SELECT app.current_seller_role() AS role')).rows[0].role;
+      if (!['owner','support'].includes(role)) return null;
+      const goal = await readGoal(db);
+      const {basket} = await getGoalRestock(db,asOf,cash,goalGap(goal).gap,goal.days_total-goal.days_elapsed);
+      const summary = basket ? [
+        basket.items.slice(0,5).map(x=>x.name+' · '+x.units.toLocaleString('fa-IR')+' واحد').join('، '),
+        basket.items.length>5 ? 'فهرست کامل در صفحه تصمیم آمده است.' : '',
+        'هزینه کل '+toman(basket.cost)+'، فروش احتمالی '+toman(basket.revenue)+'، پوشش فاصله درآمد '+toman(basket.coverage)+' و سود ناخالص احتمالی '+toman(basket.gross)+'.',
+        basket.exact ? '' : 'این ترکیب تقریبی است.',
+      ].filter(Boolean).join(' ') : cash===0 ? 'بودجه خرید صفر است.' : 'با این بودجه و فرصت فروش، سبد واجد شرایطی پیدا نشد.';
+      return {reply:'هدف '+HORIZON_FA[goal.horizon]+' · بودجه خرید '+toman(cash)+'. '+summary,
+        href:'/goal/decisions?h='+goal.horizon+'&purchase='+cash+'#purchase-goal'};
+    });
+    const reply = result?.reply ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:result ? ['goal_restock'] : [],
+      actions:result ? [{label:'مشاهده سبد خرید و فرض‌های فروش',href:result.href}] : []};
+  }
   const limits = portfolio ? portfolio.limits : {};
   if (!limits) {
     const reply = 'محدودیت‌ها را با عدد و واحد جداگانه بگو. مثلاً «کدام اقدام برای هدف شش ماهه با ۲۰ دقیقه وقت، بودجه ۳۰۰ هزار تومان و حداقل حاشیه سود ۱۵ درصد مناسب است؟»';

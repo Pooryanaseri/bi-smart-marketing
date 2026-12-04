@@ -7,7 +7,7 @@ import { faInt, faDate } from '@/lib/format';
 import { toman } from '@/lib/explain.mjs';
 import { toLatinDigits } from '@/lib/digits.mjs';
 import { getBuyPlan } from '@/modules/forecast';
-import { restockAlternatives } from '@/lib/goal-restock.mjs';
+import { restockPlan } from '@/lib/goal-restock.mjs';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { getContactSales } from '@/modules/goals/contact-sales';
@@ -39,14 +39,14 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
-    let restock: ReturnType<typeof restockAlternatives> = [];
+    let restock: ReturnType<typeof restockPlan> = {alternatives:[],basket:null};
     if (purchase > 0) {
       const lines = await getBuyPlan(db,asOf,purchase);
       const prices = await db.query<{id:string;price:number}>(
         'SELECT id,sale_price::float8 AS price FROM public.products WHERE id=ANY($1::uuid[])',
         [lines.filter(line=>line.need_qty>0).map(line=>line.product_id)]);
       const byId = new Map(prices.rows.map(p=>[p.id,p.price]));
-      restock = restockAlternatives(lines.map(line=>({...line,sale_price:byId.get(line.product_id) ?? null})),
+      restock = restockPlan(lines.map(line=>({...line,sale_price:byId.get(line.product_id) ?? null})),
         purchase,gap,goal.days_total-goal.days_elapsed);
     }
     return {goal,path,inputs,ledger,effect,details,gap,scenario,restock};
@@ -83,8 +83,14 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
         <button className="btn" type="submit">مقایسه گزینه‌های خرید</button>
       </form>
       {purchase>0 ? <>
+        {restock.basket && <section><h3>سبد پیشنهادی با یک بودجه مشترک</h3>
+          <ul>{restock.basket.items.map(item=><li key={item.id}>{item.name} · {faInt(item.units)} واحد</li>)}</ul>
+          <p>هزینه کل {toman(restock.basket.cost)} · بودجه باقیمانده {toman(restock.basket.remaining)} · فروش احتمالی {toman(restock.basket.revenue)} · پوشش فاصله درآمد {toman(restock.basket.coverage)} · سود ناخالص احتمالی {toman(restock.basket.gross)}</p>
+          <p>{restock.basket.exact ? 'همه ترکیب‌های قابل خرید بررسی شدند.' : 'برای این تعداد گزینه، دو روش چیدن سبد مقایسه شد؛ ممکن است ترکیب بهتری وجود داشته باشد.'} برآورد سبد فرض می‌کند تقاضای هر کالا مستقل است.</p>
+        </section>}
+        <h3>مقایسه با سفارش تک‌کالا</h3>
         <p>با بودجه خرید {toman(purchase)}، هر گزینه یک سفارش جداگانه است. ابتدا مبلغی که فروش احتمالی کالا از فاصله درآمد {toman(gap)} پوشش می‌دهد و سپس سود ناخالص کالا ملاک است.</p>
-        {restock.length ? <ol>{restock.map(r=><li key={r.id}><strong>{r.name} · {faInt(r.units)} واحد</strong>
+        {restock.alternatives.length ? <ol>{restock.alternatives.map(r=><li key={r.id}><strong>{r.name} · {faInt(r.units)} واحد</strong>
           <div>پول لازم {toman(r.cost)} · فروش احتمالی {toman(r.revenue)} · پوشش فاصله {toman(r.coverage)} · سود ناخالص {toman(r.gross)}</div>
           <div>بر اساس {r.source==='forecast'?'پیش‌بینی تقاضا':'سرعت فروش گذشته'}، با فرض تحویل پس از {faInt(r.lead)} روز و {faInt(r.days)} روز فرصت فروش بعد از تحویل.</div>
         </li>)}</ol> : <p>با این بودجه و فرصت فروش تا پایان دوره، کالای نیازمند خرید با بهای معلوم و سود مثبت پیدا نشد.</p>}

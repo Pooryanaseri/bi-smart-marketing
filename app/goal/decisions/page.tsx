@@ -7,10 +7,9 @@ import { faInt, faDate } from '@/lib/format';
 import { toman } from '@/lib/explain.mjs';
 import { toLatinDigits } from '@/lib/digits.mjs';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
-import { revenuePath, revenueScenarios } from '@/lib/revenue-path.mjs';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { getContactSales } from '@/modules/goals/contact-sales';
-import { getDecisionInputs } from '@/modules/goals/decision-review';
+import { goalDecisionContext } from '@/modules/goals/decision-review';
 import { SuggestionRow } from '../../suggestions-section';
 import { getPendingSuggestionDetails } from '@/modules/suggestions';
 import { getHoldoutEffect } from '@/modules/uplift';
@@ -31,10 +30,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const {goal, path, inputs, ledger, effect, details, gap, scenario} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
-    const path = revenuePath(goal.revenue, goal.days_elapsed, goal.days_total);
-    const scenario = revenueScenarios(goal.revenue,goal.days_elapsed,goal.days_total);
-    const gap = scenario?.recent.gap ?? path?.remaining ?? 0;
-    const inputs = await getDecisionInputs(db,gap);
+    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal);
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));

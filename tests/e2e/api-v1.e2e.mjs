@@ -492,5 +492,8 @@ test('assistant distinguishes observed overlap from a measured effect in the own
     const r=await call('POST','/assistant/chat',{tok,key:null,body:{message:'سهم بازاریابی از فروش چقدر است؟'}});
     assert.equal(r.status,200);
     assert.deepEqual(r.json.data.tools,allowed ? ['contact_sales','holdout_effect'] : []);
+    const portfolio = await call('POST','/assistant/chat',{tok,key:null,body:{message:'کدام اقدام برای هدف درآمد مناسب است؟'}});
+    assert.equal(portfolio.status,200);
+    assert.deepEqual(portfolio.json.data.tools,allowed ? ['goal_portfolio'] : []);
   }
 });

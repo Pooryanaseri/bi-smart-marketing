@@ -1,6 +1,8 @@
 import { revenuePath, revenueScenarios } from '@/lib/revenue-path.mjs';
 import { guidanceTopic, requestGuidance } from '@/lib/assistant-guidance.mjs';
 import 'server-only';
+import { goalDecisionContext } from '@/modules/goals/decision-review';
+import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getContactSales } from '@/modules/goals/contact-sales';
 import { getHoldoutEffect } from '@/modules/uplift';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
@@ -218,6 +220,23 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
+  if (/ترکیب اقدام|ترکیب پیشنهاد|کدام اقدام|چه اقدام/.test(question) && /هدف|بودجه|وقت/.test(question)) {
+    const report = await run(async db => {
+      const role = (await db.query("SELECT app.current_seller_role() AS role")).rows[0].role;
+      if (!['owner','support'].includes(role)) return null;
+      const goal = await getActiveGoal(db,asOf);
+      const {gap,inputs} = await goalDecisionContext(db,goal);
+      const selection = choosePortfolio(inputs.offers,{gap,capacity:Math.floor((inputs.minutes ?? 24)/2),
+        budget:inputs.remaining ?? Infinity,minMargin:0});
+      const titles = inputs.offers.filter(o=>selection.ids.includes(o.id)).map(o=>o.title);
+      return titles.length ? 'با بودجه ثبت‌شده و فرض دو دقیقه بررسی برای هر پیشنهاد، این موارد اولویت دارند: ' +
+        titles.join('، ') + '. درآمد برآوردی ' + toman(selection.revenue) + ' و سود برآوردی ' + toman(selection.profit) + '.'
+        : 'با وقت، بودجه و پیشنهادهای فعلی ترکیب واجد شرایطی پیدا نشد.';
+    });
+    const reply = report ?? 'این پیشنهادها در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:report ? ['goal_portfolio'] : [],
+      actions:report ? [{label:'تغییر محدودیت‌ها و بررسی پیشنهادها',href:'/goal/decisions'}] : []};
+  }
   if (/هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question)) {
     const report = await run(async db => {
       const role = (await db.query("SELECT app.current_seller_role() AS role")).rows[0].role;

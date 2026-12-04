@@ -41,6 +41,7 @@ export async function ProfitProgress({ period, owner }: {
         <div className={styles.summary}><strong>{faTomanCompact(actual)}</strong><span>درآمد فروش ثبت‌شده در دوره</span></div>
         <p>{available ? 'برای این دوره هنوز هدف درآمد فروش تعیین نشده است.' : 'ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.'}</p>
       </>}
+      {owner && <Link href={`/goal/decisions?h=${s.horizon}`}>انتخاب اقدام امروز با وقت و بودجه فروشگاه</Link>}
       <details>
         <summary id="profit-progress-title">هدف دوم · سود حاصل از فروش</summary>
         <p>سود ثبت‌شده {faTomanCompact(s.profit_so_far)}{s.goal ? <> از هدف {faTomanCompact(s.goal.target)} · {pct(s.achieved_pct)} تحقق</> : ' · هدف سود تعیین نشده است'}</p>

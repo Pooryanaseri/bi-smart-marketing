@@ -16,3 +16,23 @@ test('goal, consented customer overlap, available units, margin, time and budget
     assert.deepEqual([Math.min(gap,result.revenue),result.profit,result.cost],[Math.min(gap,feasible[0].revenue),feasible[0].profit,feasible[0].cost]);
   }
 });
+
+test('actuals drive the next choice when a 500 million goal is reassessed', async () => {
+  const { revenuePath, revenueScenarios } = await import('../src/lib/revenue-path.mjs');
+  const goal = {target:500e6,actual:280e6,recent_week:140e6*7/9,preceding_week:70e6};
+  assert.equal(revenuePath(goal,16,25).scheduled,320e6);
+  const recent = revenueScenarios(goal,16,25).recent;
+  assert.deepEqual(recent,{end:420e6,gap:80e6});
+  const candidates = [
+    {id:'repeat',customer:'a',product:null,stock:0,revenue:80e6,profit:12e6,cost:1e6},
+    {id:'cross_sell',customer:'a',product:'b',stock:1,revenue:40e6,profit:18e6,cost:2e6},
+  ];
+  const limits = {gap:recent.gap,capacity:1,budget:2e6,minMargin:10};
+  assert.deepEqual(choosePortfolio(candidates,limits).ids,['repeat']);
+  // Only a new observed invoice changes actuals. Recompute the same day's
+  // choice on the new snapshot, keeping both complete prior weeks fixed.
+  const updated = {...goal,actual:goal.actual+50e6};
+  const revised = revenueScenarios(updated,16,25).recent;
+  assert.equal(revised.gap,30e6);
+  assert.deepEqual(choosePortfolio(candidates,{...limits,gap:revised.gap}).ids,['cross_sell']);
+});

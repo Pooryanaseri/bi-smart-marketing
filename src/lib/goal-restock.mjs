@@ -1,6 +1,6 @@
 // Independent alternatives for the next order. Assume constant unit demand,
 // one delivery after the stated lead time and sales at the current list price.
-export function restockAlternatives(lines, cash, gap, daysLeft) {
+function restockCandidates(lines, cash, gap, daysLeft) {
   if (!Number.isFinite(cash) || cash <= 0 || !Number.isFinite(gap) || gap < 0 ||
       !Number.isInteger(daysLeft) || daysLeft <= 0) return [];
   const alternatives = [];
@@ -13,11 +13,70 @@ export function restockAlternatives(lines, cash, gap, daysLeft) {
     if (days <= 0) continue;
     const stockAtDelivery = Math.max(0, line.on_hand - weekly * lead / 7);
     const uncovered = Math.max(0, weekly * days / 7 - stockAtDelivery);
-    const units = Math.floor(Math.min(uncovered, line.need_qty, cash / cost));
+    const units = Math.floor(Math.min(uncovered, line.need_qty, Math.round(cash*100) / Math.round(cost*100)));
     if (units < 1) continue;
     const revenue = units * price;
-    alternatives.push({id:line.product_id,name:line.product_name,units,cost:units*cost,revenue,
+    alternatives.push({id:line.product_id,name:line.product_name,units,unitCost:cost,unitPrice:price,cost:units*cost,revenue,
       gross:units*(price-cost),coverage:Math.min(gap,revenue),days,lead,source:line.demand_source});
   }
-  return alternatives.sort((a,b)=>b.coverage-a.coverage || b.gross-a.gross || a.cost-b.cost || a.id.localeCompare(b.id)).slice(0,3);
+  return alternatives.sort((a,b)=>b.coverage-a.coverage || b.gross-a.gross || a.cost-b.cost || a.id.localeCompare(b.id));
+}
+
+export function restockPlan(lines, cash, gap, daysLeft) {
+  const candidates = restockCandidates(lines,cash,gap,daysLeft);
+  const alternatives = candidates.slice(0,3);
+  if (!candidates.length) return {alternatives,basket:null};
+
+  // PostgreSQL prices carry two decimal places. Track the shared cash in
+  // integer hundredths so the final affordable unit is handled consistently.
+  const budget = Math.round(cash*100), target = Math.round(gap*100);
+  const items = candidates.map(c=>({id:c.id,name:c.name,max:c.units,
+    buy:Math.round(c.unitCost*100),sell:Math.round(c.unitPrice*100)}));
+  let best = {cost:0,revenue:0,gross:0,coverage:0,items:[]};
+  const picks = [];
+  function consider(cost,revenue) {
+    const gross = revenue-cost, coverage = Math.min(target,revenue);
+    if (coverage < best.coverage || (coverage === best.coverage &&
+        (gross < best.gross || (gross === best.gross && cost >= best.cost)))) return;
+    best = {cost,revenue,gross,coverage,items:picks.slice()};
+  }
+
+  let combinations = 1;
+  for (const item of items) {
+    combinations *= item.max+1;
+    if (combinations>30000) break;
+  }
+  const exact = combinations <= 30000;
+  if (exact) {
+    function visit(index,cost,revenue) {
+      if (index === items.length) { consider(cost,revenue); return; }
+      const item = items[index];
+      visit(index+1,cost,revenue);
+      const max = Math.min(item.max,Math.floor((budget-cost)/item.buy));
+      for (let units=1;units<=max;units++) {
+        picks.push({id:item.id,name:item.name,units});
+        visit(index+1,cost+units*item.buy,revenue+units*item.sell);
+        picks.pop();
+      }
+    }
+    visit(0,0,0);
+  } else {
+    // The first pass starts with the best standalone order and can spend its
+    // leftover cash. The second prioritises projected return per toman.
+    for (const order of [items,[...items].sort((a,b)=>b.sell/b.buy-a.sell/a.buy)]) {
+      let cost=0, revenue=0;
+      picks.length=0;
+      for (const item of order) {
+        const units = Math.min(item.max,Math.floor((budget-cost)/item.buy));
+        if (!units) continue;
+        picks.push({id:item.id,name:item.name,units});
+        cost+=units*item.buy;
+        revenue+=units*item.sell;
+      }
+      consider(cost,revenue);
+    }
+  }
+  const basket = {items:best.items,exact,cost:best.cost/100,revenue:best.revenue/100,
+    gross:best.gross/100,coverage:best.coverage/100,remaining:(budget-best.cost)/100};
+  return {alternatives,basket};
 }

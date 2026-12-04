@@ -486,3 +486,11 @@ test('100 synthetic stores open their own report in ten concurrent sessions', {s
   }
   console.log('PERF scale store_reports',JSON.stringify(percentiles(times)));
 });
+
+test('assistant distinguishes observed overlap from a measured effect in the owner view', async () => {
+  for (const [tok,allowed] of [[OWNER,true],[STAFF,false]]) {
+    const r=await call('POST','/assistant/chat',{tok,key:null,body:{message:'سهم بازاریابی از فروش چقدر است؟'}});
+    assert.equal(r.status,200);
+    assert.deepEqual(r.json.data.tools,allowed ? ['contact_sales','holdout_effect'] : []);
+  }
+});

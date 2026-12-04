@@ -9,7 +9,10 @@ import { toLatinDigits } from '@/lib/digits.mjs';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { revenuePath } from '@/lib/revenue-path.mjs';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
-import { getDecisionInputs, getContactSales } from '@/modules/goals/decision-review';
+import { getContactSales } from '@/modules/goals/contact-sales';
+import { getDecisionInputs } from '@/modules/goals/decision-review';
+import { SuggestionRow } from '../../suggestions-section';
+import { getPendingSuggestionDetails } from '@/modules/suggestions';
 import { getHoldoutEffect } from '@/modules/uplift';
 
 export const dynamic = 'force-dynamic';
@@ -24,14 +27,15 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const claims = await getSessionClaims();
   if (!claims || !seesOwnerViews(claims)) redirect('/');
   const asOf = analyticsAsOf(), query = await searchParams;
-  const {goal, path, inputs, ledger, effect} = await withTenant(claims, async db => {
+  const {goal, path, inputs, ledger, effect, details} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
     const path = revenuePath(goal.revenue, goal.days_elapsed, goal.days_total);
     const inputs = await getDecisionInputs(db,path?.remaining ?? 0);
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
-    return {goal,path,inputs,ledger,effect};
+    const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
+    return {goal,path,inputs,ledger,effect,details};
   });
   const minutes = limit(query.minutes, inputs.minutes ?? 24, 1440);
   const review = Math.max(1,limit(query.review,2,1440));
@@ -53,13 +57,14 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
       <p>تا ۱۲ پیشنهاد در انتظار تأیید بررسی می‌شود. برای هر مشتری حداکثر یک اقدام و برای هر پیشنهاد کالایی یک واحد از موجودی منظور می‌شود. سقف هزینه از بودجه باقیمانده بازاریابی بیشتر نمی‌شود. زمان بررسی هر پیشنهاد فرض سناریو است. زمان خرید مشتری قطعی نیست و این برآوردها در فروش محقق‌شده دوره ثبت نمی‌شوند.</p>
       {selected.ids.length ? <><ul>{inputs.offers.filter(o=>selected.ids.includes(o.id)).map(o=><li key={o.id}>{o.title} · درآمد برآوردی {toman(o.revenue)} · هزینه برآوردی {toman(o.cost)}</li>)}</ul>
         <p>جمع برآوردها برای {faInt(selected.ids.length)} اقدام: درآمد {toman(selected.revenue)}، سود {toman(selected.profit)} و هزینه {toman(selected.cost)}.</p>
-        <Link href="/report#sugg-h">بررسی جزئیات و تصمیم درباره پیشنهادها</Link></> : <p>هیچ ترکیب واجد شرایطی با این محدودیت‌ها پیدا نشد.</p>}
+        <div className="table-wrap"><table className="sugg-table table-stack"><thead><tr><th>پیشنهاد</th><th>مشتری یا کالا</th><th>کانال و مشوق</th><th>سود برآوردی</th><th>تصمیم مالک</th><th>شواهد</th></tr></thead>
+          <tbody>{details.filter(s=>selected.ids.includes(s.id)).map(s=><SuggestionRow key={s.id} s={s} canDecide={claims.seller_role==='owner'}/>)}</tbody></table></div></> : <p>هیچ ترکیب واجد شرایطی با این محدودیت‌ها پیدا نشد.</p>}
     </section>
     <section className="card card-body"><h2>فروش ثبت‌شده و اثر بازاریابی</h2>
       <p>از {faDate(goal.month_start)} تا {faDate(asOf)} هر فاکتور معتبر یک بار شمرده شده است. تماس شخصی در ۱۴ روز پیش از خرید و پیام ارسال‌شده در پنجره همان کمپین بررسی می‌شوند. خرید پس از تماس می‌تواند به دلایل دیگری هم رخ دهد.</p>
       <table><thead><tr><th>سابقه تماس پیش از فروش</th><th>فاکتور</th><th>درآمد ثبت‌شده</th></tr></thead><tbody>{ledger.map(row=><tr key={row.kind}><td>{groups[row.kind]}</td><td>{faInt(row.invoices)}</td><td>{toman(row.revenue)}</td></tr>)}</tbody></table>
       {!ledger.length && <p>در این دوره فاکتور تکمیل‌شده‌ای ثبت نشده است.</p>}
-      <p>{effect.status==='measured' && effect.total_incremental_net!=null ? `سود افزایشی برآوردشده با گروه کنترل در ارزیابی ۳۰ روزه: ${toman(effect.total_incremental_net)}.` : 'برای برآورد سود افزایشی در ارزیابی ۳۰ روزه هنوز نتیجه قابل گزارش از گروه کنترل وجود ندارد.'} <Link href="/uplift">مشاهده مبنای مقایسه</Link></p>
+      <p>{effect.status==='measured' && effect.total_incremental_net!=null ? `سود اضافه برآوردشده با گروه مقایسه در ارزیابی ۳۰ روزه: ${toman(effect.total_incremental_net)}.` : 'برای برآورد سود اضافه در ارزیابی ۳۰ روزه هنوز نتیجه قابل گزارش از گروه مقایسه وجود ندارد.'} <Link href="/uplift">مشاهده مبنای مقایسه</Link></p>
     </section>
   </main>;
 }

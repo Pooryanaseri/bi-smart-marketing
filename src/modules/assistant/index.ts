@@ -1,6 +1,8 @@
 import { revenuePath, revenueScenarios } from '@/lib/revenue-path.mjs';
 import { guidanceTopic, requestGuidance } from '@/lib/assistant-guidance.mjs';
 import 'server-only';
+import { getContactSales } from '@/modules/goals/contact-sales';
+import { getHoldoutEffect } from '@/modules/uplift';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
 import { HORIZONS, pct, revenueFollowUp } from '@/lib/goal.mjs';
@@ -216,6 +218,25 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
+  if (/هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question)) {
+    const report = await run(async db => {
+      const role = (await db.query("SELECT app.current_seller_role() AS role")).rows[0].role;
+      if (!['owner','support'].includes(role)) return null;
+      const goal = await getActiveGoal(db,asOf);
+      const ledger = await getContactSales(db,goal.month_start,asOf);
+      const effect = await getHoldoutEffect(db,asOf,30);
+      const touched = ledger.filter(row => row.kind !== 'none');
+      const observed = touched.reduce((sum,row) => sum + row.revenue,0);
+      const shared = ledger.find(row => row.kind === 'overlap');
+      return `از ${goal.month_start} تا ${asOf}، ${toman(observed)} فروش پس از یک یا چند تماس ثبت شده است. از این مبلغ ${toman(shared?.revenue ?? 0)} چند تماس پیش از خرید داشته است. سهم درآمد هر اقدام به‌تنهایی مشخص نیست. ` +
+        (effect.status === 'measured' && effect.total_incremental_net != null
+          ? `برآورد جداگانه سود اضافه با گروه مقایسه در ۳۰ روز: ${toman(effect.total_incremental_net)}.`
+          : 'در ارزیابی ۳۰ روزه هنوز نتیجه قابل گزارش از گروه مقایسه نداریم.');
+    });
+    const reply = report ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    return { reply, speak: {text:speakable(reply),lang:'fa-IR'}, mode:'rules', tools:report ? ['contact_sales','holdout_effect'] : [],
+      actions:report ? [{label:'مشاهده نتیجه و محدودیت‌های سنجش',href:'/goal/decisions'}] : [] };
+  }
   if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question)) {
     const months = requestedGoalMonths(question);
     if (months !== null && !HORIZONS.includes(months)) {

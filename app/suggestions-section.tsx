@@ -36,13 +36,13 @@ export function SuggestionsSection({ items, summary, outcomes, journey, canDecid
       ) : (
         <div className="card"><div className="table-wrap"><table className="sugg-table table-stack">
           <thead><tr><th>پیشنهاد</th><th>هدف</th><th>کانال و لحن</th><th className="num">سود خالص مورد انتظار</th><th>وضعیت</th><th>چرا؟</th></tr></thead>
-          <tbody>{items.slice(0, VISIBLE).map((s) => <Row key={s.id} s={s} canDecide={canDecide} />)}</tbody>
+          <tbody>{items.slice(0, VISIBLE).map((s) => <SuggestionRow key={s.id} s={s} canDecide={canDecide} />)}</tbody>
         </table></div>
         {items.length > VISIBLE && (
           <details className="evidence" style={{ padding: '8px 12px' }}>
             <summary>نمایش {faInt(items.length - VISIBLE)} پیشنهاد دیگر</summary>
             <div className="table-wrap"><table className="sugg-table table-stack">
-              <tbody>{items.slice(VISIBLE).map((s) => <Row key={s.id} s={s} canDecide={canDecide} />)}</tbody>
+              <tbody>{items.slice(VISIBLE).map((s) => <SuggestionRow key={s.id} s={s} canDecide={canDecide} />)}</tbody>
             </table></div>
           </details>
         )}
@@ -71,7 +71,7 @@ function JourneyNote({ j }: { j: Journey }) {
   );
 }
 
-function Row({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
+export function SuggestionRow({ s, canDecide }: { s: Suggestion; canDecide: boolean }) {
   return (
     <tr>
               <td>

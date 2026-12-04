@@ -13,7 +13,7 @@ import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
 import { plain } from '@/lib/plain-words.mjs';
 import { salesPeriod } from '@/lib/sales-period.mjs';
-import { portfolioLimits, requestedGoalMonths, salesItem } from '@/lib/assistant.mjs';
+import { portfolioRequest, requestedGoalMonths, salesItem } from '@/lib/assistant.mjs';
 import { listProducts } from '@/modules/products';
 import { getSalesSummary } from '@/modules/profitability';
 import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
@@ -220,16 +220,17 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
-  const portfolioAsked = /ترکیب اقدام|ترکیب پیشنهاد|کدام اقدام|چه اقدام/.test(question) && /هدف|بودجه|وقت|زمان|دقیقه|ساعت|حاشیه سود|سقف هزینه/.test(question);
+  const portfolio = portfolioRequest(message,history);
+  const portfolioAsked = portfolio !== undefined;
   const contactsAsked = /هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question);
   const progressAsked = /هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question);
-  const months = requestedGoalMonths(question);
+  const months = portfolio ? portfolio.months : requestedGoalMonths(question);
   if ((portfolioAsked || contactsAsked || progressAsked) && months !== null && !HORIZONS.includes(months)) {
     const reply = 'هدف‌های فروشگاه برای دوره‌های ۳، ۶ و ۱۲ ماهه ثبت می‌شوند. دوره موردنظر را در صفحه هدف انتخاب کنید.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
   }
   const readGoal = (db: PoolClient) => months === null ? getActiveGoal(db,asOf) : getGoalPlan(db,asOf,[months]).then(([goal])=>goal);
-  const limits = portfolioAsked ? portfolioLimits(question) : {};
+  const limits = portfolio ? portfolio.limits : {};
   if (!limits) {
     const reply = 'محدودیت‌ها را با عدد و واحد جداگانه بگو. مثلاً «کدام اقدام برای هدف شش ماهه با ۲۰ دقیقه وقت، بودجه ۳۰۰ هزار تومان و حداقل حاشیه سود ۱۵ درصد مناسب است؟»';
     return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:[],actions:[]};

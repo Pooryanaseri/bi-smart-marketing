@@ -212,3 +212,18 @@ test('portfolio constraints retain units, zero and per-offer time; ambiguous amo
     'بودجه -۲۰۰ تومان','۲ دقیقه برای هر پیشنهاد و زمان هر پیشنهاد ۳ دقیقه','حداقل بودجه ۲۰ تومان',
     'هدف ۵۰۰ میلیون تومان و بودجه ۴۰۰ تومان','حاشیه سود ۱۲۰ درصد','بودجه ۳۰']) assert.equal(portfolioLimits(q),null,q);
 });
+
+test('editing one resource keeps the horizon and other constraints until the topic changes', async () => {
+  const {portfolioRequest} = await import('../src/lib/assistant.mjs');
+  const first = 'کدام اقدام برای هدف شش ماهه با ۲۰ دقیقه وقت، بودجه ۳۰۰ هزار تومان و حاشیه سود ۱۵ درصد مناسب است؟';
+  const user = text => ({role:'user',text});
+  const history = [user(first),{role:'assistant',text:'بودجه ۹ میلیون تومان'},user('حالا بودجه ۱ میلیون تومان چی؟')];
+  assert.deepEqual(portfolioRequest('فقط ۰ دقیقه وقت دارم',history),{months:6,limits:{cash:1e6,minutes:0,margin:15}});
+  assert.equal(portfolioRequest('برای سه ماهه چی؟',history).months,3);
+  assert.equal(portfolioRequest('برای سه ماهه چی؟',history).limits.cash,1e6);
+  assert.equal(portfolioRequest('۱۰ تا ۲۰ دقیقه چی؟',history).limits,null);
+  assert.equal(portfolioRequest('بودجه ۵۰۰ هزار تومان', [...history,user('فروش دیروز چقدر بود؟')]),undefined);
+  assert.equal(portfolioRequest('قیمت ساعت چنده؟',history),undefined);
+  assert.deepEqual(portfolioRequest('۱۲ دقیقه', [...history,user('۱۰ تا ۲۰ دقیقه چی؟')]).limits,
+    {cash:1e6,minutes:12,margin:15});
+});

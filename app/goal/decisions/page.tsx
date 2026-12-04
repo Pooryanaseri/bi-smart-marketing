@@ -76,6 +76,9 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
         {restock.basket && <section><h3>سبد پیشنهادی با یک بودجه مشترک</h3>
           <ul>{restock.basket.items.map(item=><li key={item.id}>{item.name} · {faInt(item.units)} واحد</li>)}</ul>
           <p>هزینه کل {toman(restock.basket.cost)} · بودجه باقیمانده {toman(restock.basket.remaining)} · فروش احتمالی {toman(restock.basket.revenue)} · پوشش فاصله درآمد {toman(restock.basket.coverage)} · سود ناخالص احتمالی {toman(restock.basket.gross)}</p>
+          <h4>اگر تقاضا {faInt(restock.basket.downside.demandDropPercent)}٪ کمتر شود</h4>
+          <p>با خرید همین تعداد و قیمت فعلی، فروش احتمالی {toman(restock.basket.downside.revenue)}، پوشش فاصله درآمد {toman(restock.basket.downside.coverage)} و سود ناخالص اقلام فروخته‌شده {toman(restock.basket.downside.gross)} می‌شود. از پول این سفارش، {toman(restock.basket.downside.unsoldCost)} در کالای فروش‌نرفته تا پایان فرصت فروش می‌ماند.</p>
+          <p>درصد افت تقاضا یک فرض برای مقایسه است.</p>
           <p>{restock.basket.exact ? 'همه ترکیب‌های قابل خرید بررسی شدند.' : 'برای این تعداد گزینه، دو روش چیدن سبد مقایسه شد؛ ممکن است ترکیب بهتری وجود داشته باشد.'} برآورد سبد فرض می‌کند تقاضای هر کالا مستقل است.</p>
         </section>}
         <h3>مقایسه با سفارش تک‌کالا</h3>

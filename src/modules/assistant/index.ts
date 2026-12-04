@@ -13,7 +13,7 @@ import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
 import { plain } from '@/lib/plain-words.mjs';
 import { salesPeriod } from '@/lib/sales-period.mjs';
-import { requestedGoalMonths, salesItem } from '@/lib/assistant.mjs';
+import { portfolioLimits, requestedGoalMonths, salesItem } from '@/lib/assistant.mjs';
 import { listProducts } from '@/modules/products';
 import { getSalesSummary } from '@/modules/profitability';
 import { getKpiSummary, KPI_LABEL, KPI_DEF_FA, reasonFa, SECTION_META, type KpiSection } from '@/modules/kpi';
@@ -220,7 +220,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
-  const portfolioAsked = /ترکیب اقدام|ترکیب پیشنهاد|کدام اقدام|چه اقدام/.test(question) && /هدف|بودجه|وقت/.test(question);
+  const portfolioAsked = /ترکیب اقدام|ترکیب پیشنهاد|کدام اقدام|چه اقدام/.test(question) && /هدف|بودجه|وقت|زمان|دقیقه|ساعت|حاشیه سود|سقف هزینه/.test(question);
   const contactsAsked = /هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question);
   const progressAsked = /هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question);
   const months = requestedGoalMonths(question);
@@ -229,6 +229,11 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
   }
   const readGoal = (db: PoolClient) => months === null ? getActiveGoal(db,asOf) : getGoalPlan(db,asOf,[months]).then(([goal])=>goal);
+  const limits = portfolioAsked ? portfolioLimits(question) : {};
+  if (!limits) {
+    const reply = 'محدودیت‌ها را با عدد و واحد جداگانه بگو. مثلاً «کدام اقدام برای هدف شش ماهه با ۲۰ دقیقه وقت، بودجه ۳۰۰ هزار تومان و حداقل حاشیه سود ۱۵ درصد مناسب است؟»';
+    return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:[],actions:[]};
+  }
   if (portfolioAsked || contactsAsked) {
     const report = await run(async db => {
       const role = (await db.query("SELECT app.current_seller_role() AS role")).rows[0].role;
@@ -236,14 +241,19 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       const goal = await readGoal(db);
       const period = 'دوره هدف ' + HORIZON_FA[goal.horizon] + '، ' + goal.name + '. ';
       if (portfolioAsked) {
-        const {gap,inputs} = await goalDecisionContext(db,goal);
-        const selection = choosePortfolio(inputs.offers,{gap,capacity:Math.floor((inputs.minutes ?? 24)/2),
-          budget:inputs.budget,minMargin:0});
+        const {gap,inputs} = await goalDecisionContext(db,goal,limits.cash,limits.margin);
+        const minutes = limits.minutes ?? inputs.minutes ?? 24, review = limits.review ?? 2;
+        const selection = choosePortfolio(inputs.offers,{gap,capacity:Math.floor(minutes/review),
+          budget:inputs.budget,minMargin:limits.margin ?? 0});
         const titles = inputs.offers.filter(o=>selection.ids.includes(o.id)).map(o=>o.title);
-        const result = titles.length ? 'با بودجه ثبت‌شده و فرض دو دقیقه بررسی برای هر پیشنهاد، این موارد اولویت دارند: ' +
+        const fa = (n: number) => n.toLocaleString('fa-IR');
+        const assumptions = `وقت بررسی ${fa(minutes)} دقیقه، هر پیشنهاد ${fa(review)} دقیقه` +
+          (Number.isFinite(inputs.budget) ? '، سقف هزینه '+fa(inputs.budget)+' تومان' : '') +
+          (limits.margin !== undefined ? '، حداقل حاشیه سود '+fa(limits.margin)+' درصد' : '') + '. ';
+        const result = titles.length ? 'اولویت بررسی: ' +
           titles.join('، ') + '. درآمد برآوردی ' + toman(selection.revenue) + ' و سود برآوردی ' + toman(selection.profit) + '.'
           : 'با وقت، بودجه و پیشنهادهای فعلی ترکیب واجد شرایطی پیدا نشد.';
-        return {reply:period + result,horizon:goal.horizon};
+        return {reply:period + assumptions + result,horizon:goal.horizon};
       }
       const ledger = await getContactSales(db,goal.month_start,asOf);
       const effect = await getHoldoutEffect(db,asOf,30);
@@ -258,8 +268,10 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
     });
     const reply = report?.reply ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
     const tools = portfolioAsked ? ['goal_portfolio'] : ['contact_sales','holdout_effect'];
+    const params = new URLSearchParams({h:String(report?.horizon ?? '')});
+    for (const [key,value] of Object.entries(limits)) params.set(key,String(value));
     return { reply, speak: {text:speakable(reply),lang:'fa-IR'}, mode:'rules', tools:report ? tools : [],
-      actions:report ? [{label:portfolioAsked ? 'تغییر محدودیت‌ها و بررسی پیشنهادها' : 'مشاهده نتیجه و محدودیت‌های سنجش',href:'/goal/decisions?h='+report.horizon}] : [] };
+      actions:report ? [{label:portfolioAsked ? 'تغییر محدودیت‌ها و بررسی پیشنهادها' : 'مشاهده نتیجه و محدودیت‌های سنجش',href:'/goal/decisions?'+params}] : [] };
   }
   if (progressAsked) {
     const s = await run(readGoal);

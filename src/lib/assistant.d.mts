@@ -22,3 +22,5 @@ export function questionParts(message: string): string[];
 export function salesItem(text: string): string | null;
 
 export function requestedGoalMonths(question: string): number | null;
+
+export function portfolioLimits(question: string): {minutes?:number; review?:number; cash?:number; margin?:number} | null;

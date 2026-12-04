@@ -1,7 +1,7 @@
 // «کیمیاگر»: the rule router and composer (the default mode, and the fallback when the model is off) — pure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { requestedGoalMonths, actionsFor, comparisonWindows, questionParts, productTerm, reportEnd, contextualQuestion, periodDays, guideTopic, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
+import { portfolioLimits, requestedGoalMonths, actionsFor, comparisonWindows, questionParts, productTerm, reportEnd, contextualQuestion, periodDays, guideTopic, cleanMessage, mergeActions, ruleAnswer, ruleIntent, speakable, SYSTEM_PROMPT, TOOL_NAMES, TOOLS } from '../src/lib/assistant.mjs';
 
 test('the counter questions go to the right tool', () => {
   assert.equal(ruleIntent('چی بفروشم؟'), 'what_to_sell');
@@ -199,4 +199,16 @@ test('goal periods retain full numbers and understand store terminology', () => 
     ['هدف سه ماهه', 3], ['هدف یک‌ساله', 12], ['هدف ۱۶ ماهه', 16], ['هدف دو ساله', 24], ['هدف ماهانه', 1]]) {
     assert.equal(requestedGoalMonths(text), months, text);
   }
+});
+
+test('portfolio constraints retain units, zero and per-offer time; ambiguous amounts need clarification', () => {
+  for (const [q,limits] of [
+    ['هدف ۶ ماهه',{}],
+    ['وقت بررسی هر پیشنهاد ۲ دقیقه و وقت امروز ١ ساعت، بودجه ۳۰۰٬۰۰۰ ریال و حداقل حاشیه سود ۱۵ درصد',{review:2,minutes:60,cash:30000,margin:15}],
+    ['صفر هزینه؟ بدون هزینه و ۰ دقیقه',{cash:0,minutes:0}],
+    ['۱٫۵ میلیون تومان بودجه',{cash:1500000}],
+  ]) assert.deepEqual(portfolioLimits(q),limits,q);
+  for (const q of ['۱۰ تا ۲۰ دقیقه','یک ساعت','۲۰ دقیقه یا ۴۰ دقیقه','بودجه ۱۲,۵۰۰۰ تومان',
+    'بودجه -۲۰۰ تومان','۲ دقیقه برای هر پیشنهاد و زمان هر پیشنهاد ۳ دقیقه','حداقل بودجه ۲۰ تومان',
+    'هدف ۵۰۰ میلیون تومان و بودجه ۴۰۰ تومان','حاشیه سود ۱۲۰ درصد','بودجه ۳۰']) assert.equal(portfolioLimits(q),null,q);
 });

@@ -106,6 +106,15 @@ export function questionParts(message) {
 export function contextualQuestion(message, history = []) {
   const text = norm(message);
   const prior = history.filter(turn => turn.role === 'user').map(turn => turn.text);
+  // A short horizon correction keeps the latest goal question, including
+  // across consecutive corrections. Stop at a change of topic.
+  const horizonFollowUp = /^(?:(?:حالا|پس|برای|هدف|دوره) )*(?:[۰-۹٠-٩0-9]+|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده)\s*(?:ماه|سال)ه?(?: چی| چطور| چه طور)?[؟? ]*$/;
+  if (horizonFollowUp.test(text)) {
+    const earlier = [...prior].reverse().find(item => !horizonFollowUp.test(norm(item)));
+    if (earlier && /هدف|سهم بازاریابی|فروش پس از تماس|سهم کمپین|هم.?پوشانی/.test(norm(earlier))) {
+      return requestedGoalMonths(text) + ' ماهه — ' + earlier;
+    }
+  }
   if (prior.length && /بهترین مشتری/.test(prior[prior.length - 1]) && /^(?:بر اساس |از نظر )?(?:مبلغ|سود|تعداد|تکرار)/.test(text)) {
     return prior[prior.length - 1] + ' بر اساس ' + text;
   }

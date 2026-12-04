@@ -497,3 +497,22 @@ test('assistant distinguishes observed overlap from a measured effect in the own
     assert.deepEqual(portfolio.json.data.tools,allowed ? ['goal_portfolio'] : []);
   }
 });
+
+test('assistant uses the requested goal period for decisions, observed sales and follow-ups', async () => {
+  const first = 'کدام اقدام برای هدف درآمد سه ماهه مناسب است؟';
+  for (const [message,history,tool,horizon,label] of [
+    [first,[],'goal_portfolio',3,'۳ ماهه'],
+    ['برای شش ماهه چی؟',[{role:'user',text:first}],'goal_portfolio',6,'۶ ماهه'],
+    ['سهم بازاریابی از فروش دوره یک‌ساله چقدر است؟',[],'contact_sales',12,'یک ساله'],
+  ]) {
+    const r = await call('POST','/assistant/chat',{tok:OWNER,key:null,body:{message,history}});
+    assert.equal(r.status,200);
+    assert.ok(r.json.data.tools.includes(tool));
+    assert.ok(r.json.data.reply.includes(label));
+    assert.equal(r.json.data.actions[0].href,'/goal/decisions?h='+horizon);
+  }
+  const invalid = await call('POST','/assistant/chat',{tok:OWNER,key:null,body:{message:'کدام اقدام برای هدف دو ماهه مناسب است؟'}});
+  assert.equal(invalid.status,200);
+  assert.deepEqual(invalid.json.data.tools,[]);
+  assert.equal(invalid.json.data.actions[0].href,'/goal');
+});

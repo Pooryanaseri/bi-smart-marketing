@@ -7,7 +7,7 @@ import { getContactSales } from '@/modules/goals/contact-sales';
 import { getHoldoutEffect } from '@/modules/uplift';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
-import { HORIZONS, pct, revenueFollowUp } from '@/lib/goal.mjs';
+import { HORIZONS, HORIZON_FA, pct, revenueFollowUp } from '@/lib/goal.mjs';
 import type { PoolClient } from 'pg';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
@@ -220,49 +220,49 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
-  if (/ترکیب اقدام|ترکیب پیشنهاد|کدام اقدام|چه اقدام/.test(question) && /هدف|بودجه|وقت/.test(question)) {
-    const report = await run(async db => {
-      const role = (await db.query("SELECT app.current_seller_role() AS role")).rows[0].role;
-      if (!['owner','support'].includes(role)) return null;
-      const goal = await getActiveGoal(db,asOf);
-      const {gap,inputs} = await goalDecisionContext(db,goal);
-      const selection = choosePortfolio(inputs.offers,{gap,capacity:Math.floor((inputs.minutes ?? 24)/2),
-        budget:inputs.budget,minMargin:0});
-      const titles = inputs.offers.filter(o=>selection.ids.includes(o.id)).map(o=>o.title);
-      return titles.length ? 'با بودجه ثبت‌شده و فرض دو دقیقه بررسی برای هر پیشنهاد، این موارد اولویت دارند: ' +
-        titles.join('، ') + '. درآمد برآوردی ' + toman(selection.revenue) + ' و سود برآوردی ' + toman(selection.profit) + '.'
-        : 'با وقت، بودجه و پیشنهادهای فعلی ترکیب واجد شرایطی پیدا نشد.';
-    });
-    const reply = report ?? 'این پیشنهادها در دسترس مالک فروشگاه و پشتیبان مجاز است.';
-    return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:report ? ['goal_portfolio'] : [],
-      actions:report ? [{label:'تغییر محدودیت‌ها و بررسی پیشنهادها',href:'/goal/decisions'}] : []};
+  const portfolioAsked = /ترکیب اقدام|ترکیب پیشنهاد|کدام اقدام|چه اقدام/.test(question) && /هدف|بودجه|وقت/.test(question);
+  const contactsAsked = /هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question);
+  const progressAsked = /هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question);
+  const months = requestedGoalMonths(question);
+  if ((portfolioAsked || contactsAsked || progressAsked) && months !== null && !HORIZONS.includes(months)) {
+    const reply = 'هدف‌های فروشگاه برای دوره‌های ۳، ۶ و ۱۲ ماهه ثبت می‌شوند. دوره موردنظر را در صفحه هدف انتخاب کنید.';
+    return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
   }
-  if (/هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question)) {
+  const readGoal = (db: PoolClient) => months === null ? getActiveGoal(db,asOf) : getGoalPlan(db,asOf,[months]).then(([goal])=>goal);
+  if (portfolioAsked || contactsAsked) {
     const report = await run(async db => {
       const role = (await db.query("SELECT app.current_seller_role() AS role")).rows[0].role;
       if (!['owner','support'].includes(role)) return null;
-      const goal = await getActiveGoal(db,asOf);
+      const goal = await readGoal(db);
+      const period = 'دوره هدف ' + HORIZON_FA[goal.horizon] + '، ' + goal.name + '. ';
+      if (portfolioAsked) {
+        const {gap,inputs} = await goalDecisionContext(db,goal);
+        const selection = choosePortfolio(inputs.offers,{gap,capacity:Math.floor((inputs.minutes ?? 24)/2),
+          budget:inputs.budget,minMargin:0});
+        const titles = inputs.offers.filter(o=>selection.ids.includes(o.id)).map(o=>o.title);
+        const result = titles.length ? 'با بودجه ثبت‌شده و فرض دو دقیقه بررسی برای هر پیشنهاد، این موارد اولویت دارند: ' +
+          titles.join('، ') + '. درآمد برآوردی ' + toman(selection.revenue) + ' و سود برآوردی ' + toman(selection.profit) + '.'
+          : 'با وقت، بودجه و پیشنهادهای فعلی ترکیب واجد شرایطی پیدا نشد.';
+        return {reply:period + result,horizon:goal.horizon};
+      }
       const ledger = await getContactSales(db,goal.month_start,asOf);
       const effect = await getHoldoutEffect(db,asOf,30);
       const touched = ledger.filter(row => row.kind !== 'none');
       const observed = touched.reduce((sum,row) => sum + row.revenue,0);
       const shared = ledger.find(row => row.kind === 'overlap');
-      return `از ${goal.month_start} تا ${asOf}، ${toman(observed)} فروش پس از یک یا چند تماس ثبت شده است. از این مبلغ ${toman(shared?.revenue ?? 0)} چند تماس پیش از خرید داشته است. سهم درآمد هر اقدام به‌تنهایی مشخص نیست. ` +
+      const result = `از ${goal.month_start} تا ${asOf}، ${toman(observed)} فروش پس از یک یا چند تماس ثبت شده است. از این مبلغ ${toman(shared?.revenue ?? 0)} چند تماس پیش از خرید داشته است. سهم درآمد هر اقدام به‌تنهایی مشخص نیست. ` +
         (effect.status === 'measured' && effect.total_incremental_net != null
           ? `برآورد جداگانه سود اضافه با گروه مقایسه در ۳۰ روز: ${toman(effect.total_incremental_net)}.`
           : 'در ارزیابی ۳۰ روزه هنوز نتیجه قابل گزارش از گروه مقایسه نداریم.');
+      return {reply:period + result,horizon:goal.horizon};
     });
-    const reply = report ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
-    return { reply, speak: {text:speakable(reply),lang:'fa-IR'}, mode:'rules', tools:report ? ['contact_sales','holdout_effect'] : [],
-      actions:report ? [{label:'مشاهده نتیجه و محدودیت‌های سنجش',href:'/goal/decisions'}] : [] };
+    const reply = report?.reply ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    const tools = portfolioAsked ? ['goal_portfolio'] : ['contact_sales','holdout_effect'];
+    return { reply, speak: {text:speakable(reply),lang:'fa-IR'}, mode:'rules', tools:report ? tools : [],
+      actions:report ? [{label:portfolioAsked ? 'تغییر محدودیت‌ها و بررسی پیشنهادها' : 'مشاهده نتیجه و محدودیت‌های سنجش',href:'/goal/decisions?h='+report.horizon}] : [] };
   }
-  if (/هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question)) {
-    const months = requestedGoalMonths(question);
-    if (months !== null && !HORIZONS.includes(months)) {
-      const reply = 'هدف‌های فروشگاه برای دوره‌های ۳، ۶ و ۱۲ ماهه ثبت می‌شوند. دوره موردنظر را در صفحه هدف انتخاب کنید.';
-      return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [{ label: 'انتخاب دوره هدف', href: '/goal' }] };
-    }
-    const s = await run(async db => months === null ? getActiveGoal(db, asOf) : (await getGoalPlan(db, asOf, [months]))[0]);
+  if (progressAsked) {
+    const s = await run(readGoal);
     const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
     const scenarioAsked = /پیش.?بینی|پایان دوره|سرعت فروش|اگر.*فروش|با این روند/.test(question);
     const scenarios = scenarioAsked && revenueScenarios(s.revenue, s.days_elapsed, s.days_total);

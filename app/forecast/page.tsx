@@ -66,13 +66,15 @@ function BacktestTable({ rows, label }: { rows: BacktestRow[]; label: (b: Backte
 const METRIC_FA: Record<string, string> = { revenue: 'درآمد', net_profit: 'سود خالص', units: 'تعداد' };
 
 /** Sales forecast (PDF §21), restock signal and seasonal analysis (PDF §6). */
-export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ cash?: string }> }) {
+export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ cash?: string | string[] }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const rawCash = (await searchParams).cash?.trim() ?? '';
+  const param = (await searchParams).cash;
+  const rawCash = typeof param === 'string' ? param.trim() : '';
   const cashN = rawCash ? parseAmount(rawCash) : NaN;
-  const cash = Number.isFinite(cashN) && cashN > 0 ? cashN : null;
+  const invalidCash = Array.isArray(param) || (!!rawCash && !Number.isFinite(cashN));
+  const cash = invalidCash ? 0 : rawCash ? cashN : null;
   const d = await withTenant(claims, async (db) => ({
     run: await getLatestForecast(db, asOf), actual: await getWeekly(db, asOf, 'seller', 'revenue', 26), names: await getNames(db),
     restock: await getRestockSignals(db, asOf), reorder: await getReorderPoints(db), seasons: await getSeasonalProfile(db, asOf), events: await getEventEffect(db, asOf),
@@ -143,13 +145,15 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         </Details>
       )}
 
-      <Details id="buy-h" title="برنامه خرید این هفته" extra={<><span className="muted">{d.buy.length ? `${faInt(buyIn.length)} قلم · ${faTomanCompact(buyIn.reduce((t, l) => t + l.cash_needed, 0))}${cash ? ` از ${faTomanCompact(cash)}` : ''} · صرفه‌جویی خرید جلوتر ${faTomanCompact(buyIn.reduce((t, l) => t + l.expected_saving, 0))}` : 'خریدی لازم نیست'}</span></>}>
+      <Details id="buy-h" title="برنامه خرید این هفته" extra={<><span className="muted">{d.buy.length ? `${faInt(buyIn.length)} قلم · ${faTomanCompact(buyIn.reduce((t, l) => t + l.cash_needed, 0))}${cash !== null ? ` از ${faTomanCompact(cash)}` : ''} · صرفه‌جویی خرید جلوتر ${faTomanCompact(buyIn.reduce((t, l) => t + l.expected_saving, 0))}` : 'خریدی لازم نیست'}</span></>}>
+        {seesOwnerViews(claims) && <Link href={cash ? `/goal/decisions?purchase=${cash}#purchase-goal` : "/goal/decisions#purchase-goal"}>مقایسه اولویت خرید با هدف درآمد</Link>}
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
           <form method="get" className="inline-form">
             <label htmlFor="cash">نقدینگی این هفته برای خرید (تومان؛ خالی = بدون سقف)</label>
             <input id="cash" name="cash" inputMode="numeric" defaultValue={rawCash} style={{ inlineSize: 160 }} />
             <button type="submit" className="btn">حساب کن</button>
           </form>
+          {invalidCash && <p role="status">مبلغ خرید را با عدد و به تومان وارد کنید. تا اصلاح مبلغ، بودجه صفر منظور شده است.</p>}
           {d.buy.length > 0 && (
             <div className="table-wrap"><table className="table-stack">
               <thead><tr><th scope="col">کالا</th><th scope="col">موجودی</th><th scope="col">فروش هفتگی</th><th scope="col">لازم</th><th scope="col">خرید جلوتر</th><th scope="col">پول لازم</th><th scope="col">صرفه‌جویی</th><th scope="col">در سقف</th></tr></thead>

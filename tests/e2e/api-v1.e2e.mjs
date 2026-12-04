@@ -544,3 +544,8 @@ test('a follow-up changes the selected resource while keeping other limits in th
   assert.deepEqual(Object.fromEntries(new URL(href,BASE).searchParams),{h:'6',cash:'1000000',minutes:'0',margin:'15'});
   await assertPage(href,OWNER,'هیچ ترکیب واجد شرایطی');
 });
+
+test('owner can evaluate purchase cash on the goal decision page separately from marketing cash', async () => {
+  await assertPage('/goal/decisions?h=3&purchase=۱۰۰۰۰۰۰&cash=0',OWNER,'هر گزینه یک سفارش جداگانه است');
+  await assertPage('/goal/decisions?h=3&purchase=0',OWNER,'برای مقایسه سفارش بعدی');
+});

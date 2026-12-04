@@ -6,6 +6,8 @@ import { withTenant } from '@/lib/db';
 import { faInt, faDate } from '@/lib/format';
 import { toman } from '@/lib/explain.mjs';
 import { toLatinDigits } from '@/lib/digits.mjs';
+import { getBuyPlan } from '@/modules/forecast';
+import { restockAlternatives } from '@/lib/goal-restock.mjs';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { getContactSales } from '@/modules/goals/contact-sales';
@@ -27,16 +29,27 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const claims = await getSessionClaims();
   if (!claims || !seesOwnerViews(claims)) redirect('/');
   const asOf = analyticsAsOf(), query = await searchParams;
+  const purchase = limit(query.purchase,0,1e13);
   const cash = limit(query.cash,Infinity,1e13);
   const margin = limit(query.margin,0,100);
-  const {goal, path, inputs, ledger, effect, details, gap, scenario} = await withTenant(claims, async db => {
+  const {goal, path, inputs, ledger, effect, details, gap, scenario, restock} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
     const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,cash,margin);
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
-    return {goal,path,inputs,ledger,effect,details,gap,scenario};
+    let restock: ReturnType<typeof restockAlternatives> = [];
+    if (purchase > 0) {
+      const lines = await getBuyPlan(db,asOf,purchase);
+      const prices = await db.query<{id:string;price:number}>(
+        'SELECT id,sale_price::float8 AS price FROM public.products WHERE id=ANY($1::uuid[])',
+        [lines.filter(line=>line.need_qty>0).map(line=>line.product_id)]);
+      const byId = new Map(prices.rows.map(p=>[p.id,p.price]));
+      restock = restockAlternatives(lines.map(line=>({...line,sale_price:byId.get(line.product_id) ?? null})),
+        purchase,gap,goal.days_total-goal.days_elapsed);
+    }
+    return {goal,path,inputs,ledger,effect,details,gap,scenario,restock};
   });
   const minutes = limit(query.minutes, inputs.minutes ?? 24, 1440);
   const review = Math.max(1,limit(query.review,2,1440));
@@ -48,6 +61,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
       <p>{path?.remaining ? `برای هدف فروش دوره ${toman(path.remaining)} مانده است. ${scenario ? 'در سناریوی تداوم سرعت هفته قبل کسری پایان دوره '+toman(gap)+' است؛ انتخاب به پوشش این کسری اولویت می‌دهد.' : 'برای مقایسه سرعت داده کافی نیست؛ مانده هدف دوره مبنای انتخاب است.'} پس از پوشش فاصله، اولویت با سود برآوردی است.` : 'برای انتخاب بین پیشنهادها، سود برآوردی ملاک است؛ کسری درآمد فعالی برای دوره ثبت نشده است.'}</p>
       <form className="inline-form" method="get">
         <input type="hidden" name="h" value={goal.horizon}/>
+        {purchase>0 && <input type="hidden" name="purchase" value={purchase}/>}
         <label>وقت امروز (دقیقه)<input name="minutes" inputMode="numeric" defaultValue={minutes}/></label>
         <label>وقت بررسی هر پیشنهاد (دقیقه)<input name="review" inputMode="numeric" defaultValue={review}/></label>
         <label>سقف هزینه این سناریو (تومان)<input name="cash" inputMode="numeric" defaultValue={Number.isFinite(budget)?budget:''} placeholder="اختیاری"/></label>
@@ -59,6 +73,24 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
         <p>جمع برآوردها برای {faInt(selected.ids.length)} اقدام: درآمد {toman(selected.revenue)}، سود {toman(selected.profit)} و هزینه {toman(selected.cost)}.</p>
         <div className="table-wrap"><table className="sugg-table table-stack"><thead><tr><th>پیشنهاد</th><th>مشتری یا کالا</th><th>کانال و مشوق</th><th>سود برآوردی</th><th>تصمیم مالک</th><th>شواهد</th></tr></thead>
           <tbody>{details.filter(s=>selected.ids.includes(s.id)).map(s=><SuggestionRow key={s.id} s={s} canDecide={claims.seller_role==='owner'}/>)}</tbody></table></div></> : <p>هیچ ترکیب واجد شرایطی با این محدودیت‌ها پیدا نشد.</p>}
+    </section>
+    <section id="purchase-goal" className="card card-body"><h2>کدام کالا را زودتر سفارش بدهم؟</h2>
+      <form method="get" action="#purchase-goal" className="inline-form">
+        <input type="hidden" name="h" value={goal.horizon}/>
+        {(['cash','margin','minutes','review'] as const).map(key=>typeof query[key]==='string' &&
+          <input key={key} type="hidden" name={key} value={String(query[key])}/>)}
+        <label>بودجه خرید کالا (تومان)<input name="purchase" inputMode="numeric" defaultValue={purchase||''}/></label>
+        <button className="btn" type="submit">مقایسه گزینه‌های خرید</button>
+      </form>
+      {purchase>0 ? <>
+        <p>با بودجه خرید {toman(purchase)}، هر گزینه یک سفارش جداگانه است. ابتدا مبلغی که فروش احتمالی کالا از فاصله درآمد {toman(gap)} پوشش می‌دهد و سپس سود ناخالص کالا ملاک است.</p>
+        {restock.length ? <ol>{restock.map(r=><li key={r.id}><strong>{r.name} · {faInt(r.units)} واحد</strong>
+          <div>پول لازم {toman(r.cost)} · فروش احتمالی {toman(r.revenue)} · پوشش فاصله {toman(r.coverage)} · سود ناخالص {toman(r.gross)}</div>
+          <div>بر اساس {r.source==='forecast'?'پیش‌بینی تقاضا':'سرعت فروش گذشته'}، با فرض تحویل پس از {faInt(r.lead)} روز و {faInt(r.days)} روز فرصت فروش بعد از تحویل.</div>
+        </li>)}</ol> : <p>با این بودجه و فرصت فروش تا پایان دوره، کالای نیازمند خرید با بهای معلوم و سود مثبت پیدا نشد.</p>}
+        <p>این برآورد با قیمت فروش فعلی و پس از کسر موجودی قابل فروش است. تخفیف، هزینه نگهداری و هزینه‌های عملیاتی می‌توانند سود واقعی را کاهش دهند. سفارش فقط پس از تصمیم شما ثبت می‌شود.</p>
+      </> : <p>برای مقایسه سفارش بعدی، مبلغی بیشتر از صفر وارد کنید.</p>}
+      <Link href="/forecast#buy-h">برنامه خرید این هفته و خرید جلوتر از نیاز</Link>
     </section>
     <section className="card card-body"><h2>فروش ثبت‌شده و اثر بازاریابی</h2>
       <p>از {faDate(goal.month_start)} تا {faDate(asOf)} هر فاکتور معتبر یک بار شمرده شده است. تماس شخصی در ۱۴ روز پیش از خرید و پیام ارسال‌شده در پنجره همان کمپین بررسی می‌شوند. خرید پس از تماس می‌تواند به دلایل دیگری هم رخ دهد.</p>

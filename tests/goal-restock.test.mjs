@@ -57,3 +57,19 @@ test('large assortments report approximate results and respect the shared cash a
   assert.equal(Math.round((basket.cost+basket.remaining)*100),10000);
   assert.equal(restockPlan(lines,0,300,30).basket,null);
 });
+
+test('weaker demand keeps the order fixed and counts current stock before newly ordered units', () => {
+  const product = {...options[0], unit_cost:1.55, sale_price:4.15, need_qty:20,
+    on_hand:12, weekly_demand:14, evidence:{lead_days:7,cover_days:7}};
+  // Base: 14 units sell after delivery. Stress: 1.5 existing units remain at delivery,
+  // and 10.5 units of demand in the next week leave room for 9 new units.
+  const {basket} = restockPlan([product],30,22,14);
+  assert.equal(basket.items[0].units,14);
+  assert.deepEqual(basket.downside,{demandDropPercent:25,revenue:37.35,gross:23.4,coverage:22,unsoldCost:7.75});
+  const allSold = restockPlan([product],3.1,100,14).basket;
+  assert.equal(allSold.downside.unsoldCost,0);
+  assert.equal(allSold.downside.revenue,allSold.revenue);
+  const noneSold = restockPlan([{...product,on_hand:22}],30,100,14).basket;
+  assert.equal(noneSold.downside.gross,0);
+  assert.equal(noneSold.downside.unsoldCost,noneSold.cost);
+});

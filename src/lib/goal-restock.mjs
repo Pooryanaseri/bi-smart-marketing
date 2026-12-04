@@ -1,5 +1,10 @@
 // Independent alternatives for the next order. Assume constant unit demand,
 // one delivery after the stated lead time and sales at the current list price.
+function sellableUnits(weekly, lead, days, onHand) {
+  const stockAtDelivery = Math.max(0, onHand - weekly * lead / 7);
+  return Math.max(0, Math.floor(weekly * days / 7 - stockAtDelivery));
+}
+
 function restockCandidates(lines, cash, gap, daysLeft) {
   if (!Number.isFinite(cash) || cash <= 0 || !Number.isFinite(gap) || gap < 0 ||
       !Number.isInteger(daysLeft) || daysLeft <= 0) return [];
@@ -11,8 +16,7 @@ function restockCandidates(lines, cash, gap, daysLeft) {
         cost <= 0 || price <= cost || weekly <= 0 || lead < 0 || cover <= 0 || line.need_qty < 1) continue;
     const days = Math.min(daysLeft - lead, cover);
     if (days <= 0) continue;
-    const stockAtDelivery = Math.max(0, line.on_hand - weekly * lead / 7);
-    const uncovered = Math.max(0, weekly * days / 7 - stockAtDelivery);
+    const uncovered = sellableUnits(weekly, lead, days, line.on_hand);
     const units = Math.floor(Math.min(uncovered, line.need_qty, Math.round(cash*100) / Math.round(cost*100)));
     if (units < 1) continue;
     const revenue = units * price;
@@ -76,7 +80,22 @@ export function restockPlan(lines, cash, gap, daysLeft) {
       consider(cost,revenue);
     }
   }
-  const basket = {items:best.items,exact,cost:best.cost/100,revenue:best.revenue/100,
+  // Stress the chosen order, keeping its quantities, prices and delivery dates fixed.
+  const selected = new Map(best.items.map(item => [item.id, item.units]));
+  const demandDropPercent = 25;
+  let soldCost = 0, sales = 0;
+  for (const line of lines) {
+    const ordered = selected.get(line.product_id);
+    if (!ordered) continue;
+    const {lead_days:lead, cover_days:cover} = line.evidence;
+    const weekly = line.weekly_demand * (1 - demandDropPercent / 100);
+    const sold = Math.min(ordered, sellableUnits(weekly, lead, Math.min(daysLeft - lead, cover), line.on_hand));
+    soldCost += sold * Math.round(line.unit_cost * 100);
+    sales += sold * Math.round(line.sale_price * 100);
+  }
+  const downside = {demandDropPercent, revenue:sales/100, gross:(sales-soldCost)/100,
+    coverage:Math.min(target,sales)/100, unsoldCost:(best.cost-soldCost)/100};
+  const basket = {downside,items:best.items,exact,cost:best.cost/100,revenue:best.revenue/100,
     gross:best.gross/100,coverage:best.coverage/100,remaining:(budget-best.cost)/100};
   return {alternatives,basket};
 }

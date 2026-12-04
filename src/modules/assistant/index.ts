@@ -247,6 +247,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
         basket.items.slice(0,5).map(x=>x.name+' · '+x.units.toLocaleString('fa-IR')+' واحد').join('، '),
         basket.items.length>5 ? 'فهرست کامل در صفحه تصمیم آمده است.' : '',
         'هزینه کل '+toman(basket.cost)+'، فروش احتمالی '+toman(basket.revenue)+'، پوشش فاصله درآمد '+toman(basket.coverage)+' و سود ناخالص احتمالی '+toman(basket.gross)+'.',
+        'با فرض افت '+basket.downside.demandDropPercent.toLocaleString('fa-IR')+'٪ تقاضا، همین سبد '+toman(basket.downside.coverage)+' از فاصله درآمد را پوشش می‌دهد و '+toman(basket.downside.unsoldCost)+' از پول سفارش در کالای فروش‌نرفته می‌ماند.',
         basket.exact ? '' : 'این ترکیب تقریبی است.',
       ].filter(Boolean).join(' ') : cash===0 ? 'بودجه خرید صفر است.' : 'با این بودجه و فرصت فروش، سبد واجد شرایطی پیدا نشد.';
       return {reply:'هدف '+HORIZON_FA[goal.horizon]+' · بودجه خرید '+toman(cash)+'. '+summary,

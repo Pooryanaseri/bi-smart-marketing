@@ -224,7 +224,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
   const purchase = restockRequest(question);
   const portfolio = portfolioRequest(message,history);
   const portfolioAsked = portfolio !== undefined;
-  const contactsAsked = /هم.?پوشانی|فروش پس از تماس|سهم بازاریابی|سهم کمپین/.test(question);
+  const contactsAsked = /هم.?پوشانی|فروش پس از تماس|مرجوعی پس از تماس|سهم بازاریابی|سهم کمپین/.test(question);
   const progressAsked = /هدف/.test(question) && /فروش|درآمد|سود|چقدر مانده|چقدر مونده|پیشرفت/.test(question);
   const months = portfolio ? portfolio.months : requestedGoalMonths(question);
   if ((purchase || portfolioAsked || contactsAsked || progressAsked) && months !== null && !HORIZONS.includes(months)) {
@@ -288,7 +288,12 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       const touched = ledger.filter(row => row.kind !== 'none');
       const observed = touched.reduce((sum,row) => sum + row.revenue,0);
       const shared = ledger.find(row => row.kind === 'overlap');
+      const returns = touched.reduce((sum,row) => sum + row.returned,0);
+      const returnedValue = touched.reduce((sum,row) => sum + row.returned_value,0);
+      const handling = touched.every(row=>row.return_handling!==null)
+        ? toman(touched.reduce((sum,row)=>sum+(row.return_handling ?? 0),0)) : 'نامشخص (تعرفه ثبت نشده)';
       const result = `از ${goal.month_start} تا ${asOf}، ${toman(observed)} فروش پس از یک یا چند تماس ثبت شده است. از این مبلغ ${toman(shared?.revenue ?? 0)} چند تماس پیش از خرید داشته است. سهم درآمد هر اقدام به‌تنهایی مشخص نیست. ` +
+        `از خریدهای همین دوره پس از تماس، ${returns.toLocaleString('fa-IR')} فاکتور اکنون مرجوع شده است. ارزش کالای مرجوعی ${toman(returnedValue)} و هزینه برآوردی حمل برگشت و رسیدگی ${handling} است. ` +
         (effect.status === 'measured' && effect.total_incremental_net != null
           ? `برآورد جداگانه سود اضافه با گروه مقایسه در ۳۰ روز: ${toman(effect.total_incremental_net)}.`
           : 'در ارزیابی ۳۰ روزه هنوز نتیجه قابل گزارش از گروه مقایسه نداریم.');

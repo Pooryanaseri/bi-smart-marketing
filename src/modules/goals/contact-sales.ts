@@ -3,14 +3,15 @@ import type { PoolClient } from 'pg';
 // Each invoice enters exactly one bucket. Touches observed after purchase,
 // failed sends and unanswered calls cannot claim a purchase.
 export async function getContactSales(db: PoolClient, start: string, asOf: string) {
-  return (await db.query<{kind:string; invoices:number; revenue:number}>(`
+  return (await db.query<{kind:string; invoices:number; revenue:number; returned:number; returned_value:number; return_handling:number|null}>(`
     WITH invoices AS (
-      SELECT id,seller_id,customer_id,purchased_at,subtotal-discount_amount AS revenue
-      FROM public.v_valid_invoices WHERE status='completed' AND purchased_at>=app.day_start($1::date)
+      SELECT id,seller_id,customer_id,purchased_at,status,subtotal-discount_amount AS revenue
+      FROM public.v_valid_invoices WHERE status IN ('completed','returned') AND purchased_at>=app.day_start($1::date)
         AND purchased_at<app.day_start($2::date+1)
     ), classified AS (
-      SELECT i.revenue, CASE WHEN counts.n=0 THEN 'none' WHEN counts.n>1 THEN 'overlap' ELSE counts.kind END AS kind
-      FROM invoices i CROSS JOIN LATERAL (
+      SELECT i.status,i.revenue,s.return_cost_per_order, CASE WHEN counts.n=0 THEN 'none' WHEN counts.n>1 THEN 'overlap' ELSE counts.kind END AS kind
+      FROM invoices i LEFT JOIN public.analytics_settings s ON s.seller_id=i.seller_id
+      CROSS JOIN LATERAL (
         SELECT count(*) AS n,min(t.kind) AS kind FROM (
           SELECT DISTINCT l.campaign_id::text AS touch,'campaign' AS kind FROM public.campaign_logs l
           JOIN public.campaigns c ON c.seller_id=l.seller_id AND c.id=l.campaign_id
@@ -22,6 +23,12 @@ export async function getContactSales(db: PoolClient, start: string, asOf: strin
             AND l.outcome NOT IN ('no_answer','wrong_number') AND l.called_at<=i.purchased_at AND i.purchased_at<l.called_at+interval '14 days'
         ) t
       ) counts
-    ) SELECT kind,count(*)::int AS invoices,sum(revenue)::float8 AS revenue FROM classified GROUP BY kind ORDER BY kind`,
+    ) SELECT kind,count(*) FILTER (WHERE status='completed')::int AS invoices,
+      coalesce(sum(revenue) FILTER (WHERE status='completed'),0)::float8 AS revenue,
+      count(*) FILTER (WHERE status='returned')::int AS returned,
+      coalesce(sum(revenue) FILTER (WHERE status='returned'),0)::float8 AS returned_value,
+      CASE WHEN count(*) FILTER (WHERE status='returned')=0 THEN 0
+           ELSE sum(return_cost_per_order) FILTER (WHERE status='returned') END::float8 AS return_handling
+      FROM classified GROUP BY kind ORDER BY kind`,
     [start,asOf])).rows;
 }

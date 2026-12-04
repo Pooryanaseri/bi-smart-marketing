@@ -195,7 +195,16 @@ async function decideSuggestionAction_(formData: FormData) {
   const note = String(formData.get('note') ?? '').trim() || null;
   if (!UUID_RE.test(id) || (decision !== 'approve' && decision !== 'reject')) throw new Error('درخواست نامعتبر');
   if (decision === 'reject' && !note) throw new Error('برای رد پیشنهاد دلیل لازم است.');
-  await withTenant(claims, (db) => decideSuggestion(db, id, decision === 'approve', note));
+  const result = await withTenant(claims, (db) => decideSuggestion(db, id, decision === 'approve', note));
+  if (!result.decided) {
+    const reasons: Record<string,string> = {
+      contact_unavailable: 'تأیید انجام نشد. تماس بازاریابی با این مشتری از این مسیر مجاز نیست.',
+      product_unavailable: 'تأیید انجام نشد. کالا غیرفعال است یا موجودی کافی ندارد.',
+      expired: 'مهلت تصمیم برای این پیشنهاد تمام شده است.',
+      not_pending: 'این پیشنهاد دیگر در انتظار تصمیم نیست.',
+    };
+    throw new Error(reasons[result.reason ?? ''] ?? 'تصمیم ثبت نشد. وضعیت پیشنهاد را دوباره بررسی کنید.');
+  }
   revalidatePath('/');
   backToToday(formData);
 }

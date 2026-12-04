@@ -516,3 +516,18 @@ test('assistant uses the requested goal period for decisions, observed sales and
   assert.deepEqual(invalid.json.data.tools,[]);
   assert.equal(invalid.json.data.actions[0].href,'/goal');
 });
+
+test('assistant decision link reproduces the merchant resource limits and a zero-minute plan', async () => {
+  const message = 'کدام اقدام برای هدف شش ماهه با ۰ دقیقه وقت، بودجه ۳۰۰ هزار تومان و حداقل حاشیه سود ۱۵ درصد مناسب است؟';
+  const r = await call('POST','/assistant/chat',{tok:OWNER,key:null,body:{message}});
+  assert.equal(r.status,200);
+  assert.deepEqual(r.json.data.tools,['goal_portfolio']);
+  const href = r.json.data.actions[0].href;
+  assert.equal(new URL(href,BASE).pathname,'/goal/decisions');
+  assert.deepEqual(Object.fromEntries(new URL(href,BASE).searchParams),{h:'6',cash:'300000',minutes:'0',margin:'15'});
+  assert.match(r.json.data.reply,/ترکیب واجد شرایطی پیدا نشد/);
+  await assertPage(href,OWNER,'هیچ ترکیب واجد شرایطی');
+  const unclear = await call('POST','/assistant/chat',{tok:OWNER,key:null,body:{message:'کدام اقدام با ۱۰ تا ۲۰ دقیقه وقت مناسب است؟'}});
+  assert.deepEqual(unclear.json.data.tools,[]);
+  assert.deepEqual(unclear.json.data.actions,[]);
+});

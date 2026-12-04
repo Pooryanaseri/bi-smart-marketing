@@ -365,3 +365,40 @@ export function mergeActions(lists) {
 
 /** Text to read aloud (Web Speech API speechSynthesis on the client): the answer without list numbers. */
 export const speakable = (text) => String(text).replace(/^[۰-۹0-9]+\.\s*/gm, '').replace(/\n+/g, '. ');
+
+// Parse only quantities with explicit units. Unconsumed amounts could refer
+// to sales, spend, alternative scenarios or per-offer time: ask before ranking.
+export function portfolioLimits(question) {
+  let rest = toLatinDigits(norm(question)).replace(/٬/g, ',').replace(/٫/g, '.');
+  rest = rest.replace(/بدون (?:بودجه|هزینه)|بودجه صفر/g,'بودجه 0 تومان').replace(/وقت صفر/g,'0 دقیقه وقت');
+  if (/حداقل (?:بودجه|وقت|زمان)|حداکثر حاشیه سود|کمتر از|بیشتر از|منفی|کمتر نیست|بیشتر نیست|به جز|به استثنا/.test(rest)) return null;
+  const limits = {};
+  const number = '(?<![\\d.,+−-])([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?)';
+  const cash = number + '\\s*(هزار|میلیون|میلیارد)?\\s*(تومان|تومن|ریال)';
+  const time = number + '\\s*(دقیقه|ساعت)';
+  function read(key, pattern, multiplier, max) {
+    rest = rest.replace(new RegExp(pattern,'gu'), (_, digits, unit, currency) => {
+      const value = Number(digits.replace(/,/g,'')) * multiplier(unit,currency);
+      if (key in limits || !Number.isSafeInteger(value) || value < (key === 'review' ? 1 : 0) || value > max) {
+        limits.invalid = true;
+      } else {
+        limits[key] = value;
+      }
+      return ' ';
+    });
+  }
+  const timeMultiplier = unit => unit === 'ساعت' ? 60 : 1;
+  const moneyMultiplier = (unit,currency) => ({هزار:1e3,میلیون:1e6,میلیارد:1e9}[unit] ?? 1) / (currency === 'ریال' ? 10 : 1);
+  // Read the more specific time constraint first.
+  read('review',time + '\\s*(?:برای|به ازای) هر پیشنهاد',timeMultiplier,1440);
+  read('review','(?:وقت|زمان) (?:بررسی )?هر پیشنهاد\\s*[:：]?\\s*' + time,timeMultiplier,1440);
+  read('minutes',time,timeMultiplier,1440);
+  read('cash','(?:بودجه|سقف هزینه)\\s*[:：]?\\s*' + cash,moneyMultiplier,1e13);
+  read('cash',cash + '\\s*(?:بودجه|سقف هزینه)',moneyMultiplier,1e13);
+  read('margin','(?:حداقل )?حاشیه سود\\s*[:：]?\\s*' + number + '\\s*(?:درصد|٪|%)',()=>1,100);
+  if (limits.invalid || /تومان|تومن|ریال|دقیقه|ساعت|درصد|٪|%|هر پیشنهاد|منفی|کمتر از|بیشتر از|حداقل بودجه|حداقل وقت/.test(rest)) return null;
+  // Do not mistake one end of a range or a bare number for a single limit.
+  rest = rest.replace(/\d+\s*(?:ماه|سال)ه?/g,'');
+  if (/\d|حاشیه سود|بودجه (?:کم|زیاد|محدود)|وقت (?:کم|محدود)/.test(rest)) return null;
+  return limits;
+}

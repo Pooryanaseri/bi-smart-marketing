@@ -227,3 +227,13 @@ test('editing one resource keeps the horizon and other constraints until the top
   assert.deepEqual(portfolioRequest('۱۲ دقیقه', [...history,user('۱۰ تا ۲۰ دقیقه چی؟')]).limits,
     {cash:1e6,minutes:12,margin:15});
 });
+
+test('restock requests identify the purchase budget separately from other decision limits', async()=>{
+  const {restockRequest}=await import('../src/lib/assistant.mjs');
+  assert.deepEqual(restockRequest('برای هدف شش ماهه با ۲٫۵ میلیون تومان چه کالایی بخرم؟'),{cash:2500000});
+  assert.deepEqual(restockRequest('با بودجه خرید کالا ۰ تومان چی بخرم؟'),{cash:0});
+  assert.deepEqual(restockRequest('با این بودجه چه کالاهایی بخرم؟'),{cash:null});
+  assert.deepEqual(restockRequest('با ۱۰ تا ۲۰ میلیون تومان چی بخرم؟'),{cash:null});
+  assert.equal(restockRequest('چی سفارش بدم؟'),undefined);
+  assert.equal(restockRequest('کدام اقدام با بودجه ۳۰۰ تومان مناسب است؟'),undefined);
+});

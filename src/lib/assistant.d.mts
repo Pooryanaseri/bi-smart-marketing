@@ -26,3 +26,5 @@ export function requestedGoalMonths(question: string): number | null;
 export function portfolioLimits(question: string): {minutes?:number; review?:number; cash?:number; margin?:number} | null;
 
 export function portfolioRequest(message: string, history?: {role:string; text:string}[]): {months:number|null; limits:ReturnType<typeof portfolioLimits>} | undefined;
+
+export function restockRequest(question:string): {cash:number|null} | undefined;

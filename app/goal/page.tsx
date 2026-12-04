@@ -102,6 +102,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       <div className="card card-body">
         {sp.goal === 'revenue' && <p role="status">هدف درآمد ثبت شد.</p>}
         <RevenueCard s={s} owner={owner} edit/>
+        {seesAll && <Link href={`/goal/decisions?h=${h}`}>مقایسه اقدامات با وقت و بودجه و بررسی نتیجه فروش</Link>}
       </div>
       <details className="card" style={{ marginBlockEnd: 16 }}>
         <summary className="card-body"><strong id="span-h">کدام دوره؟</strong> <span className="muted">پیشنهاد اپ: ⭐ {HORIZON_FA[facts.recommended]} (از روی سابقه فروشگاه)</span></summary>

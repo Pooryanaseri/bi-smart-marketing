@@ -40,6 +40,12 @@ export async function getOpenSuggestions(db: PoolClient, limit = 30): Promise<Su
   return rows.map(map);
 }
 
+export async function getPendingSuggestionDetails(db: PoolClient, ids: string[]): Promise<Suggestion[]> {
+  if (!ids.length) return [];
+  const { rows } = await db.query(`${SQL} WHERE ${pendingSuggestionFilter} AND s.id=ANY($1::uuid[]) ORDER BY s.id`, [ids]);
+  return rows.map(map);
+}
+
 export async function getCustomerSuggestions(db: PoolClient, customerId: string): Promise<Suggestion[]> {
   const { rows } = await db.query(`${SQL} WHERE s.customer_id = $1 ORDER BY s.generated_at DESC LIMIT 20`, [customerId]);
   return rows.map(map);

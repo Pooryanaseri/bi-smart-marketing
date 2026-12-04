@@ -101,7 +101,10 @@ async function buildStore(c, i, n, opts) {
     seller = (await c.query('INSERT INTO public.sellers (name) VALUES ($1) RETURNING id', [name])).rows[0].id;
     await c.query("INSERT INTO public.seller_members (seller_id, user_id, role, status, is_default) VALUES ($1, $2, 'owner', 'active', true)", [seller, owner]);
   }
-  const rows = storeRows(i, opts);
+  // Small, medium and busy shops share the exact same import route.
+  const multiplier = opts.mixed ? [1, 3, 10][i % 3] : 1;
+  const rows = storeRows(i, { ...opts, ordersPerMonth: opts.ordersPerMonth * multiplier,
+    customers: opts.customers * multiplier, products: opts.products * multiplier });
   const claims = JSON.stringify({ sub: owner, role: 'authenticated', seller_id: seller, seller_role: 'owner' });
   for (const [kind, list] of [['products', rows.products], ['customers', rows.customers], ['invoices', rows.invoices]]) {
     for (let k = 0; k < list.length; k += 5000) {
@@ -185,7 +188,7 @@ async function main() {
     process.exit(2);
   }
   const n = Number(arg('--stores', 0));
-  const opts = { months: Number(arg('--months', 12)), ordersPerMonth: Number(arg('--orders', 300)),
+  const opts = { mixed: process.argv.includes('--store-mix'), months: Number(arg('--months', 12)), ordersPerMonth: Number(arg('--orders', 300)),
     customers: Number(arg('--customers', 1500)), products: Number(arg('--products', 150)) };
   const stores = n > 0 ? await buildStores(url, n, opts, Number(arg('--parallel', 1))) : [];
   let jobs = [];

@@ -453,3 +453,47 @@ test('two signed-in stores can open their dashboards, goals and reports concurre
   console.log('PERF concurrent stores=2 clients=6 samples=' + samples.length,
     'p50_ms', samples[Math.ceil(samples.length * 0.5)-1], 'p95_ms', samples[Math.ceil(samples.length * 0.95)-1]);
 });
+
+test('owner can review goal resources and nonduplicated contact sales; staff cannot enter', async () => {
+  await assertPage('/goal/decisions?h=3&minutes=0&cash=0', OWNER, 'هیچ ترکیب واجد شرایطی');
+  const denied = await fetch(new URL('/goal/decisions',BASE),{headers:{cookie:'bi_session='+STAFF},redirect:'manual'});
+  assert.ok([303,307,308].includes(denied.status));
+});
+
+test('100 synthetic stores open their own report in ten concurrent sessions', {skip: process.env.KIMIA_SCALE_TEST!=='1'}, async () => {
+  const {client} = await import('../helpers.mjs');
+  const {execFileSync} = await import('node:child_process');
+  const {scratchOnly,percentiles} = await import('../../scripts/load-test.mjs');
+  assert.ok(scratchOnly(process.env.DATABASE_URL));
+  execFileSync(process.execPath,['scripts/load-test.mjs','--stores','100','--store-mix','--months','2','--orders','10','--customers','12','--products','8','--parallel','4'],
+    {env:{...process.env,LOAD_DATABASE_URL:process.env.DATABASE_URL}, timeout:180000});
+  const db=client();
+  await db.connect();
+  let owners;
+  try {
+    owners=(await db.query("SELECT s.id,s.name,m.user_id FROM public.sellers s JOIN public.seller_members m ON m.seller_id=s.id AND m.role='owner' WHERE s.name LIKE 'فروشگاه آزمون بار %' ORDER BY s.name")).rows;
+  } finally {await db.end();}
+  assert.equal(owners.length,100);
+  const times=[];
+  for(let offset=0;offset<owners.length;offset+=10) {
+    await Promise.all(owners.slice(offset,offset+10).map(async s=>{
+      const now=Math.floor(Date.now()/1000);
+      const token=signHs256({sub:s.user_id,seller_id:s.id,seller_role:'owner',role:'authenticated',aud:'authenticated',iss:'api-e2e',iat:now,exp:now+600},SECRET);
+      const start=performance.now();
+      await assertPage('/report',token,s.name+'</h1>');
+      times.push(Math.round(performance.now()-start));
+    }));
+  }
+  console.log('PERF scale store_reports',JSON.stringify(percentiles(times)));
+});
+
+test('assistant distinguishes observed overlap from a measured effect in the owner view', async () => {
+  for (const [tok,allowed] of [[OWNER,true],[STAFF,false]]) {
+    const r=await call('POST','/assistant/chat',{tok,key:null,body:{message:'سهم بازاریابی از فروش چقدر است؟'}});
+    assert.equal(r.status,200);
+    assert.deepEqual(r.json.data.tools,allowed ? ['contact_sales','holdout_effect'] : []);
+    const portfolio = await call('POST','/assistant/chat',{tok,key:null,body:{message:'کدام اقدام برای هدف درآمد مناسب است؟'}});
+    assert.equal(portfolio.status,200);
+    assert.deepEqual(portfolio.json.data.tools,allowed ? ['goal_portfolio'] : []);
+  }
+});

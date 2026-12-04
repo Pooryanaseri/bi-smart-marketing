@@ -14,7 +14,7 @@ export function RevenueProgress({ s, edit, owner }: { s: GoalStatus; edit?: bool
     {target !== null && <progress aria-label="پیشرفت هدف درآمد" max={100} value={Math.min(100, 100 * actual / target)} />}
     {path?.remaining === 0 && <p>به هدف درآمد رسیدید.</p>}
     {path && path.remaining > 0 && <p>{toman(path.remaining)} تا هدف باقی مانده است. از امروز تا پایان دوره روزانه {toman(path.dailyFromToday)} فروش لازم دارید.</p>}
-    {path && <p>سهم برنامه تا پایان امروز {toman(path.scheduled)} است. {path.shortfall > 0 ? `برای رسیدن به این سهم ${toman(path.shortfall)} فروش مانده است.` : 'این سهم محقق شده است.'}</p>}
+    {path && <p>سهم برنامه تا پایان امروز {toman(path.scheduled)} است ({s.revenue.weights ? 'با وزن روزهای هفته بر اساس سابقه همین فروشگاه' : 'با فرض تقسیم برابر هدف بین روزها'}). {path.shortfall > 0 ? `برای رسیدن به این سهم ${toman(path.shortfall)} فروش مانده است.` : 'این سهم محقق شده است.'}</p>}
     {scenarios && <details><summary>اگر سرعت فروش همین‌طور بماند، چقدر تا هدف می‌ماند؟</summary>
       <p>با فروش ثبت‌شده تا این لحظه و بدون فروش بیشتر امروز، اگر از فردا میانگین هفت روز کامل اخیر تکرار شود، فروش پایان دوره {toman(scenarios.recent.end)} و کسری هدف {toman(scenarios.recent.gap)} خواهد بود.</p>
       <p>با میانگین هفت روز پیش از آن، فروش پایان دوره {toman(scenarios.preceding.end)} و کسری هدف {toman(scenarios.preceding.gap)} می‌شود. این دو سناریو احتمال وقوع را نشان نمی‌دهند.</p>

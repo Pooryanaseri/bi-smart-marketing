@@ -1,0 +1,31 @@
+// The caller supplies at most 12 customer-specific offers. Restrict each
+// customer to one offer and allow one unit per product offer in this scenario.
+export function choosePortfolio(offers, { gap, capacity, budget, minMargin }) {
+  if (offers.length > 12) throw new RangeError('portfolio shortlist exceeds 12');
+  const empty = { ids: [], revenue: 0, profit: 0, cost: 0 };
+  let best = empty;
+  const customers = new Set(), units = new Map(), ids = [];
+  function visit(index, revenue, profit, cost) {
+    const score = Math.min(gap, revenue), prior = Math.min(gap, best.revenue);
+    if (score > prior || (score === prior && (profit > best.profit || (profit === best.profit && cost < best.cost)))) {
+      best = { ids: [...ids], revenue, profit, cost };
+    }
+    if (ids.length >= capacity) return;
+    for (let i = index; i < offers.length; i++) {
+      const o = offers[i];
+      if (!o.customer || customers.has(o.customer) || !(o.revenue > 0 && o.profit > 0 && o.cost >= 0)
+        || 100 * o.profit < minMargin * o.revenue || cost + o.cost > budget) continue;
+      const used = units.get(o.product) ?? 0;
+      if (o.product && used + 1 > o.stock) continue;
+      ids.push(o.id);
+      customers.add(o.customer);
+      if (o.product) units.set(o.product, used + 1);
+      visit(i + 1, revenue + o.revenue, profit + o.profit, cost + o.cost);
+      ids.pop();
+      customers.delete(o.customer);
+      if (o.product) units.set(o.product, used);
+    }
+  }
+  visit(0, 0, 0, 0);
+  return best;
+}

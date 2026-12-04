@@ -34,3 +34,14 @@ test('two weekly pace scenarios use merchandise sales and never count the analys
     assert.equal(revenueScenarios(input,elapsed,30),null);
   }
 });
+
+test('week shape only changes the target trajectory after improving on four later weeks', async()=>{
+  const {weekdaySchedule}=await import('../src/lib/revenue-path.mjs');
+  const days=Array.from({length:84},(_,i)=>i%7===0?70:0);
+  const weights=weekdaySchedule(days);
+  assert.deepEqual(weights,[1,0,0,0,0,0,0]);
+  assert.equal(revenuePath({actual:0,target:1000,weights},1,28).scheduled,250);
+  assert.equal(revenuePath({actual:0,target:1000,weights},28,28).scheduled,1000);
+  assert.equal(weekdaySchedule([...days.slice(0,56),...Array(28).fill(10)]),null);
+  assert.equal(weekdaySchedule(Array(84).fill(0)),null);
+});

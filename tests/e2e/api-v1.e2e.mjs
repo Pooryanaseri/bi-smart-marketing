@@ -465,7 +465,7 @@ test('100 synthetic stores open their own report in ten concurrent sessions', {s
   const {execFileSync} = await import('node:child_process');
   const {scratchOnly,percentiles} = await import('../../scripts/load-test.mjs');
   assert.ok(scratchOnly(process.env.DATABASE_URL));
-  execFileSync(process.execPath,['scripts/load-test.mjs','--stores','100','--months','2','--orders','10','--customers','12','--products','8','--parallel','4'],
+  execFileSync(process.execPath,['scripts/load-test.mjs','--stores','100','--store-mix','--months','2','--orders','10','--customers','12','--products','8','--parallel','4'],
     {env:{...process.env,LOAD_DATABASE_URL:process.env.DATABASE_URL}, timeout:180000});
   const db=client();
   await db.connect();

@@ -1,3 +1,4 @@
+import { weekdaySchedule } from '@/lib/revenue-path.mjs';
 import type { CallResults } from '@/modules/calls';
 import type { PoolClient } from 'pg';
 import { horizonFacts } from '@/lib/goal-realism.mjs';
@@ -41,7 +42,7 @@ export interface GoalProposal {
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }
 export interface GoalStatus {
-  revenue: { available: boolean; target: number | null; actual: number; recent_week: number | null; preceding_week: number | null; covered: number | null; collected: number | null };
+  revenue: { weights?: number[] | null; available: boolean; target: number | null; actual: number; recent_week: number | null; preceding_week: number | null; covered: number | null; collected: number | null };
   horizon: number; month_start: string; month_end: string; name: string; as_of: string;
   goal: { target: number; baseline: number; proposed: number | null; set_at: string; evidence: GoalProposal; growth_pct: number | null } | null;
   profit_so_far: number; profit_today: number; days_total: number; days_elapsed: number; days_left: number;
@@ -148,6 +149,16 @@ async function readGoalPlan(db: PoolClient, asOf: string, horizons: number[], av
            WHERE e.entry_date BETWEEN $1::date AND $2::date AND a.kind IN ('cash','bank','pos')
              AND coalesce(original.kind,e.kind) IN ('sale','receipt')) AS collected
       FROM sales`, available ? [p.start, asOf, p.horizon] : [p.start, asOf])).rows[0];
+    if (revenue.target != null) {
+      const {rows} = await db.query<{offset_day:number; amount:number}>(`
+        SELECT (purchased_at AT TIME ZONE app.business_tz())::date - ($1::date - 84) AS offset_day,
+          sum(subtotal-discount_amount)::float8 AS amount FROM public.v_valid_invoices
+        WHERE status='completed' AND purchased_at >= app.day_start($1::date - 84)
+          AND purchased_at < app.day_start($1::date) GROUP BY 1`, [p.start]);
+      const days = Array<number>(84).fill(0);
+      for (const row of rows) days[row.offset_day] = row.amount;
+      revenue.weights = weekdaySchedule(days);
+    }
     results.push({ ...status, name: p.name, revenue: { ...revenue, available } });
   }
   return results;

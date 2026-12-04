@@ -27,10 +27,12 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const claims = await getSessionClaims();
   if (!claims || !seesOwnerViews(claims)) redirect('/');
   const asOf = analyticsAsOf(), query = await searchParams;
+  const cash = limit(query.cash,Infinity,1e13);
+  const margin = limit(query.margin,0,100);
   const {goal, path, inputs, ledger, effect, details, gap, scenario} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
-    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal);
+    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,cash,margin);
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
@@ -38,8 +40,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   });
   const minutes = limit(query.minutes, inputs.minutes ?? 24, 1440);
   const review = Math.max(1,limit(query.review,2,1440));
-  const budget = Math.min(inputs.remaining ?? Infinity,limit(query.cash,Infinity,1e13));
-  const margin = limit(query.margin,0,100);
+  const budget = inputs.budget;
   const selected = choosePortfolio(inputs.offers,{gap,capacity:Math.floor(minutes/review),budget,minMargin:margin});
   return <main className="shell">
     <header className="topbar"><h1>انتخاب اقدام و سنجش نتیجه</h1><Link className="btn" href="/goal">هدف درآمد و سود</Link></header>

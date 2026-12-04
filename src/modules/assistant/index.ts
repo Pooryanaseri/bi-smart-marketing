@@ -227,7 +227,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       const goal = await getActiveGoal(db,asOf);
       const {gap,inputs} = await goalDecisionContext(db,goal);
       const selection = choosePortfolio(inputs.offers,{gap,capacity:Math.floor((inputs.minutes ?? 24)/2),
-        budget:inputs.remaining ?? Infinity,minMargin:0});
+        budget:inputs.budget,minMargin:0});
       const titles = inputs.offers.filter(o=>selection.ids.includes(o.id)).map(o=>o.title);
       return titles.length ? 'با بودجه ثبت‌شده و فرض دو دقیقه بررسی برای هر پیشنهاد، این موارد اولویت دارند: ' +
         titles.join('، ') + '. درآمد برآوردی ' + toman(selection.revenue) + ' و سود برآوردی ' + toman(selection.profit) + '.'

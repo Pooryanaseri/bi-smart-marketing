@@ -531,3 +531,16 @@ test('assistant decision link reproduces the merchant resource limits and a zero
   assert.deepEqual(unclear.json.data.tools,[]);
   assert.deepEqual(unclear.json.data.actions,[]);
 });
+
+test('a follow-up changes the selected resource while keeping other limits in the signed-in decision page', async () => {
+  const history = [
+    {role:'user',text:'کدام اقدام برای هدف شش ماهه با ۲۰ دقیقه وقت، بودجه ۳۰۰ هزار تومان و حداقل حاشیه سود ۱۵ درصد مناسب است؟'},
+    {role:'user',text:'حالا بودجه ۱ میلیون تومان چی؟'},
+  ];
+  const r = await call('POST','/assistant/chat',{tok:OWNER,key:null,body:{message:'فقط ۰ دقیقه وقت دارم',history}});
+  assert.equal(r.status,200);
+  assert.deepEqual(r.json.data.tools,['goal_portfolio']);
+  const href = r.json.data.actions[0].href;
+  assert.deepEqual(Object.fromEntries(new URL(href,BASE).searchParams),{h:'6',cash:'1000000',minutes:'0',margin:'15'});
+  await assertPage(href,OWNER,'هیچ ترکیب واجد شرایطی');
+});

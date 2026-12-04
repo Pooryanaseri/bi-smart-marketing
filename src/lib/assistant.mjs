@@ -103,12 +103,14 @@ export function questionParts(message) {
   return parts.length > 1 && parts.length <= 3 && parts.every(part => ruleIntent(part) !== 'clarify') ? parts : [message];
 }
 
+const horizonFollowUp = /^(?:(?:حالا|پس|برای|هدف|دوره) )*(?:[۰-۹٠-٩0-9]+|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده)\s*(?:ماه|سال)ه?(?: چی| چطور| چه طور)?[؟? ]*$/;
+
 export function contextualQuestion(message, history = []) {
   const text = norm(message);
   const prior = history.filter(turn => turn.role === 'user').map(turn => turn.text);
   // A short horizon correction keeps the latest goal question, including
   // across consecutive corrections. Stop at a change of topic.
-  const horizonFollowUp = /^(?:(?:حالا|پس|برای|هدف|دوره) )*(?:[۰-۹٠-٩0-9]+|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده)\s*(?:ماه|سال)ه?(?: چی| چطور| چه طور)?[؟? ]*$/;
+
   if (horizonFollowUp.test(text)) {
     const earlier = [...prior].reverse().find(item => !horizonFollowUp.test(norm(item)));
     if (earlier && /هدف|سهم بازاریابی|فروش پس از تماس|سهم کمپین|هم.?پوشانی/.test(norm(earlier))) {
@@ -402,3 +404,41 @@ export function portfolioLimits(question) {
   if (/\d|حاشیه سود|بودجه (?:کم|زیاد|محدود)|وقت (?:کم|محدود)/.test(rest)) return null;
   return limits;
 }
+
+// Short edits are accepted only in an uninterrupted portfolio conversation.
+// Replay user choices, never amounts quoted by the assistant or stale totals.
+export function portfolioRequest(message, history = []) {
+  const isRequest = text => /ترکیب اقدام|ترکیب پیشنهاد|کدام اقدام|چه اقدام/.test(text)
+    && /هدف|بودجه|وقت|زمان|دقیقه|ساعت|حاشیه سود|سقف هزینه/.test(text);
+  function edit(text) {
+    if (horizonFollowUp.test(text)) return {months:requestedGoalMonths(text)};
+    if (!/بودجه|دقیقه|ساعت|وقت|حاشیه سود|سقف هزینه|زمان/.test(text)) return null;
+    // Ignore unrelated questions that happen to mention a time or amount.
+    const words = text.replace(/[۰-۹٠-٩0-9.,٫٬،:٪%؟?−+-]/g,' ').split(/\s+/).filter(Boolean);
+    if (!words.every(word => editWords.has(word))) return null;
+    const limits = portfolioLimits(text);
+    return {limits:limits && Object.keys(limits).length ? limits : null};
+  }
+  let scenario;
+  let unclear = false;
+  for (const turn of [...history.filter(t=>t.role==='user').map(t=>t.text),message]) {
+    const text = norm(turn);
+    if (isRequest(text)) {
+      scenario = {months:requestedGoalMonths(text),limits:portfolioLimits(text)};
+      unclear = false;
+      continue;
+    }
+    const change = scenario && edit(text);
+    if (!change) { scenario = undefined; continue; }
+    if ('months' in change) scenario.months = change.months;
+    else {
+      unclear = !change.limits;
+      if (change.limits && scenario.limits) Object.assign(scenario.limits,change.limits);
+    }
+  }
+  return scenario && unclear ? {...scenario,limits:null} : scenario;
+}
+
+const editWords = new Set(('حالا پس فقط با اگر برای به جای به ازای هر پیشنهاد بررسی امروز وقت وقتم زمان بودجه سقف هزینه بدون ' +
+  'تومان تومن ریال هزار میلیون میلیارد درصد حاشیه سود حداقل حداکثر دقیقه ساعت و ' +
+  'چی چطور چه طور باشد باشه بشه بشود کن بکن رو را بگذار بذار تغییر بده دارم داریم تا یا صفر یک دو سه چهار پنج شش هفت هشت نه ده پانزده بیست سی').split(/\s+/));

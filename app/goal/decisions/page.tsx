@@ -27,10 +27,12 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const claims = await getSessionClaims();
   if (!claims || !seesOwnerViews(claims)) redirect('/');
   const asOf = analyticsAsOf(), query = await searchParams;
+  const cash = limit(query.cash,Infinity,1e13);
+  const margin = limit(query.margin,0,100);
   const {goal, path, inputs, ledger, effect, details, gap, scenario} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
-    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal);
+    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,cash,margin);
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
@@ -38,8 +40,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   });
   const minutes = limit(query.minutes, inputs.minutes ?? 24, 1440);
   const review = Math.max(1,limit(query.review,2,1440));
-  const budget = Math.min(inputs.remaining ?? Infinity,limit(query.cash,Infinity,1e13));
-  const margin = limit(query.margin,0,100);
+  const budget = inputs.budget;
   const selected = choosePortfolio(inputs.offers,{gap,capacity:Math.floor(minutes/review),budget,minMargin:margin});
   return <main className="shell">
     <header className="topbar"><h1>انتخاب اقدام و سنجش نتیجه</h1><Link className="btn" href="/goal">هدف درآمد و سود</Link></header>
@@ -53,7 +54,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
         <label>حداقل حاشیه سود برآوردی (درصد)<input name="margin" inputMode="numeric" defaultValue={margin}/></label>
         <button className="btn" type="submit">مقایسه ترکیب‌ها</button>
       </form>
-      <p>تا ۱۲ پیشنهاد در انتظار تأیید بررسی می‌شود. برای هر مشتری حداکثر یک اقدام و برای هر پیشنهاد کالایی یک واحد از موجودی منظور می‌شود. سقف هزینه از بودجه باقیمانده بازاریابی بیشتر نمی‌شود. زمان بررسی هر پیشنهاد فرض سناریو است. زمان خرید مشتری قطعی نیست و این برآوردها در فروش محقق‌شده دوره ثبت نمی‌شوند.</p>
+      <p>۱۲ پیشنهاد برتر و بهترین پیشنهاد هر یک از حداکثر ۱۲ مشتری اول با هم بررسی می‌شوند. برای هر مشتری حداکثر یک اقدام و برای هر پیشنهاد کالایی یک واحد از موجودی منظور می‌شود. سقف هزینه از بودجه باقیمانده بازاریابی بیشتر نمی‌شود. زمان بررسی هر پیشنهاد فرض سناریو است. زمان خرید مشتری قطعی نیست و این برآوردها در فروش محقق‌شده دوره ثبت نمی‌شوند.</p>
       {selected.ids.length ? <><ul>{inputs.offers.filter(o=>selected.ids.includes(o.id)).map(o=><li key={o.id}>{o.title} · درآمد برآوردی {toman(o.revenue)} · هزینه برآوردی {toman(o.cost)}</li>)}</ul>
         <p>جمع برآوردها برای {faInt(selected.ids.length)} اقدام: درآمد {toman(selected.revenue)}، سود {toman(selected.profit)} و هزینه {toman(selected.cost)}.</p>
         <div className="table-wrap"><table className="sugg-table table-stack"><thead><tr><th>پیشنهاد</th><th>مشتری یا کالا</th><th>کانال و مشوق</th><th>سود برآوردی</th><th>تصمیم مالک</th><th>شواهد</th></tr></thead>

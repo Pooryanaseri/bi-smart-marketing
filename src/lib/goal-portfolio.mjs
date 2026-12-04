@@ -1,7 +1,9 @@
-// The caller supplies at most 12 customer-specific offers. Restrict each
-// customer to one offer and allow one unit per product offer in this scenario.
 export function choosePortfolio(offers, { gap, capacity, budget, minMargin }) {
-  if (offers.length > 12) throw new RangeError('portfolio shortlist exceeds 12');
+  // Both lists use the same total ordering. Every customer in the top 12
+  // offers also appears among the top 12 distinct customers.
+  if (offers.length > 24 || new Set(offers.map(o => o.customer)).size > 12) {
+    throw new RangeError('portfolio shortlist exceeds its customer or offer limit');
+  }
   const empty = { ids: [], revenue: 0, profit: 0, cost: 0 };
   let best = empty;
   const customers = new Set(), units = new Map(), ids = [];

@@ -10,8 +10,8 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
       (public.marketing_budget_status() ->> 'remaining')::float8 AS remaining`)).rows[0];
   const budget = Math.min(cash, settings.remaining ?? Infinity);
   const { rows } = await db.query<PortfolioOffer>(`
-    WITH shortlist AS (
-      SELECT s.id,s.title,s.customer_id AS customer,s.product_id AS product,
+    WITH eligible AS (
+      SELECT s.id,s.title,least($1::numeric,s.expected_revenue) AS coverage,s.customer_id AS customer,s.product_id AS product,
         s.expected_revenue::float8 AS revenue,s.expected_net_profit::float8 AS profit,s.expected_cost::float8 AS cost, stock.units AS stock
       FROM public.smart_suggestions s JOIN public.customers c ON c.seller_id=s.seller_id AND c.id=s.customer_id
       LEFT JOIN public.products p ON p.seller_id=s.seller_id AND p.id=s.product_id
@@ -24,9 +24,17 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
         AND 100*s.expected_net_profit >= $3::numeric*s.expected_revenue
         AND NOT c.archived_for_marketing AND (s.product_id IS NULL OR (p.is_active AND stock.units>0))
         AND s.recommended_channel IN ('sms','email') AND (CASE s.recommended_channel WHEN 'sms' THEN c.consent_sms WHEN 'email' THEN c.consent_email ELSE false END)
-      ORDER BY least($1::numeric,s.expected_revenue) DESC,s.expected_net_profit DESC,s.id LIMIT 12
+    ), leaders AS (
+      SELECT id FROM eligible ORDER BY coverage DESC,profit DESC,id LIMIT 12
+    ), per_customer AS (
+      SELECT DISTINCT ON (customer) id,coverage,profit FROM eligible
+      ORDER BY customer,coverage DESC,profit DESC,id
+    ), customers AS (
+      SELECT id FROM per_customer ORDER BY coverage DESC,profit DESC,id LIMIT 12
     )
-    SELECT * FROM shortlist ORDER BY id`, [gap, Number.isFinite(budget) ? budget : null, minMargin]);
+    SELECT id,title,customer,product,revenue,profit,cost,stock FROM eligible
+    WHERE id IN (SELECT id FROM leaders UNION ALL SELECT id FROM customers)
+    ORDER BY id`, [gap, Number.isFinite(budget) ? budget : null, minMargin]);
   return { offers: rows, budget, minutes: settings.minutes };
 
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
 import { client, asClaims, asRole, ownerOf } from './helpers.mjs';
+import { choosePortfolio } from '../src/lib/goal-portfolio.mjs';
 import { getDecisionInputs } from '../src/modules/goals/decision-review.ts';
 
 test('ineligible high-revenue offers cannot crowd affordable, profitable offers out of the shortlist', async () => {
@@ -30,6 +31,21 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
       const filtered = await getDecisionInputs(db,1000,100,20);
       assert.deepEqual(filtered.offers.map(o=>o.title),['review-25']);
       assert.deepEqual((await getDecisionInputs(db,1000,99,20)).offers,[]);
+      // Move the low-ranked option to a second consenting customer. With the
+      // original top 12 all aimed at one person only one action was selectable.
+      await asRole(db,'none',async () => {
+        await db.query(`UPDATE public.smart_suggestions s SET customer_id=(
+          SELECT c.id FROM public.customers c WHERE c.seller_id=s.seller_id AND c.consent_sms
+            AND NOT c.archived_for_marketing AND c.id<>s.customer_id ORDER BY c.id LIMIT 1
+        ) WHERE s.seller_id=$1 AND s.idempotency_key='goal-shortlist-25'`,[seller]);
+      });
+      const expanded = await getDecisionInputs(db,1400);
+      assert.equal(expanded.offers.length,13);
+      const two = choosePortfolio(expanded.offers,{gap:1400,budget:201,capacity:2,minMargin:0});
+      assert.equal(two.ids.length,2);
+      assert.equal(two.revenue,1400);
+      assert.equal(two.profit,380);
+
     });
   } finally { await db.end(); }
 });

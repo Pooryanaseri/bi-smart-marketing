@@ -17,3 +17,15 @@ test('missing marketing evidence explains which requirement is outstanding', () 
   assert.match(describeMarketingEffect({status:'too_early',days_observed:3,min_days:7}),/۳ روز.*۷ روز/);
   assert.match(describeMarketingEffect({status:'insufficient',marketed:500,holdout:8}),/۲۰۰ مشتری و ۱۰ خریدار.*۵۰۰.*۸/);
 });
+
+test('repeat recommendations prefer stronger lower bounds and respect disabled actions', async()=>{
+  const {repeatCampaignSummary}=await import('../src/modules/uplift/index.ts');
+  const row={kind:'winback',enabled:true,verdict:'pays',low_95:200,positive:1,not_positive:0};
+  const text=repeatCampaignSummary([row,{...row,kind:'manual_cross_sell',low_95:400},
+    {...row,kind:'replenishment',enabled:false,low_95:800},{...row,kind:'birthday',verdict:'unclear'}]);
+  assert.ok(text.indexOf('فروش مکمل')>=0 && text.indexOf('فروش مکمل')<text.indexOf('بازگشت'));
+  assert.doesNotMatch(text,/تبریک تولد|خرید دوباره/);
+  assert.match(repeatCampaignSummary([{...row,enabled:false}]),/خاموش‌اند/);
+  assert.match(repeatCampaignSummary([]),/نمونه کافی/);
+  assert.match(repeatCampaignSummary([{...row,verdict:'loses'}]),/شواهد کافی/);
+});

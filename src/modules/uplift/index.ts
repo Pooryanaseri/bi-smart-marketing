@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { TYPE_LABEL } from '../suggestions/index.ts';
 import { toman } from '../../lib/explain.mjs';
 
 /** Uplift analysis and self-correction (migration 0036, PDF §15, §21). Statistics and gates live in SQL. */
@@ -75,6 +76,27 @@ export async function getScoreboard(db: PoolClient, days = 365): Promise<ScoreRo
   return (await db.query(`SELECT kind, campaigns, measured, positive, not_positive, too_small,
       incremental_net_profit::float8 AS incremental_net_profit, low_95::float8 AS low_95, high_95::float8 AS high_95, cost::float8 AS cost,
       treated, verdict, enabled, switch_note FROM public.action_scoreboard($1)`, [days])).rows;
+}
+
+export function actionKindName(kind: string) {
+  if (kind.startsWith('manual_')) return 'کمپین دستی (' + stratumFa(kind.slice(7)) + ')';
+  return TYPE_LABEL[kind] ?? kind;
+}
+
+export function repeatCampaignSummary(rows: ScoreRow[]): string {
+  const eligible = rows.filter(row => row.enabled && row.verdict === 'pays' && row.low_95 != null && row.low_95 > 0);
+  eligible.sort((a,b) => (b.low_95 ?? 0) - (a.low_95 ?? 0) || a.kind.localeCompare(b.kind));
+  if (!eligible.length) {
+    if (rows.some(row => !row.enabled && row.verdict === 'pays'))
+      return 'در کارنامه ۳۶۵ روز اخیر، اقدام‌های دارای شواهد سودآوری خاموش‌اند. برای بررسی علت توقف، کارنامه را باز کنید.';
+    if (!rows.some(row => row.positive + row.not_positive > 0))
+      return 'در کارنامه ۳۶۵ روز اخیر هنوز کمپینی با نمونه کافی برای پیشنهاد تکرار وجود ندارد.';
+    return 'در کارنامه ۳۶۵ روز اخیر، شواهد کافی برای پیشنهاد تکرار یک نوع اقدام فعال وجود ندارد.';
+  }
+  const lines = eligible.slice(0,3).map(row =>
+    actionKindName(row.kind) + ' (' + (row.positive + row.not_positive).toLocaleString('fa-IR') +
+    ' کمپین سنجیده، حد پایین برآورد سود اضافه ' + toman(row.low_95) + ')');
+  return 'گزینه‌های بررسی برای تکرار بر اساس کارنامه ۳۶۵ روز اخیر، به ترتیب حد پایین سود اضافه در کمپین‌های گذشته: ' + lines.join('، ') + '.';
 }
 
 export const SCORE_VERDICT_FA: Record<ScoreRow['verdict'], string> = {

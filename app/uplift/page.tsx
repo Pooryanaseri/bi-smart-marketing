@@ -123,13 +123,13 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         {d.hold.status === 'insufficient' && <p className="notice">مشتری کافی در دو گروه نیست.</p>}
         {d.hold.status === 'measured' && (
           <div className="kpi-grid">
-            <div className="kpi kpi-tile"><div className="kpi-label">افزایش نرخ خرید به‌خاطر بازاریابی</div>
-              <div className="kpi-value">{d.hold.verdict === 'profitable' ? `${pp(d.hold.uplift_pp ?? null)} واحد درصد` : 'هنوز معلوم نیست'}</div>
+            <div className="kpi kpi-tile"><div className="kpi-label">تغییر برآوردی نرخ خرید</div>
+              <div className="kpi-value">{`${pp(d.hold.uplift_pp ?? null)} واحد درصد`}</div>
               <div className="kpi-note">بازه ۹۵٪: {pp(d.hold.uplift_pp_lo ?? null)} تا {pp(d.hold.uplift_pp_hi ?? null)} · خرید: بازاریابی‌شده {faPct(d.hold.conv_marketed)}، کنترل {faPct(d.hold.conv_holdout)}</div></div>
-            <div className="kpi kpi-tile"><div className="kpi-label">سود اضافه هر مشتری (پس از هزینه پیام)</div>
-              <div className="kpi-value">{d.hold.verdict === 'profitable' ? faTomanCompact(d.hold.net_per_marketed) : 'هنوز معلوم نیست'}</div>
-              <div className="kpi-note">برآورد {faTomanCompact(d.hold.net_per_marketed)}؛ بازه {faTomanCompact(d.hold.net_lo)} تا {faTomanCompact(d.hold.net_hi)}</div></div>
-            <div className="kpi kpi-tile"><div className="kpi-label">مجموع سود اضافه ۳۰ روز اخیر</div>
+            <div className="kpi kpi-tile"><div className="kpi-label">تغییر برآوردی سود هر مشتری پس از هزینه پیام</div>
+              <div className="kpi-value">{faTomanCompact(d.hold.net_per_marketed)}</div>
+              <div className="kpi-note">بازه اطمینان تقریبی ۹۵٪ از {faTomanCompact(d.hold.net_lo)} تا {faTomanCompact(d.hold.net_hi)}</div></div>
+            <div className="kpi kpi-tile"><div className="kpi-label">تغییر برآوردی سود کل (حداکثر ۳۰ روز)</div>
               <div className="kpi-value">{faTomanCompact(d.hold.total_incremental_net)}</div>
               <div className="kpi-note">{faInt(d.hold.marketed)} مشتری بازاریابی‌شده، {faInt(d.hold.holdout)} در کنترل · نتیجه: {VERDICT_FA[d.hold.verdict ?? ''] ?? '—'}</div></div>
           </div>

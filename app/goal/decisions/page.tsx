@@ -13,7 +13,7 @@ import { getContactSales } from '@/modules/goals/contact-sales';
 import { goalDecisionContext } from '@/modules/goals/decision-review';
 import { SuggestionRow } from '../../suggestions-section';
 import { getPendingSuggestionDetails } from '@/modules/suggestions';
-import { getHoldoutEffect } from '@/modules/uplift';
+import { describeMarketingEffect, getHoldoutEffect } from '@/modules/uplift';
 
 export const dynamic = 'force-dynamic';
 const groups: Record<string,string> = {none:'بدون تماس ثبت‌شده در پنجره بررسی',personal:'پس از یک تماس شخصی',campaign:'پس از یک کمپین',overlap:'پس از چند اقدام؛ سهم هر اقدام نامشخص'};
@@ -96,7 +96,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
       <table><thead><tr><th>سابقه تماس پیش از فروش</th><th>فاکتور تکمیل‌شده</th><th>درآمد فروش تکمیل‌شده</th><th>تعداد مرجوعی</th><th>ارزش کالای مرجوعی</th><th>هزینه برآوردی برگشت</th></tr></thead><tbody>{ledger.map(row=><tr key={row.kind}><td>{groups[row.kind]}</td><td>{faInt(row.invoices)}</td><td>{toman(row.revenue)}</td><td>{faInt(row.returned)}</td><td>{toman(row.returned_value)}</td><td>{row.return_handling===null ? 'تعرفه ثبت نشده' : toman(row.return_handling)}</td></tr>)}</tbody></table>
       <p>مبنای دوره، تاریخ خرید و وضعیت فعلی فاکتور است. درآمد فقط فروش تکمیل‌شده را در بر می‌گیرد. ارزش مرجوعی بعد از تخفیف محاسبه می‌شود. هزینه برگشت با تعرفه فعلی فروشگاه برآورد می‌شود و فقط حمل برگشت و رسیدگی را پوشش می‌دهد.</p>
       {!ledger.length && <p>در این دوره فاکتور تکمیل‌شده یا مرجوعی ثبت نشده است.</p>}
-      <p>{effect.status==='measured' && effect.total_incremental_net!=null ? `سود اضافه برآوردشده با گروه مقایسه در ارزیابی ۳۰ روزه: ${toman(effect.total_incremental_net)}.` : 'برای برآورد سود اضافه در ارزیابی ۳۰ روزه هنوز نتیجه قابل گزارش از گروه مقایسه وجود ندارد.'} <Link href="/uplift">مشاهده مبنای مقایسه</Link></p>
+      <p>{describeMarketingEffect(effect)} <Link href="/uplift#hold-h">مشاهده مبنای مقایسه</Link></p>
     </section>
   </main>;
 }

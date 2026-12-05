@@ -2,6 +2,7 @@
 // Rolled-back transactions on the dev database.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { getCampaignEfficiency } from '../src/modules/uplift/index.ts';
 import { seedUuid } from '../scripts/seed.mjs';
 import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
@@ -16,7 +17,7 @@ const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 async function measured(type, results) {
   await asRole(db, 'none', async () => {
     const cust = (await db.query('SELECT id FROM public.customers WHERE seller_id = $1 ORDER BY id LIMIT 1', [A])).rows[0].id;
-    for (const [i, [d, lo, hi, outcome]] of results.entries()) {
+    for (const [i, [d, lo, hi, outcome, cost=1000]] of results.entries()) {
       const c = await q1(`INSERT INTO public.campaigns (seller_id, name, objective, audience, message, channel, control_group_pct, attribution_window_days, status)
         VALUES ($1, $2, 'retention', '{"segments":[]}', 'سلام', 'sms', 20, 7, 'draft') RETURNING id`, [A, `sb-${type}-${i}`]);
       // a measured campaign without running the whole flow: the status guard is a trigger, skipped for this one update
@@ -30,7 +31,7 @@ async function measured(type, results) {
         [A, cust, type, `sb:${type}:${i}`, c.id]);
       await db.query(`INSERT INTO public.action_outcome_logs (seller_id, action_id, action_type, outcome, measured_at, evidence)
         VALUES ($1, $2, 'campaign', $3, now(), $4)`, [A, c.id, outcome,
-        JSON.stringify({ delta_net_profit: d, delta_net_profit_95: [lo, hi], message_cost: 1000, wallet_cost: 0, treatment: { customers: 40 } })]);
+        JSON.stringify({ delta_net_profit: d, delta_net_profit_95: [lo, hi], message_cost: cost, wallet_cost: 0, treatment: { customers: 40 } })]);
     }
   });
 }
@@ -83,5 +84,20 @@ test('only the owner switches; staff reads; another store sees nothing of it', a
     await db.query("SELECT public.set_action_kind('welcome', false, 'آزمون')");
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(B))]);
     assert.equal((await q1('SELECT count(*)::int n FROM public.action_kind_switches')).n, 0);
+  });
+});
+
+test('efficiency compares the same outcomes and excludes unknown, zero and disabled costs', async()=>{
+  await asClaims(db,ownerOf(A),async()=>{
+    // Isolate this store's synthetic cohort from pre-existing campaigns.
+    await asRole(db,'none',()=>db.query("UPDATE public.campaigns SET created_at=now()-interval '400 days' WHERE seller_id=$1",[A]));
+    await measured('welcome',[[3000,2000,4000,'positive',1000],[0,0,0,'insufficient_sample',9000]]);
+    await measured('vip_care',[[900,600,1200,'positive',100]]);
+    await measured('cross_sell',[[900,600,1200,'positive',0]]);
+    await measured('second_purchase',[[900,600,1200,'positive',null],[900,600,1200,'positive',100]]);
+    assert.deepEqual((await getCampaignEfficiency(db)).map(r=>[r.kind,r.campaigns,r.cost,r.lower_per_toman]),
+      [['vip_care',1,100,6],['welcome',1,1000,2]]);
+    await db.query("SELECT public.set_action_kind('vip_care',false,'آزمون')");
+    assert.deepEqual((await getCampaignEfficiency(db)).map(r=>r.kind),['welcome']);
   });
 });

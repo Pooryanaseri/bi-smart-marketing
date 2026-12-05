@@ -590,3 +590,11 @@ test('marketing repeat question opens the scoreboard for owners and protects the
     } else assert.deepEqual(result.json.data.actions,[]);
   }
 });
+
+test('limited-budget campaign question opens the historical cost comparison', async()=>{
+  const result=await call('POST','/assistant/chat',{tok:OWNER,key:null,body:{message:'با بودجه محدود کدام نوع کمپین را تکرار کنم؟'}});
+  assert.equal(result.status,200);
+  assert.deepEqual(result.json.data.tools,['campaign_cost_efficiency']);
+  assert.match(result.json.data.reply,/۳۶۵ روز اخیر/);
+  await assertPage(result.json.data.actions[0].href,OWNER,'مقایسه بازده هزینه کمپین‌ها');
+});

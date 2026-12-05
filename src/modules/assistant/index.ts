@@ -5,7 +5,7 @@ import { getGoalRestock } from '@/modules/goals/restock';
 import { goalGap, goalDecisionContext } from '@/modules/goals/decision-review';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getContactSales } from '@/modules/goals/contact-sales';
-import { describeMarketingEffect, getHoldoutEffect, getScoreboard, repeatCampaignSummary } from '@/modules/uplift';
+import { describeMarketingEffect, getHoldoutEffect, getScoreboard, repeatCampaignSummary, getCampaignEfficiency, campaignEfficiencySummary } from '@/modules/uplift';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
 import { HORIZONS, HORIZON_FA, pct, revenueFollowUp } from '@/lib/goal.mjs';
@@ -222,15 +222,16 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
   }
   const question = contextualQuestion(message, history);
   const repeatAsked = /(?:کدام|کدوم|چه نوع|چه) (?:نوع )?(?:کمپین|اقدام).*تکرار|کارنامه سود (?:هر نوع اقدام|کمپین)/.test(question);
-  if (repeatAsked) {
+  const byCost = /کمپین/.test(question) && /بودجه محدود|بازده هزینه|هر تومان هزینه/.test(question);
+  if (repeatAsked || byCost) {
     const report = await run(async db => {
       const role = (await db.query('SELECT app.current_seller_role() AS role')).rows[0].role;
       if (!['owner','support'].includes(role)) return null;
-      return repeatCampaignSummary(await getScoreboard(db));
+      return byCost ? campaignEfficiencySummary(await getCampaignEfficiency(db)) : repeatCampaignSummary(await getScoreboard(db));
     });
     const reply = report ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
-    return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:report ? ['action_scoreboard'] : [],
-      actions:report ? [{label:'کارنامه سود هر نوع اقدام',href:'/uplift?view=score#score-h'}] : []};
+    return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:report ? [byCost ? 'campaign_cost_efficiency' : 'action_scoreboard'] : [],
+      actions:report ? [{label:byCost ? 'مقایسه بازده هزینه کمپین‌ها' : 'کارنامه سود هر نوع اقدام',href:byCost ? '/uplift?view=efficiency#efficiency-h' : '/uplift?view=score#score-h'}] : []};
   }
   const purchase = restockRequest(question);
   const portfolio = portfolioRequest(message,history);

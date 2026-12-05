@@ -5,7 +5,7 @@ import { getGoalRestock } from '@/modules/goals/restock';
 import { goalGap, goalDecisionContext } from '@/modules/goals/decision-review';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getContactSales } from '@/modules/goals/contact-sales';
-import { describeMarketingEffect, getHoldoutEffect } from '@/modules/uplift';
+import { describeMarketingEffect, getHoldoutEffect, getScoreboard, repeatCampaignSummary } from '@/modules/uplift';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
 import { HORIZONS, HORIZON_FA, pct, revenueFollowUp } from '@/lib/goal.mjs';
@@ -221,6 +221,17 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       fallback_reason: replies.find(r => r.fallback_reason)?.fallback_reason, actions: mergeActions(replies.map(r => r.actions)), tools: [...new Set(replies.flatMap(r => r.tools))] };
   }
   const question = contextualQuestion(message, history);
+  const repeatAsked = /(?:کدام|کدوم|چه نوع|چه) (?:نوع )?(?:کمپین|اقدام).*تکرار|کارنامه سود (?:هر نوع اقدام|کمپین)/.test(question);
+  if (repeatAsked) {
+    const report = await run(async db => {
+      const role = (await db.query('SELECT app.current_seller_role() AS role')).rows[0].role;
+      if (!['owner','support'].includes(role)) return null;
+      return repeatCampaignSummary(await getScoreboard(db));
+    });
+    const reply = report ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:report ? ['action_scoreboard'] : [],
+      actions:report ? [{label:'کارنامه سود هر نوع اقدام',href:'/uplift?view=score#score-h'}] : []};
+  }
   const purchase = restockRequest(question);
   const portfolio = portfolioRequest(message,history);
   const portfolioAsked = portfolio !== undefined;
@@ -302,7 +313,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
     const params = new URLSearchParams({h:String(report?.horizon ?? '')});
     for (const [key,value] of Object.entries(limits)) params.set(key,String(value));
     return { reply, speak: {text:speakable(reply),lang:'fa-IR'}, mode:'rules', tools:report ? tools : [],
-      actions:report ? [{label:portfolioAsked ? 'تغییر محدودیت‌ها و بررسی پیشنهادها' : 'مشاهده نتیجه و محدودیت‌های سنجش',href:'/goal/decisions?'+params}] : [] };
+      actions:report ? [{label:portfolioAsked ? 'تغییر محدودیت‌ها و بررسی پیشنهادها' : 'مشاهده نتیجه و محدودیت‌های سنجش',href:'/goal/decisions?'+params}, ...(!portfolioAsked ? [{label:'کارنامه سود هر نوع اقدام',href:'/uplift?view=score#score-h'}] : [])] : [] };
   }
   if (progressAsked) {
     const s = await run(readGoal);

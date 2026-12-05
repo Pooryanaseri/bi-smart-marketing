@@ -6,13 +6,12 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faSigned, faTomanCompact } from '@/lib/format';
 import { actionKindAction, decideCorrectionAction, holdoutAction } from '../actions';
-import { TYPE_LABEL } from '@/modules/suggestions';
 import { getOpenInsights } from '@/modules/insights';
 import { Details, Finding, Findings } from '../finding';
 import { insightCards } from '../insight-findings';
 import { FilterLink } from '../filter-link';
 import {
-  DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getScoreboard, getUplift, SCORE_VERDICT_FA, stratumFa, VERDICT_FA,
+  actionKindName, DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getScoreboard, getUplift, SCORE_VERDICT_FA, stratumFa, VERDICT_FA,
 } from '@/modules/uplift';
 
 export const dynamic = 'force-dynamic';
@@ -20,10 +19,10 @@ export const dynamic = 'force-dynamic';
 const pp = (x: number | string | null) => faSigned(x);
 
 /** Uplift analysis and self-correction (PDF §15 learning loop, §21): what worked for whom, and what to change. */
-export default async function UpliftPage({ searchParams }: { searchParams: Promise<{ by?: string }> }) {
+export default async function UpliftPage({ searchParams }: { searchParams: Promise<{ by?: string; view?: string }> }) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
-  const { by } = await searchParams;
+  const { by, view } = await searchParams;
   const dim: Dimension = (DIMENSIONS as readonly string[]).includes(by ?? '') ? (by as Dimension) : 'objective';
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
@@ -50,8 +49,8 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         {[
           ...insightCards(d.insights, ['scoreboard'], owner, '/uplift'),
           // "pays" only when the whole 95% range is above zero (0107): established, not an estimate
-          ...d.score.filter((r) => r.verdict === 'pays').map((r) => {
-            const name = TYPE_LABEL[r.kind] ?? (r.kind.startsWith('manual_') ? `کمپین دستی (${r.kind.slice(7)})` : r.kind);
+          ...d.score.filter((r) => r.enabled && r.verdict === 'pays').map((r) => {
+            const name = actionKindName(r.kind);
             return (
               <Finding key={r.kind} tone="good" title={`«${name}» سود می‌دهد`}
                 data={`${faInt(r.positive + r.not_positive)} کمپین با گروه مقایسه سنجیده شد · ${faInt(r.treated)} مشتری پیام گرفتند`}
@@ -63,13 +62,13 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         ]}
       </Findings>
 
-      <Details id="score-h" title="کارنامه سود هر نوع اقدام" extra={<><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></>}>
+      <Details open={view === 'score' || undefined} id="score-h" title="کارنامه سود هر نوع اقدام" extra={<><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></>}>
         {d.score.length === 0 ? <p className="notice">هنوز کمپینی سنجیده نشده است. هر کمپین پس از پایان پنجره سنجش اینجا می‌آید.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>نوع اقدام</th><th className="num">کمپین سنجیده</th><th className="num">سود اضافه (بازه ۹۵٪)</th><th className="num">هزینه</th><th>نتیجه</th><th>وضعیت</th></tr></thead>
             <tbody>{d.score.map((r) => (
               <tr key={r.kind}>
-                <td>{TYPE_LABEL[r.kind] ?? (r.kind.startsWith('manual_') ? `کمپین دستی (${r.kind.slice(7)})` : r.kind)}</td>
+                <td>{actionKindName(r.kind)}</td>
                 <td className="num">{faInt(r.positive + r.not_positive)} از {faInt(r.campaigns)}{r.too_small ? <div className="muted">{faInt(r.too_small)} کوچک</div> : null}</td>
                 <td className="num">{r.incremental_net_profit == null ? '—' : <>{faTomanCompact(r.incremental_net_profit)}<div className="muted">{faTomanCompact(r.low_95)} تا {faTomanCompact(r.high_95)}</div></>}</td>
                 <td className="num">{faTomanCompact(r.cost)}</td>

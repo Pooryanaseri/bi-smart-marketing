@@ -577,3 +577,16 @@ test('merchant can ask about incremental profit directly and find the same evide
   assert.ok(evidence,'assistant must explain the state of marketing evidence');
   await assertPage(result.json.data.actions[0].href,OWNER,evidence[0]);
 });
+
+test('marketing repeat question opens the scoreboard for owners and protects the staff chat', async()=>{
+  for (const [tok,allowed] of [[OWNER,true],[STAFF,false]]) {
+    const result=await call('POST','/assistant/chat',{tok,key:null,body:{message:'کدام نوع کمپین را تکرار کنم؟'}});
+    assert.equal(result.status,200);
+    assert.deepEqual(result.json.data.tools,allowed ? ['action_scoreboard'] : []);
+    if (allowed) {
+      assert.match(result.json.data.reply,/۳۶۵ روز اخیر/);
+      assert.equal(result.json.data.actions[0].href,'/uplift?view=score#score-h');
+      await assertPage(result.json.data.actions[0].href,OWNER,'کارنامه سود هر نوع اقدام');
+    } else assert.deepEqual(result.json.data.actions,[]);
+  }
+});

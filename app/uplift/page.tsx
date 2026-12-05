@@ -64,7 +64,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
 
       <section id="efficiency-h">
         {d.efficiency ? <><h2>مقایسه بازده هزینه کمپین‌ها</h2><p>{campaignEfficiencySummary(d.efficiency)}</p></>
-          : <Link href="/uplift?view=efficiency#efficiency-h">کدام نوع کمپین به‌ازای هر تومان هزینه سود بیشتری داشته است؟</Link>}
+          : <FilterLink href="/uplift?view=efficiency#efficiency-h">کدام نوع کمپین به‌ازای هر تومان هزینه سود بیشتری داشته است؟</FilterLink>}
       </section>
       <Details open={view === 'score' || undefined} id="score-h" title="کارنامه سود هر نوع اقدام" extra={<><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></>}>
         {d.score.length === 0 ? <p className="notice">هنوز کمپینی سنجیده نشده است. هر کمپین پس از پایان پنجره سنجش اینجا می‌آید.</p> : (

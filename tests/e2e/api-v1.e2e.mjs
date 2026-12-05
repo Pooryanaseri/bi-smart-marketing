@@ -684,9 +684,9 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     const returns=await ask('مرجوعی پس از تماس برای هدف سه ماهه چقدر است؟');
     assert.match(returns.reply,/۱ فاکتور اکنون مرجوع شده است/);
     assert.match(returns.reply,/ارزش کالای مرجوعی ۵۰ میلیون تومان/);
+    const {campaign_id}=await q('SELECT campaign_id FROM public.smart_suggestions WHERE id=$1',[ids[0]]);
     await db.query('RESET ROLE');
     await db.query('SET ROLE app_worker');
-    const {campaign_id}=await q('SELECT campaign_id FROM public.smart_suggestions WHERE id=$1',[ids[0]]);
     await db.query("SELECT app.measure_campaign_at($1,'2026-10-09')",[campaign_id]);
     await assertPage('/goal/decisions?h=3',tok,'نمونه ناکافی');
   } finally {await db.end();}

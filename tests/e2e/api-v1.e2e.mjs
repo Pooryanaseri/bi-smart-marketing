@@ -568,3 +568,12 @@ test('assistant uses the same purchase budget and horizon as the signed-in resto
   assert.deepEqual(staff.json.data.tools,[]);
   assert.deepEqual(staff.json.data.actions,[]);
 });
+
+test('merchant can ask about incremental profit directly and find the same evidence on the decision page', async()=>{
+  const result=await call('POST','/assistant/chat',{tok:OWNER,key:null,body:{message:'بازاریابی چقدر سود اضافه ایجاد کرد؟'}});
+  assert.equal(result.status,200);
+  assert.deepEqual(result.json.data.tools,['contact_sales','holdout_effect']);
+  const evidence=result.json.data.reply.match(/گروه مقایسه بازاریابی فعال نیست|از شروع مقایسه|برای سنجش اثر، هر گروه|در بازه بررسی \(حداکثر ۳۰ روز\)/);
+  assert.ok(evidence,'assistant must explain the state of marketing evidence');
+  await assertPage(result.json.data.actions[0].href,OWNER,evidence[0]);
+});

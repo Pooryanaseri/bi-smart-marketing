@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { toman } from '../../lib/explain.mjs';
 
 /** Uplift analysis and self-correction (migration 0036, PDF §15, §21). Statistics and gates live in SQL. */
 export const DIMENSIONS = ['overall', 'objective', 'segment', 'incentive', 'channel', 'churn_band', 'objective_segment'] as const;
@@ -37,6 +38,20 @@ export interface HoldoutEffect {
   uplift_pp?: number; uplift_pp_lo?: number; uplift_pp_hi?: number;
   message_cost_per_marketed?: number; net_per_marketed?: number; net_lo?: number; net_hi?: number;
   total_incremental_net?: number; verdict?: string;
+}
+
+/** Describes the 30-day report used by the assistant and the decision page. */
+export function describeMarketingEffect(effect: HoldoutEffect): string {
+  const fa = (value: number) => value.toLocaleString('fa-IR');
+  if (effect.status === 'off') return 'گروه مقایسه بازاریابی فعال نیست. برای برآورد سود اضافه باید نتیجه مشتریان دو گروه را مقایسه کنیم.';
+  if (effect.status === 'too_early') return `از شروع مقایسه ${fa(effect.days_observed ?? 0)} روز گذشته است. نخستین ارزیابی به دست‌کم ${fa(effect.min_days ?? 7)} روز مشاهده نیاز دارد.`;
+  if (effect.status === 'insufficient') return `برای سنجش اثر، هر گروه به دست‌کم ۲۰۰ مشتری و ۱۰ خریدار نیاز دارد. اکنون گروه بازاریابی ${fa(effect.marketed ?? 0)} و گروه مقایسه ${fa(effect.holdout ?? 0)} مشتری دارد.`;
+  if (effect.total_incremental_net == null || effect.net_lo == null || effect.net_hi == null)
+    return 'اطلاعات سود و بازه اطمینان برای تفسیر اثر بازاریابی کامل نیست.';
+  const verdict = effect.verdict === 'profitable' ? 'نتیجه به نفع افزایش سود است.'
+    : effect.verdict === 'unprofitable' ? 'نتیجه نشان می‌دهد بازاریابی سود را کاهش داده است.'
+    : 'هنوز جهت اثر بر سود روشن نیست.';
+  return `${verdict} در بازه بررسی (حداکثر ۳۰ روز)، تغییر برآوردی سود کل پس از کسر هزینه برآوردی پیام‌ها ${toman(effect.total_incremental_net)} است. بازه اطمینان تقریبی ۹۵٪ برای تغییر سود به‌ازای هر مشتری گروه بازاریابی از ${toman(effect.net_lo)} تا ${toman(effect.net_hi)} است.`;
 }
 
 export async function getHoldoutEffect(db: PoolClient, asOf: string, days = 30): Promise<HoldoutEffect> {

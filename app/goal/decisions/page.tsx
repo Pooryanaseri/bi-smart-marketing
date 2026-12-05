@@ -32,7 +32,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const cash = limit(query.cash,Infinity,1e13);
   const margin = limit(query.margin,0,100);
   const shared = limit(query.shared,Infinity,1e13);
-  const {goal, path, inputs, ledger, effect, details, gap, scenario, restock, selected, minutes, review, purchaseCash, campaignLedger} = await withTenant(claims, async db => {
+  const {goal, path, inputs, ledger, effect, details, gap, scenario, restock, selected, minutes, review, purchaseCash, purchaseGap, campaignLedger} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
     const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,Math.min(cash,shared),margin);
@@ -44,9 +44,10 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
     const budget = inputs.budget;
     const selected = choosePortfolio(inputs.offers,{gap,capacity:Math.floor(minutes/review),budget,minMargin:margin});
     const purchaseCash = Math.min(purchase,Math.max(0,shared-selected.cost));
-    const restock = await getGoalRestock(db,asOf,purchaseCash,gap,goal.days_total-goal.days_elapsed);
+    const purchaseGap = Number.isFinite(shared) ? Math.max(0,gap-selected.revenue) : gap;
+    const restock = await getGoalRestock(db,asOf,purchaseCash,purchaseGap,goal.days_total-goal.days_elapsed);
     const campaignLedger = await getCampaignLedger(db,goal.month_start,asOf);
-    return {goal,path,inputs,ledger,effect,details,gap,scenario,restock,selected,minutes,review,purchaseCash,campaignLedger};
+    return {goal,path,inputs,ledger,effect,details,gap,scenario,restock,selected,minutes,review,purchaseCash,purchaseGap,campaignLedger};
   });
   return <main className="shell">
     <header className="topbar"><h1>انتخاب اقدام و سنجش نتیجه</h1><Link className="btn" href="/goal">هدف درآمد و سود</Link></header>
@@ -76,7 +77,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
         <label>بودجه خرید کالا (تومان)<input name="purchase" inputMode="numeric" defaultValue={purchase||''}/></label>
         <button className="btn" type="submit">مقایسه گزینه‌های خرید</button>
       </form>
-      {Number.isFinite(shared) && <p>از سقف مشترک {toman(shared)} ابتدا {toman(selected.cost)} برای اقدامات انتخابی کنار گذاشته شده است. بودجه قابل استفاده برای سفارش {toman(purchaseCash)} است.</p>}
+      {Number.isFinite(shared) && <p>از سقف مشترک {toman(shared)} ابتدا {toman(selected.cost)} برای اقدامات انتخابی کنار گذاشته شده است. بودجه قابل استفاده برای سفارش {toman(purchaseCash)} است. با فرض تحقق درآمد برآوردی اقدامات، کسری مبنای مقایسه سفارش {toman(purchaseGap)} است.</p>}
       {purchase>0 ? <>
         {restock.basket && <section><h3>سبد پیشنهادی با یک بودجه مشترک</h3>
           <ul>{restock.basket.items.map(item=><li key={item.id}>{item.name} · {faInt(item.units)} واحد</li>)}</ul>
@@ -87,7 +88,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
           <p>{restock.basket.exact ? 'همه ترکیب‌های قابل خرید بررسی شدند.' : 'برای این تعداد گزینه، دو روش چیدن سبد مقایسه شد؛ ممکن است ترکیب بهتری وجود داشته باشد.'} برآورد سبد فرض می‌کند تقاضای هر کالا مستقل است.</p>
         </section>}
         <h3>مقایسه با سفارش تک‌کالا</h3>
-        <p>با بودجه خرید {toman(purchaseCash)}، هر گزینه یک سفارش جداگانه است. ابتدا مبلغی که فروش احتمالی کالا از فاصله درآمد {toman(gap)} پوشش می‌دهد و سپس سود ناخالص کالا ملاک است.</p>
+        <p>با بودجه خرید {toman(purchaseCash)}، هر گزینه یک سفارش جداگانه است. ابتدا مبلغی که فروش احتمالی کالا از فاصله درآمد {toman(purchaseGap)} پوشش می‌دهد و سپس سود ناخالص کالا ملاک است.</p>
         {restock.alternatives.length ? <ol>{restock.alternatives.map(r=><li key={r.id}><strong>{r.name} · {faInt(r.units)} واحد</strong>
           <div>پول لازم {toman(r.cost)} · فروش احتمالی {toman(r.revenue)} · پوشش فاصله {toman(r.coverage)} · سود ناخالص {toman(r.gross)}</div>
           <div>بر اساس {r.source==='forecast'?'پیش‌بینی تقاضا':'سرعت فروش گذشته'}، با فرض تحویل پس از {faInt(r.lead)} روز و {faInt(r.days)} روز فرصت فروش بعد از تحویل.</div>

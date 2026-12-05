@@ -99,6 +99,45 @@ export function repeatCampaignSummary(rows: ScoreRow[]): string {
   return 'گزینه‌های بررسی برای تکرار بر اساس کارنامه ۳۶۵ روز اخیر، به ترتیب حد پایین سود اضافه در کمپین‌های گذشته: ' + lines.join('، ') + '.';
 }
 
+interface CampaignEfficiency {
+  kind: string; campaigns: number; cost: number; lower_per_toman: number;
+}
+
+export async function getCampaignEfficiency(db: PoolClient): Promise<CampaignEfficiency[]> {
+  // Use only measured outcomes on both sides of the ratio. An absent legacy cost is unknown.
+  return (await db.query<CampaignEfficiency>(`
+    WITH outcomes AS (
+      SELECT coalesce((SELECT mode() WITHIN GROUP (ORDER BY s.suggestion_type)
+                         FROM public.smart_suggestions s WHERE s.seller_id=c.seller_id AND s.campaign_id=c.id),
+                      'manual_' || c.objective) AS kind, o.evidence
+      FROM public.campaigns c JOIN public.action_outcome_logs o
+        ON o.seller_id=c.seller_id AND o.action_id=c.id AND o.action_type='campaign'
+      WHERE c.seller_id=app.current_seller_id() AND c.created_at>=now()-interval '365 days'
+        AND c.status NOT IN ('rejected','draft','pending_approval') AND o.outcome IN ('positive','not_positive')
+    ), totals AS (
+      SELECT kind,count(*)::int AS campaigns,
+        sum((evidence->>'message_cost')::numeric+(evidence->>'wallet_cost')::numeric) AS cost,
+        sum((evidence->'delta_net_profit_95'->>0)::numeric) AS lower_profit
+      FROM outcomes GROUP BY kind
+      HAVING bool_and(coalesce(jsonb_typeof(evidence->'message_cost')='number'
+        AND jsonb_typeof(evidence->'wallet_cost')='number'
+        AND jsonb_typeof(evidence->'delta_net_profit_95'->0)='number',false))
+    )
+    SELECT t.kind,campaigns,cost::float8 AS cost,(lower_profit/nullif(cost,0))::float8 AS lower_per_toman
+    FROM totals t LEFT JOIN public.action_kind_switches k ON k.seller_id=app.current_seller_id() AND k.kind=t.kind
+    WHERE coalesce(k.enabled,true) AND cost>0 AND lower_profit>0
+    ORDER BY lower_profit/nullif(cost,0) DESC,t.kind LIMIT 3`)).rows;
+}
+
+export function campaignEfficiencySummary(rows: CampaignEfficiency[]) {
+  if (!rows.length) return 'در ۳۶۵ روز اخیر، برای مقایسه بازده هزینه، نوع کمپین فعالی با هزینه مثبت و کامل و حد پایین سود مثبت پیدا نشد.';
+  const lines = rows.map(row => actionKindName(row.kind) + ' (' + row.campaigns.toLocaleString('fa-IR') +
+    ' کمپین، هزینه پیام و کیف پول ' + toman(row.cost) + '، حد پایین سود اضافه به‌ازای هر تومان هزینه ' +
+    row.lower_per_toman.toLocaleString('fa-IR',{maximumSignificantDigits:3}) + ' تومان)');
+  return 'مقایسه بازده هزینه کمپین‌های سنجیده‌شده در ۳۶۵ روز اخیر: ' + lines.join('، ') +
+    '. برای تعیین بودجه اجرای بعدی، تعداد مخاطبان و هزینه پیام و مشوق آن را جداگانه محاسبه کنید.';
+}
+
 export const SCORE_VERDICT_FA: Record<ScoreRow['verdict'], string> = {
   pays: 'سود داده', loses: 'سود نداده', unclear: 'هنوز معلوم نیست', not_measured: 'سنجیده نشده',
 };

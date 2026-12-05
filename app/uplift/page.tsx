@@ -11,7 +11,7 @@ import { Details, Finding, Findings } from '../finding';
 import { insightCards } from '../insight-findings';
 import { FilterLink } from '../filter-link';
 import {
-  actionKindName, DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getScoreboard, getUplift, SCORE_VERDICT_FA, stratumFa, VERDICT_FA,
+  campaignEfficiencySummary, getCampaignEfficiency, actionKindName, DIMENSION_FA, DIMENSIONS, type Dimension, getCorrections, getExpectationVsRealized, getHoldoutEffect, getScoreboard, getUplift, SCORE_VERDICT_FA, stratumFa, VERDICT_FA,
 } from '@/modules/uplift';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
   const d = await withTenant(claims, async (db) => ({
     overall: (await getUplift(db, asOf, 'overall'))[0], rows: await getUplift(db, asOf, dim),
     exp: await getExpectationVsRealized(db, asOf), corr: await getCorrections(db), hold: await getHoldoutEffect(db, asOf, 30),
-    score: await getScoreboard(db), insights: await getOpenInsights(db),
+    efficiency: view === 'efficiency' ? await getCampaignEfficiency(db) : null, score: await getScoreboard(db), insights: await getOpenInsights(db),
   }));
   const o = d.overall;
   // a headline number only when the effect is established (both bounds above zero); otherwise it is an estimate
@@ -62,6 +62,10 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         ]}
       </Findings>
 
+      <section id="efficiency-h">
+        {d.efficiency ? <><h2>مقایسه بازده هزینه کمپین‌ها</h2><p>{campaignEfficiencySummary(d.efficiency)}</p></>
+          : <Link href="/uplift?view=efficiency#efficiency-h">کدام نوع کمپین به‌ازای هر تومان هزینه سود بیشتری داشته است؟</Link>}
+      </section>
       <Details open={view === 'score' || undefined} id="score-h" title="کارنامه سود هر نوع اقدام" extra={<><span className="muted">کمپین‌های ۳۶۵ روز اخیر · آزمون در برابر کنترل</span></>}>
         {d.score.length === 0 ? <p className="notice">هنوز کمپینی سنجیده نشده است. هر کمپین پس از پایان پنجره سنجش اینجا می‌آید.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">

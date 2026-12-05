@@ -99,13 +99,14 @@ const quantile = (xs, q) => {
 /** Rolling-origin backtest: from each of the last 8 weeks, forecast 1..4 weeks ahead with only the data before it. */
 export function backtest(y, name, { origins = BACKTEST_ORIGINS, horizon = BACKTEST_HORIZON, flags } = {}) {
   const n = y.length, errs = [], byH = Array.from({ length: horizon }, () => []);
-  let absY = 0, sumE = 0;
+  let absY = 0, sumE = 0, recentError = 0, recentActual = 0;
   for (let o = n - origins; o < n; o++) {
     if (o < MA_WEEKS + 4) continue;
     const f = METHODS[name](y.slice(0, o), horizon, flags ? { flags: flags.slice(0, o + horizon) } : undefined);
     if (!f) return null;
     for (let k = 0; k < horizon && o + k < n; k++) {
       const e = f.yhat[k] - y[o + k];
+      if (o >= n - Math.ceil(origins/2)) { recentError += Math.abs(e); recentActual += Math.abs(y[o+k]); }
       errs.push(Math.abs(e)); byH[k].push(Math.abs(e)); absY += Math.abs(y[o + k]); sumE += e;
     }
   }
@@ -114,6 +115,7 @@ export function backtest(y, name, { origins = BACKTEST_ORIGINS, horizon = BACKTE
   const naive = mean(train.slice(1).map((v, i) => Math.abs(v - train[i])));
   return {
     n: errs.length,
+    recentWape: recentActual > 0 ? recentError / recentActual : null,
     wape: absY > 0 ? sum(errs) / absY : null,
     mase: naive > 0 ? mean(errs) / naive : null,
     bias: absY > 0 ? sumE / absY : null,
@@ -141,8 +143,8 @@ export function forecastSeries(y, h, { nonNegative = true, flags } = {}) {
       : name === 'calendar_holt' ? `no calendar flag seen in ${MIN_FLAG_WEEKS}+ weeks yet` : 'not enough data' };
   }
   const ma = backtests.moving_average;
-  let method = 'moving_average', reason = 'baseline (4-week moving average)';
-  const cands = Object.entries(backtests).filter(([k, b]) => k !== 'moving_average' && b.wape != null).sort((a, b) => a[1].wape - b[1].wape);
+  let method = 'moving_average', reason = 'baseline (4-week moving average); challengers must match recent origins and improve overall WAPE';
+  const cands = Object.entries(backtests).filter(([k, b]) => k !== 'moving_average' && b.wape != null && b.recentWape != null && ma.recentWape != null && b.recentWape <= ma.recentWape).sort((a, b) => a[1].wape - b[1].wape);
   if (cands.length && ma.wape != null) {
     const [name, b] = cands[0];
     if (b.wape < ma.wape * 0.98) { method = name; reason = `backtest WAPE ${b.wape.toFixed(3)} vs moving average ${ma.wape.toFixed(3)}`; }

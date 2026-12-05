@@ -26,7 +26,7 @@ export function pilotVerdict(s) {
   if (s.proposed === 0) out.push({ ok: null, text: 'هنوز پیشنهادی ساخته نشده (برای داده کم عادی است)' });
   else if (s.decided < BAR.decisions) out.push({ ok: false, text: `${fa(s.proposed)} پیشنهاد، ${fa(s.decided)} تصمیم`, todo: 'بپرسید چرا پیشنهادها بی‌تصمیم مانده: نامفهوم؟ نامربوط؟ وقت نداشت؟' });
   else out.push({ ok: true, text: `${fa(s.decided)} تصمیم از ${fa(s.proposed)} پیشنهاد` });
-  if (s.measured > 0) out.push({ ok: s.measuredValue > 0, text: `ارزش سنجیده‌شده: ${fa(s.measuredValue)} تومان در ${fa(s.measured)} اقدام` });
+  if (s.measured > 0) out.push({ ok: s.measuredValue > 0, text: `ارزش سنجیده‌شده: ${fa(s.measuredValue)} تومان در ${fa(s.measured)} اقدام؛ برای گزارش سود کل فروشگاه، هم‌پوشانی مخاطبان باید بررسی شود` });
   else if (s.done > 0) out.push({ ok: null, text: `${fa(s.done)} اقدام انجام شده؛ سنجش بعد از ۲۸ روز` });
   if (s.daysSinceUse !== null && s.daysSinceUse > 7) out.push({ ok: false, text: `${fa(s.daysSinceUse)} روز است کسی از فروشگاه کاری در اپ نکرده`, todo: 'تماس با فروشنده' });
   return out;
@@ -37,7 +37,7 @@ const SQL = `
     SELECT seller_id, count(*) FILTER (WHERE purchased_at > now() - interval '30 days') AS n30,
            count(*) FILTER (WHERE purchased_at > now() - interval '30 days' AND customer_id IS NOT NULL) AS id30,
            max(purchased_at) AS last_sale
-    FROM public.v_valid_invoices GROUP BY seller_id),
+    FROM public.v_valid_invoices WHERE status='completed' GROUP BY seller_id),
   ins AS (
     SELECT seller_id, count(*) FILTER (WHERE status <> 'expired' OR decided_at IS NOT NULL) AS proposed,
            count(*) FILTER (WHERE decided_at IS NOT NULL OR (status = 'done' AND automation = 'auto')) AS decided,

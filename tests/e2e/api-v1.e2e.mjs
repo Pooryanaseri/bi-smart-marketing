@@ -317,7 +317,7 @@ async function assertPage(path, tok, marker) {
   const res = await fetch(new URL(path, BASE), { headers: {cookie: 'bi_session=' + tok}, redirect: 'manual' });
   const body = await res.text();
   assert.equal(res.status, 200, path + ' ' + serverErrors);
-  assert.ok(body.includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
+  assert.ok(body.replaceAll('<!-- -->','').includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
   if (path === '/') {
     const income = body.indexOf('id="revenue-progress-title"');
     assert.ok(income >= 0 && body.indexOf('id="profit-progress-title"') > income);
@@ -654,6 +654,13 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     await importInvoice('preceding','2026-09-20',70000000);
     await importInvoice('recent','2026-09-28',49000000);
     await check(280,220,80,options[0][0]);
+    await assertPage('/assistant?h=3',tok,'کدام اقدام برای هدف ۳ ماهه مناسب است؟');
+    await assertPage('/goal/decisions?h=3&minutes=2&shared=1000&purchase=10000',tok,'بودجه قابل استفاده برای سفارش ۰ تومان');
+    const {id:product}=await q("SELECT id FROM public.products WHERE sku='REF'");
+    const {r:tracking}=await q("SELECT public.track_competitor_product($1,'رقیب مرجع','manual',NULL,NULL) AS r",[product]);
+    await db.query("SELECT public.record_competitor_price($1,20000000,'in_stock','2026-10-01T10:00:00Z','manual',$2)",[tracking.tracking_id,randomUUID()]);
+    await assertPage('/competitors?h=3&margin=10',tok,'با قیمت رقیب مرجع، ۴ واحد لازم است');
+    await assertPage('/competitors?h=3&margin=99',tok,'هم‌قیمت شدن با رقیب را توجیه نمی‌کند');
     const approved=await call('POST','/suggestions/'+ids[0]+'/approve',{tok,body:{note:'سناریوی مرجع'}});
     assert.equal(approved.json.data.result.status,'approved');
     await db.query('RESET ROLE');
@@ -667,6 +674,7 @@ test('one store moves from its revenue gap through approval, execution, a sale a
       VALUES($1,$2,$3,'2026-10-01T09:00:00Z',$4)`,[seller,customer,outcome,randomUUID()]);
     await db.query('SET ROLE authenticated');
     await check(280,220,80,options[1][0]);
+    await assertPage('/goal/decisions?h=3',tok,'هنوز قابل گزارش نیست');
     await importInvoice('outcome','2026-10-01',50000000);
     await check(330,170,30,options[2][0]);
     const contacts=await ask('فروش پس از تماس برای هدف سه ماهه چقدر است؟');

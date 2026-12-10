@@ -19,13 +19,15 @@ const T0 = '2026-10-01T07:00:00Z';                       // 10:30 Tehran
 const at = (minutes) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
 let db;
 let campaignId;
-let failPhone;
+let failPhone, recoveringPhone;
+let recoveringAttempts = 0;
 const sends = [];
 
 const fakeProvider = {
   name: 'fake',
   async send({ to, text, idempotencyKey }) {
     sends.push({ to, text, idempotencyKey });
+    if (to === recoveringPhone && ++recoveringAttempts === 1) return { ok:false, error:'temporary provider outage' };
     if (to === failPhone) return { ok: false, error: 'fake: handset unreachable' };
     return { ok: true, providerMessageId: `fake-${idempotencyKey}` };
   },
@@ -92,6 +94,7 @@ before(async () => {
     return id;
   });
   const queued = await logs();
+  recoveringPhone = (await db.query('SELECT phone FROM public.customers WHERE id = $1', [queued[2].customer_id])).rows[0].phone;
   failPhone = (await db.query('SELECT phone FROM public.customers WHERE id = $1', [queued[0].customer_id])).rows[0].phone;
 });
 
@@ -131,7 +134,7 @@ test('each message is sent once with an authentic opt-out link; failures retry',
   const sent = all.filter((l) => l.status === 'sent');
   const retrying = all.filter((l) => l.status === 'queued');
   assert.ok(sent.length > 10, `sent ${sent.length}`);
-  assert.equal(retrying.length, 1, 'the unreachable phone waits for a retry');
+  assert.equal(retrying.length, 2, 'both failed deliveries wait for a retry');
   assert.equal(retrying[0].attempts, 1);
   for (const s of sends) {
     const link = s.text.match(/\/u\/(\S+)$/);
@@ -147,10 +150,15 @@ test('each message is sent once with an authentic opt-out link; failures retry',
 
 test('three failed attempts move a message to the dead letter state', { skip }, async () => {
   await outbox(at(62));                                // attempt 2 (due after 1 min)
+  assert.equal(recoveringAttempts, 2);
+  const recovered = sends.filter(s => s.to === recoveringPhone);
+  assert.equal(recovered[0].idempotencyKey, recovered[1].idempotencyKey);
+  assert.ok((await logs()).some(l => l.status === 'sent' && l.provider_message_id === 'fake-'+recovered[1].idempotencyKey));
   await outbox(at(70));                                // attempt 3 (due after 2 more min)
   const dead = (await logs()).find((l) => l.status === 'failed');
   assert.ok(dead, 'message is dead-lettered');
   assert.equal(dead.attempts, 3);
+  assert.equal(recoveringAttempts, 2, 'recovered delivery is not sent again');
   assert.match(dead.last_error, /unreachable/);
   assert.equal((await outbox(at(200))).claimed, 0, 'dead letters are never retried automatically');
 });

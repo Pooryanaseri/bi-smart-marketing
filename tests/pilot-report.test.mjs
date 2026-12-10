@@ -1,7 +1,7 @@
 // The pilot report (scripts/pilot-report.mjs): what blocks a store, in plain Persian, from counts only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { markdown, pilotVerdict, storeFrom } from '../scripts/pilot-report.mjs';
+import { markdown, pilotVerdict, readPilotStores, storeFrom } from '../scripts/pilot-report.mjs';
 
 const base = { name: 'فروشگاه', weeks: 3, sub: 'trial', products: 20, costMissing: 0, customers: 50, consenting: 20, invoices30: 45, identifiedPct: 70,
   daysSinceSale: 1, proposed: 6, decided: 4, done: 3, measured: 1, assessedCampaigns: 2, positiveCampaigns: 1, daysSinceUse: 2 };
@@ -35,4 +35,32 @@ test('the pilot value criterion uses controlled campaign outcomes independently 
   assert.equal(criterion({ positiveCampaigns: 0, measured: 3 }).ok, false);
   assert.equal(criterion({ measured: 0 }).ok, true);
   assert.match(criterion({}).text, /از ۲.*۱ کمپین/);
+});
+
+test('the pilot report counts only completed evaluated campaigns in the correct store', { skip: !process.env.DATABASE_URL }, async () => {
+  const { client } = await import('./helpers.mjs');
+  const db = client();
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    const sellers = (await db.query("SELECT id, name FROM public.sellers WHERE status = 'active' ORDER BY id LIMIT 2")).rows;
+    assert.equal(sellers.length, 2);
+    const counts = async () => {
+      const stores = await readPilotStores(db);
+      return sellers.map(({ name }) => {
+        const store = stores.find((s) => s.name === name);
+        return [store.assessedCampaigns, store.positiveCampaigns];
+      });
+    };
+    const before = await counts();
+    for (const [outcome, complete] of [['positive', true], ['not_positive', true], ['positive', false], ['insufficient_sample', true]]) {
+      await db.query(`INSERT INTO public.action_outcome_logs (seller_id, action_id, action_type, outcome, evidence)
+        VALUES ($1, gen_random_uuid(), 'campaign', $2, $3)`, [sellers[0].id, outcome,
+        JSON.stringify({ window: { complete }, outcome_rule: 'controlled', delta_net_profit_95: [1, 5] })]);
+    }
+    assert.deepEqual(await counts(), [[before[0][0] + 2, before[0][1] + 1], before[1]]);
+  } finally {
+    await db.query('ROLLBACK');
+    await db.end();
+  }
 });

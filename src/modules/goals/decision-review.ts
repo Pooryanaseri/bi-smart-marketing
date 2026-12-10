@@ -47,7 +47,7 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
       SELECT id FROM per_customer ORDER BY coverage DESC,profit DESC,id LIMIT 12
     )
     SELECT id,title,customer,product,revenue,profit,cost,stock FROM eligible
-    WHERE id IN (SELECT id FROM leaders UNION ALL SELECT id FROM customers)
+    WHERE (SELECT count(*) FROM eligible) <= 16 OR id IN (SELECT id FROM leaders UNION ALL SELECT id FROM customers)
     ORDER BY id`, [gap, Number.isFinite(budget) ? budget : null, minMargin]);
   return { ...limits, offers: rows };
 

@@ -698,3 +698,118 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     await assertPage('/goal/decisions?h=3',tok,'نمونه ناکافی');
   } finally {await db.end();}
 });
+
+test('reference books reconcile the revenue goal, cash collection and merchandise profit after a return', async () => {
+  const {client} = await import('../helpers.mjs');
+  const db = client();
+  const seller = randomUUID(), owner = randomUUID(), customer = randomUUID();
+  const claims = {seller_id:seller,sub:owner,seller_role:'owner',role:'authenticated'};
+  const tok = signHs256({...claims,aud:'authenticated',iss:'api-e2e',exp:Math.floor(Date.now()/1000)+600},SECRET);
+  const day = '2026-10-01';
+  const one = async (sql,args) => (await db.query(sql,args)).rows[0];
+  await db.connect();
+  try {
+    await db.query("INSERT INTO public.sellers(id,name) VALUES($1,'دفتر مرجع')",[seller]);
+    await db.query("INSERT INTO public.seller_members(seller_id,user_id,role,status,is_default) VALUES($1,$2,'owner','active',true)",[seller,owner]);
+    await db.query("INSERT INTO public.customers(id,seller_id,code) VALUES($1,$2,'LEDGER')",[customer,seller]);
+    const product = await one("INSERT INTO public.products(seller_id,sku,name,cost_price,sale_price) VALUES($1,'L1','کالا',1000000,3000000) RETURNING id",[seller]);
+    await db.query("INSERT INTO public.revenue_goals(seller_id,horizon_months,month_start,month_end,target) VALUES($1,3,'2026-07-23','2026-10-21',10000000)",[seller]);
+    await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify(claims)]);
+    await db.query('SET ROLE authenticated');
+    await db.query('SELECT public.acc_init()');
+    const cash = await one("SELECT id FROM public.acc_accounts WHERE kind='cash' AND is_system");
+    const sale = async (parts) => (await one('SELECT public.acc_sale($1) AS r',[{customer_id:customer,date:day,idempotency_key:randomUUID(),...parts}])).r;
+    const invoice = await sale({items:[{product_id:product.id,quantity:2,unit_price:3000000,discount_amount:400000}],
+      discount_amount:100000,tax:500000,shipping:200000,payments:[{account_id:cash.id,amount:4000000}]});
+    assert.deepEqual([invoice.total,invoice.due],[6200000,2200000]);
+    await db.query('SELECT public.acc_money($1)',[{kind:'receipt',customer_id:customer,account_id:cash.id,amount:2000000,date:day,idempotency_key:randomUUID()}]);
+    const returned = await sale({items:[{product_id:product.id,quantity:1,unit_price:2000000}],payments:[{account_id:cash.id,amount:2000000}]});
+    await assertPage('/goal?h=3',tok,'<strong>۷٫۵ میلیون تومان</strong>');
+    await db.query("SELECT public.acc_void_sale($1,'returned','مرجوعی مرجع',$2)",[returned.invoice_id,day]);
+    const journal = await db.query(`SELECT a.kind,sum(l.debit-l.credit)::float8 AS balance
+      FROM public.acc_entries e JOIN public.acc_lines l ON l.entry_id=e.id JOIN public.acc_accounts a ON a.id=l.account_id
+      WHERE e.entry_date=$1 AND e.kind IN ('sale','receipt','reversal') GROUP BY a.kind`,[day]);
+    const balances=Object.fromEntries(journal.rows.map(row=>[row.kind,row.balance]));
+    for (const [kind,value] of Object.entries({cash:6000000,receivable:200000,sales:-5500000,
+      shipping_income:-200000,tax_payable:-500000,cogs:2000000,inventory:-2000000})) assert.equal(balances[kind],value,kind);
+    const books=await one('SELECT public.acc_profit_loss($1,$1) AS r',[day]);
+    assert.equal(books.r.net_profit,3700000);
+    await assertPage('/goal?h=3',tok,'فروش ثبت‌شده <strong>۵٫۵ میلیون تومان</strong>');
+    await assertPage('/goal?h=3',tok,'سود ثبت‌شده <strong>۳٫۵ میلیون تومان</strong>');
+    await assertPage('/goal?h=3',tok,'کارت‌خوان) · ۶ میلیون تومان');
+    const first='چقدر تا هدف درآمد سه ماهه مانده؟';
+    const ask=async body=>(await call('POST','/assistant/chat',{tok,key:null,body})).json.data;
+    const answer=await ask({message:first});
+    assert.match(answer.reply,/۴٫۵ میلیون تومان تا هدف مانده/);
+    const request='کدام اقدام برای هدف سه ماهه با بودجه ۳۰۰ هزار تومان مناسب است؟';
+    const plan=await ask({message:request});
+    const follow=await ask({message:'فقط ۰ دقیقه وقت دارم',history:[{role:'user',text:request},{role:'assistant',text:plan.reply}]});
+    assert.equal(new URL(follow.actions[0].href,BASE).searchParams.get('cash'),'300000');
+    assert.equal(new URL(follow.actions[0].href,BASE).searchParams.get('h'),'3');
+    assert.deepEqual(follow.tools,['goal_portfolio']);
+    assert.equal(new URL(follow.actions[0].href,BASE).searchParams.get('minutes'),'0');
+  } finally { await db.end(); }
+});
+
+test('phone viewport and throttled network: Today, sale and assistant round trip', {skip:!process.env.KIMIA_SCALE_TEST}, async () => {
+  const port=PORT+21000, host='http://127.0.0.1:'+port, origin=new URL(BASE).origin;
+  const driver=spawn('chromedriver',['--port='+port],{stdio:'ignore'});
+  let launchError, session;
+  driver.once('error',e=>{launchError=e;});
+  const wd=async (path,body) => {
+    const res=await fetch(host+path,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const {value}=await res.json();
+    assert.ok(res.ok,value?.message ?? path);
+    return value;
+  };
+  try {
+    for(let i=0;i<50;i++){
+      if(launchError) throw launchError;
+      try { await wd('/status'); break; } catch { await new Promise(r=>setTimeout(r,100)); }
+    }
+    const result=await wd('/session',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{
+      args:['--headless=new','--disable-dev-shm-usage','--no-sandbox'],mobileEmulation:{deviceMetrics:{width:390,height:844,pixelRatio:2,mobile:true,touch:true}}
+    }}}});
+    session='/session/'+result.sessionId;
+    const command=(name,body)=>wd(session+name,body);
+    const script=(script,args=[])=>command('/execute/sync',{script,args});
+    await command('/url',{url:origin+'/login'});
+    await command('/cookie',{cookie:{name:'bi_session',value:OWNER,path:'/'}});
+    await command('/goog/cdp/execute',{cmd:'Network.emulateNetworkConditions',params:{offline:false,latency:100,downloadThroughput:200000,uploadThroughput:95000}});
+    for(const [path,selector] of [['/','#revenue-progress-title'],['/sell','.sell-form'],['/assistant','#assistant-q']]){
+      await command('/url',{url:origin+path});
+      const stats=await script("return {visible:!!document.querySelector(arguments[0])?.getClientRects().length,width:innerWidth,ms:Math.round(performance.getEntriesByType('navigation')[0].loadEventEnd)}",[selector]);
+      assert.equal(stats.visible,true,path);
+      assert.equal(stats.width,390,path);
+      console.log('PHONE navigation',path,stats.ms,'ms');
+      if(path==='/sell'){
+        await script("const s=document.querySelector('.sell-form select[required]');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));");
+        const start=performance.now();
+        const submit=await command('/element',{using:'css selector',value:'.sell-submit:not([disabled])'});
+        await command('/element/'+submit['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
+        let receipt;
+        for(let i=0;i<100&&!receipt;i++){
+          receipt=await script("return document.body.innerText.match(/فروش S-\\d+ ثبت شد/)?.[0] || ''");
+          if(!receipt) await new Promise(r=>setTimeout(r,100));
+        }
+        assert.ok(receipt,'mobile sale confirmation');
+        console.log('PHONE sale confirmation',Math.round(performance.now()-start),'ms');
+      }
+    }
+    const field=await command('/element',{using:'css selector',value:'#assistant-q'});
+    const element='/element/'+field['element-6066-11e4-a52e-4f735466cecf'];
+    await command(element+'/value',{text:'چقدر تا هدف درآمد سه ماهه مانده؟'});
+    const start=performance.now();
+    const button=await command('/element',{using:'css selector',value:'.assistant form button[type=submit]'});
+    await command('/element/'+button['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
+    let reply='';
+    for(let i=0;i<100&&!reply;i++){
+      reply=await script("return document.querySelector('.assistant-turns li.assistant:not(.muted)')?.textContent || ''");
+      if(!reply) await new Promise(r=>setTimeout(r,100));
+    }
+    assert.match(reply,/هدف|درآمد/);
+    console.log('PHONE assistant reply',Math.round(performance.now()-start),'ms');
+  } finally {
+    try { if(session) await fetch(host+session,{method:'DELETE'}); } finally { driver.kill(); }
+  }
+});

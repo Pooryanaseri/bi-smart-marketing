@@ -23,7 +23,13 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
         AND ($2::numeric IS NULL OR s.expected_cost <= $2)
         AND 100*s.expected_net_profit >= $3::numeric*s.expected_revenue
         AND NOT c.archived_for_marketing AND (s.product_id IS NULL OR (p.is_active AND stock.units>0))
-        AND s.recommended_channel IN ('sms','email') AND (CASE s.recommended_channel WHEN 'sms' THEN c.consent_sms WHEN 'email' THEN c.consent_email ELSE false END)
+        AND s.recommended_channel = 'sms' AND c.consent_sms AND nullif(btrim(c.phone),'') IS NOT NULL
+        AND c.erased_at IS NULL AND c.sms_undeliverable_at IS NULL
+        AND NOT app.in_global_holdout(s.seller_id, c.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM public.action_kind_switches k
+          WHERE k.seller_id = s.seller_id AND k.kind = s.suggestion_type AND NOT k.enabled
+        )
     ), leaders AS (
       SELECT id FROM eligible ORDER BY coverage DESC,profit DESC,id LIMIT 12
     ), per_customer AS (

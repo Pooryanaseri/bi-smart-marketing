@@ -4,7 +4,7 @@ import type { GoalStatus } from '@/modules/goals';
 import { revenuePath, revenueScenarios } from '../../lib/revenue-path.mjs';
 import { pendingSuggestionFilter } from '../suggestions/index.ts';
 
-export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infinity, minMargin = 0) {
+export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infinity, minMargin = 0, kinds?: string[]) {
   const settings = (await db.query<{minutes:number|null; remaining:number|null; messaging_enabled:boolean}>(`
     SELECT (SELECT owner_minutes_per_day FROM public.analytics_settings) AS minutes,
       EXISTS (SELECT 1 FROM public.messaging_settings WHERE messaging_enabled) AS messaging_enabled,
@@ -23,6 +23,7 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
         WHERE e.seller_id=s.seller_id AND e.product_id=s.product_id
       ) stock ON true
       WHERE ${pendingSuggestionFilter} AND s.expected_net_profit>0 AND s.expected_revenue>0 AND s.expected_cost>=0
+        AND ($4::text[] IS NULL OR s.suggestion_type = ANY($4::text[]))
         AND ($2::numeric IS NULL OR s.expected_cost <= $2)
         AND 100*s.expected_net_profit >= $3::numeric*s.expected_revenue
         AND NOT c.archived_for_marketing AND (s.product_id IS NULL OR (p.is_active AND stock.units>0))
@@ -48,7 +49,7 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
     )
     SELECT id,title,customer,product,revenue,profit,cost,stock FROM eligible
     WHERE (SELECT count(*) FROM eligible) <= 16 OR id IN (SELECT id FROM leaders UNION ALL SELECT id FROM customers)
-    ORDER BY id`, [gap, Number.isFinite(budget) ? budget : null, minMargin]);
+    ORDER BY id`, [gap, Number.isFinite(budget) ? budget : null, minMargin, kinds ?? null]);
   return { ...limits, offers: rows };
 
 }
@@ -59,8 +60,8 @@ export function goalGap(goal: GoalStatus) {
   return {path,scenario,gap:scenario?.recent.gap ?? path?.remaining ?? 0};
 }
 
-export async function goalDecisionContext(db: PoolClient, goal: GoalStatus, cash = Infinity, minMargin = 0) {
+export async function goalDecisionContext(db: PoolClient, goal: GoalStatus, cash = Infinity, minMargin = 0, kinds?: string[]) {
   const {path,scenario,gap} = goalGap(goal);
-  const inputs = await getDecisionInputs(db, gap, cash, minMargin);
+  const inputs = await getDecisionInputs(db, gap, cash, minMargin, kinds);
   return { path, scenario, gap, inputs };
 }

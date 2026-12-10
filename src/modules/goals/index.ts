@@ -92,6 +92,31 @@ async function periodFor(db: PoolClient, asOf: string, horizon: number, availabl
   return r ? { horizon, start: r.start as string, end: r.end as string, name: periodName(r.start, r.end) } : goalPeriod(asOf, horizon);
 }
 
+/** Small frame summary. Read one active period without building its proposal or its history. */
+export async function activeAnalysisSummary(db: PoolClient, asOf: string) {
+  const available = await hasRevenueGoals(db);
+  const periods = goalPeriodsSource(available);
+  const { rows } = await db.query<{horizon:number; revenueLeft:number|null; profitLeft:number|null}>(`
+    WITH active AS (
+      SELECT horizon_months, month_start, updated_at FROM ${periods}
+      WHERE horizon_months IN (3,6,12) AND $1::date BETWEEN month_start AND month_end
+    ), period AS (
+      SELECT horizon_months, max(month_start) AS month_start FROM active
+      GROUP BY horizon_months ORDER BY max(updated_at) DESC, horizon_months LIMIT 1
+    )
+    SELECT g.horizon_months AS horizon,
+      ${available ? 'CASE WHEN r.target IS NOT NULL THEN greatest(0,r.target-a.sales)::float8 END' : 'NULL::float8'} AS "revenueLeft",
+      CASE WHEN p.target_profit IS NOT NULL THEN greatest(0,p.target_profit-a.profit)::float8 END AS "profitLeft"
+    FROM period g LEFT JOIN public.profit_goals p USING (horizon_months,month_start)
+    ${available ? 'LEFT JOIN public.revenue_goals r USING (horizon_months,month_start)' : ''}
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(subtotal-discount_amount),0) AS sales, coalesce(sum(net_profit),0) AS profit
+      FROM public.v_valid_invoices WHERE status='completed' AND purchased_at>=app.day_start(g.month_start)
+        AND purchased_at<app.day_start($1::date+1)
+    ) a`, [asOf]);
+  return rows[0] ?? null;
+}
+
 /** Navigation only shows attainment. Proposals, collections and history belong to the selected period. */
 export async function getGoalNavigation(db: PoolClient, asOf: string, selected: GoalStatus) {
   const available = selected.revenue.available;

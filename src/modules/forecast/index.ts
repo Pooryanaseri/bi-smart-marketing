@@ -69,11 +69,14 @@ export const getForecastAccuracy = async (db: PoolClient, asOf: string) =>
 /** Persian wording of why a method was chosen, from the stored numbers. */
 export function choiceFa(chosen: BacktestRow, all: BacktestRow[]): string {
   if (chosen.method === 'none') return 'داده کافی نیست (دست‌کم ۱۶ هفته و ۸ هفته با فروش لازم است)؛ پیش‌بینی ساخته نشد.';
-  const ma = all.find((b) => b.method === 'moving_average');
+  const peers = all.filter(b => b.scope === chosen.scope && b.scope_id === chosen.scope_id && b.metric === chosen.metric);
+  const ma = peers.find((b) => b.method === 'moving_average');
   const pct = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(x * 100).toLocaleString('fa-IR')}٪`);
   if (chosen.method === 'moving_average') {
-    const best = all.filter((b) => b.method !== 'moving_average' && b.wape != null).sort((a, b) => (a.wape ?? 9) - (b.wape ?? 9))[0];
-    return best ? `هیچ روشی دست‌کم ۲٪ بهتر از میانگین متحرک نبود (بهترین: ${METHOD_FA[best.method]} با خطای ${pct(best.wape)} در برابر ${pct(ma?.wape)}).` : 'روش مبنا.';
+    const best = peers.filter((b) => b.method !== 'moving_average' && b.wape != null).sort((a, b) => (a.wape ?? 9) - (b.wape ?? 9))[0];
+    const recent = (row: BacktestRow) => typeof row.detail?.recentWape === 'number' ? pct(row.detail.recentWape) : 'ثبت نشده';
+    if (best) return `روش مبنا حفظ شد. خطای کل و اخیر میانگین متحرک: ${pct(chosen.wape)} و ${recent(chosen)}. برای ${METHOD_FA[best.method]}: ${pct(best.wape)} و ${recent(best)}. انتخاب روش جایگزین به بهبود خطای کل و بدتر نشدن خطای اخیر وابسته است.`;
+    return 'روش مبنا.';
   }
   return `${METHOD_FA[chosen.method]} در آزمون گذشته خطای ${pct(chosen.wape)} داشت در برابر ${pct(ma?.wape)} میانگین متحرک.`;
 }

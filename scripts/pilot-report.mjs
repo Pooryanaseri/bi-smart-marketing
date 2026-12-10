@@ -6,7 +6,6 @@
 //   npm run pilot:report                    # every active store
 //   npm run pilot:report -- --out report.md # also write it as Markdown
 import { writeFileSync } from 'node:fs';
-import pg from 'pg';
 import { databaseUrl } from './lib/db-guard.mjs';
 import { isMain } from './lib/is-main.mjs';
 
@@ -26,8 +25,12 @@ export function pilotVerdict(s) {
   if (s.proposed === 0) out.push({ ok: null, text: 'هنوز پیشنهادی ساخته نشده (برای داده کم عادی است)' });
   else if (s.decided < BAR.decisions) out.push({ ok: false, text: `${fa(s.proposed)} پیشنهاد، ${fa(s.decided)} تصمیم`, todo: 'بپرسید چرا پیشنهادها بی‌تصمیم مانده: نامفهوم؟ نامربوط؟ وقت نداشت؟' });
   else out.push({ ok: true, text: `${fa(s.decided)} تصمیم از ${fa(s.proposed)} پیشنهاد` });
-  if (s.measured > 0) out.push({ ok: s.measuredValue > 0, text: `ارزش سنجیده‌شده: ${fa(s.measuredValue)} تومان در ${fa(s.measured)} اقدام؛ برای گزارش سود کل فروشگاه، هم‌پوشانی مخاطبان باید بررسی شود` });
-  else if (s.done > 0) out.push({ ok: null, text: `${fa(s.done)} اقدام انجام شده؛ سنجش بعد از ۲۸ روز` });
+  if (s.measured > 0) out.push({ ok: null, text: `برای ${fa(s.measured)} اقدام تحلیلی برآورد مالی ثبت شده است. مبلغ و مبنای هر برآورد در جزئیات همان اقدام آمده است.` });
+  if (s.assessedCampaigns > 0) {
+    out.push({ ok: s.positiveCampaigns > 0, text: `از ${fa(s.assessedCampaigns)} کمپین قابل ارزیابی با گروه کنترل، ${fa(s.positiveCampaigns)} کمپین شواهد سود افزایشی مثبت دارد.` });
+  } else {
+    out.push({ ok: null, text: 'برای سنجش سود افزایشی هنوز نتیجه قابل ارزیابی با گروه کنترل وجود ندارد.' });
+  }
   if (s.daysSinceUse !== null && s.daysSinceUse > 7) out.push({ ok: false, text: `${fa(s.daysSinceUse)} روز است کسی از فروشگاه کاری در اپ نکرده`, todo: 'تماس با فروشنده' });
   return out;
 }
@@ -41,8 +44,16 @@ const SQL = `
   ins AS (
     SELECT seller_id, count(*) FILTER (WHERE status <> 'expired' OR decided_at IS NOT NULL) AS proposed,
            count(*) FILTER (WHERE decided_at IS NOT NULL OR (status = 'done' AND automation = 'auto')) AS decided,
-           count(*) FILTER (WHERE status = 'done') AS done, count(measured_value) AS measured, coalesce(sum(measured_value), 0) AS measured_value
+           count(*) FILTER (WHERE status = 'done') AS done, count(measured_value) AS measured
     FROM public.insights GROUP BY seller_id),
+  campaigns AS (
+    SELECT seller_id, count(*) AS assessed, count(*) FILTER (WHERE outcome = 'positive') AS positive
+    FROM public.action_outcome_logs
+    WHERE action_type = 'campaign' AND outcome IN ('positive', 'not_positive')
+      AND evidence #>> '{window,complete}' = 'true'
+      AND jsonb_typeof(evidence -> 'delta_net_profit_95') = 'array'
+      AND evidence ->> 'outcome_rule' IS NOT NULL
+    GROUP BY seller_id),
   use AS (SELECT seller_id, max(created_at) AS last_use FROM public.audit_log WHERE actor_role IN ('owner', 'staff') GROUP BY seller_id)
   SELECT s.id, s.name, s.created_at, app.subscription_state(s.id) ->> 'state' AS sub,
          (SELECT count(*) FROM public.products p WHERE p.seller_id = s.id AND p.is_active) AS products,
@@ -51,8 +62,9 @@ const SQL = `
          (SELECT count(*) FROM public.customers c WHERE c.seller_id = s.id AND c.consent_sms AND c.erased_at IS NULL) AS consenting,
          coalesce(inv.n30, 0) AS n30, coalesce(inv.id30, 0) AS id30, inv.last_sale,
          coalesce(ins.proposed, 0) AS proposed, coalesce(ins.decided, 0) AS decided, coalesce(ins.done, 0) AS done,
-         coalesce(ins.measured, 0) AS measured, coalesce(ins.measured_value, 0) AS measured_value, use.last_use
+         coalesce(ins.measured, 0) AS measured, coalesce(campaigns.assessed, 0) AS assessed, coalesce(campaigns.positive, 0) AS positive, use.last_use
   FROM public.sellers s LEFT JOIN inv ON inv.seller_id = s.id LEFT JOIN ins ON ins.seller_id = s.id LEFT JOIN use ON use.seller_id = s.id
+  LEFT JOIN campaigns ON campaigns.seller_id = s.id
   WHERE s.status = 'active' ORDER BY s.created_at`;
 
 const SUB_FA = { unmanaged: 'بدون اشتراک', trial: 'دوره رایگان', active: 'فعال', grace: 'مهلت پرداخت', expired: 'متوقف' };
@@ -65,7 +77,7 @@ export function storeFrom(r) {
     name: r.name, weeks: Math.floor((days(r.created_at) ?? 0) / 7), sub: r.sub, products: Number(r.products), costMissing: Number(r.cost_missing),
     customers: Number(r.customers), consenting: Number(r.consenting), invoices30: n30, identifiedPct: n30 ? Math.round((100 * Number(r.id30)) / n30) : 0,
     daysSinceSale: days(r.last_sale), proposed: Number(r.proposed), decided: Number(r.decided), done: Number(r.done),
-    measured: Number(r.measured), measuredValue: Number(r.measured_value), daysSinceUse: days(r.last_use),
+    measured: Number(r.measured), assessedCampaigns: Number(r.assessed), positiveCampaigns: Number(r.positive), daysSinceUse: days(r.last_use),
   };
 }
 
@@ -79,13 +91,18 @@ export function markdown(stores, now = new Date()) {
   return lines.join('\n');
 }
 
+export async function readPilotStores(client) {
+  return (await client.query(SQL)).rows.map(storeFrom);
+}
+
 async function main() {
+  const { default: pg } = await import('pg');
   const outIdx = process.argv.indexOf('--out');
   const c = new pg.Client({ connectionString: databaseUrl() });
   await c.connect();
   try {
     await c.query('BEGIN READ ONLY');
-    const stores = (await c.query(SQL)).rows.map(storeFrom);
+    const stores = await readPilotStores(c);
     await c.query('COMMIT');
     const md = markdown(stores);
     console.log(md);

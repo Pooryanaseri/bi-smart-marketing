@@ -13,8 +13,8 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
     await asClaims(db,ownerOf(seller),async () => {
       await asRole(db,'none',async () => {
         await db.query("UPDATE public.smart_suggestions SET expires_at=now() WHERE seller_id=$1 AND status='pending_approval'",[seller]);
-        await db.query('UPDATE public.messaging_settings SET monthly_marketing_budget=NULL WHERE seller_id=$1',[seller]);
-        const { rows:[customer] } = await db.query('SELECT id FROM public.customers WHERE seller_id=$1 AND consent_sms AND NOT archived_for_marketing LIMIT 1',[seller]);
+        await db.query('UPDATE public.messaging_settings SET monthly_marketing_budget=NULL, global_holdout_pct=0 WHERE seller_id=$1',[seller]);
+        const { rows:[customer] } = await db.query('SELECT id FROM public.customers WHERE seller_id=$1 AND consent_sms AND phone IS NOT NULL AND sms_undeliverable_at IS NULL AND NOT archived_for_marketing LIMIT 1',[seller]);
         await db.query(`INSERT INTO public.smart_suggestions
           (seller_id,customer_id,engine,suggestion_type,title,description,reason_code,reason_metadata_json,confidence_score,
            expected_revenue,expected_cost,expected_net_profit,risk_level,recommended_channel,recommended_tone,recommended_incentive,
@@ -36,7 +36,7 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
       await asRole(db,'none',async () => {
         await db.query(`UPDATE public.smart_suggestions s SET customer_id=(
           SELECT c.id FROM public.customers c WHERE c.seller_id=s.seller_id AND c.consent_sms
-            AND NOT c.archived_for_marketing AND c.id<>s.customer_id ORDER BY c.id LIMIT 1
+            AND c.phone IS NOT NULL AND c.sms_undeliverable_at IS NULL AND NOT c.archived_for_marketing AND c.id<>s.customer_id ORDER BY c.id LIMIT 1
         ) WHERE s.seller_id=$1 AND s.idempotency_key='goal-shortlist-25'`,[seller]);
       });
       const expanded = await getDecisionInputs(db,1400);
@@ -45,6 +45,33 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
       assert.equal(two.ids.length,2);
       assert.equal(two.revenue,1400);
       assert.equal(two.profit,380);
+
+      // Higher-ranked offers must stop consuming capacity once their channel
+      // or their customer's contact eligibility changes after generation.
+      const firstCustomer = expanded.offers.find(o => o.title !== 'review-25').customer;
+      const titles = async () => (await getDecisionInputs(db,1400)).offers.map(o => o.title);
+      await asRole(db,'none',() => db.query(
+        "UPDATE public.customers SET sms_undeliverable_at=now(), sms_undeliverable_reason='blocked' WHERE id=$1",[firstCustomer]));
+      assert.deepEqual(await titles(),['review-25']);
+      await asRole(db,'none',async () => {
+        await db.query("UPDATE public.customers SET sms_undeliverable_at=NULL, sms_undeliverable_reason=NULL, consent_email=true, email='eligible@example.test' WHERE id=$1",[firstCustomer]);
+        await db.query("UPDATE public.smart_suggestions SET recommended_channel='email' WHERE seller_id=$1 AND customer_id=$2 AND idempotency_key LIKE 'goal-shortlist-%'",[seller,firstCustomer]);
+      });
+      assert.deepEqual(await titles(),['review-25']);
+      await asRole(db,'none',async () => {
+        await db.query("UPDATE public.messaging_settings SET global_holdout_pct=20 WHERE seller_id=$1",[seller]);
+        await db.query(`UPDATE public.smart_suggestions SET customer_id=(
+          SELECT c.id FROM public.customers c WHERE c.seller_id=$1 AND c.consent_sms AND c.phone IS NOT NULL
+            AND c.sms_undeliverable_at IS NULL AND NOT c.archived_for_marketing AND app.in_global_holdout($1,c.id)
+          ORDER BY c.id LIMIT 1
+        ) WHERE seller_id=$1 AND idempotency_key='goal-shortlist-25'`,[seller]);
+      });
+      assert.deepEqual(await titles(),[]);
+      await asRole(db,'none',() => db.query("UPDATE public.messaging_settings SET global_holdout_pct=0 WHERE seller_id=$1",[seller]));
+      assert.deepEqual(await titles(),['review-25']);
+      await asRole(db,'none',() => db.query(`INSERT INTO public.action_kind_switches(seller_id,kind,enabled,note)
+        VALUES($1,'winback',false,'pilot') ON CONFLICT(seller_id,kind) DO UPDATE SET enabled=false,note='pilot'`,[seller]));
+      assert.deepEqual(await titles(),[]);
 
     });
   } finally { await db.end(); }

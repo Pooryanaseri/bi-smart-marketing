@@ -268,8 +268,8 @@ function labelStackTables() {
   }
 }
 
-export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
-  storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
+export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
+  goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const goalLink = seesOwner && analysisGoalLink(path);
@@ -354,7 +354,10 @@ export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, indu
             <Link href="/settings#profile-h">مشخص کردن نوع کسب‌وکار</Link>
           </p>
         )}
-        {goalLink && <Link className="tap-link" href={goalLink[0]}>{goalLink[1]}</Link>}
+        {goalLink && <aside className="notice" aria-label="هدف فروشگاه">
+          {goalSummary ? <span>{goalSummary} · </span> : <Link href="/goal">تعیین هدف دوره · </Link>}
+          <Link className="tap-link" href={goalLink[0]}>{goalLink[1]}</Link>
+        </aside>}
         {children}
       </div>
       <nav className="tabbar" aria-label="کارهای اصلی">

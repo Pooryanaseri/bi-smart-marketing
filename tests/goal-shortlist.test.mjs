@@ -14,7 +14,7 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
       await asRole(db,'none',async () => {
         await db.query("UPDATE public.smart_suggestions SET expires_at=now() WHERE seller_id=$1 AND status='pending_approval'",[seller]);
         await db.query('UPDATE public.messaging_settings SET monthly_marketing_budget=NULL, global_holdout_pct=0 WHERE seller_id=$1',[seller]);
-        const { rows:[customer] } = await db.query('SELECT id FROM public.customers WHERE seller_id=$1 AND consent_sms AND phone IS NOT NULL AND sms_undeliverable_at IS NULL AND NOT archived_for_marketing LIMIT 1',[seller]);
+        const { rows:[customer] } = await db.query('SELECT id FROM public.customers WHERE seller_id=$1 AND consent_sms AND consent_email AND phone IS NOT NULL AND sms_undeliverable_at IS NULL AND NOT archived_for_marketing LIMIT 1',[seller]);
         await db.query(`INSERT INTO public.smart_suggestions
           (seller_id,customer_id,engine,suggestion_type,title,description,reason_code,reason_metadata_json,confidence_score,
            expected_revenue,expected_cost,expected_net_profit,risk_level,recommended_channel,recommended_tone,recommended_incentive,
@@ -54,7 +54,7 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
         "UPDATE public.customers SET sms_undeliverable_at=now(), sms_undeliverable_reason='blocked' WHERE id=$1",[firstCustomer]));
       assert.deepEqual(await titles(),['review-25']);
       await asRole(db,'none',async () => {
-        await db.query("UPDATE public.customers SET sms_undeliverable_at=NULL, sms_undeliverable_reason=NULL, consent_email=true, email='eligible@example.test' WHERE id=$1",[firstCustomer]);
+        await db.query("UPDATE public.customers SET sms_undeliverable_at=NULL, sms_undeliverable_reason=NULL, email='eligible@example.test' WHERE id=$1",[firstCustomer]);
         await db.query("UPDATE public.smart_suggestions SET recommended_channel='email' WHERE seller_id=$1 AND customer_id=$2 AND idempotency_key LIKE 'goal-shortlist-%'",[seller,firstCustomer]);
       });
       assert.deepEqual(await titles(),['review-25']);

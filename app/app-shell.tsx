@@ -2,6 +2,7 @@
 // The signed-in frame of every page: a side navigation on wide screens, a top bar with a slide-in menu on phones.
 // Public pages (an opt-out link /u/..., sign-in) render bare.
 import Link from 'next/link';
+import { analysisGoalLink } from '@/lib/analysis-goals';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { kitOf, vocabOf } from '@/lib/industry-kits.mjs';
@@ -267,10 +268,11 @@ function labelStackTables() {
   }
 }
 
-export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
-  storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
+export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
+  goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
+  const goalLink = seesOwner && analysisGoalLink(path);
   const [open, setOpen] = useState(false);
   const navigating = useNavProgress();
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
@@ -352,6 +354,10 @@ export function AppShell({ storeName, isOwner, seesOwner = isOwner, folded, indu
             <Link href="/settings#profile-h">مشخص کردن نوع کسب‌وکار</Link>
           </p>
         )}
+        {goalLink && <aside className="notice" aria-label="هدف فروشگاه">
+          {goalSummary ? <span>{goalSummary} · </span> : <Link href="/goal">تعیین هدف دوره · </Link>}
+          <Link className="tap-link" href={goalLink[0]}>{goalLink[1]}</Link>
+        </aside>}
         {children}
       </div>
       <nav className="tabbar" aria-label="کارهای اصلی">

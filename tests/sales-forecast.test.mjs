@@ -124,6 +124,13 @@ test('live accuracy: an old forecast is compared with what was sold', async () =
       FROM public.sales_forecasts f JOIN public.sales_weekly($1::date, 260) w ON w.scope = 'seller' AND w.metric = 'revenue' AND w.week_start = f.week_start
       WHERE f.as_of = $2::date AND f.scope = 'seller' AND f.metric = 'revenue' AND f.horizon_weeks = 1`, [SEED_ANCHOR, past]);
     assert.equal(Number(h1.wape), Number(exp.wape));
+    await asWorker(A, async () => {
+      const next = '2026-08-13';
+      const history = (await db.query("SELECT scope, scope_id, metric, week_start::text, value FROM public.sales_history_for_forecast($1::date, 104)", [next])).rows;
+      await db.query('SELECT public.store_sales_forecast($1::jsonb)', [JSON.stringify(buildForecast(history, next))]);
+    });
+    const overlap = await q1("SELECT weeks FROM public.sales_forecast_accuracy($1::date) WHERE scope='seller' AND metric='revenue' AND horizon_weeks=2", [SEED_ANCHOR]);
+    assert.equal(Number(overlap.weeks), 2);
   });
 });
 

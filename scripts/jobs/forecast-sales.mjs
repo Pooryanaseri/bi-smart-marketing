@@ -28,7 +28,7 @@ export const PLAN = [
   { scope: 'product', metric: 'units', h: 4 },
 ];
 const CONFIG = { MA_WEEKS, SEASON_WEEKS, BACKTEST_ORIGINS, BACKTEST_HORIZON, MIN_WEEKS, MIN_NONZERO_WEEKS, MIN_FLAG_WEEKS,
-  methods: ['moving_average', 'holt_damped', 'seasonal_ratio', 'calendar_holt'], promote: 'WAPE <= 0.98 x moving average', calendar: 'nowruz,tourist_peak,payday,subsidy' };
+  methods: ['moving_average', 'holt_damped', 'seasonal_ratio', 'calendar_holt'], promote: 'WAPE < 0.98 x moving average and recent WAPE <= baseline', calendar: 'nowruz,tourist_peak,payday,subsidy' };
 export const VERSION_HASH = createHash('sha256').update(JSON.stringify(CONFIG)).digest('hex').slice(0, 8);
 
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -81,7 +81,7 @@ export function buildForecast(history, asOf, calendar = DEFAULT_CALENDAR, leadDa
       }
       for (const [method, b] of Object.entries(out.backtests)) {
         backtests.push({ ...key, method, chosen: method === out.method, wape: r4(b.wape), mase: r4(b.mase), bias: r4(b.bias), n: b.n ?? 0,
-          detail: { ...(b.unavailable ? { unavailable: b.unavailable } : { q80: (b.q80 ?? []).map(r2) }),
+          detail: { recentWape: r4(b.recentWape), ...(b.unavailable ? { unavailable: b.unavailable } : { q80: (b.q80 ?? []).map(r2) }),
                     ...(method === out.method ? { reason: out.reason, params: out.params, weeks: y.length } : {}) } });
       }
       for (const f of out.forecast) {

@@ -267,7 +267,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           const card = (l: (typeof sorted)[number]) => {
           const step = stepOf.get(l.key);
           return (
-            <article key={l.key} className="card"><div className="card-body goal-lever">
+            <article id={'lever-'+l.key} key={l.key} className="card"><div className="card-body goal-lever">
               <Link href={step?.href ?? TOOLS[l.key]?.href ?? '/'}><strong>{step?.title ?? TOOLS[l.key]?.label ?? l.key}</strong></Link>
               <span>{Number(l.monthly) > 0 ? <>تا <strong>{toman(l.monthly)}</strong> سود در ماه</>
                 : Number(l.once ?? 0) > 0 ? <>حدود <strong>{toman(l.once)}</strong> سود یک‌باره</> : 'فعلاً سودی از این راه شمرده نمی‌شود'}</span>

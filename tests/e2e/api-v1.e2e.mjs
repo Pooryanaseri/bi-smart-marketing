@@ -625,6 +625,7 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     assert.ok(progress.reply.includes(money(actual)),progress.reply);
     assert.ok(progress.reply.includes(money(remaining)+' تا هدف مانده'),progress.reply);
     await assertPage('/',tok,'مانده تا هدف درآمد</dt><dd>'+money(remaining));
+    await assertPage('/basket',tok,'مانده درآمد '+money(remaining));
     const plan=await ask('کدام اقدام برای هدف سه ماهه با ۲ دقیقه وقت و بودجه ۲ میلیون تومان مناسب است؟');
     assert.deepEqual(plan.tools,['goal_portfolio']);
     assert.ok(plan.reply.includes(choice),plan.reply);
@@ -644,8 +645,8 @@ test('one store moves from its revenue gap through approval, execution, a sale a
       const {id}=await q(`INSERT INTO public.smart_suggestions(seller_id,customer_id,engine,suggestion_type,title,description,reason_code,
         reason_metadata_json,confidence_score,expected_revenue,expected_cost,expected_net_profit,risk_level,recommended_channel,
         recommended_tone,recommended_incentive,status,idempotency_key,expires_at)
-        VALUES($1,$2,'customer','welcome',$3,'آزمون','test','{}',1,$4,1000,$5,'low','sms','welcoming','none','pending_approval',$6,now()+interval '1 day') RETURNING id`,
-        [seller,customer,title,revenue,profit,randomUUID()]);
+        VALUES($1,$2,'customer',$7,$3,'آزمون','test','{}',1,$4,1000,$5,'low','sms','welcoming','none','pending_approval',$6,now()+interval '1 day') RETURNING id`,
+        [seller,customer,title,revenue,profit,randomUUID(),title===options[1][0]?'cross_sell':'welcome']);
       ids.push(id);
     }
     await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify(claims)]);
@@ -661,6 +662,8 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     await db.query("UPDATE public.messaging_settings SET messaging_enabled=true WHERE seller_id=$1",[seller]);
     await db.query('SET ROLE authenticated');
     await check(280,220,80,options[0][0]);
+    await assertPage('/goal/decisions?h=3&source=basket',tok,options[1][0]);
+    await assertPage('/goal/decisions?h=3&source=replenishment',tok,'هیچ ترکیب واجد شرایطی');
     await assertPage('/assistant?h=3',tok,'کدام اقدام برای هدف ۳ ماهه مناسب است؟');
     await assertPage('/goal/decisions?h=3&minutes=2&shared=1000&purchase=10000',tok,'بودجه قابل استفاده برای سفارش ۰ تومان');
     const {id:product}=await q("SELECT id FROM public.products WHERE sku='REF'");

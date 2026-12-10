@@ -1,6 +1,7 @@
 // Migration 0047: message fatigue. Rolled-back transactions on the dev database.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { getDecisionInputs } from '../src/modules/goals/decision-review.ts';
 import { randomUUID } from 'node:crypto';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
 import { asClaims, asRole, client, ownerOf } from './helpers.mjs';
@@ -81,5 +82,31 @@ test('0058: a message is judged only after its 7-day answer window; later purcha
       VALUES ($1, $2, 'completed', 1000, 1000, 100, '2026-10-03T10:00:00Z') RETURNING id`, [c, `FT-${randomUUID().slice(0, 8)}`]);
     assert.equal((await fatigue(c, '2026-10-02T00:00:00Z')).unanswered_in_a_row, 2);
     assert.equal((await fatigue(c, '2026-10-08T00:00:00Z')).unanswered_in_a_row, 0, 'answered within its window');
+  });
+});
+
+test('goal actions respect the store pause and the customer cooldown before ranking', async () => {
+  await asClaims(db, ownerOf(A), async () => {
+    const {id} = await q1("INSERT INTO public.customers (code,phone,consent_sms) VALUES ($1,'+989120000009',true) RETURNING id", [randomUUID()]);
+    await asRole(db,'none',async () => {
+      await db.query("UPDATE public.smart_suggestions SET expires_at=now() WHERE seller_id=$1 AND status='pending_approval'",[A]);
+      await db.query("UPDATE public.messaging_settings SET messaging_enabled=true, global_holdout_pct=0, fatigue_max_unanswered=1, fatigue_cooldown_days=30, monthly_marketing_budget=NULL WHERE seller_id=$1",[A]);
+      await db.query(`INSERT INTO public.smart_suggestions
+        (seller_id,customer_id,engine,suggestion_type,title,description,reason_code,reason_metadata_json,confidence_score,
+        expected_revenue,expected_cost,expected_net_profit,risk_level,recommended_channel,recommended_tone,recommended_incentive,
+        status,idempotency_key,expires_at) VALUES ($1,$2,'customer','winback','test','d','segment_at_risk','{}',1,
+        1000,1,200,'low','sms','empathetic','none','pending_approval',$3,now()+interval '1 day')`,[A,id,randomUUID()]);
+    });
+    const read = () => getDecisionInputs(db,1000);
+    assert.deepEqual((await read()).offers.map(o => o.customer),[id]);
+    const {at} = await q1("SELECT now()-interval '10 days' AS at");
+    await sent(id,at);
+    assert.deepEqual((await read()).offers,[]);
+    await asRole(db,'none',() => db.query("UPDATE public.messaging_settings SET fatigue_cooldown_days=8 WHERE seller_id=$1",[A]));
+    assert.deepEqual((await read()).offers.map(o => o.customer),[id]);
+    await asRole(db,'none',() => db.query("UPDATE public.messaging_settings SET messaging_enabled=false WHERE seller_id=$1",[A]));
+    const paused = await read();
+    assert.equal(paused.messagingEnabled,false);
+    assert.deepEqual(paused.offers,[]);
   });
 });

@@ -91,6 +91,10 @@ export function markdown(stores, now = new Date()) {
   return lines.join('\n');
 }
 
+export async function readPilotStores(client) {
+  return (await client.query(SQL)).rows.map(storeFrom);
+}
+
 async function main() {
   const { default: pg } = await import('pg');
   const outIdx = process.argv.indexOf('--out');
@@ -98,7 +102,7 @@ async function main() {
   await c.connect();
   try {
     await c.query('BEGIN READ ONLY');
-    const stores = (await c.query(SQL)).rows.map(storeFrom);
+    const stores = await readPilotStores(c);
     await c.query('COMMIT');
     const md = markdown(stores);
     console.log(md);

@@ -785,6 +785,14 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
       assert.equal(stats.visible,true,path);
       assert.equal(stats.width,390,path);
       console.log('PHONE navigation',path,stats.ms,'ms');
+      if(path==='/'){
+        assert.equal(await script("return document.querySelectorAll('#drawer a').length"),0);
+        await script("document.querySelector('.appbar-menu').click()");
+        for (let n=0;n<40 && !await script("return !!document.querySelector('#drawer:modal')");n++) await new Promise(r=>setTimeout(r,50));
+        assert.ok(await script("return document.querySelector('#drawer:modal')?.contains(document.activeElement)"));
+        await script("document.querySelector('#drawer button').click()");
+        assert.equal(await script("return !!document.querySelector('#drawer:modal')"),false);
+      }
       if(path==='/sell'){
         await script("const s=document.querySelector('.sell-form select[required]');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));");
         const start=performance.now();

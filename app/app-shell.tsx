@@ -4,7 +4,7 @@
 import Link from 'next/link';
 import { analysisGoalLink } from '@/lib/analysis-goals';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { kitOf, vocabOf } from '@/lib/industry-kits.mjs';
 import { BRAND } from '@/lib/brand.mjs';
 
@@ -205,16 +205,25 @@ function SetupCard({ steps, industry }: { steps: SetupStep[]; industry: string |
  * sits in a small fold the person opened (a «why» or the evidence: they asked for it; a page's folded groups still fold), a goal's verdict (.goal-fit), and the texts a seller sends or copies (.story-text; [data-no-clamp] on anything else that must stay whole).
  */
 const CLAMP_MIN = 160;
-function clampLongText() {
-  for (const el of document.querySelectorAll<HTMLElement>('main.shell:not(.legal) p:not([data-clamp-seen])')) {
-    if (el.offsetParent === null) continue;                     // inside a closed section: checked when it opens
-    el.setAttribute('data-clamp-seen', '');
-    if ((el.textContent ?? '').trim().length < CLAMP_MIN || el.closest('.notice, [role=alert], [role=status], label, td, .kpi, [data-no-clamp], details:not(.details-block, .settings-group, .msg-kind, .fold-more)') || el.matches('.story-text, .goal-fit')
-      || el.querySelector('input, select, textarea, button')) continue;
-    el.setAttribute('data-clamp', 'closed');
-    if (el.scrollHeight <= el.clientHeight + 2) { el.removeAttribute('data-clamp'); continue; }   // two lines already hold it
-    el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.setAttribute('aria-expanded', 'false');
-  }
+function matchingElements<T extends HTMLElement>(root: Element, selector: string): T[] {
+  return root.matches(selector) ? [root as T, ...root.querySelectorAll<T>(selector)] : [...root.querySelectorAll<T>(selector)];
+}
+
+function clampLongText(root: Element) {
+  const candidates = matchingElements<HTMLElement>(root, 'main.shell:not(.legal) p:not([data-clamp-seen])');
+  const visible = candidates.filter(el => el.offsetParent !== null);
+  const measured = visible.filter(el => (el.textContent ?? '').trim().length >= CLAMP_MIN &&
+    !el.closest('.notice, [role=alert], [role=status], label, td, .kpi, [data-no-clamp], details:not(.details-block, .settings-group, .msg-kind, .fold-more)') &&
+    !el.matches('.story-text, .goal-fit') && !el.querySelector('input, select, textarea, button'));
+  for (const el of visible) el.setAttribute('data-clamp-seen', '');
+  for (const el of measured) el.setAttribute('data-clamp', 'closed');
+  const overflow = measured.map(el => el.scrollHeight > el.clientHeight + 2);
+  measured.forEach((el, i) => {
+    if (!overflow[i]) { el.removeAttribute('data-clamp'); return; }
+    el.tabIndex = 0;
+    el.setAttribute('role','button');
+    el.setAttribute('aria-expanded','false');
+  });
 }
 function toggleClamp(e: Event) {
   const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-clamp]');
@@ -259,8 +268,8 @@ function useNavProgress() {
 }
 
 /** Each cell of a `.table-stack` table gets its column's name (data-label), shown before it when the row becomes a card. */
-function labelStackTables() {
-  for (const t of document.querySelectorAll<HTMLTableElement>('table.table-stack')) {
+function labelStackTables(root: Element) {
+  for (const t of matchingElements<HTMLTableElement>(root, 'table.table-stack')) {
     const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
     for (const row of t.querySelectorAll('tbody > tr')) {
       [...row.children].forEach((td, k) => { if (k > 0 && heads[k] && !td.hasAttribute('data-label')) td.setAttribute('data-label', heads[k]); });
@@ -276,15 +285,46 @@ export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner,
   const [open, setOpen] = useState(false);
   const navigating = useNavProgress();
   useEffect(() => { setOpen(false); }, [path]);                 // a link was followed: close the phone menu
-  useEffect(() => {                                             // phone: wide tables read as cards (globals.css .table-stack)
-    labelStackTables(); clampLongText();
-    // a table or a paragraph that arrives later (a streamed section, a page after its loading screen, a section opened)
-    // is handled when it lands
-    let queued = false;
-    const obs = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; labelStackTables(); clampLongText(); }); } });
-    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
-    document.addEventListener('click', toggleClamp); document.addEventListener('keydown', toggleClamp);
-    return () => { obs.disconnect(); document.removeEventListener('click', toggleClamp); document.removeEventListener('keydown', toggleClamp); };
+  const content = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const main = content.current;
+    if (!main) return;
+    const enhance = (root: Element) => { labelStackTables(root); clampLongText(root); };
+    enhance(main);
+    let frame = 0;
+    const pending = new Set<Element>();
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.target instanceof HTMLDetailsElement && record.target.open) pending.add(record.target);
+          continue;
+        }
+        for (const node of record.addedNodes) {
+          const el = node instanceof Element ? node : node.parentElement;
+          if (el) pending.add(el.closest('table.table-stack, p') ?? el);
+        }
+      }
+      if (!pending.size || frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        for (const root of pending) {
+          let parent = root.parentElement;
+          while (parent && !pending.has(parent)) parent = parent.parentElement;
+          if (!parent && main.contains(root)) enhance(root);
+        }
+        pending.clear();
+      });
+    });
+    observer.observe(main, {childList:true, subtree:true, attributes:true, attributeFilter:['open']});
+    main.addEventListener('click', toggleClamp);
+    main.addEventListener('keydown', toggleClamp);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      main.removeEventListener('click', toggleClamp);
+      main.removeEventListener('keydown', toggleClamp);
+    };
   }, [path]);
   useEffect(() => {                                             // a link to #section opens the folded group around it
     const reveal = () => {
@@ -299,14 +339,19 @@ export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner,
   }, [path]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const dialog = menu.current;
+    if (!dialog) return;
+    dialog.showModal();
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const onResize = () => { if (desktop.matches) setOpen(false); };
+    desktop.addEventListener('change', onResize);
+    return () => { desktop.removeEventListener('change', onResize); dialog.close(); };
   }, [open]);
   if (path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/w/') || path.startsWith('/login')) return <>{notice}{children}</>;
 
   return (
     <div className="app">
+      <a className="skip-content" href="#app-content">رفتن به محتوای صفحه</a>
       <aside className="sidebar">
         <Brand storeName={storeName} />
         <Nav path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
@@ -319,16 +364,24 @@ export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner,
           <Icon name="menu" /><span className="sr-only">منو</span>
         </button>
       </header>
-      {open && <div className="drawer-backdrop" onClick={() => setOpen(false)} aria-hidden />}
-      <div id="drawer" onClick={e => { if (e.target instanceof Element && e.target.closest('a[href]')) setOpen(false); }} className={`drawer${open ? ' open' : ''}`} role="dialog" aria-modal="true" aria-label="منو" hidden={!open}>
+      <dialog id="drawer" ref={menu} className="drawer" aria-label="منو"
+        onCancel={() => setOpen(false)}
+        onClick={e => {
+          if (e.target instanceof Element && e.target.closest('a[href]')) setOpen(false);
+          if (e.target !== e.currentTarget) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) setOpen(false);
+        }}>
+        {open && <>
         <div className="drawer-head">
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
         </div>
         <Nav path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
-      </div>
+        </>}
+      </dialog>
       {navigating && <div className="nav-progress" role="progressbar" aria-label="در حال آماده کردن صفحه" />}
-      <div className="app-main">
+      <div ref={content} id="app-content" tabIndex={-1} className="app-main">
         {notice}
         {workerStopped != null && path !== '/status' && (
           <p className="notice danger-notice" role="alert">

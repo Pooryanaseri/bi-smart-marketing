@@ -14,7 +14,7 @@ import {
 } from '@/modules/inventory';
 import { getCustomerOverview, type Segment } from '@/modules/customer-intelligence';
 import { explainRule, getBasketRules } from '@/modules/recommender';
-import { getCampaigns, getHasClickLink, getMessagingEnabled, getSmsCost } from '@/modules/action-engine';
+import { getCampaigns, getCampaignSettings } from '@/modules/action-engine';
 import { CampaignsSection } from '../campaigns-section';
 import { describeAudit, getAuditTrail, ROLE_LABEL } from '@/modules/audit';
 import { getDataQuality } from '@/modules/ingestion';
@@ -54,9 +54,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       rfmResult: await getCustomerOverview(db, asOf, null, false),
       basket: await getBasketRules(db, asOf),
       campaigns: await getCampaigns(db),
-      messagingEnabled: await getMessagingEnabled(db),
-      smsCost: await getSmsCost(db),
-      withLink: await getHasClickLink(db),
+      ...await getCampaignSettings(db),
       // RLS returns audit rows to owners only; staff get an empty trail.
       audit: claims.seller_role === 'owner' ? await getAuditTrail(db) : null,
       quality: await getDataQuality(db),

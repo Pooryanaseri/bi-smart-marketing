@@ -741,7 +741,11 @@ test('reference books reconcile the revenue goal, cash collection and merchandis
     const ask=async body=>(await call('POST','/assistant/chat',{tok,key:null,body})).json.data;
     const answer=await ask({message:first});
     assert.match(answer.reply,/۴٫۵ میلیون تومان تا هدف مانده/);
-    const follow=await ask({message:'کدام اقدام برای هدف سه ماهه با ۰ دقیقه وقت مناسب است؟',history:[{role:'user',text:first},{role:'assistant',text:answer.reply}]});
+    const request='کدام اقدام برای هدف سه ماهه با بودجه ۳۰۰ هزار تومان مناسب است؟';
+    const plan=await ask({message:request});
+    const follow=await ask({message:'فقط ۰ دقیقه وقت دارم',history:[{role:'user',text:request},{role:'assistant',text:plan.reply}]});
+    assert.equal(new URL(follow.actions[0].href,BASE).searchParams.get('cash'),'300000');
+    assert.equal(new URL(follow.actions[0].href,BASE).searchParams.get('h'),'3');
     assert.deepEqual(follow.tools,['goal_portfolio']);
     assert.equal(new URL(follow.actions[0].href,BASE).searchParams.get('minutes'),'0');
   } finally { await db.end(); }
@@ -778,12 +782,25 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
       assert.equal(stats.visible,true,path);
       assert.equal(stats.width,390,path);
       console.log('PHONE navigation',path,stats.ms,'ms');
+      if(path==='/sell'){
+        await script("const s=document.querySelector('.sell-form select[required]');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));");
+        const start=performance.now();
+        const submit=await command('/element',{using:'css selector',value:'.sell-submit:not([disabled])'});
+        await command('/element/'+submit['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
+        let receipt;
+        for(let i=0;i<100&&!receipt;i++){
+          receipt=await script("return document.body.innerText.match(/فروش S-\\d+ ثبت شد/)?.[0] || ''");
+          if(!receipt) await new Promise(r=>setTimeout(r,100));
+        }
+        assert.ok(receipt,'mobile sale confirmation');
+        console.log('PHONE sale confirmation',Math.round(performance.now()-start),'ms');
+      }
     }
     const field=await command('/element',{using:'css selector',value:'#assistant-q'});
     const element='/element/'+field['element-6066-11e4-a52e-4f735466cecf'];
     await command(element+'/value',{text:'چقدر تا هدف درآمد سه ماهه مانده؟'});
     const start=performance.now();
-    const button=await command('/element',{using:'css selector',value:'form button[type=submit]'});
+    const button=await command('/element',{using:'css selector',value:'.assistant form button[type=submit]'});
     await command('/element/'+button['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
     let reply='';
     for(let i=0;i<100&&!reply;i++){

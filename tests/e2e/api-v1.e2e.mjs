@@ -625,6 +625,7 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     assert.ok(progress.reply.includes(money(actual)),progress.reply);
     assert.ok(progress.reply.includes(money(remaining)+' تا هدف مانده'),progress.reply);
     await assertPage('/',tok,'مانده تا هدف درآمد</dt><dd>'+money(remaining));
+    await assertPage('/basket',tok,'مانده درآمد '+money(remaining));
     const plan=await ask('کدام اقدام برای هدف سه ماهه با ۲ دقیقه وقت و بودجه ۲ میلیون تومان مناسب است؟');
     assert.deepEqual(plan.tools,['goal_portfolio']);
     assert.ok(plan.reply.includes(choice),plan.reply);

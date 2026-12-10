@@ -821,6 +821,8 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
   .tab-sell.active .tab-icon { background: var(--primary-grad); color: #fff; }
   .tab-sell { color: var(--primary-ink); font-weight: 700; }
   .app-main { padding-block-end: calc(72px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom)); }
+  .sell-submit { position: sticky; inset-block-end: calc(88px + env(safe-area-inset-bottom)); z-index: 2; }
   /* the sale now has its own tab: the top bar keeps the brand and the menu */
   .appbar-today { display: none; }
 }

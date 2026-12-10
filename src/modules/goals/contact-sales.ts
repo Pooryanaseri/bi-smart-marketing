@@ -35,8 +35,11 @@ export async function getContactSales(db: PoolClient, start: string, asOf: strin
 
 // Keep the campaign (including grouped suggestions) as the measurement unit.
 export async function getCampaignLedger(db: PoolClient, start: string, asOf: string) {
-  return (await db.query<{id:string;name:string;planned:number;cost:number|null;net:number|null;outcome:string|null}>(`
+  return (await db.query<{id:string;name:string;planned:number;goods:number|null;low:number|null;high:number|null;cost:number|null;net:number|null;outcome:string|null}>(`
     SELECT c.id,c.name,sum(s.expected_net_profit)::float8 AS planned,
+      (o.evidence->>'incremental_goods_revenue')::float8 AS goods,
+      (o.evidence->'goods_revenue_95'->>0)::float8 AS low,
+      (o.evidence->'goods_revenue_95'->>1)::float8 AS high,
       ((o.evidence->>'message_cost')::numeric+(o.evidence->>'wallet_cost')::numeric)::float8 AS cost,
       CASE WHEN o.outcome IN ('positive','not_positive') THEN (o.evidence->>'delta_net_profit')::float8 END AS net,o.outcome
     FROM public.campaigns c JOIN public.smart_suggestions s ON s.seller_id=c.seller_id AND s.campaign_id=c.id AND s.status='executed'

@@ -1,7 +1,8 @@
+import { Suspense } from 'react';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSessionClaims } from '@/lib/auth';
+import { getSessionClaims, type TenantClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { getTodayNeed } from '@/modules/goals';
@@ -24,18 +25,12 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
   const owner = claims.seller_role === 'owner';
   const q = await searchParams;
   const asOf = analyticsAsOf();
-  const { products, addons, results, need, mine, facts } = await withTenant(claims, async (db) => ({
-    facts: await getCounterFacts(db), products: await listSellProducts(db), addons: await listTillAddons(db), results: await tillAddonResults(db),
-    // «سهم من از هدف امروز»: today's need for the month's goal, and what this person recorded today (their own row only)
-    need: await getTodayNeed(db, asOf), mine: (await getScoreboard(db, asOf, asOf)).find((r) => r.is_me) ?? null,
+  const { products, addons, facts } = await withTenant(claims, async (db) => ({
+    facts: await getCounterFacts(db), products: await listSellProducts(db), addons: await listTillAddons(db),
   }));
   const ok = q.ok && /^[A-Z]-\d{6}$/.test(q.ok) ? q.ok : null;
   const pitch = counterPitch(facts);
   const share = phoneShareLine(facts.with_phone, facts.total);
-  // 0163: the member's own link to the store's bot, to record sales by message (only when Bale is on)
-  const bale = baleEnabled() ? await myBaleSaleLink(claims).catch(() => null) : null;
-  const baleLink = bale && !bale.linked ? baleInviteLink(bale.code) : null;
-
   return (
     <main className="shell sell">
       <header className="topbar">
@@ -53,14 +48,6 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {ok && q.consent && /^[0-9a-f-]{36}$/.test(q.consent) && (
         <p className="notice" role="status">
           این مشتری قبلاً رضایت پیامکی نداده بود (یا لغو کرده بود). رضایت تازه را فقط مالک، با ذکر مدرک، در <Link href={`/customers/${q.consent}`}>صفحه مشتری</Link> ثبت می‌کند.
-        </p>
-      )}
-
-      {(need || mine) && (
-        <p className="notice my-share" role="status">
-          {mine && mine.invoices > 0 ? <>امروز شما <strong>{toman(mine.net_profit)}</strong> سود در {faInt(mine.invoices)} فاکتور ثبت کرده‌اید</> : 'امروز هنوز فروشی ثبت نکرده‌اید'}
-          {need && need.need > 0 ? <>؛ سود لازم امروز فروشگاه برای هدف ماه: {toman(need.need)}{mine && mine.invoices > 0 ? ` (سهم شما ${faInt(Math.min(999, Math.round((mine.net_profit / need.need) * 100)))}٪)` : ''}.</>
-            : need ? '؛ هدف این ماه فروشگاه رسیده است 👏' : '.'}
         </p>
       )}
 
@@ -87,6 +74,46 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
 
       <p className="muted" style={{ marginBlock: 4 }}><Link href="/sell/printer">رسیدهای چاپگر</Link> · رسیدهایی که نرم‌افزار فروش شما چاپ کرده، با یک لمس فاکتور می‌شوند.</p>
 
+      <Suspense fallback={null}><SaleReview claims={claims} asOf={asOf}/></Suspense>
+
+      {owner && (
+        <details className="card sell-new" open={products.length === 0 || undefined}>
+          <summary className="card-body"><strong>کالای تازه</strong></summary>
+          <form action={quickProductAction} className="card-body sell-form" style={{ paddingBlockStart: 0 }}>
+            <input type="hidden" name="key" value={randomUUID()} />
+            <label>نام کالا<input name="name" required minLength={2} maxLength={120} /></label>
+            <label>قیمت فروش (تومان)<input name="sale_price" inputMode="numeric" required dir="ltr" /></label>
+            <label>قیمت خرید یا تمام‌شده (تومان)<input name="cost_price" inputMode="numeric" required dir="ltr" /></label>
+            <label>موجودی الان (اختیاری)<input name="stock" inputMode="numeric" dir="ltr" /></label>
+            <p className="muted" style={{ margin: 0 }}>قیمت خرید برای حساب سود واقعی لازم است؛ بدون آن هیچ پیشنهاد تخفیفی ساخته نمی‌شود.</p>
+            <button type="submit" className="btn btn-primary">افزودن کالا</button>
+          </form>
+        </details>
+      )}
+    </main>
+  );
+}
+
+
+async function SaleReview({claims, asOf}: {claims: TenantClaims; asOf: string}) {
+  const {need, mine, results} = await withTenant(claims, async db => ({
+    need: await getTodayNeed(db, asOf),
+    mine: (await getScoreboard(db, asOf, asOf)).find(row => row.is_me) ?? null,
+    results: await tillAddonResults(db),
+  }));
+  // 0163: the member's own link to the store's bot, to record sales by message (only when Bale is on)
+  const bale = baleEnabled() ? await myBaleSaleLink(claims).catch(() => null) : null;
+  const baleLink = bale && !bale.linked ? baleInviteLink(bale.code) : null;
+
+  return <>
+      {(need || mine) && (
+        <p className="notice my-share" role="status">
+          {mine && mine.invoices > 0 ? <>امروز شما <strong>{toman(mine.net_profit)}</strong> سود در {faInt(mine.invoices)} فاکتور ثبت کرده‌اید</> : 'امروز هنوز فروشی ثبت نکرده‌اید'}
+          {need && need.need > 0 ? <>؛ سود لازم امروز فروشگاه برای هدف ماه: {toman(need.need)}{mine && mine.invoices > 0 ? ` (سهم شما ${faInt(Math.min(999, Math.round((mine.net_profit / need.need) * 100)))}٪)` : ''}.</>
+            : need ? '؛ هدف این ماه فروشگاه رسیده است 👏' : '.'}
+        </p>
+      )}
+
       {bale && (
         <details className="card sell-bale" id="bale">
           <summary className="card-body"><strong>ثبت فروش از بله</strong> <span className="muted">{bale.linked ? '· وصل است' : '· بدون باز کردن اپ'}</span></summary>
@@ -108,20 +135,5 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
         </p>
       )}
 
-      {owner && (
-        <details className="card sell-new" open={products.length === 0 || undefined}>
-          <summary className="card-body"><strong>کالای تازه</strong></summary>
-          <form action={quickProductAction} className="card-body sell-form" style={{ paddingBlockStart: 0 }}>
-            <input type="hidden" name="key" value={randomUUID()} />
-            <label>نام کالا<input name="name" required minLength={2} maxLength={120} /></label>
-            <label>قیمت فروش (تومان)<input name="sale_price" inputMode="numeric" required dir="ltr" /></label>
-            <label>قیمت خرید یا تمام‌شده (تومان)<input name="cost_price" inputMode="numeric" required dir="ltr" /></label>
-            <label>موجودی الان (اختیاری)<input name="stock" inputMode="numeric" dir="ltr" /></label>
-            <p className="muted" style={{ margin: 0 }}>قیمت خرید برای حساب سود واقعی لازم است؛ بدون آن هیچ پیشنهاد تخفیفی ساخته نمی‌شود.</p>
-            <button type="submit" className="btn btn-primary">افزودن کالا</button>
-          </form>
-        </details>
-      )}
-    </main>
-  );
+  </>;
 }

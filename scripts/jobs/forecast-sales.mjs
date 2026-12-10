@@ -81,7 +81,7 @@ export function buildForecast(history, asOf, calendar = DEFAULT_CALENDAR, leadDa
       }
       for (const [method, b] of Object.entries(out.backtests)) {
         backtests.push({ ...key, method, chosen: method === out.method, wape: r4(b.wape), mase: r4(b.mase), bias: r4(b.bias), n: b.n ?? 0,
-          detail: { ...(b.unavailable ? { unavailable: b.unavailable } : { q80: (b.q80 ?? []).map(r2) }),
+          detail: { recentWape: r4(b.recentWape), ...(b.unavailable ? { unavailable: b.unavailable } : { q80: (b.q80 ?? []).map(r2) }),
                     ...(method === out.method ? { reason: out.reason, params: out.params, weeks: y.length } : {}) } });
       }
       for (const f of out.forecast) {

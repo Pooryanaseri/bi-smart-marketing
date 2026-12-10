@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
+import { analysisSource } from '@/lib/analysis-goals';
 import { analyticsAsOf } from '@/lib/as-of';
 import { withTenant } from '@/lib/db';
 import { faInt, faDate } from '@/lib/format';
@@ -28,6 +29,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const claims = await getSessionClaims();
   if (!claims || !seesOwnerViews(claims)) redirect('/');
   const asOf = analyticsAsOf(), query = await searchParams;
+  const source = analysisSource(query.source);
   const purchase = limit(query.purchase,0,1e13);
   const cash = limit(query.cash,Infinity,1e13);
   const margin = limit(query.margin,0,100);
@@ -35,7 +37,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const {goal, path, inputs, ledger, effect, details, gap, scenario, restock, selected, minutes, review, purchaseCash, purchaseGap, campaignLedger} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
-    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,Math.min(cash,shared),margin);
+    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,Math.min(cash,shared),margin,source?.kinds);
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
@@ -52,8 +54,10 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   return <main className="shell">
     <header className="topbar"><h1>انتخاب اقدام و سنجش نتیجه</h1><Link className="btn" href="/goal">هدف درآمد و سود</Link></header>
     <section className="card card-body"><h2>پیشنهادهای قابل بررسی امروز</h2>
+      {source && <p>مبنای انتخاب: {source.label} · <Link href={'/goal/decisions?h='+goal.horizon}>مقایسه همه اقدامات</Link></p>}
       <p>{path?.remaining ? `برای هدف فروش دوره ${toman(path.remaining)} مانده است. ${scenario ? 'در سناریوی تداوم سرعت هفته قبل کسری پایان دوره '+toman(gap)+' است؛ انتخاب به پوشش این کسری اولویت می‌دهد.' : 'برای مقایسه سرعت داده کافی نیست؛ مانده هدف دوره مبنای انتخاب است.'} پس از پوشش فاصله، اولویت با سود برآوردی است.` : 'برای انتخاب بین پیشنهادها، سود برآوردی ملاک است؛ کسری درآمد فعالی برای دوره ثبت نشده است.'}</p>
       <form className="inline-form" method="get">
+        {source && <input type="hidden" name="source" value={String(query.source)}/>}
         <input type="hidden" name="h" value={goal.horizon}/>
         {purchase>0 && <input type="hidden" name="purchase" value={purchase}/>}
         <label>سقف مشترک بازاریابی و خرید (تومان، اختیاری)<input name="shared" inputMode="numeric" defaultValue={Number.isFinite(shared)?shared:''}/></label>
@@ -71,6 +75,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
     </section>
     <section id="purchase-goal" className="card card-body"><h2>کدام کالا را زودتر سفارش بدهم؟</h2>
       <form method="get" action="#purchase-goal" className="inline-form">
+        {source && <input type="hidden" name="source" value={String(query.source)}/>}
         <input type="hidden" name="h" value={goal.horizon}/>
         {(['cash','margin','minutes','review','shared'] as const).map(key=>typeof query[key]==='string' &&
           <input key={key} type="hidden" name={key} value={String(query[key])}/>)}
@@ -98,15 +103,15 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
       <Link href="/forecast#buy-h">برنامه خرید این هفته و خرید جلوتر از نیاز</Link>
       {gap>0 && <p><Link href={'/competitors?h='+goal.horizon+'&margin='+margin}>مقایسه قیمت رقبا با توجه به کسری درآمد و حداقل حاشیه سود</Link></p>}
     </section>
-    <section className="card card-body"><h2>فروش ثبت‌شده و اثر بازاریابی</h2>
+    <section id="goal-results" className="card card-body"><h2>فروش ثبت‌شده و اثر بازاریابی</h2>
       <p>از {faDate(goal.month_start)} تا {faDate(asOf)} هر فاکتور معتبر یک بار شمرده شده است. تماس شخصی در ۱۴ روز پیش از خرید و پیام ارسال‌شده در پنجره همان کمپین بررسی می‌شوند. خرید پس از تماس می‌تواند به دلایل دیگری هم رخ دهد.</p>
       <table><thead><tr><th>سابقه تماس پیش از فروش</th><th>فاکتور تکمیل‌شده</th><th>درآمد فروش تکمیل‌شده</th><th>تعداد مرجوعی</th><th>ارزش کالای مرجوعی</th><th>هزینه برآوردی برگشت</th></tr></thead><tbody>{ledger.map(row=><tr key={row.kind}><td>{groups[row.kind]}</td><td>{faInt(row.invoices)}</td><td>{toman(row.revenue)}</td><td>{faInt(row.returned)}</td><td>{toman(row.returned_value)}</td><td>{row.return_handling===null ? 'تعرفه ثبت نشده' : toman(row.return_handling)}</td></tr>)}</tbody></table>
       <p>مبنای دوره، تاریخ خرید و وضعیت فعلی فاکتور است. درآمد فقط فروش تکمیل‌شده را در بر می‌گیرد. ارزش مرجوعی بعد از تخفیف محاسبه می‌شود. هزینه برگشت با تعرفه فعلی فروشگاه برآورد می‌شود و فقط حمل برگشت و رسیدگی را پوشش می‌دهد.</p>
       {campaignLedger.length>0 && <details><summary>نتیجه ۲۰ کمپین اخیرِ ساخته‌شده از پیشنهادهای اجرایی</summary>
-        <table><thead><tr><th>کمپین</th><th>سود برآوردی پیشنهادها هنگام انتخاب</th><th>هزینه پیام و کیف پول در سنجش</th><th>سود اضافه برآوردشده با گروه مقایسه</th></tr></thead>
-          <tbody>{campaignLedger.map(c=><tr key={c.id}><td>{c.name}</td><td>{toman(c.planned)}</td><td>{c.cost===null?'ثبت کامل نشده':toman(c.cost)}</td>
+        <table><thead><tr><th>کمپین</th><th>درآمد افزایشی کالا با گروه مقایسه</th><th>سود برآوردی پیشنهادها هنگام انتخاب</th><th>هزینه پیام و کیف پول در سنجش</th><th>سود اضافه برآوردشده با گروه مقایسه</th></tr></thead>
+          <tbody>{campaignLedger.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.goods===null ? 'هنوز قابل گزارش نیست' : <>{toman(c.goods)} · بازه تقریبی ۹۵٪ از {toman(c.low)} تا {toman(c.high)}</>}</td><td>{toman(c.planned)}</td><td>{c.cost===null?'ثبت کامل نشده':toman(c.cost)}</td>
             <td>{c.net!==null?toman(c.net):c.outcome==='insufficient_sample'?'نمونه ناکافی':'هنوز قابل گزارش نیست'}</td></tr>)}</tbody></table>
-        <p>هر کمپین یک بار نمایش داده می‌شود. در صورت اشتراک مخاطبان، جمع سود کمپین‌ها می‌تواند سهم یک خرید را چند بار حساب کند.</p>
+        <p>درآمد افزایشی از اختلاف میانگین فروش کالای دو گروه پس از تخفیف و مرجوعی در بازه کمپین برآورد می‌شود. این مبلغ در فروش ثبت‌شده دوره دوباره جمع نمی‌شود. هر کمپین یک بار نمایش داده می‌شود. در صورت اشتراک مخاطبان، جمع سود کمپین‌ها می‌تواند سهم یک خرید را چند بار حساب کند.</p>
       </details>}
       {!ledger.length && <p>در این دوره فاکتور تکمیل‌شده یا مرجوعی ثبت نشده است.</p>}
       <p>{describeMarketingEffect(effect)} <Link href="/uplift#hold-h">مشاهده مبنای مقایسه</Link></p>

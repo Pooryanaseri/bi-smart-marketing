@@ -653,6 +653,13 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     await importInvoice('baseline','2026-08-15',161000000);
     await importInvoice('preceding','2026-09-20',70000000);
     await importInvoice('recent','2026-09-28',49000000);
+    await db.query('RESET ROLE');
+    await db.query("UPDATE public.messaging_settings SET messaging_enabled=false WHERE seller_id=$1",[seller]);
+    const paused=await ask('کدام اقدام برای هدف سه ماهه مناسب است؟');
+    assert.match(paused.reply,/ارسال پیام بازاریابی برای فروشگاه خاموش است/);
+    await assertPage('/goal/decisions?h=3',tok,'ارسال پیام بازاریابی برای فروشگاه خاموش است');
+    await db.query("UPDATE public.messaging_settings SET messaging_enabled=true WHERE seller_id=$1",[seller]);
+    await db.query('SET ROLE authenticated');
     await check(280,220,80,options[0][0]);
     await assertPage('/assistant?h=3',tok,'کدام اقدام برای هدف ۳ ماهه مناسب است؟');
     await assertPage('/goal/decisions?h=3&minutes=2&shared=1000&purchase=10000',tok,'بودجه قابل استفاده برای سفارش ۰ تومان');

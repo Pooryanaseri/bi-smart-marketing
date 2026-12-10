@@ -67,7 +67,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
       {selected.ids.length ? <><ul>{inputs.offers.filter(o=>selected.ids.includes(o.id)).map(o=><li key={o.id}>{o.title} · درآمد برآوردی {toman(o.revenue)} · هزینه برآوردی {toman(o.cost)}</li>)}</ul>
         <p>جمع برآوردها برای {faInt(selected.ids.length)} اقدام: درآمد {toman(selected.revenue)}، سود {toman(selected.profit)} و هزینه {toman(selected.cost)}.</p>
         <div className="table-wrap"><table className="sugg-table table-stack"><thead><tr><th>پیشنهاد</th><th>مشتری یا کالا</th><th>کانال و مشوق</th><th>سود برآوردی</th><th>تصمیم مالک</th><th>شواهد</th></tr></thead>
-          <tbody>{details.filter(s=>selected.ids.includes(s.id)).map(s=><SuggestionRow key={s.id} s={s} canDecide={claims.seller_role==='owner'}/>)}</tbody></table></div></> : <p>هیچ ترکیب واجد شرایطی با این محدودیت‌ها پیدا نشد.</p>}
+          <tbody>{details.filter(s=>selected.ids.includes(s.id)).map(s=><SuggestionRow key={s.id} s={s} canDecide={claims.seller_role==='owner'}/>)}</tbody></table></div></> : <p>{inputs.messagingEnabled ? 'هیچ ترکیب واجد شرایطی با این محدودیت‌ها پیدا نشد.' : 'ارسال پیام بازاریابی برای فروشگاه خاموش است. درآمدی از این مسیر در برنامه امروز منظور نشده است.'}</p>}
     </section>
     <section id="purchase-goal" className="card card-body"><h2>کدام کالا را زودتر سفارش بدهم؟</h2>
       <form method="get" action="#purchase-goal" className="inline-form">

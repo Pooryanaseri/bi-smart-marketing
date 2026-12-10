@@ -5,13 +5,16 @@ import { revenuePath, revenueScenarios } from '../../lib/revenue-path.mjs';
 import { pendingSuggestionFilter } from '../suggestions/index.ts';
 
 export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infinity, minMargin = 0) {
-  const settings = (await db.query<{minutes:number|null; remaining:number|null}>(`
+  const settings = (await db.query<{minutes:number|null; remaining:number|null; messaging_enabled:boolean}>(`
     SELECT (SELECT owner_minutes_per_day FROM public.analytics_settings) AS minutes,
+      EXISTS (SELECT 1 FROM public.messaging_settings WHERE messaging_enabled) AS messaging_enabled,
       (public.marketing_budget_status() ->> 'remaining')::float8 AS remaining`)).rows[0];
   const budget = Math.min(cash, settings.remaining ?? Infinity);
+  const limits = { budget, minutes: settings.minutes, messagingEnabled: settings.messaging_enabled };
+  if (!limits.messagingEnabled) return { ...limits, offers: [] as PortfolioOffer[] };
   const { rows } = await db.query<PortfolioOffer>(`
-    WITH eligible AS (
-      SELECT s.id,s.title,least($1::numeric,s.expected_revenue) AS coverage,s.customer_id AS customer,s.product_id AS product,
+    WITH candidates AS MATERIALIZED (
+      SELECT s.seller_id,s.id,s.title,least($1::numeric,s.expected_revenue) AS coverage,s.customer_id AS customer,s.product_id AS product,
         s.expected_revenue::float8 AS revenue,s.expected_net_profit::float8 AS profit,s.expected_cost::float8 AS cost, stock.units AS stock
       FROM public.smart_suggestions s JOIN public.customers c ON c.seller_id=s.seller_id AND c.id=s.customer_id
       LEFT JOIN public.products p ON p.seller_id=s.seller_id AND p.id=s.product_id
@@ -30,6 +33,11 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
           SELECT 1 FROM public.action_kind_switches k
           WHERE k.seller_id = s.seller_id AND k.kind = s.suggestion_type AND NOT k.enabled
         )
+    ), contactable AS MATERIALIZED (
+      SELECT seller_id,customer FROM (SELECT DISTINCT seller_id,customer FROM candidates) recipients
+      WHERE NOT app.is_fatigued(seller_id,customer,now())
+    ), eligible AS (
+      SELECT c.* FROM candidates c JOIN contactable USING (seller_id,customer)
     ), leaders AS (
       SELECT id FROM eligible ORDER BY coverage DESC,profit DESC,id LIMIT 12
     ), per_customer AS (
@@ -41,7 +49,7 @@ export async function getDecisionInputs(db: PoolClient, gap: number, cash = Infi
     SELECT id,title,customer,product,revenue,profit,cost,stock FROM eligible
     WHERE id IN (SELECT id FROM leaders UNION ALL SELECT id FROM customers)
     ORDER BY id`, [gap, Number.isFinite(budget) ? budget : null, minMargin]);
-  return { offers: rows, budget, minutes: settings.minutes };
+  return { ...limits, offers: rows };
 
 }
 

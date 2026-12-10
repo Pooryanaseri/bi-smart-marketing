@@ -13,7 +13,7 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
     await asClaims(db,ownerOf(seller),async () => {
       await asRole(db,'none',async () => {
         await db.query("UPDATE public.smart_suggestions SET expires_at=now() WHERE seller_id=$1 AND status='pending_approval'",[seller]);
-        await db.query('UPDATE public.messaging_settings SET monthly_marketing_budget=NULL, global_holdout_pct=0 WHERE seller_id=$1',[seller]);
+        await db.query('UPDATE public.messaging_settings SET messaging_enabled=true, monthly_marketing_budget=NULL, global_holdout_pct=0 WHERE seller_id=$1',[seller]);
         const { rows:[customer] } = await db.query('SELECT id FROM public.customers WHERE seller_id=$1 AND consent_sms AND consent_email AND phone IS NOT NULL AND sms_undeliverable_at IS NULL AND NOT archived_for_marketing LIMIT 1',[seller]);
         await db.query(`INSERT INTO public.smart_suggestions
           (seller_id,customer_id,engine,suggestion_type,title,description,reason_code,reason_metadata_json,confidence_score,

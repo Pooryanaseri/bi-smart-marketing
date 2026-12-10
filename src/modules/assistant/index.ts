@@ -292,7 +292,8 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
           (limits.margin !== undefined ? '، حداقل حاشیه سود '+fa(limits.margin)+' درصد' : '') + '. ';
         const result = titles.length ? 'اولویت بررسی: ' +
           titles.join('، ') + '. درآمد برآوردی ' + toman(selection.revenue) + ' و سود برآوردی ' + toman(selection.profit) + '.'
-          : 'با وقت، بودجه و پیشنهادهای فعلی ترکیب واجد شرایطی پیدا نشد.';
+          : inputs.messagingEnabled ? 'با وقت، بودجه و پیشنهادهای فعلی ترکیب واجد شرایطی پیدا نشد.'
+          : 'ارسال پیام بازاریابی برای فروشگاه خاموش است. درآمدی از این مسیر در برنامه امروز منظور نشده است.';
         return {reply:period + assumptions + result,horizon:goal.horizon};
       }
       const ledger = await getContactSales(db,goal.month_start,asOf);

@@ -12,6 +12,7 @@ import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { getCampaignLedger, getContactSales } from '@/modules/goals/contact-sales';
 import { goalDecisionContext } from '@/modules/goals/decision-review';
+import { FilterLink } from '../../filter-link';
 import { SuggestionRow } from '../../suggestions-section';
 import { getPendingSuggestionDetails } from '@/modules/suggestions';
 import { describeMarketingEffect, getHoldoutEffect } from '@/modules/uplift';
@@ -51,10 +52,15 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
     const campaignLedger = await getCampaignLedger(db,goal.month_start,asOf);
     return {goal,path,inputs,ledger,effect,details,gap,scenario,restock,selected,minutes,review,purchaseCash,purchaseGap,campaignLedger};
   });
+  const allParams = new URLSearchParams({h: String(goal.horizon)});
+  for (const key of ['cash','margin','minutes','review','shared','purchase']) {
+    const value = query[key];
+    if (typeof value === 'string') allParams.set(key, value);
+  }
   return <main className="shell">
     <header className="topbar"><h1>انتخاب اقدام و سنجش نتیجه</h1><Link className="btn" href="/goal">هدف درآمد و سود</Link></header>
     <section className="card card-body"><h2>پیشنهادهای قابل بررسی امروز</h2>
-      {source && <p>مبنای انتخاب: {source.label} · <Link href={'/goal/decisions?h='+goal.horizon}>مقایسه همه اقدامات</Link></p>}
+      {source && <p>مبنای انتخاب: {source.label} · <FilterLink href={'/goal/decisions?'+allParams}>مقایسه همه اقدامات</FilterLink></p>}
       <p>{path?.remaining ? `برای هدف فروش دوره ${toman(path.remaining)} مانده است. ${scenario ? 'در سناریوی تداوم سرعت هفته قبل کسری پایان دوره '+toman(gap)+' است؛ انتخاب به پوشش این کسری اولویت می‌دهد.' : 'برای مقایسه سرعت داده کافی نیست؛ مانده هدف دوره مبنای انتخاب است.'} پس از پوشش فاصله، اولویت با سود برآوردی است.` : 'برای انتخاب بین پیشنهادها، سود برآوردی ملاک است؛ کسری درآمد فعالی برای دوره ثبت نشده است.'}</p>
       <form className="inline-form" method="get">
         {source && <input type="hidden" name="source" value={String(query.source)}/>}

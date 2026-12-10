@@ -30,6 +30,7 @@ function Submit({ total }: { total: number }) {
 
 export function QuickSaleForm({ products, addons = [], preselect, defaultChannel, pitch = null }: { products: SellOpt[]; addons?: AddonOpt[]; preselect?: string; defaultChannel: string; pitch?: string | null }) {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const options = useMemo(() => products.map(p => <option key={p.id} value={p.id}>{p.name}</option>), [products]);
   const first = preselect && byId.has(preselect) ? preselect : '';
   const [key] = useState(newKey);
   const [rows, setRows] = useState<Row[]>([{ product: first, qty: '1', price: first ? String(byId.get(first)!.sale_price) : '' }]);
@@ -138,7 +139,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
             <select aria-label={`کالای ${fa(i + 1)}`} value={r.product} required={i === 0}
               onChange={(e) => set(i, { product: e.target.value, price: e.target.value ? String(byId.get(e.target.value)?.sale_price ?? '') : '' })}>
               <option value="">انتخاب کالا</option>
-              {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {options}
             </select>
             <label>تعداد<input inputMode="numeric" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} dir="ltr" /></label>
             <label>قیمت واحد (تومان)<input inputMode="numeric" value={r.price} onChange={(e) => set(i, { price: e.target.value })} dir="ltr" /></label>

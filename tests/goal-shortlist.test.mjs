@@ -76,3 +76,29 @@ test('ineligible high-revenue offers cannot crowd affordable, profitable offers 
     });
   } finally { await db.end(); }
 });
+
+test('two affordable actions beat the top individual offer in a 14-customer store', async () => {
+  const db=client();
+  await db.connect();
+  const seller=seedUuid('seller:negarin');
+  try {
+    await asClaims(db,ownerOf(seller),async () => {
+      await asRole(db,'none',async () => {
+        await db.query("UPDATE public.smart_suggestions SET expires_at=now() WHERE seller_id=$1 AND status='pending_approval'",[seller]);
+        await db.query("UPDATE public.messaging_settings SET messaging_enabled=true, global_holdout_pct=0, monthly_marketing_budget=NULL WHERE seller_id=$1",[seller]);
+        for(let i=0;i<14;i++){
+          const {rows:[customer]}=await db.query("INSERT INTO public.customers (seller_id,code,phone,consent_sms) VALUES ($1,$2,$3,true) RETURNING id",[seller,'PAIR-'+i,'0920100'+String(i).padStart(4,'0')]);
+          await db.query(`INSERT INTO public.smart_suggestions(seller_id,customer_id,engine,suggestion_type,title,description,reason_code,reason_metadata_json,confidence_score,
+            expected_revenue,expected_cost,expected_net_profit,risk_level,recommended_channel,recommended_tone,recommended_incentive,status,idempotency_key,expires_at)
+            VALUES($1,$2,'customer','winback',$3,'d','segment_at_risk','{}',1,$4,$5,20,'low','sms','empathetic','none','pending_approval',$3,now()+interval '1 day')`,
+            [seller,customer.id,'pair-'+i,i<12?1010:1000,i<12?100:50]);
+        }
+      });
+      const {offers}=await getDecisionInputs(db,2000,100);
+      const limits={gap:2000,capacity:2,budget:100,minMargin:0};
+      const previous=[...offers].sort((a,b)=>b.revenue-a.revenue).slice(0,12);
+      assert.equal(choosePortfolio(previous,limits).revenue,1010);
+      assert.equal(choosePortfolio(offers,limits).revenue,2000);
+    });
+  } finally { await db.end(); }
+});

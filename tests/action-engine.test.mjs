@@ -77,12 +77,13 @@ test('measurement equals an independent intent-to-treat computation', async () =
     );
     const from = Date.parse(C.winback.start);
     const to = from + 21 * DAY;
-    const agg = { treatment: { n: 0, conv: 0, profit: 0 }, control: { n: 0, conv: 0, profit: 0 } };
+    const agg = { treatment: { n: 0, conv: 0, profit: 0, goods: 0 }, control: { n: 0, conv: 0, profit: 0, goods: 0 } };
     for (const g of groups) {
       const inv = ds.invoices.filter((i) => i.customer_id === g.customer_id && i.status === 'completed'
         && Date.parse(i.purchased_at) >= from && Date.parse(i.purchased_at) < to);
       agg[g.group_name].n++;
       if (inv.length) agg[g.group_name].conv++;
+      agg[g.group_name].goods += inv.reduce((sum,i) => sum + Number(i.subtotal) - Number(i.discount_amount),0);
       agg[g.group_name].profit += inv.reduce((a, i) => a + i.net_profit, 0);
     }
     const t = agg.treatment, c = agg.control;
@@ -93,6 +94,9 @@ test('measurement equals an independent intent-to-treat computation', async () =
     assert.equal(Number(m.treatment.net_profit), t.profit);
     assert.equal(Number(m.control.net_profit), c.profit);
     const incremental = Math.round(t.n * (t.profit / t.n - c.profit / c.n));
+    const goods = Math.round(t.goods - t.n*c.goods/c.n);
+    assert.equal(Number(m.incremental_goods_revenue), goods);
+    assert.ok(m.goods_revenue_95[0] <= goods && goods <= m.goods_revenue_95[1]);
     assert.equal(Number(m.incremental_net_profit), incremental);
     assert.equal(Number(m.delta_net_profit), incremental - Number(m.message_cost));
     // positive only when the lower 95% bound of ΔNetProfit is above zero (migration 0040) ...

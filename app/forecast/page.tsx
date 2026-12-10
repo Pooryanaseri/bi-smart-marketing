@@ -251,7 +251,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
 
           <Details id="b-h" title="آزمون روش‌ها (کل فروشگاه)">
             <div className="card"><BacktestTable rows={run.backtests.filter((b) => b.scope === 'seller')} label={(b) => METRIC_FA[b.metric]} /></div>
-            <p className="muted">هر روش از ۸ هفته اخیر، فقط با داده قبل از آن هفته، ۱ تا ۴ هفته جلوتر را پیش‌بینی کرده است. WAPE = جمع خطای مطلق ÷ جمع فروش واقعی؛ MASE بالاتر از ۱ یعنی بدتر از «همان هفته قبل» در داده آموزش؛ سوگیری منفی یعنی کم‌برآوردی. روشی جای میانگین متحرک را می‌گیرد که دست‌کم ۲٪ خطای کمتری داشته باشد. نسخه <bdi dir="ltr">{run.model_version}</bdi>.</p>
+            <p className="muted">هر روش از ۸ هفته اخیر، فقط با داده قبل از آن هفته، ۱ تا ۴ هفته جلوتر را پیش‌بینی کرده است. WAPE = جمع خطای مطلق ÷ جمع فروش واقعی؛ MASE بالاتر از ۱ یعنی بدتر از «همان هفته قبل» در داده آموزش؛ سوگیری منفی یعنی کم‌برآوردی. روشی جای میانگین متحرک را می‌گیرد که بیش از ۲٪ خطای کل کمتری داشته باشد و خطای آن در نیمه اخیر آزمون بیشتر نشود. نسخه <bdi dir="ltr">{run.model_version}</bdi>.</p>
           </Details>
         </>
       )}
@@ -259,7 +259,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       {d.accuracy.length > 0 && (
         <Details id="a-h" title="دقت پیش‌بینی‌های گذشته (ارزیابی زنده)">
           <div className="card"><div className="table-wrap"><table className="table-stack">
-            <thead><tr><th>سری</th><th className="num">چند هفته جلوتر</th><th className="num">تعداد هفته</th><th className="num">WAPE</th><th className="num">سوگیری</th><th className="num">داخل بازه ۸۰٪</th></tr></thead>
+            <thead><tr><th>سری</th><th className="num">افق (۱ = هفته صدور)</th><th className="num">تعداد هفته</th><th className="num">WAPE</th><th className="num">سوگیری</th><th className="num">داخل بازه ۸۰٪</th></tr></thead>
             <tbody>{d.accuracy.filter((a) => a.scope === 'seller').map((a, i) => (
               <tr key={i}><td>{METRIC_FA[a.metric]}</td><td className="num">{faInt(a.horizon_weeks)}</td><td className="num">{faInt(a.weeks)}</td>
                 <td className="num">{a.wape == null ? '—' : faPct(a.wape)}</td><td className="num">{a.bias == null ? '—' : faPct(a.bias)}</td><td className="num">{faPct(a.inside_band)}</td></tr>

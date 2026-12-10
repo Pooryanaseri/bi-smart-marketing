@@ -14,9 +14,9 @@ const QUICK = ['چی بفروشم؟', 'به کی زنگ بزنم؟', 'چی سف�
  * The chat: typed or spoken questions (Web Speech API, fa-IR; nothing is recorded or uploaded, only the recognised text
  * is sent), the answer shown and, if the owner wants, read aloud (speechSynthesis).
  */
-export function AssistantChat() {
+export function AssistantChat({initialQuestion}: {initialQuestion:string}) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialQuestion);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [speak, setSpeak] = useState(false);

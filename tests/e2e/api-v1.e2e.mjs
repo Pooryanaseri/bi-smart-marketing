@@ -317,7 +317,7 @@ async function assertPage(path, tok, marker) {
   const res = await fetch(new URL(path, BASE), { headers: {cookie: 'bi_session=' + tok}, redirect: 'manual' });
   const body = await res.text();
   assert.equal(res.status, 200, path + ' ' + serverErrors);
-  assert.ok(body.includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
+  assert.ok(body.replaceAll('<!-- -->','').includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
   if (path === '/') {
     const income = body.indexOf('id="revenue-progress-title"');
     assert.ok(income >= 0 && body.indexOf('id="profit-progress-title"') > income);
@@ -597,4 +597,97 @@ test('limited-budget campaign question opens the historical cost comparison', as
   assert.deepEqual(result.json.data.tools,['campaign_cost_efficiency']);
   assert.match(result.json.data.reply,/۳۶۵ روز اخیر/);
   await assertPage(result.json.data.actions[0].href,OWNER,'مقایسه بازده هزینه کمپین‌ها');
+});
+
+test('one store moves from its revenue gap through approval, execution, a sale and a return to a revised decision', async()=>{
+  const {client}=await import('../helpers.mjs');
+  const db=client();
+  await db.connect();
+  const seller=randomUUID(), owner=randomUUID(), customer=randomUUID();
+  const claims={seller_id:seller,sub:owner,seller_role:'owner',role:'authenticated'};
+  const now=Math.floor(Date.now()/1000);
+  const tok=signHs256({...claims,aud:'authenticated',iss:'api-e2e',iat:now,exp:now+600},SECRET);
+  const q=async(sql,args)=>(await db.query(sql,args)).rows[0];
+  const ask=async(message)=>{
+    const res=await call('POST','/assistant/chat',{tok,key:null,body:{message}});
+    assert.equal(res.status,200,JSON.stringify(res.json));
+    return res.json.data;
+  };
+  const importInvoice=async(order,day,amount,status='completed')=>{
+    const record={order_number:order,customer_code:'REF',status,purchased_at:day+'T12:00:00Z',
+      items:[{sku:'REF',quantity:1,unit_price:amount,unit_cost:1000000}]};
+    const {r}=await q("SELECT public.import_batch('invoices',$1,$2::jsonb) AS r",[randomUUID(),JSON.stringify([record])]);
+    assert.equal(r.rejected,0,JSON.stringify(r));
+  };
+  const check=async(actual,remaining,gap,choice)=>{
+    const money=n=>n.toLocaleString('fa-IR')+' میلیون تومان';
+    const progress=await ask('چقدر تا هدف درآمد سه ماهه مانده؟');
+    assert.ok(progress.reply.includes(money(actual)),progress.reply);
+    assert.ok(progress.reply.includes(money(remaining)+' تا هدف مانده'),progress.reply);
+    await assertPage('/',tok,'مانده تا هدف درآمد</dt><dd>'+money(remaining));
+    const plan=await ask('کدام اقدام برای هدف سه ماهه با ۲ دقیقه وقت و بودجه ۲ میلیون تومان مناسب است؟');
+    assert.deepEqual(plan.tools,['goal_portfolio']);
+    assert.ok(plan.reply.includes(choice),plan.reply);
+    await assertPage(plan.actions[0].href,tok,'کسری پایان دوره '+money(gap));
+    await assertPage(plan.actions[0].href,tok,choice);
+  };
+  try {
+    await db.query("INSERT INTO public.sellers(id,name) VALUES($1,'فروشگاه سناریوی مرجع')",[seller]);
+    await db.query("INSERT INTO public.seller_members(seller_id,user_id,role,status,is_default) VALUES($1,$2,'owner','active',true)",[seller,owner]);
+    await db.query("INSERT INTO public.customers(id,seller_id,code,phone,marketing_consent,consent_sms,created_at) VALUES($1,$2,'REF','09129994455',true,true,'2026-07-01')",[customer,seller]);
+    await db.query("INSERT INTO public.products(seller_id,sku,name,cost_price,sale_price) VALUES($1,'REF','کالای مرجع',1000000,50000000)",[seller]);
+    await db.query("INSERT INTO public.revenue_goals(seller_id,horizon_months,month_start,month_end,target) VALUES($1,3,'2026-07-23','2026-10-21',500000000)",[seller]);
+    await db.query("INSERT INTO public.messaging_settings(seller_id,messaging_enabled) VALUES($1,true) ON CONFLICT(seller_id) DO UPDATE SET messaging_enabled=true",[seller]);
+    const options=[['پیگیری اول',80000000,12000000],['پیگیری دوم',75000000,10000000],['فروش سودآور',40000000,18000000]];
+    const ids=[];
+    for(const [title,revenue,profit] of options){
+      const {id}=await q(`INSERT INTO public.smart_suggestions(seller_id,customer_id,engine,suggestion_type,title,description,reason_code,
+        reason_metadata_json,confidence_score,expected_revenue,expected_cost,expected_net_profit,risk_level,recommended_channel,
+        recommended_tone,recommended_incentive,status,idempotency_key,expires_at)
+        VALUES($1,$2,'customer','welcome',$3,'آزمون','test','{}',1,$4,1000,$5,'low','sms','welcoming','none','pending_approval',$6,now()+interval '1 day') RETURNING id`,
+        [seller,customer,title,revenue,profit,randomUUID()]);
+      ids.push(id);
+    }
+    await db.query("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify(claims)]);
+    await db.query('SET ROLE authenticated');
+    await importInvoice('baseline','2026-08-15',161000000);
+    await importInvoice('preceding','2026-09-20',70000000);
+    await importInvoice('recent','2026-09-28',49000000);
+    await check(280,220,80,options[0][0]);
+    await assertPage('/assistant?h=3',tok,'کدام اقدام برای هدف ۳ ماهه مناسب است؟');
+    await assertPage('/goal/decisions?h=3&minutes=2&shared=1000&purchase=10000',tok,'بودجه قابل استفاده برای سفارش ۰ تومان');
+    const {id:product}=await q("SELECT id FROM public.products WHERE sku='REF'");
+    const {r:tracking}=await q("SELECT public.track_competitor_product($1,'رقیب مرجع','manual',NULL,NULL) AS r",[product]);
+    await db.query("SELECT public.record_competitor_price($1,20000000,'in_stock','2026-10-01T10:00:00Z','manual',$2)",[tracking.tracking_id,randomUUID()]);
+    await assertPage('/competitors?h=3&margin=10',tok,'با قیمت رقیب مرجع، ۴ واحد لازم است');
+    await assertPage('/competitors?h=3&margin=99',tok,'هم‌قیمت شدن با رقیب را توجیه نمی‌کند');
+    const approved=await call('POST','/suggestions/'+ids[0]+'/approve',{tok,body:{note:'سناریوی مرجع'}});
+    assert.equal(approved.json.data.result.status,'approved');
+    await db.query('RESET ROLE');
+    await db.query('SET ROLE app_worker');
+    const run=()=>q("SELECT public.execute_suggestions('2026-10-01','2026-10-01T07:00:00Z') AS r");
+    assert.equal((await run()).r.campaigns_created,1);
+    assert.equal((await run()).r.campaigns_created,0);
+    await db.query('RESET ROLE');
+    assert.equal((await q('SELECT status FROM public.smart_suggestions WHERE id=$1',[ids[0]])).status,'executed');
+    for(const outcome of ['messaged','reached']) await db.query(`INSERT INTO public.call_logs(seller_id,customer_id,outcome,called_at,idempotency_key)
+      VALUES($1,$2,$3,'2026-10-01T09:00:00Z',$4)`,[seller,customer,outcome,randomUUID()]);
+    await db.query('SET ROLE authenticated');
+    await check(280,220,80,options[1][0]);
+    await assertPage('/goal/decisions?h=3',tok,'هنوز قابل گزارش نیست');
+    await importInvoice('outcome','2026-10-01',50000000);
+    await check(330,170,30,options[2][0]);
+    const contacts=await ask('فروش پس از تماس برای هدف سه ماهه چقدر است؟');
+    assert.match(contacts.reply,/۵۰ میلیون تومان چند تماس پیش از خرید/);
+    await importInvoice('outcome','2026-10-01',50000000,'refunded');
+    await check(280,220,80,options[1][0]);
+    const returns=await ask('مرجوعی پس از تماس برای هدف سه ماهه چقدر است؟');
+    assert.match(returns.reply,/۱ فاکتور اکنون مرجوع شده است/);
+    assert.match(returns.reply,/ارزش کالای مرجوعی ۵۰ میلیون تومان/);
+    const {campaign_id}=await q('SELECT campaign_id FROM public.smart_suggestions WHERE id=$1',[ids[0]]);
+    await db.query('RESET ROLE');
+    await db.query('SET ROLE app_worker');
+    await db.query("SELECT app.measure_campaign_at($1,'2026-10-09')",[campaign_id]);
+    await assertPage('/goal/decisions?h=3',tok,'نمونه ناکافی');
+  } finally {await db.end();}
 });

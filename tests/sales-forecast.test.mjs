@@ -210,3 +210,18 @@ test('selection: the backtest picks the seasonal method on a seasonal series; th
   assert.equal(flat.method, 'moving_average', 'nothing beats the baseline on a flat series');
   assert.equal(backtest(Array(30).fill(10), 'moving_average').wape, 0);
 });
+
+test('a challenger cannot replace the moving average when its most recent origins are worse', () => {
+  const values=Array.from({length:108},(_,i)=>120+i+((i*19+3)%13)-6);
+  let guarded=0;
+  for(let n=80;n<=104;n+=4) {
+    const model=forecastSeries(values.slice(0,n),4);
+    const baseline=model.backtests.moving_average;
+    const trend=model.backtests.holt_damped;
+    if(trend.wape<baseline.wape*.98 && trend.recentWape>baseline.recentWape) {
+      guarded++;
+      assert.notEqual(model.method,'holt_damped');
+    }
+  }
+  assert.ok(guarded>0);
+});

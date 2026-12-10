@@ -9,7 +9,7 @@ import { toLatinDigits } from '@/lib/digits.mjs';
 import { getGoalRestock } from '@/modules/goals/restock';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getActiveGoal, getGoalPlan } from '@/modules/goals';
-import { getContactSales } from '@/modules/goals/contact-sales';
+import { getCampaignLedger, getContactSales } from '@/modules/goals/contact-sales';
 import { goalDecisionContext } from '@/modules/goals/decision-review';
 import { SuggestionRow } from '../../suggestions-section';
 import { getPendingSuggestionDetails } from '@/modules/suggestions';
@@ -31,20 +31,24 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
   const purchase = limit(query.purchase,0,1e13);
   const cash = limit(query.cash,Infinity,1e13);
   const margin = limit(query.margin,0,100);
-  const {goal, path, inputs, ledger, effect, details, gap, scenario, restock} = await withTenant(claims, async db => {
+  const shared = limit(query.shared,Infinity,1e13);
+  const {goal, path, inputs, ledger, effect, details, gap, scenario, restock, selected, minutes, review, purchaseCash, purchaseGap, campaignLedger} = await withTenant(claims, async db => {
     const h = Number(query.h);
     const goal = [3,6,12].includes(h) ? (await getGoalPlan(db,asOf,[h]))[0] : await getActiveGoal(db,asOf);
-    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,cash,margin);
+    const {path,scenario,gap,inputs} = await goalDecisionContext(db,goal,Math.min(cash,shared),margin);
     const ledger = await getContactSales(db,goal.month_start,asOf);
     const effect = await getHoldoutEffect(db,asOf,30);
     const details = await getPendingSuggestionDetails(db,inputs.offers.map(o=>o.id));
-    const restock = await getGoalRestock(db,asOf,purchase,gap,goal.days_total-goal.days_elapsed);
-    return {goal,path,inputs,ledger,effect,details,gap,scenario,restock};
+    const minutes = limit(query.minutes, inputs.minutes ?? 24, 1440);
+    const review = Math.max(1,limit(query.review,2,1440));
+    const budget = inputs.budget;
+    const selected = choosePortfolio(inputs.offers,{gap,capacity:Math.floor(minutes/review),budget,minMargin:margin});
+    const purchaseCash = Math.min(purchase,Math.max(0,shared-selected.cost));
+    const purchaseGap = Number.isFinite(shared) ? Math.max(0,gap-selected.revenue) : gap;
+    const restock = await getGoalRestock(db,asOf,purchaseCash,purchaseGap,goal.days_total-goal.days_elapsed);
+    const campaignLedger = await getCampaignLedger(db,goal.month_start,asOf);
+    return {goal,path,inputs,ledger,effect,details,gap,scenario,restock,selected,minutes,review,purchaseCash,purchaseGap,campaignLedger};
   });
-  const minutes = limit(query.minutes, inputs.minutes ?? 24, 1440);
-  const review = Math.max(1,limit(query.review,2,1440));
-  const budget = inputs.budget;
-  const selected = choosePortfolio(inputs.offers,{gap,capacity:Math.floor(minutes/review),budget,minMargin:margin});
   return <main className="shell">
     <header className="topbar"><h1>انتخاب اقدام و سنجش نتیجه</h1><Link className="btn" href="/goal">هدف درآمد و سود</Link></header>
     <section className="card card-body"><h2>پیشنهادهای قابل بررسی امروز</h2>
@@ -52,9 +56,10 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
       <form className="inline-form" method="get">
         <input type="hidden" name="h" value={goal.horizon}/>
         {purchase>0 && <input type="hidden" name="purchase" value={purchase}/>}
+        <label>سقف مشترک بازاریابی و خرید (تومان، اختیاری)<input name="shared" inputMode="numeric" defaultValue={Number.isFinite(shared)?shared:''}/></label>
         <label>وقت امروز (دقیقه)<input name="minutes" inputMode="numeric" defaultValue={minutes}/></label>
         <label>وقت بررسی هر پیشنهاد (دقیقه)<input name="review" inputMode="numeric" defaultValue={review}/></label>
-        <label>سقف هزینه این سناریو (تومان)<input name="cash" inputMode="numeric" defaultValue={Number.isFinite(budget)?budget:''} placeholder="اختیاری"/></label>
+        <label>سقف هزینه این سناریو (تومان)<input name="cash" inputMode="numeric" defaultValue={Number.isFinite(cash)?cash:''} placeholder="اختیاری"/></label>
         <label>حداقل حاشیه سود برآوردی (درصد)<input name="margin" inputMode="numeric" defaultValue={margin}/></label>
         <button className="btn" type="submit">مقایسه ترکیب‌ها</button>
       </form>
@@ -67,11 +72,12 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
     <section id="purchase-goal" className="card card-body"><h2>کدام کالا را زودتر سفارش بدهم؟</h2>
       <form method="get" action="#purchase-goal" className="inline-form">
         <input type="hidden" name="h" value={goal.horizon}/>
-        {(['cash','margin','minutes','review'] as const).map(key=>typeof query[key]==='string' &&
+        {(['cash','margin','minutes','review','shared'] as const).map(key=>typeof query[key]==='string' &&
           <input key={key} type="hidden" name={key} value={String(query[key])}/>)}
         <label>بودجه خرید کالا (تومان)<input name="purchase" inputMode="numeric" defaultValue={purchase||''}/></label>
         <button className="btn" type="submit">مقایسه گزینه‌های خرید</button>
       </form>
+      {Number.isFinite(shared) && <p>از سقف مشترک {toman(shared)} ابتدا {toman(selected.cost)} برای اقدامات انتخابی کنار گذاشته شده است. بودجه قابل استفاده برای سفارش {toman(purchaseCash)} است. با فرض تحقق درآمد برآوردی اقدامات، کسری مبنای مقایسه سفارش {toman(purchaseGap)} است.</p>}
       {purchase>0 ? <>
         {restock.basket && <section><h3>سبد پیشنهادی با یک بودجه مشترک</h3>
           <ul>{restock.basket.items.map(item=><li key={item.id}>{item.name} · {faInt(item.units)} واحد</li>)}</ul>
@@ -82,7 +88,7 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
           <p>{restock.basket.exact ? 'همه ترکیب‌های قابل خرید بررسی شدند.' : 'برای این تعداد گزینه، دو روش چیدن سبد مقایسه شد؛ ممکن است ترکیب بهتری وجود داشته باشد.'} برآورد سبد فرض می‌کند تقاضای هر کالا مستقل است.</p>
         </section>}
         <h3>مقایسه با سفارش تک‌کالا</h3>
-        <p>با بودجه خرید {toman(purchase)}، هر گزینه یک سفارش جداگانه است. ابتدا مبلغی که فروش احتمالی کالا از فاصله درآمد {toman(gap)} پوشش می‌دهد و سپس سود ناخالص کالا ملاک است.</p>
+        <p>با بودجه خرید {toman(purchaseCash)}، هر گزینه یک سفارش جداگانه است. ابتدا مبلغی که فروش احتمالی کالا از فاصله درآمد {toman(purchaseGap)} پوشش می‌دهد و سپس سود ناخالص کالا ملاک است.</p>
         {restock.alternatives.length ? <ol>{restock.alternatives.map(r=><li key={r.id}><strong>{r.name} · {faInt(r.units)} واحد</strong>
           <div>پول لازم {toman(r.cost)} · فروش احتمالی {toman(r.revenue)} · پوشش فاصله {toman(r.coverage)} · سود ناخالص {toman(r.gross)}</div>
           <div>بر اساس {r.source==='forecast'?'پیش‌بینی تقاضا':'سرعت فروش گذشته'}، با فرض تحویل پس از {faInt(r.lead)} روز و {faInt(r.days)} روز فرصت فروش بعد از تحویل.</div>
@@ -90,11 +96,18 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
         <p>این برآورد با قیمت فروش فعلی و پس از کسر موجودی قابل فروش است. تخفیف، هزینه نگهداری و هزینه‌های عملیاتی می‌توانند سود واقعی را کاهش دهند. سفارش فقط پس از تصمیم شما ثبت می‌شود.</p>
       </> : <p>برای مقایسه سفارش بعدی، مبلغی بیشتر از صفر وارد کنید.</p>}
       <Link href="/forecast#buy-h">برنامه خرید این هفته و خرید جلوتر از نیاز</Link>
+      {gap>0 && <p><Link href={'/competitors?h='+goal.horizon+'&margin='+margin}>مقایسه قیمت رقبا با توجه به کسری درآمد و حداقل حاشیه سود</Link></p>}
     </section>
     <section className="card card-body"><h2>فروش ثبت‌شده و اثر بازاریابی</h2>
       <p>از {faDate(goal.month_start)} تا {faDate(asOf)} هر فاکتور معتبر یک بار شمرده شده است. تماس شخصی در ۱۴ روز پیش از خرید و پیام ارسال‌شده در پنجره همان کمپین بررسی می‌شوند. خرید پس از تماس می‌تواند به دلایل دیگری هم رخ دهد.</p>
       <table><thead><tr><th>سابقه تماس پیش از فروش</th><th>فاکتور تکمیل‌شده</th><th>درآمد فروش تکمیل‌شده</th><th>تعداد مرجوعی</th><th>ارزش کالای مرجوعی</th><th>هزینه برآوردی برگشت</th></tr></thead><tbody>{ledger.map(row=><tr key={row.kind}><td>{groups[row.kind]}</td><td>{faInt(row.invoices)}</td><td>{toman(row.revenue)}</td><td>{faInt(row.returned)}</td><td>{toman(row.returned_value)}</td><td>{row.return_handling===null ? 'تعرفه ثبت نشده' : toman(row.return_handling)}</td></tr>)}</tbody></table>
       <p>مبنای دوره، تاریخ خرید و وضعیت فعلی فاکتور است. درآمد فقط فروش تکمیل‌شده را در بر می‌گیرد. ارزش مرجوعی بعد از تخفیف محاسبه می‌شود. هزینه برگشت با تعرفه فعلی فروشگاه برآورد می‌شود و فقط حمل برگشت و رسیدگی را پوشش می‌دهد.</p>
+      {campaignLedger.length>0 && <details><summary>نتیجه ۲۰ کمپین اخیرِ ساخته‌شده از پیشنهادهای اجرایی</summary>
+        <table><thead><tr><th>کمپین</th><th>سود برآوردی پیشنهادها هنگام انتخاب</th><th>هزینه پیام و کیف پول در سنجش</th><th>سود اضافه برآوردشده با گروه مقایسه</th></tr></thead>
+          <tbody>{campaignLedger.map(c=><tr key={c.id}><td>{c.name}</td><td>{toman(c.planned)}</td><td>{c.cost===null?'ثبت کامل نشده':toman(c.cost)}</td>
+            <td>{c.net!==null?toman(c.net):c.outcome==='insufficient_sample'?'نمونه ناکافی':'هنوز قابل گزارش نیست'}</td></tr>)}</tbody></table>
+        <p>هر کمپین یک بار نمایش داده می‌شود. در صورت اشتراک مخاطبان، جمع سود کمپین‌ها می‌تواند سهم یک خرید را چند بار حساب کند.</p>
+      </details>}
       {!ledger.length && <p>در این دوره فاکتور تکمیل‌شده یا مرجوعی ثبت نشده است.</p>}
       <p>{describeMarketingEffect(effect)} <Link href="/uplift#hold-h">مشاهده مبنای مقایسه</Link></p>
     </section>

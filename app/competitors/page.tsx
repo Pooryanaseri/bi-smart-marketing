@@ -2,7 +2,9 @@ import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
-import { getSessionClaims } from '@/lib/auth';
+import { getGoalPlan } from '@/modules/goals';
+import { goalGap } from '@/modules/goals/decision-review';
+import { seesOwnerViews, getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDateTime, faDec, faInt, faSigned, faTomanCompact } from '@/lib/format';
@@ -20,16 +22,21 @@ const REC_WHY: Record<string, string> = {
 export const dynamic = 'force-dynamic';
 
 /** Competitor prices (PDF §17): manual tracking, alerts with a margin-aware recommendation; connectors only after legal review. */
-export default async function CompetitorsPage() {
+export default async function CompetitorsPage({searchParams}: {searchParams: Promise<{h?:string; margin?:string}>}) {
   const claims = await getSessionClaims();
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
+  const query = await searchParams;
+  const horizon = Number(query.h);
+  const minMargin = Math.max(0,Math.min(100,Number(query.margin)||0));
   const owner = claims.seller_role === 'owner';
   const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: adds competitor sites
   const d = await withTenant(claims, async (db) => ({
+    goal: seesOwnerViews(claims) && [3,6,12].includes(horizon) ? (await getGoalPlan(db,asOf,[horizon]))[0] : null,
     tracked: await getTracked(db), alerts: await getAlerts(db, asOf), connectors: await getConnectors(db),
     products: (await db.query('SELECT id, sku, name FROM public.products WHERE is_active ORDER BY sku')).rows,
   }));
+  const gap = d.goal ? goalGap(d.goal).gap : 0;
   const active = d.alerts.filter((a) => a.alert !== 'none');
   const sites = d.connectors.filter((c) => c.adapter === 'web_page');
   const crawler = process.env.COMPETITOR_CRAWLER_ENABLED === 'true';
@@ -53,6 +60,15 @@ export default async function CompetitorsPage() {
         ))}
       </Findings>
 
+      {gap>0 && <section className="card card-body"><h2>اثر قیمت بر پوشش کسری درآمد</h2>
+        <p>کسری مبنای تصمیم {faTomanCompact(gap)} است. تعداد زیر فرض می‌کند کل کسری از فروش یک کالا پوشش داده شود. تقاضا و موجودی لازم باید جداگانه بررسی شوند.</p>
+        <ul>{active.filter(a=>a.alert==='competitor_lower' && a.our_price>0 && a.competitor_price>0).map(a=>
+          <li key={a.tracking_id}>{a.product_name} · با قیمت فعلی {faInt(Math.ceil(gap/Number(a.our_price)))} واحد.
+            {Number(a.cost_price)>0 && Number(a.margin_if_matched)>0 && 100*Number(a.margin_if_matched)>=minMargin*Number(a.competitor_price)
+              ? ' با قیمت '+a.competitor_name+'، '+faInt(Math.ceil(gap/Number(a.competitor_price)))+' واحد لازم است.'
+              : ' بهای خرید یا حاشیه سود، هم‌قیمت شدن با رقیب را توجیه نمی‌کند.'}</li>)}</ul>
+        {!active.some(a=>a.alert==='competitor_lower' && a.our_price>0 && a.competitor_price>0) && <p>برای مقایسه، قیمت پایین‌تر و به‌روز رقیب لازم است.</p>}
+      </section>}
       <Details id="al-h" title="هشدارها" extra={<><span className="muted">{active.length ? `${faInt(active.length)} مورد` : 'هشداری نیست'}</span></>}>
         {d.alerts.length === 0 ? <p className="notice">هنوز قیمت رقیبی ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">

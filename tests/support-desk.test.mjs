@@ -74,7 +74,7 @@ test('a supervising supporter marks tasks done (once a period); the owner sees t
       await expectSqlError(db, "SELECT public.support_task_done('x', $1::date, 10, NULL)", [SEED_ANCHOR], '22023');
       assert.deepEqual((await db.query('SELECT name FROM public.my_support_stores()')).rows.map((x) => x.name).length, 1);
     });
-    const w = (await q1('SELECT public.support_week_summary(now()::date) AS w')).w;
+    const w = (await q1("SELECT public.support_week_summary((now() AT TIME ZONE 'Asia/Tehran')::date) AS w")).w;
     assert.deepEqual([Number(w.tasks), Number(w.minutes)], [1, 20]);
   });
   await asClaims(db, tenant(A), async () => {

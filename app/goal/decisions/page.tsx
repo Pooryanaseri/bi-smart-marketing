@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
+import { campaignNextStep } from '@/modules/action-engine';
 import { analysisSource } from '@/lib/analysis-goals';
 import { analyticsAsOf } from '@/lib/as-of';
 import { withTenant } from '@/lib/db';
@@ -74,7 +75,9 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
         <button className="btn" type="submit">مقایسه ترکیب‌ها</button>
       </form>
       <p>فهرست از پیشنهادهای پیامکیِ فعال برای مشتریان دارای رضایت و شمارهٔ قابل استفاده، خارج از گروه مقایسهٔ سراسری، انتخاب می‌شود. تا ۱۶ پیشنهاد، همهٔ گزینه‌ها بررسی می‌شوند. برای فهرست بزرگ‌تر، ۱۲ پیشنهاد برتر و بهترین پیشنهاد هر یک از حداکثر ۱۲ مشتری اول با هم بررسی می‌شوند. برای هر مشتری حداکثر یک اقدام و برای هر پیشنهاد کالایی یک واحد از موجودی منظور می‌شود. سقف هزینه از بودجه باقیمانده بازاریابی بیشتر نمی‌شود. زمان بررسی هر پیشنهاد فرض سناریو است. زمان خرید مشتری قطعی نیست و این برآوردها در فروش محقق‌شده دوره ثبت نمی‌شوند.</p>
-      {selected.ids.length ? <><ul>{inputs.offers.filter(o=>selected.ids.includes(o.id)).map(o=><li key={o.id}>{o.title} · درآمد برآوردی {toman(o.revenue)} · هزینه برآوردی {toman(o.cost)}</li>)}</ul>
+      {selected.ids.length ? <><p><strong>چرا این ترکیب پیشنهاد شد؟</strong> {gap > 0
+        ? `با وقت و بودجه تعیین‌شده، بیشترین پوشش برآوردی در میان ترکیب‌های بررسی‌شده ${toman(Math.min(gap,selected.revenue))} از فاصله درآمد است. در پوشش برابر، سود بیشتر و سپس هزینه کمتر ملاک است.`
+        : 'در این سناریو کسری درآمدی برای پوشش وجود ندارد. از ترکیب‌های بررسی‌شده در محدوده وقت و بودجه، سود برآوردی بیشتر و سپس هزینه کمتر ملاک است.'}</p><ul>{inputs.offers.filter(o=>selected.ids.includes(o.id)).map(o=><li key={o.id}>{o.title} · درآمد برآوردی {toman(o.revenue)} · هزینه برآوردی {toman(o.cost)}</li>)}</ul>
         <p>جمع برآوردها برای {faInt(selected.ids.length)} اقدام: درآمد {toman(selected.revenue)}، سود {toman(selected.profit)} و هزینه {toman(selected.cost)}.</p>
         <div className="table-wrap"><table className="sugg-table table-stack"><thead><tr><th>پیشنهاد</th><th>مشتری یا کالا</th><th>کانال و مشوق</th><th>سود برآوردی</th><th>تصمیم مالک</th><th>شواهد</th></tr></thead>
           <tbody>{details.filter(s=>selected.ids.includes(s.id)).map(s=><SuggestionRow key={s.id} s={s} canDecide={claims.seller_role==='owner'}/>)}</tbody></table></div></> : <p>{inputs.messagingEnabled ? 'هیچ ترکیب واجد شرایطی با این محدودیت‌ها پیدا نشد.' : 'ارسال پیام بازاریابی برای فروشگاه خاموش است. درآمدی از این مسیر در برنامه امروز منظور نشده است.'}</p>}
@@ -114,9 +117,9 @@ export default async function Decisions({searchParams}: {searchParams: Promise<R
       <table><thead><tr><th>سابقه تماس پیش از فروش</th><th>فاکتور تکمیل‌شده</th><th>درآمد فروش تکمیل‌شده</th><th>تعداد مرجوعی</th><th>ارزش کالای مرجوعی</th><th>هزینه برآوردی برگشت</th></tr></thead><tbody>{ledger.map(row=><tr key={row.kind}><td>{groups[row.kind]}</td><td>{faInt(row.invoices)}</td><td>{toman(row.revenue)}</td><td>{faInt(row.returned)}</td><td>{toman(row.returned_value)}</td><td>{row.return_handling===null ? 'تعرفه ثبت نشده' : toman(row.return_handling)}</td></tr>)}</tbody></table>
       <p>مبنای دوره، تاریخ خرید و وضعیت فعلی فاکتور است. درآمد فقط فروش تکمیل‌شده را در بر می‌گیرد. ارزش مرجوعی بعد از تخفیف محاسبه می‌شود. هزینه برگشت با تعرفه فعلی فروشگاه برآورد می‌شود و فقط حمل برگشت و رسیدگی را پوشش می‌دهد.</p>
       {campaignLedger.length>0 && <details><summary>نتیجه ۲۰ کمپین اخیرِ ساخته‌شده از پیشنهادهای اجرایی</summary>
-        <table><thead><tr><th>کمپین</th><th>درآمد افزایشی کالا با گروه مقایسه</th><th>سود برآوردی پیشنهادها هنگام انتخاب</th><th>هزینه پیام و کیف پول در سنجش</th><th>سود اضافه برآوردشده با گروه مقایسه</th></tr></thead>
+        <table><thead><tr><th>کمپین</th><th>درآمد افزایشی کالا با گروه مقایسه</th><th>سود برآوردی پیشنهادها هنگام انتخاب</th><th>هزینه پیام و کیف پول در سنجش</th><th>سود اضافه برآوردشده با گروه مقایسه</th><th>قدم بعدی شما</th></tr></thead>
           <tbody>{campaignLedger.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.goods===null ? 'هنوز قابل گزارش نیست' : <>{toman(c.goods)} · بازه تقریبی ۹۵٪ از {toman(c.low)} تا {toman(c.high)}</>}</td><td>{toman(c.planned)}</td><td>{c.cost===null?'ثبت کامل نشده':toman(c.cost)}</td>
-            <td>{c.net!==null?toman(c.net):c.outcome==='insufficient_sample'?'نمونه ناکافی':'هنوز قابل گزارش نیست'}</td></tr>)}</tbody></table>
+            <td>{c.net!==null?toman(c.net):c.outcome==='insufficient_sample'?'نمونه ناکافی':'هنوز قابل گزارش نیست'}</td><td>{campaignNextStep(c.outcome,c.net)}</td></tr>)}</tbody></table>
         <p>درآمد افزایشی از اختلاف میانگین فروش کالای دو گروه پس از تخفیف و مرجوعی در بازه کمپین برآورد می‌شود. این مبلغ در فروش ثبت‌شده دوره دوباره جمع نمی‌شود. هر کمپین یک بار نمایش داده می‌شود. در صورت اشتراک مخاطبان، جمع سود کمپین‌ها می‌تواند سهم یک خرید را چند بار حساب کند.</p>
       </details>}
       {!ledger.length && <p>در این دوره فاکتور تکمیل‌شده یا مرجوعی ثبت نشده است.</p>}

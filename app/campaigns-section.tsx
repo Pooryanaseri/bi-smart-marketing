@@ -4,7 +4,7 @@ import { Help } from './help';
 import { sentText, smsParts } from '@/lib/sms.mjs';
 import { faDate, faDec, faInt, faPct, faToman, faTomanCompact } from '@/lib/format';
 import {
-  CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, outcomeMeta, REASON_LABEL, type CampaignPower, STATUS_META, TRIGGER_LABEL,
+  campaignNextStep, CHANNEL_LABEL, DISPATCH_NOTICE, OBJECTIVE_LABEL, OUTCOME_META, outcomeMeta, REASON_LABEL, type CampaignPower, STATUS_META, TRIGGER_LABEL,
   type Campaign, type IncentiveEstimate, type MeasurementEvidence,
 } from '@/modules/action-engine';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
@@ -245,10 +245,11 @@ function Measurement({ m, outcome }: { m: MeasurementEvidence; outcome: keyof ty
         منهای هزینه پیام {faTomanCompact(m.message_cost)}{m.wallet_cost ? <> و اعتبار خرید خرج‌شده {faTomanCompact(m.wallet_cost)}</> : null}. خریدهای ارگانیک گروه مقایسه از اثر کمپین کم شده است.
         {m.significant_95
           ? ` تفاوت نرخ خرید در سطح ۹۵٪ معنادار است (z = ${faDec(m.conversion_z_score)}).`
-          : ` تفاوت نرخ خرید هنوز در سطح ۹۵٪ معنادار نیست (z = ${faDec(m.conversion_z_score)})؛ پیش از گسترش، با نمونه بزرگ‌تر تکرار کنید.`}
+          : ` تفاوت نرخ خرید هنوز در سطح ۹۵٪ معنادار نیست (z = ${faDec(m.conversion_z_score)}).`}
         {outcome === 'not_positive' && !(Number(m.delta_net_profit) > 0) ? ' این اقدام نباید کورکورانه تکرار شود؛ ابتدا علت را بررسی کنید.' : ''}
         {outcome === 'not_positive' && Number(m.delta_net_profit) > 0 ? ' «مثبت» فقط وقتی گفته می‌شود که هم سود خالص و هم افزایش نرخ خرید با اطمینان ۹۵٪ بالای صفر باشند.' : ''}
       </p>
+      <p><strong>قدم بعدی شما</strong> · {campaignNextStep(outcome, m.delta_net_profit)}</p>
       {m.variants && <Variants v={m.variants} />}
     </div>
   );

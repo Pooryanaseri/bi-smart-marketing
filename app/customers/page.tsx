@@ -49,7 +49,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <nav className="topbar-actions" aria-label="کارهای مشتریان">
         <Link className="btn" href="/#follow-up">پیگیری امروز</Link>
         {claims.seller_role === 'owner' && activeSegment === 'At Risk' && !q && customers.length > 0 && (
-          <form action={winbackAction}><button type="submit" className="btn btn-primary">آماده‌سازی کمپین بازگشت برای گروه در معرض ریزش</button></form>
+          <form action={winbackAction}><button type="submit" className="btn btn-primary">آماده‌سازی کمپین بازگشت برای مشتریانی که مدتی خرید نکرده‌اند</button></form>
         )}
         <Link className="btn" href="/report#campaigns-h">مدیریت کمپین‌ها</Link>
       </nav>

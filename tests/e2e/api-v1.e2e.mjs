@@ -754,6 +754,25 @@ test('reference books reconcile the revenue goal, cash collection and merchandis
   } finally { await db.end(); }
 });
 
+test('desktop menu keeps seller workflows under their intelligence areas', async () => {
+  const page = await fetch(new URL('/customers/groups', BASE), {headers:{cookie:'bi_session='+OWNER}});
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  const nav = html.match(/<aside class="sidebar">([\s\S]*?)<\/aside>/)?.[1];
+  assert.ok(nav);
+  for (const [group, href] of [
+    ['هوش مشتری','/customers/groups'],['هوش فروش','/inquiries'],['هوش کالا و موجودی','/basket'],
+    ['هوش بازاریابی','/report#campaigns-h'],['هوش مالی','/leaks'],['هوش بازار و رقبا','/competitors'],['حسابداری','/accounting'],
+  ]) {
+    const section = nav.split('<summary class="nav-title">'+group+'</summary>')[1]?.split('<summary class="nav-title">')[0];
+    assert.ok(section?.includes('href="'+href+'"'),group);
+  }
+  assert.ok(nav.indexOf('href="/sell"') < nav.indexOf('class="nav-title"'));
+  const current = nav.match(/<a [^>]*aria-current="page"[^>]*>/g);
+  assert.equal(current?.length, 1);
+  assert.match(current[0], /href="\/customers\/groups"/);
+});
+
 test('phone viewport and throttled network: Today, sale and assistant round trip', {skip:!process.env.KIMIA_SCALE_TEST}, async () => {
   const port=PORT+21000, host='http://127.0.0.1:'+port, origin=new URL(BASE).origin;
   const driver=spawn('chromedriver',['--port='+port],{stdio:'ignore'});
@@ -790,6 +809,10 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
         await script("document.querySelector('.appbar-menu').click()");
         for (let n=0;n<40 && !await script("return !!document.querySelector('#drawer:modal')");n++) await new Promise(r=>setTimeout(r,50));
         assert.ok(await script("return document.querySelector('#drawer:modal')?.contains(document.activeElement)"));
+        for(const [group, href] of [['هوش مشتری','/customers'],['هوش کالا و موجودی','/basket'],['هوش بازاریابی','/report#campaigns-h']]){
+          assert.ok(await script("return [...document.querySelectorAll('#drawer .nav-tools')].some(d=>d.querySelector('summary').textContent===arguments[0] && [...d.querySelectorAll('a')].some(a=>a.getAttribute('href')===arguments[1]))",[group,href]));
+        }
+        assert.deepEqual(await script("return [...document.querySelectorAll('.tabbar a')].map(a=>a.getAttribute('href')).slice(0,3)"),['/','/sell','/customers']);
         await script("document.querySelector('#drawer button').click()");
         assert.equal(await script("return !!document.querySelector('#drawer:modal')"),false);
       }

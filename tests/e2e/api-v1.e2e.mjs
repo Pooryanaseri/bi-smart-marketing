@@ -663,6 +663,7 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     await db.query('SET ROLE authenticated');
     await check(280,220,80,options[0][0]);
     await assertPage('/goal/decisions?h=3&source=basket',tok,options[1][0]);
+    await assertPage('/goal/decisions?h=3&source=basket',tok,'بیشترین پوشش برآوردی در میان ترکیب‌های بررسی‌شده ۷۵ میلیون تومان');
     await assertPage('/goal/decisions?h=3&source=replenishment',tok,'هیچ ترکیب واجد شرایطی');
     await assertPage('/assistant?h=3',tok,'کدام اقدام برای هدف ۳ ماهه مناسب است؟');
     await assertPage('/goal/decisions?h=3&minutes=2&shared=1000&purchase=10000',tok,'بودجه قابل استفاده برای سفارش ۰ تومان');
@@ -699,6 +700,7 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     await db.query('SET ROLE app_worker');
     await db.query("SELECT app.measure_campaign_at($1,'2026-10-09')",[campaign_id]);
     await assertPage('/goal/decisions?h=3',tok,'نمونه ناکافی');
+    await assertPage('/goal/decisions?h=3',tok,'پیش از افزایش بودجه، اندازه گروه مقایسه را بازبینی کنید');
   } finally {await db.end();}
 });
 

@@ -205,6 +205,15 @@ export const OUTCOME_META: Record<Outcome, { label: string; tone: string }> = {
 };
 
 /** not_positive covers both a loss and a positive but uncertain estimate (0040): they read differently. */
+export function campaignNextStep(outcome: string | null, delta: number | null): string {
+  if (outcome === 'insufficient_sample') return 'مخاطبان برای سنجش اثر کافی نبودند. پیش از افزایش بودجه، اندازه گروه مقایسه را بازبینی کنید.';
+  if (outcome === 'positive' && delta != null && delta > 0) return 'مقایسه دو گروه از سودآوری این اجرا پشتیبانی می‌کند. تکرار محدود را با هزینه و شرایط مشابه بررسی کنید.';
+  if (outcome === 'not_positive') return delta != null && delta < 0
+    ? 'برآورد سود پس از هزینه‌ها منفی است. پیش از تکرار، هزینه پیام و انتخاب مخاطبان را بازبینی کنید.'
+    : 'شواهد سودآوری کافی نیست. پیش از افزایش بودجه، نتیجه یک آزمون محدود دیگر را ببینید.';
+  return 'پس از پایان دوره و ثبت نتیجه، درباره تکرار تصمیم بگیرید.';
+}
+
 export function outcomeMeta(outcome: Outcome, delta: number | null | undefined): { label: string; tone: string } {
   if (outcome === 'not_positive' && Number(delta) > 0) return { label: 'نتیجه هنوز قطعی نیست', tone: 'warning' };
   if (outcome === 'not_positive') return { label: 'سود اضافه منفی', tone: 'danger' };

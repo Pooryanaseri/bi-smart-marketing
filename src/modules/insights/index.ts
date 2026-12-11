@@ -51,11 +51,11 @@ export function explain(i: Insight): Explained {
             analysis: 'هر فروش با قیمت فعلی زیان می‌دهد.', action: `قیمت از ${tm(d.price)} به ${tm(p.new_price)}`, value: `جلوگیری از زیان ${value}` }
         : { title: `${name}: جای افزایش قیمت دارد`,
             data: `هفته‌ای ${faDec(num(d.weekly_units))} عدد · قیمت خرید ${tm(d.cost)}${d.competitor_median != null ? ` · میانه رقبا ${tm(d.competitor_median)}` : ''}`,
-            analysis: 'حتی با بدبینانه‌ترین برآورد از واکنش مشتری‌ها، با این قیمت سود بیشتر می‌شود.',
+            analysis: 'در سناریوهای بررسی‌شده، سود با قیمت پیشنهادی بیشتر برآورد شده است.',
             action: `قیمت از ${tm(d.price)} به ${tm(p.new_price)}`, value: `دست‌کم ${value}` };
     case 'markdown':
       return { title: `${name}: کالای راکد`, data: `${faInt(num(d.on_hand))} عدد در انبار که فروش نمی‌رود · قیمت خرید ${tm(d.cost)}`,
-        analysis: 'با این تخفیف، فروش آن‌قدر بالا می‌رود که سود خالص از نگه داشتن کالا بیشتر شود.',
+        analysis: 'در سناریوی پیشنهادی، فروش بیشتر می‌تواند هزینه تخفیف را جبران کند.',
         action: `قیمت به ${tm(p.new_price)} (${faDec(num(p.depth_pct))}٪ تخفیف)`, value };
     case 'pause_reorder':
       return { title: `${name}: زیان‌ده است`, data: `۹۰ روز اخیر: ${faInt(num(d.units))} فروش، سود ثبت‌شده ${tm(d.net_profit)}`,
@@ -81,11 +81,36 @@ export function explain(i: Insight): Explained {
 
 /** What the measurement found, in one line. */
 export function measuredText(i: Insight): string {
-  if (i.measured_value != null) return valueText(i.measured_value, String(i.measurement?.basis ?? ''));
+  if (i.status !== 'done' && i.measured_at == null) return '—';
+  if (i.action === 'pause_action_kind' && i.measurement?.suggestions_stopped != null)
+    return `${faInt(Number(i.measurement.suggestions_stopped))} پیشنهاد متوقف شد`;
+  if (i.measured_value != null) {
+    const amount = valueText(i.measured_value, String(i.measurement?.basis ?? ''));
+    if (i.action === 'cash_only') return 'کاهش هزینه نسیه طی ۶۰ روز: '+amount;
+    if (i.action === 'set_price' || i.action === 'markdown') return 'تغییر برآوردی سود ماهانه با مقایسه کالاهای دیگر: '+amount;
+    return amount;
+  }
   if (i.measured_at) return i.measurement?.verdict === 'too_few_sales' ? 'فروش برای سنجش کم بود' : 'قابل سنجش نیست';
   // what was not bought, or what was bought from a list, cannot be observed: no promise of a number
-  if (i.action === 'buy_list' || i.action === 'pause_reorder') return 'قابل سنجش نیست';
+  if (i.action === 'buy_list' || i.action === 'pause_reorder' || i.action === 'review_competitors') return 'اثر مالی مستقیم ثبت نشده است';
   return i.status === 'done' ? `بعد از ${i.action === 'cash_only' ? '۶۰' : '۲۸'} روز سنجیده می‌شود` : '—';
+}
+
+export function insightNextStep(i: Insight): string {
+  if (i.status === 'undone') return 'اقدام برگشت داده شده است. پیش از اجرای دوباره، دلیل بازگرداندن آن را بررسی کنید.';
+  if (i.status !== 'done') return 'اقدامی اجرا نشده که نتیجه آن مبنای تکرار باشد.';
+  if (i.action === 'buy_list' || i.action === 'pause_reorder') return 'برای بررسی تصمیم خرید، سفارش ثبت‌شده و موجودی بعدی کالا را مقایسه کنید.';
+  if (i.action === 'review_competitors') return 'قیمت و موجودی رقیب را بررسی کنید و نتیجه تصمیم قیمت‌گذاری را جداگانه بسنجید.';
+  if (!i.measured_at) return 'تا زمان سنجش، تصمیم به تکرار را باز بگذارید.';
+  if (i.action === 'pause_action_kind') return 'تعداد توقف‌ها را در کنار کارنامه سود کمپین‌ها بررسی کنید.';
+  if (i.measured_value == null) return i.measurement?.verdict === 'too_few_sales'
+    ? 'برای ارزیابی، یک دوره با فروش بیشتر را بررسی کنید.' : 'پیش از تکرار، ثبت داده لازم برای سنجش را بررسی کنید.';
+  if (i.action === 'cash_only') return Number(i.measured_value) > 0
+    ? 'هزینه نسیه نسبت به زمان تصمیم کمتر شده است. مانده طلب و سابقه پرداخت را پیش از تغییر شرایط ببینید.'
+    : 'کاهش هزینه نسیه مشاهده نشد. مانده طلب و شرایط وصول را بازبینی کنید.';
+  return Number(i.measured_value) > 0
+    ? 'تغییر سود نسبت به کالاهای دیگر مطلوب بوده است. فروش و هزینه خرید را دوره بعد هم بررسی کنید.'
+    : 'بهبود سود مشاهده نشد. مقدار فروش و هزینه خرید را پیش از ادامه این قیمت بازبینی کنید.';
 }
 
 const COLS = `id, feature, action, automation, subject_type, subject_id, subject_key, subject_name, finding, data, analysis, proposal,

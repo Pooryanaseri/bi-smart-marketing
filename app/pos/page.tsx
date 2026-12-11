@@ -1,0 +1,22 @@
+import Link from 'next/link';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { listSellProducts } from '@/modules/quick-sale';
+import { QuickSaleForm } from '../sell/form';
+
+export const metadata={title:'صندوق کیمیا',manifest:'/pos/manifest.webmanifest'};
+export default async function POS({searchParams}:{searchParams:Promise<{ok?:string;inv?:string}>}) {
+  const claims=await getSessionClaims();
+  if (!claims) redirect('/login');
+  const token=(await cookies()).get('kimia_pos')?.value;
+  const station=token && /^[a-f0-9-]{36}$/i.test(token) ? await withTenant(claims,async db=>(await db.query('SELECT public.pos_station($1) AS s',[token])).rows[0].s) : null;
+  if (!station) return <main className="shell"><h1>صندوق کیمیا</h1><p>این مرورگر به شعبهٔ فعالی متصل نیست.</p>{claims.seller_role==='owner'&&<Link className="btn" href="/settings/branches">اتصال دستگاه به شعبه</Link>}</main>;
+  const products=await withTenant(claims,listSellProducts);
+  const q=await searchParams;
+  return <main className="shell sell"><header className="topbar"><h1>صندوق {station.branch}</h1><span>{station.device}</span></header>
+    {q.ok&&/^[A-Z]-\d{6}$/.test(q.ok)&&<p role="status" className="notice">فروش {q.ok} ثبت شد.</p>}
+    {products.length ? <QuickSaleForm key={q.inv??'new'} pos products={products} defaultChannel="offline"/> : <p>برای ثبت فروش ابتدا کالاهای فروشگاه را تعریف کنید.</p>}
+  </main>;
+}

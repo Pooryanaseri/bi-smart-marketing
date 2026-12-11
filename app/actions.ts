@@ -1,6 +1,7 @@
 'use server';
 
 import { approveDayOnce } from '@/modules/dayplan/approval';
+import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { guarded } from '@/lib/flash';
@@ -847,12 +848,18 @@ async function quickSaleAction_(formData: FormData) {
     quantity: Math.trunc(money(i.quantity) ?? 0), unit_price: money(i.unit_price),
   })).filter((i) => i.product_id && i.quantity > 0);
   if (items.length === 0) throw new Error('دست‌کم یک کالا با تعداد انتخاب کنید.');
-  const r = await withTenant(claims, (db) => quickSale(db, {
+  const sale = {
     idempotency_key: String(p.idempotency_key ?? '').slice(0, 80), phone: toLatinDigits(p.phone).slice(0, 20), name: String(p.name ?? '').trim().slice(0, 80),
     channel: String(p.channel ?? ''), pay: String(p.pay ?? 'cash'), consent_sms: p.consent_sms === true, discount_amount: money(p.discount_amount) ?? 0,
     birthday_token: UUID_RE.test(String(p.birthday_token)) ? p.birthday_token : null,
     items, note: String(p.note ?? '').slice(0, 200),
-  })).catch((e) => { throw quickSaleError(e); });
+  };
+  const pos = p.pos === true;
+  const station = pos ? (await cookies()).get('kimia_pos')?.value : null;
+  if (pos && (!station || !UUID_RE.test(station))) throw new Error('ابتدا دستگاه را به شعبه متصل کنید.');
+  const r = await withTenant(claims, async db => pos
+    ? (await db.query('SELECT public.pos_sale($1,$2) AS r',[station,JSON.stringify(sale)])).rows[0].r
+    : quickSale(db,sale)).catch((e) => { throw quickSaleError(e); });
   // the till's add-on question (0132): which were shown; whether taken is read from the invoice. Never fails the sale.
   const shown = (Array.isArray(p.addons_shown) ? p.addons_shown : []).slice(0, 20)
     .filter((x: Record<string, unknown>) => UUID_RE.test(String(x?.antecedent)) && UUID_RE.test(String(x?.product)))
@@ -861,6 +868,7 @@ async function quickSaleAction_(formData: FormData) {
     await withTenant(claims, (db) => recordTillAddons(db, r.invoice_id, shown)).catch((e) => console.error(`till add-ons not recorded: ${e?.message}`));
   }
   revalidatePath('/sell');
+  if (pos) redirect(`/pos?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}`);
   redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${Number(r.vip_discount) > 0 ? `&vip=${Math.round(Number(r.vip_discount))}` : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
 }
 

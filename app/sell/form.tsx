@@ -29,7 +29,7 @@ function Submit({ total }: { total: number }) {
   return <button className="btn btn-primary sell-submit" type="submit" disabled={pending || total <= 0}>{pending ? 'در حال ثبت…' : `ثبت فروش: ${fa(total)} تومان`}</button>;
 }
 
-export function QuickSaleForm({ products, addons = [], preselect, defaultChannel, pitch = null }: { products: SellOpt[]; addons?: AddonOpt[]; preselect?: string; defaultChannel: string; pitch?: string | null }) {
+export function QuickSaleForm({ products, addons = [], preselect, defaultChannel, pitch = null, pos = false }: { pos?: boolean; products: SellOpt[]; addons?: AddonOpt[]; preselect?: string; defaultChannel: string; pitch?: string | null }) {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const options = useMemo(() => products.map(p => <option key={p.id} value={p.id}>{p.name}</option>), [products]);
   const first = preselect && byId.has(preselect) ? preselect : '';
@@ -120,7 +120,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   }, [phone, byId]);
   const top = products.slice(0, 8);
   const payload = JSON.stringify({
-    birthday_token: applied?.token, idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
+    pos, birthday_token: applied?.token, idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
     items: rows.filter((r) => r.product).map((r) => ({ product_id: r.product, quantity: r.qty, unit_price: r.price })),
     addons_shown: shown,
   });
@@ -194,8 +194,8 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
       </fieldset>
 
       <fieldset className="sell-box">
-        <legend>مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)</legend>
-        <label>شماره همراه<input type="tel" inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
+        <legend>{pos ? 'مشتری فاکتور' : 'مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)'}</legend>
+        <label>شماره همراه<input type="tel" required={pos} inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
         {last.length > 0 && (
           <button type="button" className="btn" onClick={() => last.forEach((x) => add(x.product_id, x.qty, x.price))}>
             🔁 تکرار خرید قبلی این مشتری ({fa(last.length)} قلم)
@@ -211,7 +211,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
         </label>
         {/* what the store really gives for the number (lib/counter-pitch.mjs): the customer's own reason to say it */}
         {pitch && !phone && <p className="sell-pitch" style={{ margin: 0 }}>💬 بگویید: «{pitch}»</p>}
-        <p className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
+        <p hidden={pos} className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
       </fieldset>
 
       <fieldset className="sell-box">

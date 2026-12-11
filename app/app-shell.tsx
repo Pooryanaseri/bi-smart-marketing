@@ -49,44 +49,52 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean; ownerView?: boolean; supportOnly?: boolean }
 const TODAY: NavItem = { href: '/', label: 'امروز', icon: 'today' };
 const ASK: NavItem = { href: '/assistant', label: BRAND.assistant, icon: 'inquiry' };
+const SELL: NavItem = { href: '/sell', label: 'ثبت فروش', icon: 'cart' };
+const CUSTOMERS: NavItem = { href: '/customers', label: 'همه مشتریان', icon: 'users' };
 const GROUPS: { title: string; items: NavItem[] }[] = [
-  { title: 'فروش و کالا', items: [
-    { href: '/sell', label: 'ثبت فروش', icon: 'cart' },
-    { href: '/products', label: 'کالاها', icon: 'tag' },
-    { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
-    { href: '/basket', label: 'سبد و بسته', icon: 'basket' },
-    { href: '/pricing', label: 'قیمت و تخفیف', icon: 'tag' },
-    { href: '/wholesale', label: 'قیمت عمده', icon: 'tag' },
-    { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },
-    { href: '/import', label: 'ورود داده', icon: 'upload' },
+  { title: 'هوش مشتری', items: [
+    CUSTOMERS,
+    { href: '/customers/groups', label: 'گروه‌بندی مشتریان', icon: 'users' },
+    { href: '/models', label: 'مدل‌های پیش‌بینی رفتار مشتری', icon: 'model' },
   ] },
-  { title: 'مشتریان و بازاریابی', items: [
-    { href: '/customers', label: 'همه مشتریان', icon: 'users' },
+  { title: 'هوش فروش', items: [
+    { href: '/goal', label: 'هدف درآمد و سود', icon: 'trend' },
+    { href: '/inquiries', label: 'پیگیری استعلام‌ها', icon: 'inquiry' },
+    { href: '/carts', label: 'سبدهای نیمه‌کاره', icon: 'cart' },
+    { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },
+    { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
+    { href: '/hours', label: 'ساعت‌های شلوغ', icon: 'calendar' },
+    { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
+    { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
+  ] },
+  { title: 'هوش کالا و موجودی', items: [
+    { href: '/products', label: 'کالاها', icon: 'tag' },
+    { href: '/basket', label: 'فروش مکمل و بسته‌های پیشنهادی', icon: 'basket' },
+    { href: '/forecast#buy-h', label: 'برنامه خرید و تأمین کالا', icon: 'repeat' },
+    { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
+  ] },
+  { title: 'هوش بازاریابی', items: [
     { href: '/report#campaigns-h', label: 'مدیریت کمپین‌ها', icon: 'uplift' },
-    { href: '/replenishment', label: 'خرید دوباره', icon: 'repeat' },
-    { href: '/inquiries', label: 'استعلام‌ها', icon: 'inquiry' },
+    { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
+    { href: '/replenishment', label: 'یادآوری خرید دوباره', icon: 'repeat' },
     { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
     { href: '/gifts', label: 'هدیه و استوری', icon: 'users' },
-    { href: '/carts', label: 'سبد نیمه‌کاره سایت', icon: 'cart' },
     { href: '/content', label: 'پیشنهاد و محتوای هفته', icon: 'calendar' },
     { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
+  ] },
+  { title: 'هوش مالی', items: [
+    { href: '/leaks', label: 'نشتی سود و هزینه خرید', icon: 'tag' },
+    { href: '/pricing', label: 'قیمت، تخفیف و سود کالا', icon: 'tag' },
+    { href: '/wholesale', label: 'قیمت عمده', icon: 'tag' },
+  ] },
+  { title: 'هوش بازار و رقبا', items: [
+    { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
+    { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
   ] },
   { title: 'حسابداری', items: [
     { href: '/accounting', label: 'دفاتر و حساب اشخاص', icon: 'book' },
     { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerView: true },
-  ] },
-  { title: 'گزارش‌ها', items: [
-    { href: '/report', label: 'گزارش فروشگاه', icon: 'kpi' },
-    { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
-    { href: '/goal', label: 'هدف درآمد و سود', icon: 'trend' },
-    { href: '/leaks', label: 'نشتی سود', icon: 'tag' },
-    { href: '/hours', label: 'ساعت‌های شلوغ', icon: 'calendar' },
-    { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
-    { href: '/forecast', label: 'پیش‌بینی فروش', icon: 'trend' },
-    { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
-    { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
-    { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
-    { href: '/models', label: 'مدل‌های پیش‌بینی', icon: 'model' },
+    { href: '/import', label: 'ورود داده', icon: 'upload' },
   ] },
 ];
 const FOOT: NavItem[] = [
@@ -99,11 +107,12 @@ const FOOT: NavItem[] = [
 const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
 
 function NavLink({ i, path }: { i: NavItem; path: string }) {
-  const active = isActive(path, i.href);
+  const active = path === i.href;
+  const Destination = i.href.includes('#') ? 'a' : Link;
   return (
-    <Link href={i.href} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+    <Destination href={i.href} className={`nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
       <Icon name={i.icon} /><span>{i.label}</span>
-    </Link>
+    </Destination>
   );
 }
 
@@ -111,26 +120,39 @@ function Nav({ path, isOwner, seesOwner = isOwner, folded, industry, isOperator 
   const mine = (items: NavItem[]) => items.filter((i) => (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
   const featured = kitOf(industry)?.featured ?? [];
   const vocabulary = vocabOf(industry);
+  const [hash, setHash] = useState('');
+  useEffect(() => {
+    const sync = () => setHash(location.hash);
+    sync();
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync); };
+  }, [path]);
+  const all = [TODAY, SELL, ASK, ...GROUPS.flatMap(g => mine(g.items)), ...mine(FOOT)];
+  const current = all.find(i => i.href === path + hash)?.href ??
+    all.filter(i => isActive(path, i.href)).sort((a,b) => b.href.length-a.href.length)[0]?.href ?? path;
   return (
     <nav aria-label="منوی اصلی" className="nav">
-      <NavLink i={TODAY} path={path} />
+      <NavLink i={TODAY} path={current} />
+      <NavLink i={SELL} path={current} />
       {GROUPS.map(group => {
         const [first, ...rest] = mine(group.items);
+        if (!first) return null;
         const links = [first, ...rest.sort((a, b) => Number(featured.includes(b.href)) - Number(featured.includes(a.href)))];
         const secondary = links.filter(i => i !== first && folded.includes(i.href) && !featured.includes(i.href));
-        const render = (i: NavItem) => <NavLink key={i.href} path={path} i={i.href === '/products' ? { ...i, label: vocabulary.items } : i} />;
+        const render = (i: NavItem) => <NavLink key={i.href} path={current} i={i.href === '/products' ? { ...i, label: vocabulary.items } : i} />;
         return (
-          <details key={group.title} className="nav-group nav-tools" open={links.some(i => isActive(path, i.href)) || undefined}>
+          <details key={group.title} className="nav-group nav-tools" open={links.some(i => current === i.href) || undefined}>
             <summary className="nav-title">{group.title}</summary>
             {links.filter(i => !secondary.includes(i)).map(render)}
-            {secondary.length > 0 && <details className="nav-advanced" open={secondary.some(i => isActive(path, i.href)) || undefined}>
+            {secondary.length > 0 && <details className="nav-advanced" open={secondary.some(i => current === i.href) || undefined}>
               <summary>ابزارهای دیگر</summary>{secondary.map(render)}
             </details>}
           </details>
         );
       })}
-      <NavLink i={ASK} path={path} />
-      <div className="nav-group">{mine(FOOT).map((i) => <NavLink key={i.href} i={i} path={path} />)}</div>
+      <NavLink i={ASK} path={current} />
+      <div className="nav-group">{mine(FOOT).map((i) => <NavLink key={i.href} i={i} path={current} />)}</div>
       {isOperator && (
         <div className="nav-group"><div className="nav-title">سرویس</div>
           <Link href="/admin" className={`nav-link${isActive(path, '/admin') ? ' active' : ''}`}><Icon name="settings" /><span>مدیریت سرویس</span></Link>
@@ -414,7 +436,7 @@ export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner,
         {children}
       </div>
       <nav className="tabbar" aria-label="کارهای اصلی">
-        {[TODAY, GROUPS[0].items[0], { ...GROUPS[1].items[0], label: vocabOf(industry).customers }].map((i) => {
+        {[TODAY, SELL, { ...CUSTOMERS, label: vocabOf(industry).customers }].map((i) => {
           const active = isActive(path, i.href);
           return (
             <Link key={i.href} href={i.href} className={`tab${active ? ' active' : ''}${i.href === '/sell' ? ' tab-sell' : ''}`} aria-current={active ? 'page' : undefined}>

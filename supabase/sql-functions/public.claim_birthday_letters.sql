@@ -10,6 +10,8 @@ RETURNS TABLE(token uuid,phone text,season int,store text,attempt int) LANGUAGE 
  JOIN public.sellers s ON s.id=b.seller_id JOIN public.messaging_settings m ON m.seller_id=b.seller_id
  WHERE b.seller_id=app.require_seller() AND NOT b.sent AND b.send_until>at_time AND b.next_try<=at_time AND b.attempts<3
  AND c.consent_sms AND NOT c.archived_for_marketing AND c.erased_at IS NULL AND c.sms_undeliverable_at IS NULL
+ AND (SELECT count(*) FROM public.campaign_logs cl WHERE cl.seller_id=b.seller_id AND cl.customer_id=b.customer_id
+   AND cl.status NOT IN ('failed','suppressed') AND (cl.queued_at AT TIME ZONE m.timezone)::date=(at_time AT TIME ZONE m.timezone)::date)<m.daily_message_cap
  AND m.messaging_enabled AND (m.quiet_hours_start=m.quiet_hours_end OR
  CASE WHEN m.quiet_hours_start>m.quiet_hours_end THEN (at_time AT TIME ZONE m.timezone)::time >=m.quiet_hours_end AND (at_time AT TIME ZONE m.timezone)::time<m.quiet_hours_start
  ELSE (at_time AT TIME ZONE m.timezone)::time<m.quiet_hours_start OR (at_time AT TIME ZONE m.timezone)::time>=m.quiet_hours_end END)

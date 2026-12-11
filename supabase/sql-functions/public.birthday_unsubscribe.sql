@@ -2,6 +2,7 @@
 -- change it with a new migration (`npm run fn:redefine`).
 
 CREATE OR REPLACE FUNCTION public.birthday_unsubscribe(link uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
- UPDATE public.customers c SET consent_sms=false,marketing_consent=false FROM app.birthday_letters b
+ SELECT set_config('app.consent_source','opt_out_link',true);
+ UPDATE public.customers c SET consent_sms=false FROM app.birthday_letters b
  WHERE b.token=link AND b.attempts>0 AND b.phone_norm=c.phone_norm AND b.seller_id=c.seller_id AND b.customer_id=c.id AND c.erased_at IS NULL
 $$;

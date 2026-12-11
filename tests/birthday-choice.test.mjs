@@ -15,8 +15,13 @@ test('an owner-approved birthday choice is locked per customer and season', asyn
       await db.query('UPDATE public.messaging_settings SET max_discount_pct=20 WHERE seller_id=$1',[seller]);
     });
     await db.query("SELECT public.save_birthday_plan(true,10,7,'[]')");
-    const {rows:[customer]}=await db.query(`SELECT c.id,c.phone_norm FROM public.customers c WHERE c.phone_norm IS NOT NULL AND c.consent_sms
-      AND c.erased_at IS NULL AND NOT c.archived_for_marketing LIMIT 1`);
+    const {rows:[pr]}=await db.query('SELECT id FROM public.products WHERE is_active ORDER BY sku LIMIT 1');
+    const phone='09129998886';
+    const {rows:[purchase]}=await db.query('SELECT public.quick_sale($1) AS r',[JSON.stringify({
+      phone,name:'آزمون کد تولد',consent_sms:true,idempotency_key:randomUUID(),
+      items:[{product_id:pr.id,quantity:1,unit_price:1000}]
+    })]);
+    const customer=(await db.query('SELECT id,phone_norm FROM public.customers WHERE id=$1',[purchase.r.customer_id])).rows[0];
     const {rows:[letter]}=await asRole(db,'none',()=>db.query(`INSERT INTO app.birthday_letters
       (seller_id,customer_id,phone_norm,season,valid_until,send_until,pct,packages,attempts)
       VALUES($1,$2,$3,1405,now()+interval '7 days',now()+interval '1 day',10,'[]',1) RETURNING token`,[seller,customer.id,customer.phone_norm]));
@@ -29,7 +34,6 @@ test('an owner-approved birthday choice is locked per customer and season', asyn
     const offer=(await db.query('SELECT public.till_birthday($1) AS b',[customer.phone_norm])).rows[0].b;
     assert.equal(offer.token,letter.token);
     assert.equal(offer.pct,10);
-    const {rows:[pr]}=await db.query('SELECT id FROM public.products WHERE is_active ORDER BY sku LIMIT 1');
     const payload={idempotency_key:randomUUID(),phone:customer.phone_norm,items:[{product_id:pr.id,quantity:1,unit_price:1000}]};
     const redeem=async ()=>(await db.query('SELECT public.birthday_sale($1,$2) AS r',[JSON.stringify(payload),letter.token])).rows[0].r;
     const invoice=await redeem();

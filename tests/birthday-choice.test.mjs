@@ -1,7 +1,8 @@
 import { before, after, test } from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, ownerOf } from './helpers.mjs';
+import { asClaims, asRole, client, expectSqlError, ownerOf } from './helpers.mjs';
 
 const seller = seedUuid('seller:negarin');
 let db;
@@ -28,5 +29,13 @@ test('an owner-approved birthday choice is locked per customer and season', asyn
     const offer=(await db.query('SELECT public.till_birthday($1) AS b',[customer.phone_norm])).rows[0].b;
     assert.equal(offer.token,letter.token);
     assert.equal(offer.pct,10);
+    const {rows:[pr]}=await db.query('SELECT id FROM public.products WHERE is_active ORDER BY sku LIMIT 1');
+    const payload={idempotency_key:randomUUID(),phone:customer.phone_norm,items:[{product_id:pr.id,quantity:1,unit_price:1000}]};
+    const redeem=async ()=>(await db.query('SELECT public.birthday_sale($1,$2) AS r',[JSON.stringify(payload),letter.token])).rows[0].r;
+    const invoice=await redeem();
+    assert.equal(Number(invoice.total),900-Number(invoice.vip_discount||0));
+    assert.equal((await redeem()).invoice_id,invoice.invoice_id);
+    payload.idempotency_key=randomUUID();
+    await expectSqlError(db,'SELECT public.birthday_sale($1,$2)',[JSON.stringify(payload),letter.token],'P0001');
   });
 });

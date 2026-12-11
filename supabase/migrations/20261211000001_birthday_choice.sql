@@ -15,6 +15,12 @@ CREATE TABLE app.birthday_letters (
 CREATE INDEX birthday_due ON app.birthday_letters(seller_id,next_try) WHERE NOT sent;
 REVOKE ALL ON app.birthday_plans,app.birthday_letters FROM PUBLIC,authenticated,app_worker,app_public_actions;
 
+ALTER TABLE app.birthday_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.birthday_letters ENABLE ROW LEVEL SECURITY;
+CREATE POLICY birthday_plan_tenant ON app.birthday_plans TO app_definer USING(seller_id=app.current_seller_id()) WITH CHECK(seller_id=app.current_seller_id());
+CREATE POLICY birthday_letter_tenant ON app.birthday_letters TO app_definer USING(seller_id=app.current_seller_id()) WITH CHECK(seller_id=app.current_seller_id());
+GRANT SELECT,INSERT,UPDATE ON app.birthday_plans,app.birthday_letters TO app_definer;
+
 CREATE FUNCTION public.birthday_plan() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT to_jsonb(p) FROM app.birthday_plans p WHERE seller_id=app.require_seller()
 $$;
@@ -146,6 +152,15 @@ GRANT EXECUTE ON FUNCTION public.claim_birthday_letters(timestamptz,int) TO app_
 GRANT EXECUTE ON FUNCTION public.finish_birthday_letter(uuid,int,boolean) TO app_worker;
 GRANT EXECUTE ON FUNCTION public.birthday_plan() TO app_worker;
 GRANT EXECUTE ON FUNCTION public.birthday_link(uuid,int,int,int) TO app_public_actions;
+GRANT CREATE ON SCHEMA public TO app_definer;
+ALTER FUNCTION public.birthday_plan() OWNER TO app_definer;
+ALTER FUNCTION public.save_birthday_plan(boolean,numeric,int,jsonb) OWNER TO app_definer;
+ALTER FUNCTION public.queue_birthday_letters(date,int,int,boolean,date[]) OWNER TO app_definer;
+ALTER FUNCTION public.claim_birthday_letters(timestamptz,int) OWNER TO app_definer;
+ALTER FUNCTION public.finish_birthday_letter(uuid,int,boolean) OWNER TO app_definer;
+ALTER FUNCTION public.till_birthday(text) OWNER TO app_definer;
+ALTER FUNCTION public.birthday_sale(jsonb,uuid) OWNER TO app_definer;
+REVOKE CREATE ON SCHEMA public FROM app_definer;
 -- +migrate Down
 DROP FUNCTION public.birthday_unsubscribe(uuid);
 DROP FUNCTION public.birthday_link(uuid,int,int,int);

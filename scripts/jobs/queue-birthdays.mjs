@@ -7,6 +7,7 @@
 // Each seller in its own transaction as app_worker with that seller's claim. Idempotent: a rerun the same day adds
 // nothing (idempotency_key = birthday:<customer>:<year>). Up to 3 attempts per seller.
 import pg from 'pg';
+import { isoToJalali, jalaliToIso } from '../../src/lib/jalali.mjs';
 import { forEachSeller, jobsDatabaseUrl } from '../lib/jobs-db.mjs';
 import { defaultAsOf } from './refresh-analytics.mjs';
 
@@ -20,7 +21,24 @@ async function runSeller(client, sellerId, asOf) {
     await client.query("SELECT set_config('request.jwt.claims', $1, true)", [
       JSON.stringify({ sub: JOB_SUB, role: 'authenticated', seller_id: sellerId }),
     ]);
-    const { rows: [r] } = await client.query('SELECT public.queue_birthday_suggestions($1::date) AS r', [asOf]);
+    const plan = (await client.query('SELECT public.birthday_plan() AS plan')).rows[0].plan;
+    let result;
+    if (plan?.active) {
+      const { jy, jm, jd } = isoToJalali(asOf);
+      const tomorrow = new Date(Date.parse(asOf + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+      const shortYear = jm === 12 && jd === 29 && isoToJalali(tomorrow).jm === 1;
+      const dates = [];
+      for (let year = jy - 130; year <= jy; year++) {
+        for (const day of shortYear ? [29, 30] : [jd]) {
+          const iso = jalaliToIso(year, jm, day);
+          if (isoToJalali(iso).jm === jm) dates.push(iso);
+        }
+      }
+      result = await client.query('SELECT public.queue_birthday_letters($1,$2,$3,$4,$5::date[]) AS r', [asOf, jy, jm * 100 + jd, shortYear, dates]);
+    } else {
+      result = await client.query('SELECT public.queue_birthday_suggestions($1::date) AS r', [asOf]);
+    }
+    const r = result.rows[0];
     await client.query('COMMIT');
     return r.r;
   } catch (e) {

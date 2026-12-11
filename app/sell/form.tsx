@@ -5,7 +5,7 @@ import { useFormStatus } from 'react-dom';
 import { quickSaleAction } from '../actions';
 import { VoiceFill, type VoiceResult } from './voice';
 import { normalize } from '@/lib/voice-sale.mjs';
-import { lastPurchaseAction } from './lookup';
+import { birthdayGiftAction, type BirthdayGift, lastPurchaseAction } from './lookup';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 // One sale in a few taps from the phone (0117). The idempotency key is made once per form: a double tap records once.
@@ -47,7 +47,13 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   useEffect(() => {
     if (tip) setShown((s) => (s.some((x) => x.antecedent === tip.antecedent_id && x.product === tip.product_id) ? s : [...s, { antecedent: tip.antecedent_id, product: tip.product_id }]));
   }, [tip]);
-  const total = Math.max(0, rows.reduce((s, r) => s + (r.product ? num(r.qty) * num(r.price) : 0), 0) - num(discount));
+  const [offer, setOffer] = useState<{phone:string; gift:BirthdayGift} | null>(null);
+  const [picked, setPicked] = useState('');
+  const gift = offer?.phone === phone ? offer.gift : null;
+  const applied = gift && gift.token === picked ? gift : null;
+  const gross = rows.reduce((s, r) => s + (r.product ? num(r.qty) * num(r.price) : 0), 0);
+  const base = applied?.coupon ? gross : (applied?.bundle ?? []).reduce((sum, item) => sum + item.price, 0);
+  const total = Math.max(0, gross - (applied ? Math.round(base * applied.pct / 100) : num(discount)));
   // «بگو چه فروختی»: the sentence's rows replace the empty ones; payment and phone only when said
   const fill = (r: VoiceResult) => {
     if (r.items.length) setRows((rs) => [...rs.filter((x) => x.product), ...r.items.map((i) => ({ product: i.product_id, qty: String(i.qty), price: String(i.price) }))]);
@@ -108,12 +114,13 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     const d = toLatin(phone).replace(/\D/g, '');
     if (!/^(98|0)?9\d{9}$/.test(d)) { setLast([]); return; }
     let live = true;
+    birthdayGiftAction(phone).then(g => { if (live) setOffer(g ? {phone, gift:g} : null); }).catch(() => {});
     lastPurchaseAction(phone).then((r) => { if (live) setLast(r.filter((x) => byId.has(x.product_id))); }).catch(() => {});
     return () => { live = false; };
   }, [phone, byId]);
   const top = products.slice(0, 8);
   const payload = JSON.stringify({
-    idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
+    birthday_token: applied?.token, idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
     items: rows.filter((r) => r.product).map((r) => ({ product_id: r.product, quantity: r.qty, unit_price: r.price })),
     addons_shown: shown,
   });
@@ -175,7 +182,15 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
           </div>
         )}
         <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, { product: '', qty: '1', price: '' }])}>+ کالای دیگر</button>
-        <label>تخفیف کل فاکتور (تومان، اختیاری)<input inputMode="numeric" value={discount} onChange={(e) => setDiscount(e.target.value)} dir="ltr" /></label>
+        {gift && <label><input type="checkbox" checked={Boolean(applied)} onChange={e => {
+          setPicked(e.target.checked ? gift.token : '');
+          if (e.target.checked && !gift.coupon && gift.bundle) {
+            const bundle = gift.bundle;
+            setRows(rs => [...rs.filter(r => r.product && !bundle.some(i => i.id === r.product)),
+              ...bundle.map(i => ({product:i.id, qty:rs.find(r => r.product === i.id)?.qty || '1', price:String(i.price)}))]);
+          }
+        }}/> اعمال هدیه تولد · {fa(gift.pct)}٪ · {gift.coupon ? 'تخفیف خرید' : gift.bundle?.map(i => i.name).join(' + ')}</label>}
+        <label>تخفیف کل فاکتور (تومان، اختیاری)<input inputMode="numeric" disabled={Boolean(applied)} value={applied ? String(Math.round(base * applied.pct / 100)) : discount} onChange={(e) => setDiscount(e.target.value)} dir="ltr" /></label>
       </fieldset>
 
       <fieldset className="sell-box">

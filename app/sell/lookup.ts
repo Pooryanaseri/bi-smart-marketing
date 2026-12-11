@@ -13,3 +13,10 @@ export async function lastPurchaseAction(phone: string): Promise<{ product_id: s
   if (!/^(\+98|0)?9\d{9}$/.test(p)) return [];
   return withTenant(claims, (db) => lastPurchase(db, p));
 }
+
+export type BirthdayGift = { token: string; pct: number; coupon: boolean; bundle: {id:string; name:string; price:number}[] | null };
+export async function birthdayGiftAction(phone: string): Promise<BirthdayGift | null> {
+  const claims = await getSessionClaims();
+  if (!claims) return null;
+  return withTenant(claims, async db => (await db.query('SELECT public.till_birthday($1) AS gift', [phone.replace(FA_DIGITS, latinDigit)])).rows[0].gift);
+}

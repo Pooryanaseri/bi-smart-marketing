@@ -150,6 +150,23 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
       counts.errors++;
       console.error(`✗ ${sellerId}: receipts failed (${e.message})`);
     }
+    try {
+      const letters = await asTenant(client, sellerId, async () =>
+        (await client.query('SELECT * FROM public.claim_birthday_letters($1,$2)', [now, limit])).rows);
+      for (const letter of letters) {
+        const message = letter.season === 0
+          ? `${letter.store}: برای دریافت هدیه تولد، روز و ماه تولدتان را ثبت کنید.`
+          : `${letter.store}: تولدتان مبارک! هدیه تولدتان را انتخاب کنید.`;
+        const url = new URL('/birthday/' + letter.token, baseUrl);
+        const result = await provider.send({ to: letter.phone, text: message + '\nانتخاب یا لغو پیامک: ' + url.href, idempotencyKey: 'birthday-letter:' + letter.token });
+        await asTenant(client, sellerId, () => client.query('SELECT public.finish_birthday_letter($1,$2,$3)', [letter.token, letter.attempt, result.ok]));
+        if (result.ok) counts.sent++;
+        else counts.retry++;
+      }
+    } catch (e) {
+      counts.errors++;
+      console.error(`✗ ${sellerId}: birthday delivery failed (${e.message})`);
+    }
     summary[sellerId] = counts;
   }
   return summary;

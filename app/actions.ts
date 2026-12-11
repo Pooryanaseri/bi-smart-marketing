@@ -850,6 +850,7 @@ async function quickSaleAction_(formData: FormData) {
   const r = await withTenant(claims, (db) => quickSale(db, {
     idempotency_key: String(p.idempotency_key ?? '').slice(0, 80), phone: toLatinDigits(p.phone).slice(0, 20), name: String(p.name ?? '').trim().slice(0, 80),
     channel: String(p.channel ?? ''), pay: String(p.pay ?? 'cash'), consent_sms: p.consent_sms === true, discount_amount: money(p.discount_amount) ?? 0,
+    birthday_token: UUID_RE.test(String(p.birthday_token)) ? p.birthday_token : null,
     items, note: String(p.note ?? '').slice(0, 200),
   })).catch((e) => { throw quickSaleError(e); });
   // the till's add-on question (0132): which were shown; whether taken is read from the invoice. Never fails the sale.

@@ -45,6 +45,8 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
             {day.items.map((i, k) => (
               <li key={`${i.kind}-${i.id ?? k}`}>
                 {i.bulk ? <strong>{i.title}</strong> : <Link href={HREF[i.kind] ?? '/'}><strong>{i.title}</strong></Link>}
+                {k === 0 && <p className="muted">{day.items.length === 1 ? 'این تنها کار آماده در برنامه امروز است.' : 'این کار بالاترین مبلغ سود برآوردی در فهرست را دارد. زمان اثر کارها می‌تواند متفاوت باشد.'}
+                  {owner && <> <Link href={'/goal/decisions?h='+s.horizon}>مقایسه اقدام‌ها برای پوشش کسری درآمد</Link></>}</p>}
                 <span className="muted"> · حدود {toman(i.expected)} سود برآوردی{i.kind === 'winback' ? ' در ماه' : i.kind === 'till' ? ' در یک روز کاری' : ''}{i.bulk ? '' : ' · کار دستی'}</span>
               </li>
             ))}

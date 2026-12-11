@@ -92,7 +92,8 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
   //  - claimed_membership_role reads seller_members without recursing into its RLS
   //    (no arguments: it only answers for the caller's own claims)
   //  - log_consent_event appends history on behalf of writers without INSERT rights
-  const systemPaths = ['custom_access_token_hook(jsonb)', 'opt_out_by_log(uuid)',
+  // Public birthday links resolve one opaque token without an authenticated seller.
+  const systemPaths = ['birthday_link(uuid,integer,integer,integer)', 'birthday_unsubscribe(uuid)', 'custom_access_token_hook(jsonb)', 'opt_out_by_log(uuid)',
     'record_delivery_status(text,text,boolean,timestamp with time zone,text)',
     'app.claimed_membership_role()', 'app.log_consent_event()',
     // audit triggers append on behalf of every writer; tenants cannot call them directly

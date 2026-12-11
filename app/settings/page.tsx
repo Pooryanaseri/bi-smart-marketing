@@ -342,6 +342,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <div className="section-head"><h2 id="bday-h">تبریک تولد</h2>
                 <span className="muted">{s.birthday_enabled ? 'روشن' : 'خاموش'} · تاریخ تولد {faInt(bday.with_birthday)} از {faInt(bday.consented)} مشتری با رضایت پیامک ثبت شده</span></div>
               <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
+                <Link href="/settings/birthday" className="btn">طرح هدیه تولد با انتخاب مشتری</Link>
                 <form action={birthdayAction} className="inline-form">
                   <label><input type="checkbox" name="on" defaultChecked={s.birthday_enabled} disabled={!owner} /> روز تولد مشتری یک پیامک تبریک بفرست</label>
                   <label htmlFor="bdayDiscount">تخفیف تولد (درصد؛ خالی = فقط تبریک)</label>

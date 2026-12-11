@@ -451,13 +451,14 @@ table.ab th, table.ab td { white-space: normal; }
   .appbar-ask { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9999px; font-weight: 700;
     background: var(--primary-soft); color: var(--primary-ink); text-decoration: none; white-space: nowrap; }
   .appbar-ask:focus-visible { outline: none; box-shadow: var(--ring); }
-  .appbar-menu { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--radius-md);
+  .appbar-menu { display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--radius-md);
     border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; }
   .appbar-menu:focus-visible { outline: none; box-shadow: var(--ring); }
-  .drawer-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(8, 20, 18, 0.45); animation: fade-in .2s ease; }
-  .drawer.open { display: flex; flex-direction: column; gap: 14px; position: fixed; z-index: 50; inset-block: 0; inset-inline-start: 0;
+  .drawer::backdrop { background: rgba(8, 20, 18, 0.45); animation: fade-in .2s ease; }
+  .drawer[open] { margin: 0; border: 0; max-block-size: none; block-size: 100%; color: var(--text); overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; position: fixed; z-index: 50; inset-block: 0; inset-inline-start: 0;
     inline-size: min(320px, 86vw); background: var(--surface); box-shadow: var(--shadow-lg); padding: 14px 14px 28px; overflow-y: auto;
     animation: drawer-in .22s cubic-bezier(.2, .8, .2, 1); }
+  body:has(.drawer[open]) { overflow: hidden; }
   .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .drawer .nav-link { padding-block: 10px; font-size: 15px; }
 }
@@ -1022,3 +1023,10 @@ main td a:not(.btn), main p > a:not(.btn) { display: inline-block; padding-block
 main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
 
 .tabbar button.tab { font: inherit; background: transparent; border: 0; cursor: pointer; }
+
+.skip-content { position: fixed; inset-block-start: 8px; inset-inline-start: 8px; z-index: 100; padding: 8px 16px; border-radius: var(--radius-md); background: var(--surface); transform: translateY(-180%); }
+.skip-content:focus { transform: none; }
+.sell-code label { flex: 1; min-inline-size: 0; }
+.sell-matches { flex-basis: 100%; list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sell-matches .btn { inline-size: 100%; min-block-size: 44px; justify-content: space-between; text-align: start; flex-wrap: wrap; }
+.sell-matches small { color: var(--muted); }

@@ -785,8 +785,21 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
       assert.equal(stats.visible,true,path);
       assert.equal(stats.width,390,path);
       console.log('PHONE navigation',path,stats.ms,'ms');
+      if(path==='/'){
+        assert.equal(await script("return document.querySelectorAll('#drawer a').length"),0);
+        await script("document.querySelector('.appbar-menu').click()");
+        for (let n=0;n<40 && !await script("return !!document.querySelector('#drawer:modal')");n++) await new Promise(r=>setTimeout(r,50));
+        assert.ok(await script("return document.querySelector('#drawer:modal')?.contains(document.activeElement)"));
+        await script("document.querySelector('#drawer button').click()");
+        assert.equal(await script("return !!document.querySelector('#drawer:modal')"),false);
+      }
       if(path==='/sell'){
-        await script("const s=document.querySelector('.sell-form select[required]');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));");
+        const productName = await script("return document.querySelector('.sell-form select[required]').options[1].text");
+        const search = await command('/element',{using:'css selector',value:'.sell-code input'});
+        await command('/element/'+search['element-6066-11e4-a52e-4f735466cecf']+'/value',{text:productName});
+        const found = await command('/element',{using:'css selector',value:'.sell-matches button'});
+        await command('/element/'+found['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
+        assert.equal(await script("return document.querySelector('.sell-form select[required]').selectedOptions[0].text"),productName);
         const start=performance.now();
         const submit=await command('/element',{using:'css selector',value:'.sell-submit:not([disabled])'});
         await command('/element/'+submit['element-6066-11e4-a52e-4f735466cecf']+'/click',{});

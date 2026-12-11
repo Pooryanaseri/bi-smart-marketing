@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { quickSaleAction } from '../actions';
 import { VoiceFill, type VoiceResult } from './voice';
+import { normalize } from '@/lib/voice-sale.mjs';
 import { lastPurchaseAction } from './lookup';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
@@ -30,6 +31,7 @@ function Submit({ total }: { total: number }) {
 
 export function QuickSaleForm({ products, addons = [], preselect, defaultChannel, pitch = null }: { products: SellOpt[]; addons?: AddonOpt[]; preselect?: string; defaultChannel: string; pitch?: string | null }) {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const options = useMemo(() => products.map(p => <option key={p.id} value={p.id}>{p.name}</option>), [products]);
   const first = preselect && byId.has(preselect) ? preselect : '';
   const [key] = useState(newKey);
   const [rows, setRows] = useState<Row[]>([{ product: first, qty: '1', price: first ? String(byId.get(first)!.sale_price) : '' }]);
@@ -64,11 +66,17 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   // a code typed, or read by a barcode scanner (it types the code and presses Enter), or by the phone's camera
   const bySku = useMemo(() => new Map(products.filter((p) => p.sku).map((p) => [toLatin(p.sku!).toUpperCase(), p.id])), [products]);
   const [code, setCode] = useState(''); const [codeMiss, setCodeMiss] = useState('');
+  const searchIndex = useMemo(() => products.map(product => ({
+    product, label: normalize(product.name), sku: normalize(product.sku ?? ''),
+  })), [products]);
+  const term = normalize(code);
+  const matches = useMemo(() => term ? searchIndex.filter(({label, sku}) => label.includes(term) || sku.includes(term)).slice(0, 6) : [], [searchIndex, term]);
+  const pick = (id: string) => { add(id); setCode(''); setCodeMiss(''); };
   const takeCode = (raw: string) => {
     const k = toLatin(raw).trim().toUpperCase();
     if (!k) return;
     const id = bySku.get(k);
-    if (id) { add(id); setCode(''); setCodeMiss(''); } else setCodeMiss(raw.trim());
+    if (id) pick(id); else setCodeMiss(raw.trim());
   };
   const [canScan, setCanScan] = useState(false);
   useEffect(() => { setCanScan(typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia); }, []);
@@ -121,14 +129,24 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
             {top.map((p) => <button key={p.id} type="button" className="chip" onClick={() => add(p.id)}>{p.name}</button>)}
           </div>
         )}
-        {bySku.size > 0 && (
+        {products.length > 0 && (
           <div className="sell-code">
-            <label>کد یا بارکد کالا
-              <input value={code} dir="ltr" inputMode="text" autoComplete="off" placeholder="اسکنر را بزنید یا کد را بنویسید"
+            <label>جست‌وجوی کالا یا اسکن بارکد
+              <input value={code} dir="auto" inputMode="text" autoComplete="off" placeholder="نام یا کد کالا"
                 onChange={(e) => { setCode(e.target.value); setCodeMiss(''); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); takeCode(code); } }} />
+                onKeyDown={(e) => { if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (bySku.has(toLatin(code).trim().toUpperCase()) || matches.length === 0) takeCode(code);
+                  else if (matches.length === 1) pick(matches[0].product.id);
+                  else e.currentTarget.closest('.sell-code')?.querySelector<HTMLButtonElement>('.sell-matches button')?.focus();
+                } }} />
             </label>
-            {canScan && <button type="button" className="btn" onClick={scan} disabled={scanning}>{scanning ? 'در حال خواندن…' : '📷 دوربین'}</button>}
+            {canScan && bySku.size > 0 && <button type="button" className="btn" onClick={scan} disabled={scanning}>{scanning ? 'در حال خواندن…' : '📷 دوربین'}</button>}
+            {matches.length > 0 && <ul className="sell-matches" aria-label="کالاهای پیدا شده">
+              {matches.map(({product}) => <li key={product.id}><button type="button" className="btn"
+                onClick={() => pick(product.id)}>{product.name} <small>{product.sku} · {fa(product.sale_price)} تومان</small></button></li>)}
+            </ul>}
+            {term && !matches.length && !codeMiss && <span className="muted" role="status">کالایی پیدا نشد.</span>}
             {codeMiss && <span className="muted" role="status">کالایی با کد «{codeMiss}» پیدا نشد.</span>}
             <video ref={video} className="sell-video" hidden={!scanning} muted playsInline />
           </div>
@@ -138,7 +156,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
             <select aria-label={`کالای ${fa(i + 1)}`} value={r.product} required={i === 0}
               onChange={(e) => set(i, { product: e.target.value, price: e.target.value ? String(byId.get(e.target.value)?.sale_price ?? '') : '' })}>
               <option value="">انتخاب کالا</option>
-              {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {options}
             </select>
             <label>تعداد<input inputMode="numeric" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} dir="ltr" /></label>
             <label>قیمت واحد (تومان)<input inputMode="numeric" value={r.price} onChange={(e) => set(i, { price: e.target.value })} dir="ltr" /></label>

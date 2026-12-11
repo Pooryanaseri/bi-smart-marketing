@@ -155,20 +155,10 @@ export async function getCampaigns(db: PoolClient): Promise<Campaign[]> {
 }
 
 /** Cost of one SMS part as configured (messaging_settings.cost_per_message_sms). */
-export async function getSmsCost(db: PoolClient): Promise<number> {
-  const { rows } = await db.query('SELECT cost_per_message_sms::float8 AS c FROM public.messaging_settings LIMIT 1');
-  return rows[0]?.c ?? 100;
-}
-
-/** Whether messages carry the store's short link (0095): the preview counts its characters. */
-export async function getHasClickLink(db: PoolClient): Promise<boolean> {
-  const { rows } = await db.query('SELECT click_url IS NOT NULL AS l FROM public.messaging_settings LIMIT 1');
-  return rows[0]?.l ?? false;
-}
-
-export async function getMessagingEnabled(db: PoolClient): Promise<boolean> {
-  const { rows } = await db.query('SELECT messaging_enabled FROM public.messaging_settings LIMIT 1');
-  return rows[0]?.messaging_enabled ?? false;
+export async function getCampaignSettings(db: PoolClient) {
+  const { rows } = await db.query(`SELECT messaging_enabled, cost_per_message_sms::float8 AS cost,
+    click_url IS NOT NULL AS linked FROM public.messaging_settings LIMIT 1`);
+  return { messagingEnabled: rows[0]?.messaging_enabled ?? false, smsCost: rows[0]?.cost ?? 100, withLink: rows[0]?.linked ?? false };
 }
 
 export async function decideCampaign(db: PoolClient, campaignId: string, approve: boolean, note: string | null) {

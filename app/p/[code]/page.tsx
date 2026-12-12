@@ -71,7 +71,7 @@ export default async function PreorderPage({ params, searchParams }: { params: P
           )}
         </div>
       </div>
-      {CODE.test(code) && <MadeWith kind="p" code={code} />}
+      {CODE.test(code) && <MadeWith />}
     </main>
   );
 }

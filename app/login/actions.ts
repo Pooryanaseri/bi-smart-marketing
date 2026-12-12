@@ -108,16 +108,6 @@ async function verifyCodeAction_(formData: FormData) {
         }).catch((e) => console.error(`business profile not applied at first login: ${e?.message}`));
       }
     }
-    // a store that came from another store's page or invitation (0138); never blocks the login
-    const ref = jar.get('bi_ref')?.value;
-    if (s.newStore && ref && /^[sgipmfw]:[0-9A-Za-z]{10}$/.test(ref)) {
-      const claims = await verifySessionToken(s.accessToken);
-      if (claims) {
-        await withTenant(claims, (db) => db.query('SELECT public.record_store_referral($1, $2)', ref.split(':')))
-          .catch((e) => console.error(`store referral not recorded: ${e?.message}`));
-      }
-      jar.delete('bi_ref');
-    }
     redirect('/');
   }
   const cfg = config();

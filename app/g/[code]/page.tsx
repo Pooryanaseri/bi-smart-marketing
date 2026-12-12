@@ -107,7 +107,7 @@ export default async function GiftPage({ params, searchParams }: {
           )}
         </div>
       </div>
-      {GIFT_LINK.test(code) && <MadeWith kind="g" code={code} />}
+      {GIFT_LINK.test(code) && <MadeWith />}
     </main>
   );
 }

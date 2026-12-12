@@ -109,6 +109,9 @@ test('billing: price from the plan, one attempt per key, owner only, paid only t
     // verified: paid, 3 months counted from the end of the trial; a second return changes nothing
     const ok = (await pub('SELECT public.billing_confirm($1, $2, $3) AS r', ['sandbox_aaaaaaaaaaaa', 'REF-1', true])).r;
     assert.equal(ok.status, 'paid');
+    const supporter = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000987','support') AS id"))).id;
+    await as('authenticated', { ...owner, sub: supporter, seller_role: 'support' },
+      () => q1('SELECT public.support_activate_subscription($1)', [a.id]));
     const s = await q1(`SELECT paid_until = trial_ends_at + interval '3 months' AS from_trial_end FROM public.subscriptions WHERE seller_id = $1`, [owner.seller_id]);
     assert.equal(s.from_trial_end, true);
     assert.equal((await pub('SELECT public.billing_confirm($1, $2, $3) AS r', ['sandbox_aaaaaaaaaaaa', 'REF-2', true])).r.status, 'paid');

@@ -90,7 +90,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
           )}
         </div>
       </div>
-      {CODE.test(code) && <MadeWith kind="i" code={code} />}
+      {CODE.test(code) && <MadeWith />}
     </main>
   );
 }

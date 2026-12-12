@@ -72,7 +72,7 @@ test('0190: the recovery task watches goal + 10%, with the daily amount needed; 
   });
 });
 
-test('0190: the guarantee — a missed committed goal gives a month when the owner decided on time; never twice; late decisions or off: none', async () => {
+test('0190: a missed committed goal records its result without extending the subscription', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const start = addDays(SEED_ANCHOR, -95), end = addDays(SEED_ANCHOR, -15);
     const actual = await actualOf(start, end);
@@ -88,14 +88,14 @@ test('0190: the guarantee — a missed committed goal gives a month when the own
     });
     const before = (await q1('SELECT paid_until FROM public.subscriptions')).paid_until;
     const [g] = (await q1('SELECT public.goal_guarantee_settle($1::date) AS g', [SEED_ANCHOR])).g;
-    assert.deepEqual([g.status, g.months, Number(g.actual)], ['granted', 1, Math.round(actual)]);
+    assert.deepEqual([g.status, g.months, Number(g.actual)], ['noted', 0, Math.round(actual)]);
     const afterGrant = (await q1('SELECT paid_until FROM public.subscriptions')).paid_until;
-    assert.ok(new Date(afterGrant) - new Date(before) > 27 * 86_400_000, 'a month added');
+    assert.deepEqual(afterGrant, before, 'paid time is unchanged');
     assert.equal((await q1('SELECT public.goal_guarantee_settle($1::date) AS g', [SEED_ANCHOR])).g.length, 1, 'judged once');
     // the operator's reach rate
     await asSuper(() => db.query('INSERT INTO public.platform_operators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [ownerOf(A).sub]));
     const k = (await q1('SELECT public.operator_goal_kpi() AS k')).k;
-    assert.ok(k.judged >= 1 && k.granted >= 1);
+    assert.ok(k.judged >= 1);
   });
   await asClaims(db, ownerOf(A), async () => {
     const start = addDays(SEED_ANCHOR, -95), end = addDays(SEED_ANCHOR, -15);

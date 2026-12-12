@@ -89,7 +89,7 @@ export default async function StorefrontPage({ params, searchParams }: { params:
           <p className="muted">شماره شما فقط نزد همین فروشگاه می‌ماند و برای پاسخ به همین درخواست به کار می‌رود.</p>
         </>
       )}
-      {page?.ref && <MadeWith kind="s" code={page.ref} />}
+      {page?.ref && <MadeWith />}
     </main>
   );
 }

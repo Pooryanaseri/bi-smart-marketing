@@ -28,7 +28,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus, setSupportData } from '@/modules/team';
-import { operatorCreateStore, operatorExtendTrial, operatorSetSupport, operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalGuarantee, operatorSetGoalSettings, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
+import { operatorCreateStore, operatorExtendTrial, operatorSetSupport, operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalSettings, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
 import { jalaliToIso } from '@/lib/jalali.mjs';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
@@ -1302,16 +1302,6 @@ async function operatorStoreAction_(formData: FormData) {
   redirect(`/admin?store=saved&q=${encodeURIComponent(String(formData.get('q') ?? ''))}#stores-h`);
 }
 
-async function operatorGoalGuaranteeAction_(formData: FormData) {
-  const claims = await getSessionClaims();
-  if (!claims) redirect('/');
-  const months = money(formData.get('months'));
-  if (months === null || !Number.isInteger(months) || months < 0 || months > 3) throw new Error('ماه‌های ضمانت بین ۰ و ۳ باشد.');
-  await withTenant(claims, (db) => operatorSetGoalGuarantee(db, months));
-  revalidatePath('/admin');
-  redirect('/admin?gg=saved');
-}
-
 /** 0194: the goal assurance thresholds (the database checks the ranges). */
 async function operatorGoalSettingsAction_(formData: FormData) {
   const claims = await getSessionClaims();
@@ -1453,7 +1443,6 @@ export async function operatorSizeBandAction(formData: FormData) { return guarde
 export async function operatorLinesAction(formData: FormData) { return guarded(() => operatorLinesAction_(formData)); }
 export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
 export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
-export async function operatorGoalGuaranteeAction(formData: FormData) { return guarded(() => operatorGoalGuaranteeAction_(formData)); }
 export async function successCardAction(formData: FormData) { return guarded(() => successCardAction_(formData)); }
 export async function operatorCreateStoreAction(formData: FormData) { return guarded(() => operatorCreateStoreAction_(formData)); }
 export async function operatorStoreAction(formData: FormData) { return guarded(() => operatorStoreAction_(formData)); }

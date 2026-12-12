@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { sameOrigin } from '@/lib/api';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { listSellProducts } from '@/modules/quick-sale';
@@ -26,7 +27,7 @@ export async function GET(request:Request) {
   return reply({scope:ctx.scope,station:ctx.station,products:await withTenant(ctx.claims,listSellProducts)});
 }
 export async function POST(request:Request) {
-  if (request.headers.get('origin')!==new URL(request.url).origin || !request.headers.get('content-type')?.startsWith('application/json')) return reply({},403);
+  if (!sameOrigin(request) || !request.headers.get('content-type')?.startsWith('application/json')) return reply({},403);
   const ctx=await context();
   if (!ctx) return reply({error:'برای انتقال، دوباره با حساب صندوق‌دار وارد شوید.'},403);
   const p=await request.json().catch(()=>null);

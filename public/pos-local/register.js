@@ -14,7 +14,7 @@ async function record(method,id,value) {
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('records',method==='get'||method==='getAllKeys'?'readonly':'readwrite');
     const store=tx.objectStore('records');
-    const req=method==='put'?store.put(value,id):method==='getAllKeys'?store.getAllKeys():store[method](id);
+    const req=(method==='put'||method==='add')?store[method](value,id):method==='getAllKeys'?store.getAllKeys():store[method](id);
     tx.oncomplete=()=>resolve(req.result);
     tx.onabort=()=>reject(tx.error);
     tx.onerror=()=>reject(tx.error);
@@ -58,7 +58,7 @@ $('unlock').onsubmit=async e=>{
     catalog=profile?await open(profile.data):{};
     if(remote){catalog.station=remote.station;catalog.products=remote.products;}
     if(!catalog.products)throw Error();
-    await record('put',scope+':profile',{salt,data:await seal(catalog)});
+    await record(profile?'put':'add',scope+':profile',{salt,data:await seal(catalog)});
     contacts=catalog.contacts||[];
     localStorage.setItem('kimia-pos-last',scope);
     $('pin').value='';$('unlock').hidden=true;$('counter').hidden=false;

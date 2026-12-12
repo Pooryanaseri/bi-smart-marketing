@@ -850,6 +850,41 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
     }
     assert.match(reply,/هدف|درآمد/);
     console.log('PHONE assistant reply',Math.round(performance.now()-start),'ms');
+    const {client,ownerOf}=await import('../helpers.mjs');
+    const conn=client();await conn.connect();
+    let device;
+    try {
+      await conn.query('BEGIN');
+      await conn.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify(ownerOf(A))]);
+      const br=(await conn.query('SELECT public.pos_add_branch($1) b',['offline-'+randomUUID()])).rows[0].b;
+      device=(await conn.query("SELECT public.pos_bind_device($1,'browser') d",[br])).rows[0].d;
+      await conn.query('COMMIT');
+    } finally {await conn.end();}
+    await command('/cookie',{cookie:{name:'kimia_pos',value:device,path:'/pos'}});
+    await command('/url',{url:origin+'/pos-local/register.html'});
+    const until=async condition=>{
+      for(let n=0;n<100;n++){if(await script('return '+condition))return;await new Promise(r=>setTimeout(r,100));}
+      assert.fail(condition+' '+await script("return document.querySelector('#status')?.innerText"));
+    };
+    const unlock=async()=>{
+      await until("document.getElementById('unlock')?.hidden===false");
+      await script("document.querySelector('#pin').value='fixture-only';document.querySelector('#unlock').requestSubmit()");
+      await until("document.querySelector('#counter')?.hidden===false");
+    };
+    await unlock();
+    await until("navigator.serviceWorker.controller!==null");
+    await command('/goog/cdp/execute',{cmd:'Network.emulateNetworkConditions',params:{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0}});
+    await script(`document.querySelector('#name').value='مشتری صندوق همراه';document.querySelector('#phone').value='09129997654';
+      const product=document.querySelector('#items select');product.selectedIndex=1;product.dispatchEvent(new Event('change'));
+      document.querySelector('#items .price').value='1000';document.querySelector('#sale').requestSubmit();`);
+    await until("document.querySelectorAll('#pending li').length===1");
+    await command('/refresh',{});
+    await unlock();
+    await until("document.querySelectorAll('#pending li').length===1");
+    await command('/goog/cdp/execute',{cmd:'Network.emulateNetworkConditions',params:{offline:false,latency:10,downloadThroughput:200000,uploadThroughput:95000}});
+    await script("document.querySelector('#sync').click()");
+    await until("document.querySelector('#status').textContent.includes('منتقل شد') && !document.querySelector('#pending li')");
+
   } finally {
     try { if(session) await fetch(host+session,{method:'DELETE'}); } finally { driver.kill(); }
   }

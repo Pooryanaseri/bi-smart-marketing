@@ -775,7 +775,7 @@ test('desktop menu keeps seller workflows under their intelligence areas', async
   assert.match(current[0], /href="\/customers\/groups"/);
 });
 
-test('phone viewport and throttled network: Today, sale and assistant round trip', {skip:!process.env.KIMIA_SCALE_TEST}, async () => {
+async function withMobileBrowser(run) {
   const port=PORT+21000, host='http://127.0.0.1:'+port, origin=new URL(BASE).origin;
   const driver=spawn('chromedriver',['--port='+port],{stdio:'ignore'});
   let launchError, session;
@@ -799,6 +799,14 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
     const script=(script,args=[])=>command('/execute/sync',{script,args});
     await command('/url',{url:origin+'/login'});
     await command('/cookie',{cookie:{name:'bi_session',value:OWNER,path:'/'}});
+    await run({command,script,origin});
+  } finally {
+    try { if(session) await fetch(host+session,{method:'DELETE'}); } finally { driver.kill(); }
+  }
+}
+
+
+test('phone viewport and throttled network: Today, sale and assistant round trip',{skip:!process.env.KIMIA_SCALE_TEST},()=>withMobileBrowser(async({command,script,origin})=>{
     await command('/goog/cdp/execute',{cmd:'Network.emulateNetworkConditions',params:{offline:false,latency:100,downloadThroughput:200000,uploadThroughput:95000}});
     for(const [path,selector] of [['/','#revenue-progress-title'],['/sell','.sell-form'],['/assistant','#assistant-q']]){
       await command('/url',{url:origin+path});
@@ -833,7 +841,7 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
           receipt=await script("return document.body.innerText.match(/فروش S-\\d+ ثبت شد/)?.[0] || ''");
           if(!receipt) await new Promise(r=>setTimeout(r,100));
         }
-        assert.ok(receipt,'mobile sale confirmation');
+        assert.ok(receipt,'mobile sale confirmation: '+await script("return location.pathname+' '+([...document.querySelectorAll('[role=alert],.notice')].map(e=>e.textContent).join(' '))"));
         console.log('PHONE sale confirmation',Math.round(performance.now()-start),'ms');
       }
     }
@@ -850,6 +858,9 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
     }
     assert.match(reply,/هدف|درآمد/);
     console.log('PHONE assistant reply',Math.round(performance.now()-start),'ms');
+}));
+
+test('offline POS retains the encrypted sale after reload and transfers when reconnected',{skip:!process.env.KIMIA_SCALE_TEST},()=>withMobileBrowser(async({command,script,origin})=>{
     const {client,ownerOf}=await import('../helpers.mjs');
     const conn=client();await conn.connect();
     let device;
@@ -885,7 +896,4 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
     await script("document.querySelector('#sync').click()");
     await until("document.querySelector('#status').textContent.includes('منتقل شد') && !document.querySelector('#pending li')");
 
-  } finally {
-    try { if(session) await fetch(host+session,{method:'DELETE'}); } finally { driver.kill(); }
-  }
-});
+}));

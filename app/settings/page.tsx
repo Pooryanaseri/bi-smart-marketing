@@ -63,6 +63,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <main className="shell">
+      {owner && <Link className="btn" href="/settings/branches">مدیریت شعبه‌ها و صندوق‌ها</Link>}
       <header className="topbar">
         <div>
           <h1>تنظیمات</h1>

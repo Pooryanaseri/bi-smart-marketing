@@ -369,7 +369,7 @@ export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner,
     desktop.addEventListener('change', onResize);
     return () => { desktop.removeEventListener('change', onResize); dialog.close(); };
   }, [open]);
-  if (path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/w/') || path.startsWith('/login')) return <>{notice}{children}</>;
+  if (path === '/pos' || path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/w/') || path.startsWith('/login')) return <>{notice}{children}</>;
 
   return (
     <div className="app">

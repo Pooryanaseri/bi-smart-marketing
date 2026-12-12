@@ -97,7 +97,7 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'record_delivery_status(text,text,boolean,timestamp with time zone,text)',
     'app.claimed_membership_role()', 'app.log_consent_event()',
     // audit triggers append on behalf of every writer; tenants cannot call them directly
-    'app.audit_append(uuid,text,text,uuid,jsonb,jsonb)', 'app.audit_row()',
+    'app.audit_append(uuid,text,text,uuid,jsonb,jsonb)', 'app.audit_row()', 'app.pos_guard_phone()', // write trigger guards number ownership across ingestion paths
     // jobs list active sellers before they have a seller claim (id + name only, app_worker only)
     'job_active_sellers()',
     // internal benchmark: aggregates across sellers, stores no seller-level row, app_worker only (PDF §16)

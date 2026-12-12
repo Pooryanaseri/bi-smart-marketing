@@ -6,7 +6,7 @@ import { analyticsAsOf } from '@/lib/as-of';
 import { toFaDigits } from '@/lib/digits.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { claimsFor, mySupportStores, supportTasks, supportWeekSummary, type SupportTask } from '@/modules/support';
-import { switchStoreAction, taskDoneAction } from './actions';
+import { activateSubscriptionAction, switchStoreAction, taskDoneAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +23,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   const asOf = analyticsAsOf();
   const stores = await withTenant(claims, (db) => mySupportStores(db));
   const desk = await Promise.all(stores.map(async (s) => withTenant(claimsFor(claims, s.seller_id), async (db) => ({
+    purchases: (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
     store: s, tasks: await supportTasks(db, asOf), week: await supportWeekSummary(db, asOf),
     period: (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
       CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log
@@ -38,7 +39,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       </header>
       {done && <p className="notice" role="status">ثبت شد.</p>}
       {desk.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مالک فروشگاه باید شما را در «تیم» با نقش «پشتیبان» اضافه کند.</p>}
-      {desk.map(({ store, tasks, week, period }) => {
+      {desk.map(({ store, tasks, week, period, purchases }) => {
         const daily = tasks.tasks.filter((t) => t.kind === 'daily');
         const weekly = tasks.tasks.filter((t) => t.kind === 'weekly');
         return (
@@ -50,6 +51,12 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
                 <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={store.seller_id} /><button type="submit" className="btn">ورود به این فروشگاه</button></form>
               )}
             </div>
+            {purchases.map(p => <form key={p.payment_id} action={activateSubscriptionAction} className="inline-form">
+              <input type="hidden" name="seller" value={store.seller_id} />
+              <input type="hidden" name="payment" value={p.payment_id} />
+              <span>اشتراک {faInt(p.months)} ماهه · پرداخت‌شده در {faDate(p.paid_at)}</span>
+              <button className="btn btn-primary">فعال‌سازی اشتراک</button>
+            </form>)}
             <p className="muted">این هفته: {faInt(week.tasks)} کار انجام شد، {faInt(week.minutes)} دقیقه.</p>
             <p>{period.contract ? 'دوره قرارداد' : '۹۰ روز اخیر'}: زمان {faInt(Number(period.timed))} از {faInt(Number(period.tasks))} کار ثبت شد. هزینه زمان ثبت‌شده: {Number.isFinite(rate) && rate > 0 && period.minutes != null ? faInt(Math.round(Number(period.minutes) * rate / 60)) + ' تومان' : 'برای محاسبه به زمان ثبت‌شده و نرخ ساعتی پشتیبانی نیاز است'}.</p>
             <h3 style={{ marginBlock: 8 }}>امروز</h3>

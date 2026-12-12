@@ -13,7 +13,7 @@ import { billingStartAction, feePayAction } from '../actions';
 export const dynamic = 'force-dynamic';
 
 const PAY_FA: Record<string, { text: string; bad?: boolean }> = {
-  paid: { text: 'پرداخت انجام شد و اشتراک تمدید شد.' },
+  paid: { text: 'پرداخت تأیید شد. وضعیت دوره را در همین صفحه ببینید.' },
   fee_paid: { text: 'سهم موفقیت پرداخت شد. ممنون؛ دوره بعد را می‌توانید از همین صفحه بخرید.' },
   failed: { text: 'پرداخت انجام نشد. اگر مبلغی از حساب شما کم شده، درگاه آن را برمی‌گرداند.', bad: true },
   unknown: { text: 'این پرداخت پیدا نشد.', bad: true },
@@ -132,6 +132,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                       {q.amount_rial! < q.list_rial! && <div className="muted"><s>{faInt(q.list_rial! / 10)}</s> تومان</div>}
                       <div className="billing-price">{faInt(q.amount_rial! / 10)} تومان</div>
                       <div className="muted">{[q.duration_pct ? `${faInt(q.duration_pct)}٪ تخفیف مدت` : '', q.coupon_pct ? `${faInt(q.coupon_pct)}٪ کد تخفیف` : ''].filter(Boolean).join(' + ') || 'بدون تخفیف'}</div>
+                      {p.support !== 'none' && <span className="muted">شروع دوره با فعال‌سازی پشتیبان پس از پرداخت</span>}
                       {online && <button type="submit" className={`btn${q.months === 12 ? ' btn-primary' : ''}`}>پرداخت</button>}
                     </form>
                   ))}

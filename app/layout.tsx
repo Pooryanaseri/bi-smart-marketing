@@ -33,7 +33,8 @@ async function frame(): Promise<{ goalSummary: string | null; storeName: string;
     const seesOwner = seesOwnerViews(claims);
     const { r, active } = await withTenant(claims, async db => {
       const r = (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
-        app.subscription_state(s.id) AS sub, app.is_operator() AS operator,
+        app.subscription_state(s.id) AS sub, EXISTS (SELECT FROM public.billing_payments bp WHERE bp.seller_id=s.id AND
+        bp.awaiting_activation) AS awaiting, app.is_operator() AS operator,
         EXISTS (SELECT 1 FROM public.products) AS has_products,
         EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices,
         public.worker_stopped_minutes() AS worker_stopped
@@ -54,7 +55,7 @@ async function frame(): Promise<{ goalSummary: string | null; storeName: string;
     ];
     return {
       goalSummary, storeName: r.name, isOwner, seesOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
-      billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
+      billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { awaiting: r.awaiting, state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
       isOperator: r.operator === true,
       // 0172: a scheduler that was running and stopped (the owner only): nothing else can alert then

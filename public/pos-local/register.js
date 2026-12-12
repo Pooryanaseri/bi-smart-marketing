@@ -86,7 +86,7 @@ function addRow() {
 }
 function items(){return [...$('items').children].map(row=>({product_id:row.querySelector('select').value,quantity:Number(digits(row.querySelector('.qty').value)),unit_price:Number(digits(row.querySelector('.price').value))}));}
 const total=rows=>rows.reduce((sum,r)=>sum+r.quantity*r.unit_price,0);
-function showTotal(){$('save').textContent='ثبت روی گوشی · '+money(total(items()))+' تومان';}
+function showTotal(){$('save').textContent='ثبت روی این دستگاه · '+money(total(items()))+' تومان';}
 $('items').oninput=showTotal;$('add').onclick=addRow;
 async function remember(person) {
   const profile=await record('get',scope+':profile');
@@ -139,7 +139,7 @@ $('sale').onsubmit=async e=>{
     await record('put',prefix()+sale.key,await seal(sale));
     const person=selected||{name,phone};
     e.target.reset();$('items').replaceChildren();addRow();clearSelection();generation++;showMatches([]);showTotal();
-    say('فروش روی گوشی ذخیره شد.');
+    say('فروش روی این دستگاه ذخیره شد.');
     await remember(person);await refresh();
   }catch{say('ذخیره‌سازی کامل نشد. قبل از تکرار فروش، صف انتقال را بررسی کنید.');}
   finally{$('save').disabled=false;}
@@ -147,7 +147,7 @@ $('sale').onsubmit=async e=>{
 };
 async function sync(){
   if(!key||sending)return;
-  if(!navigator.onLine){say('صندوق آفلاین است. فاکتورها روی گوشی ذخیره می‌شوند.');return;}
+  if(!navigator.onLine){say('صندوق آفلاین است. فاکتورها روی این دستگاه ذخیره می‌شوند.');return;}
   sending=true;
   const issues=[];
   try{
@@ -159,7 +159,7 @@ async function sync(){
       }catch(e){if(![409,422].includes(e.status))throw e;issues.push(sale.name+' · '+e.message);}
     }
     if(issues.length)say(issues.join(' | '));
-  }catch(e){say(navigator.onLine?'فاکتور روی گوشی ماند. '+e.message:'فاکتور روی گوشی ماند؛ پس از اتصال منتقل می‌شود.');}
+  }catch(e){say(navigator.onLine?'فاکتور روی این دستگاه ماند. '+e.message:'فاکتور روی این دستگاه ماند؛ پس از اتصال منتقل می‌شود.');}
   finally{sending=false;await refresh();}
 }
 $('sync').onclick=sync;window.addEventListener('online',sync);setInterval(()=>{if(navigator.onLine)sync();},60000);

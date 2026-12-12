@@ -775,7 +775,7 @@ test('desktop menu keeps seller workflows under their intelligence areas', async
   assert.match(current[0], /href="\/customers\/groups"/);
 });
 
-async function withMobileBrowser(run) {
+async function withRegisterBrowser(run, desktop=false) {
   const port=PORT+21000, host='http://127.0.0.1:'+port, origin=new URL(BASE).origin;
   const driver=spawn('chromedriver',['--port='+port],{stdio:'ignore'});
   let launchError, session;
@@ -792,7 +792,8 @@ async function withMobileBrowser(run) {
       try { await wd('/status'); break; } catch { await new Promise(r=>setTimeout(r,100)); }
     }
     const result=await wd('/session',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':{
-      args:['--headless=new','--disable-dev-shm-usage','--no-sandbox'],mobileEmulation:{deviceMetrics:{width:390,height:844,pixelRatio:2,mobile:true,touch:true}}
+      args:['--headless=new','--disable-dev-shm-usage','--no-sandbox', '--window-size=1366,768'],
+      ...(desktop ? {} : {mobileEmulation:{deviceMetrics:{width:390,height:844,pixelRatio:2,mobile:true,touch:true}}})
     }}}});
     session='/session/'+result.sessionId;
     const command=(name,body)=>wd(session+name,body);
@@ -806,7 +807,7 @@ async function withMobileBrowser(run) {
 }
 
 
-test('phone viewport and throttled network: Today, sale and assistant round trip',{skip:!process.env.KIMIA_SCALE_TEST},()=>withMobileBrowser(async({command,script,origin})=>{
+test('phone viewport and throttled network: Today, sale and assistant round trip',{skip:!process.env.KIMIA_SCALE_TEST},()=>withRegisterBrowser(async({command,script,origin})=>{
     await command('/goog/cdp/execute',{cmd:'Network.emulateNetworkConditions',params:{offline:false,latency:100,downloadThroughput:200000,uploadThroughput:95000}});
     for(const [path,selector] of [['/','#revenue-progress-title'],['/sell','.sell-form'],['/assistant','#assistant-q']]){
       await command('/url',{url:origin+path});
@@ -860,7 +861,7 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
     console.log('PHONE assistant reply',Math.round(performance.now()-start),'ms');
 }));
 
-test('offline POS retains the encrypted sale after reload and transfers when reconnected',{skip:!process.env.KIMIA_SCALE_TEST},()=>withMobileBrowser(async({command,script,origin})=>{
+for (const desktop of [false,true]) test((desktop?'desktop':'mobile')+' POS retains the encrypted sale after reload and transfers when reconnected',{skip:!process.env.KIMIA_SCALE_TEST},()=>withRegisterBrowser(async({command,script,origin})=>{
     const {client,ownerOf}=await import('../helpers.mjs');
     const conn=client();await conn.connect();
     let device;
@@ -883,6 +884,13 @@ test('offline POS retains the encrypted sale after reload and transfers when rec
       await until("document.querySelector('#counter')?.hidden===false");
     };
     await unlock();
+    if (desktop) {
+      assert.ok(await script("return innerWidth>=900 && document.documentElement.scrollWidth<=innerWidth"));
+      assert.ok(await script("const sale=document.querySelector('#sale').getBoundingClientRect(), transfer=document.querySelector('.transfer').getBoundingClientRect();return transfer.right<=sale.left"));
+      const input=await command('/element',{using:'css selector',value:'#query'});
+      await command('/element/'+input['element-6066-11e4-a52e-4f735466cecf']+'/value',{text:'آزمون'});
+      assert.equal(await script("return document.activeElement.id"),'query');
+    }
     await until("navigator.serviceWorker.controller!==null");
     await command('/goog/cdp/execute',{cmd:'Network.emulateNetworkConditions',params:{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0}});
     await script(`document.querySelector('#name').value='مشتری صندوق همراه';document.querySelector('#phone').value='09129997654';
@@ -896,4 +904,4 @@ test('offline POS retains the encrypted sale after reload and transfers when rec
     await script("document.querySelector('#sync').click()");
     await until("document.querySelector('#status').textContent.includes('منتقل شد') && !document.querySelector('#pending li')");
 
-}));
+},desktop));

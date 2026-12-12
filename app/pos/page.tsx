@@ -1,3 +1,4 @@
+import { InstallApp } from '../install-app';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -16,7 +17,8 @@ export default async function POS({searchParams}:{searchParams:Promise<{ok?:stri
   const products=await withTenant(claims,listSellProducts);
   const q=await searchParams;
   return <main className="shell sell"><header className="topbar"><h1>صندوق {station.branch}</h1><span>{station.device}</span></header>
-    <p><a className="btn btn-primary" href="/pos-local/register.html">ثبت روی گوشی و انتقال فروش‌ها</a></p>
+    <InstallApp />
+    <p><a className="btn btn-primary" href="/pos-local/register.html">ثبت روی این دستگاه و انتقال فروش‌ها</a></p>
     {q.ok&&/^[A-Z]-\d{6}$/.test(q.ok)&&<p role="status" className="notice">فروش {q.ok} ثبت شد.</p>}
     {products.length ? <QuickSaleForm key={q.inv??'new'} pos products={products} defaultChannel="offline"/> : <p>برای ثبت فروش ابتدا کالاهای فروشگاه را تعریف کنید.</p>}
   </main>;

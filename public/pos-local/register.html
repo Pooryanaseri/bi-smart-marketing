@@ -1,5 +1,5 @@
-<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f766e"><link rel="manifest" href="/pos/manifest.webmanifest"><link rel="stylesheet" href="/pos-local/register.css"><title>صندوق همراه کیمیا</title>
-<main><header><h1>صندوق همراه کیمیا</h1><a href="/pos">صندوق آنلاین</a></header>
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f766e"><link rel="manifest" href="/pos/manifest.webmanifest"><link rel="stylesheet" href="/pos-local/register.css"><title>صندوق کیمیا</title>
+<main><header><h1>صندوق کیمیا</h1><a href="/pos">صندوق آنلاین</a></header>
 <p id="status" role="status">در حال باز کردن صندوق…</p>
 <form id="unlock" hidden><label id="prompt" for="pin">رمز محلی این صندوق</label><input id="pin" type="password" minlength="8" required autocomplete="off"><button>باز کردن صندوق</button></form>
 <section id="counter" hidden><header><h2 id="station"></h2><button id="lock">قفل</button></header>
@@ -9,6 +9,6 @@
 <fieldset><legend>اقلام فروش</legend><div id="items"></div><button id="add" type="button">افزودن کالا</button></fieldset>
 <label>پرداخت <select id="pay"><option value="pos">کارت‌خوان</option><option value="cash">نقد</option><option value="bank">واریز</option><option value="credit">نسیه</option></select></label>
 <label><input id="consent" type="checkbox"> مشتری برای پیامک رضایت داد</label>
-<button id="save">ثبت روی گوشی</button></form>
-<h2>انتقال به کیمیا</h2><p id="count"></p><button id="sync">انتقال اکنون</button><ul id="pending"></ul></section></main>
+<button id="save">ثبت روی این دستگاه</button></form>
+<section class="transfer" aria-labelledby="transfer-title"><h2 id="transfer-title">انتقال به کیمیا</h2><p id="count"></p><button id="sync">انتقال اکنون</button><ul id="pending"></ul></section></section></main>
 <script type="module" src="/pos-local/register.js"></script></html>

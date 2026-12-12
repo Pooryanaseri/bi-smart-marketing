@@ -35,9 +35,9 @@ export function InstallApp() {
     <div className="install-app" role="note">
       <span className="install-icon" aria-hidden>📲</span>
       <div style={{ flex: 1, minInlineSize: 0 }}>
-        <strong>این اپ را روی گوشی نصب کنید</strong>
+        <strong>نصب برنامه روی این دستگاه</strong>
         <div className="muted">
-          {prompt ? 'با یک لمس روی صفحه اصلی گوشی؛ بدون فروشگاه اپ.'
+          {prompt ? 'برنامه را مستقیماً از آیکن آن باز کنید.'
             : <>در Safari: دکمه اشتراک‌گذاری <span aria-hidden>⬆︎</span>، بعد «Add to Home Screen».</>}
         </div>
       </div>

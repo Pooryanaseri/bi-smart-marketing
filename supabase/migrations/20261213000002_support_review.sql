@@ -157,6 +157,26 @@ END
 $$;
 REVOKE ALL ON FUNCTION public.support_overview(boolean),public.support_manage(text,jsonb),public.support_permissions(uuid,text[],boolean),public.support_role_live() FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.support_overview(boolean),public.support_manage(text,jsonb),public.support_permissions(uuid,text[],boolean),public.support_role_live() TO authenticated;
+CREATE OR REPLACE FUNCTION app.guard_support_write()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  -- Only subscription creation and payment/term updates executed as the activation procedure's owner inside its guarded section.
+  IF TG_TABLE_SCHEMA='public' AND ((TG_OP='UPDATE' AND TG_TABLE_NAME IN ('subscriptions','billing_payments')) OR (TG_OP='INSERT' AND TG_TABLE_NAME='subscriptions'))
+     AND current_setting('app.activating_subscription',true)='on'
+     AND current_user=pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid='public.support_activate_subscription(uuid)'::regprocedure))
+  THEN RETURN NULL; END IF;
+  IF app.current_seller_role() = 'support' AND TG_TABLE_NAME NOT IN ('goal_levers_cache', 'basket_stats_cache', 'support_task_log', 'seller_members', 'audit_log')
+     AND NOT app.support_may_enter_data() THEN
+    RAISE EXCEPTION 'پشتیبان این فروشگاه ناظر است و داده وارد نمی‌کند؛ ورود داده با اجازه مالک و از سطح «همراه» به بالاست.'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NULL;
+END
+$function$;
+
 CREATE OR REPLACE FUNCTION public.support_activate_subscription(payment uuid)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE sid uuid:=app.require_seller(); p public.billing_payments%ROWTYPE; term_end timestamptz; greatest_start timestamptz; previous_flag text:=current_setting('app.activating_subscription',true);
@@ -169,8 +189,11 @@ BEGIN
  AND status='paid' AND kind='subscription' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'خرید تأییدشده پیدا نشد.'; END IF;
  IF NOT p.awaiting_activation THEN RETURN p.covers_until; END IF;
- SELECT greatest(now(),trial_ends_at,paid_until) INTO greatest_start FROM public.subscriptions WHERE seller_id=sid FOR UPDATE;
  PERFORM set_config('app.activating_subscription','on',true);
+ -- Older stores may have no subscription row until the first paid activation.
+ INSERT INTO public.subscriptions(seller_id,plan_key,trial_ends_at) VALUES(sid,p.plan_key,now())
+ ON CONFLICT(seller_id) DO NOTHING;
+ SELECT greatest(now(),trial_ends_at,paid_until) INTO greatest_start FROM public.subscriptions WHERE seller_id=sid FOR UPDATE;
  UPDATE public.subscriptions SET plan_key=p.plan_key,updated_at=now(),
    paid_until=greatest_start+make_interval(months=>p.months)
  WHERE seller_id=sid RETURNING paid_until INTO term_end;
@@ -249,6 +272,26 @@ GRANT CREATE ON SCHEMA public TO app_definer;
 ALTER FUNCTION public.support_permissions(uuid,text[],boolean) OWNER TO app_definer;
 REVOKE CREATE ON SCHEMA public FROM app_definer;
 -- +migrate Down
+CREATE OR REPLACE FUNCTION app.guard_support_write()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  -- Only UPDATE statements executed as the activation procedure's owner inside its guarded section.
+  IF TG_OP='UPDATE' AND TG_TABLE_SCHEMA='public' AND TG_TABLE_NAME IN ('subscriptions','billing_payments')
+     AND current_setting('app.activating_subscription',true)='on'
+     AND current_user=pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid='public.support_activate_subscription(uuid)'::regprocedure))
+  THEN RETURN NULL; END IF;
+  IF app.current_seller_role() = 'support' AND TG_TABLE_NAME NOT IN ('goal_levers_cache', 'basket_stats_cache', 'support_task_log', 'seller_members', 'audit_log')
+     AND NOT app.support_may_enter_data() THEN
+    RAISE EXCEPTION 'پشتیبان این فروشگاه ناظر است و داده وارد نمی‌کند؛ ورود داده با اجازه مالک و از سطح «همراه» به بالاست.'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NULL;
+END
+$function$;
+
 DROP TRIGGER new_support_permissions ON public.seller_members;
 DROP FUNCTION app.new_support_permissions();
 DROP FUNCTION public.support_scan();

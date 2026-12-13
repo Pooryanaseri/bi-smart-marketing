@@ -13,8 +13,11 @@ BEGIN
  AND status='paid' AND kind='subscription' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'خرید تأییدشده پیدا نشد.'; END IF;
  IF NOT p.awaiting_activation THEN RETURN p.covers_until; END IF;
- SELECT greatest(now(),trial_ends_at,paid_until) INTO greatest_start FROM public.subscriptions WHERE seller_id=sid FOR UPDATE;
  PERFORM set_config('app.activating_subscription','on',true);
+ -- Older stores may have no subscription row until the first paid activation.
+ INSERT INTO public.subscriptions(seller_id,plan_key,trial_ends_at) VALUES(sid,p.plan_key,now())
+ ON CONFLICT(seller_id) DO NOTHING;
+ SELECT greatest(now(),trial_ends_at,paid_until) INTO greatest_start FROM public.subscriptions WHERE seller_id=sid FOR UPDATE;
  UPDATE public.subscriptions SET plan_key=p.plan_key,updated_at=now(),
    paid_until=greatest_start+make_interval(months=>p.months)
  WHERE seller_id=sid RETURNING paid_until INTO term_end;

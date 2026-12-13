@@ -835,7 +835,17 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
         await command('/element/'+found['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
         assert.equal(await script("return document.querySelector('.sell-form select[required]').selectedOptions[0].text"),productName);
         const start=performance.now();
+        // Choosing a match removes the search list and can add a basket suggestion.
+        // Settle the sticky button in the viewport before Chrome sends the next touch.
+        await command('/execute/async',{script:`
+          const done=arguments[arguments.length-1];
+          document.fonts.ready.then(()=>{
+            const btn=document.querySelector('.sell-submit:not([disabled])');
+            btn.scrollIntoView({block:'center',behavior:'instant'});
+            requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)));
+          });`,args:[]});
         const submit=await command('/element',{using:'css selector',value:'.sell-submit:not([disabled])'});
+        assert.ok(await script("const b=document.querySelector('.sell-submit');const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))"),'sale button must be unobstructed');
         await command('/element/'+submit['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
         let receipt;
         for(let i=0;i<100&&!receipt;i++){

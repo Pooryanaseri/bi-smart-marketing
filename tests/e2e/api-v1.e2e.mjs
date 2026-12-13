@@ -846,13 +846,28 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
           });`,args:[]});
         const submit=await command('/element',{using:'css selector',value:'.sell-submit:not([disabled])'});
         assert.ok(await script("const b=document.querySelector('.sell-submit');const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))"),'sale button must be unobstructed');
+        // Mobile Chrome can suppress the second tap during the double-tap window.
+        // Confirm delivery of the click, and never retry a sale that reached the form.
+        await script(`
+          const b=document.querySelector('.sell-submit');
+          window.saleTap={clicked:false,submitted:false};
+          b.addEventListener('click',()=>window.saleTap.clicked=true,{once:true,capture:true});
+          b.form.addEventListener('submit',()=>window.saleTap.submitted=true,{once:true,capture:true});
+        `);
+        await new Promise(resolve=>setTimeout(resolve,450));
         await command('/element/'+submit['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
+        await new Promise(resolve=>setTimeout(resolve,500));
+        if(await script("return location.pathname==='/sell' && !location.search && window.saleTap?.clicked===false && window.saleTap?.submitted===false")){
+          const pt=await script("const r=document.querySelector('.sell-submit:not([disabled])').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}");
+          await command('/goog/cdp/execute',{cmd:'Input.dispatchTouchEvent',params:{type:'touchStart',touchPoints:[pt]}});
+          await command('/goog/cdp/execute',{cmd:'Input.dispatchTouchEvent',params:{type:'touchEnd',touchPoints:[]}});
+        }
         let receipt;
         for(let i=0;i<100&&!receipt;i++){
           receipt=await script("return document.body.innerText.match(/فروش S-\\d+ ثبت شد/)?.[0] || ''");
           if(!receipt) await new Promise(r=>setTimeout(r,100));
         }
-        assert.ok(receipt,'mobile sale confirmation: '+await script("return location.pathname+' '+([...document.querySelectorAll('[role=alert],.notice')].map(e=>e.textContent).join(' '))"));
+        assert.ok(receipt,'mobile sale confirmation: '+await script("return location.pathname+' '+JSON.stringify(window.saleTap)+' '+([...document.querySelectorAll('[role=alert],.notice')].map(e=>e.textContent).join(' '))"));
         console.log('PHONE sale confirmation',Math.round(performance.now()-start),'ms');
       }
     }

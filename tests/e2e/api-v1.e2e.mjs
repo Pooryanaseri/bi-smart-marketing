@@ -356,7 +356,7 @@ test('quick sale form renders before the per-invoice loyalty cap migration', asy
     await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN max_points_per_invoice TO test_pending_cap');
     try {
       for (const token of [OWNER, STAFF]) {
-        await assertPage('/sell', token, 'class="sell-form"');
+        await assertPage('/sell', token, 'class="sell-form sell-workspace"');
         await assertPage('/settings', token, 'ویرایش قوانین باشگاه پس از به‌روزرسانی');
       }
     } finally {
@@ -828,6 +828,7 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
         assert.equal(await script("return !!document.querySelector('#drawer:modal')"),false);
       }
       if(path==='/sell'){
+        assert.ok(await script("return document.documentElement.scrollWidth <= innerWidth && document.querySelector('.sell-checkout').getBoundingClientRect().top >= document.querySelector('.sell-cart').getBoundingClientRect().bottom"), 'mobile sale fits and stacks');
         const productName = await script("return document.querySelector('.sell-form select[required]').options[1].text");
         const search = await command('/element',{using:'css selector',value:'.sell-code input'});
         await command('/element/'+search['element-6066-11e4-a52e-4f735466cecf']+'/value',{text:productName});
@@ -873,6 +874,9 @@ for (const desktop of [false,true]) test((desktop?'desktop':'mobile')+' POS reta
       await conn.query('COMMIT');
     } finally {await conn.end();}
     await command('/cookie',{cookie:{name:'kimia_pos',value:device,path:'/pos'}});
+    await command('/url',{url:origin+'/pos'});
+    assert.ok(await script("return !!document.querySelector('.sell-cart') && document.documentElement.scrollWidth <= innerWidth"), 'register fits viewport');
+    if (desktop) assert.ok(await script("return document.querySelector('.sell-checkout').getBoundingClientRect().right <= document.querySelector('.sell-cart').getBoundingClientRect().left"), 'wide register places checkout beside cart');
     await command('/url',{url:origin+'/pos-local/register.html'});
     const until=async condition=>{
       for(let n=0;n<100;n++){if(await script('return '+condition))return;await new Promise(r=>setTimeout(r,100));}
@@ -884,6 +888,7 @@ for (const desktop of [false,true]) test((desktop?'desktop':'mobile')+' POS reta
       await until("document.querySelector('#counter')?.hidden===false");
     };
     await unlock();
+    assert.ok(await script("return document.documentElement.scrollWidth <= innerWidth"), 'offline register fits viewport');
     if (desktop) {
       assert.ok(await script("return innerWidth>=900 && document.documentElement.scrollWidth<=innerWidth"));
       assert.ok(await script("const sale=document.querySelector('#sale').getBoundingClientRect(), transfer=document.querySelector('.transfer').getBoundingClientRect();return transfer.right<=sale.left"));

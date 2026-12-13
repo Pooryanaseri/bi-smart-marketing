@@ -135,106 +135,109 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     <p className="notice" role="status">فروش {receipt.number} ثبت شد. <a href={receipt.url}>مشاهده رسید و ثبت فروش بعدی</a></p>
   );
   return (
-    <form action={save} className="sell-form">
+    <form action={save} className="sell-form sell-workspace">
       <input type="hidden" name="payload" value={payload} />
-      <VoiceFill products={products} onFill={fill} />
-      <fieldset className="sell-box">
-        <legend>چه فروختید؟</legend>
-        {top.length > 1 && (
-          <div className="sell-top" aria-label="پرفروش‌ها">
-            {top.map((p) => <button key={p.id} type="button" className="chip" onClick={() => add(p.id)}>{p.name}</button>)}
-          </div>
-        )}
-        {products.length > 0 && (
-          <div className="sell-code">
-            <label>جست‌وجوی کالا یا اسکن بارکد
-              <input value={code} dir="auto" inputMode="text" autoComplete="off" placeholder="نام یا کد کالا"
-                onChange={(e) => { setCode(e.target.value); setCodeMiss(''); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') {
-                  e.preventDefault();
-                  if (bySku.has(toLatin(code).trim().toUpperCase()) || matches.length === 0) takeCode(code);
-                  else if (matches.length === 1) pick(matches[0].product.id);
-                  else e.currentTarget.closest('.sell-code')?.querySelector<HTMLButtonElement>('.sell-matches button')?.focus();
-                } }} />
-            </label>
-            {canScan && bySku.size > 0 && <button type="button" className="btn" onClick={scan} disabled={scanning}>{scanning ? 'در حال خواندن…' : '📷 دوربین'}</button>}
-            {matches.length > 0 && <ul className="sell-matches" aria-label="کالاهای پیدا شده">
-              {matches.map(({product}) => <li key={product.id}><button type="button" className="btn"
-                onClick={() => pick(product.id)}>{product.name} <small>{product.sku} · {fa(product.sale_price)} تومان</small></button></li>)}
-            </ul>}
-            {term && !matches.length && !codeMiss && <span className="muted" role="status">کالایی پیدا نشد.</span>}
-            {codeMiss && <span className="muted" role="status">کالایی با کد «{codeMiss}» پیدا نشد.</span>}
-            <video ref={video} className="sell-video" hidden={!scanning} muted playsInline />
-          </div>
-        )}
-        {rows.map((r, i) => (
-          <div key={i} className="sell-row">
-            <select aria-label={`کالای ${fa(i + 1)}`} value={r.product} required={i === 0}
-              onChange={(e) => set(i, { product: e.target.value, price: e.target.value ? String(byId.get(e.target.value)?.sale_price ?? '') : '' })}>
-              <option value="">انتخاب کالا</option>
-              {options}
-            </select>
-            <label>تعداد<input inputMode="numeric" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} dir="ltr" /></label>
-            <label>قیمت واحد (تومان)<input inputMode="numeric" value={r.price} onChange={(e) => set(i, { price: e.target.value })} dir="ltr" /></label>
-            {rows.length > 1 && <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="حذف این ردیف">حذف</button>}
-          </div>
-        ))}
-        {tip && (
-          <div className="till-tip" role="note">
-            <span>
-              💡 {fa(tip.confidence * 100)}٪ کسانی که «{byId.get(tip.antecedent_id)?.name}» خریدند، «{tip.name}» هم برداشتند. بپرسید؛
-              هر عدد {fa(tip.unit_profit)} تومان سود دارد.
-            </span>
-            <button type="button" className="btn btn-primary" onClick={() => setRows((rs) => [...rs.filter((r) => r.product), { product: tip.product_id, qty: '1', price: String(tip.price) }])}>
-              + افزودن
-            </button>
-          </div>
-        )}
-        <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, { product: '', qty: '1', price: '' }])}>+ کالای دیگر</button>
-        {gift && <label><input type="checkbox" checked={Boolean(applied)} onChange={e => {
-          setPicked(e.target.checked ? gift.token : '');
-          if (e.target.checked && !gift.coupon && gift.bundle) {
-            const bundle = gift.bundle;
-            setRows(rs => [...rs.filter(r => r.product && !bundle.some(i => i.id === r.product)),
-              ...bundle.map(i => ({product:i.id, qty:rs.find(r => r.product === i.id)?.qty || '1', price:String(i.price)}))]);
-          }
-        }}/> اعمال هدیه تولد · {fa(gift.pct)}٪ · {gift.coupon ? 'تخفیف خرید' : gift.bundle?.map(i => i.name).join(' + ')}</label>}
-        <label>تخفیف کل فاکتور (تومان، اختیاری)<input inputMode="numeric" disabled={Boolean(applied)} value={applied ? String(Math.round(base * applied.pct / 100)) : discount} onChange={(e) => setDiscount(e.target.value)} dir="ltr" /></label>
-      </fieldset>
-
-      <fieldset className="sell-box">
-        <legend>{pos ? 'مشتری فاکتور' : 'مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)'}</legend>
-        <label>شماره همراه<input type="tel" required={pos} inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
-        {last.length > 0 && (
-          <button type="button" className="btn" onClick={() => last.forEach((x) => add(x.product_id, x.qty, x.price))}>
-            🔁 تکرار خرید قبلی این مشتری ({fa(last.length)} قلم)
-          </button>
-        )}
-        <label>نام (اگر مشتری تازه است)<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-        <label>از کجا آمده؟
-          <select value={channel} onChange={(e) => setChannel(e.target.value)}>{CHANNELS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        </label>
-        <label className="sell-check">
-          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={!phone} />
-          <span>مشتری خودش گفت پیامک خبر و تخفیف بگیرد</span>
-        </label>
-        {/* what the store really gives for the number (lib/counter-pitch.mjs): the customer's own reason to say it */}
-        {pitch && !phone && <p className="sell-pitch" style={{ margin: 0 }}>💬 بگویید: «{pitch}»</p>}
-        <p hidden={pos} className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
-      </fieldset>
-
-      <fieldset className="sell-box">
-        <legend>پرداخت</legend>
-        <div className="sell-pay" role="radiogroup" aria-label="روش پرداخت">
-          {PAYS.map(([k, v]) => (
-            <label key={k} className={`sell-pay-opt${pay === k ? ' on' : ''}`}>
-              <input type="radio" name="pay-ui" value={k} checked={pay === k} onChange={() => setPay(k)} />{v}
-            </label>
+      <div className="sell-cart">
+        <VoiceFill products={products} onFill={fill} />
+        <fieldset className="sell-box">
+          <legend>چه فروختید؟</legend>
+          {top.length > 1 && (
+            <div className="sell-top" aria-label="پرفروش‌ها">
+              {top.map((p) => <button key={p.id} type="button" className="chip" onClick={() => add(p.id)}>{p.name}</button>)}
+            </div>
+          )}
+          {products.length > 0 && (
+            <div className="sell-code">
+              <label>جست‌وجوی کالا یا اسکن بارکد
+                <input value={code} dir="auto" inputMode="text" autoComplete="off" placeholder="نام یا کد کالا"
+                  onChange={(e) => { setCode(e.target.value); setCodeMiss(''); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (bySku.has(toLatin(code).trim().toUpperCase()) || matches.length === 0) takeCode(code);
+                    else if (matches.length === 1) pick(matches[0].product.id);
+                    else e.currentTarget.closest('.sell-code')?.querySelector<HTMLButtonElement>('.sell-matches button')?.focus();
+                  } }} />
+              </label>
+              {canScan && bySku.size > 0 && <button type="button" className="btn" onClick={scan} disabled={scanning}>{scanning ? 'در حال خواندن…' : '📷 دوربین'}</button>}
+              {matches.length > 0 && <ul className="sell-matches" aria-label="کالاهای پیدا شده">
+                {matches.map(({product}) => <li key={product.id}><button type="button" className="btn"
+                  onClick={() => pick(product.id)}>{product.name} <small>{product.sku} · {fa(product.sale_price)} تومان</small></button></li>)}
+              </ul>}
+              {term && !matches.length && !codeMiss && <span className="muted" role="status">کالایی پیدا نشد.</span>}
+              {codeMiss && <span className="muted" role="status">کالایی با کد «{codeMiss}» پیدا نشد.</span>}
+              <video ref={video} className="sell-video" hidden={!scanning} muted playsInline />
+            </div>
+          )}
+          {rows.map((r, i) => (
+            <div key={i} className="sell-row">
+              <select aria-label={`کالای ${fa(i + 1)}`} value={r.product} required={i === 0}
+                onChange={(e) => set(i, { product: e.target.value, price: e.target.value ? String(byId.get(e.target.value)?.sale_price ?? '') : '' })}>
+                <option value="">انتخاب کالا</option>
+                {options}
+              </select>
+              <label>تعداد<input inputMode="numeric" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} dir="ltr" /></label>
+              <label>قیمت واحد (تومان)<input inputMode="numeric" value={r.price} onChange={(e) => set(i, { price: e.target.value })} dir="ltr" /></label>
+              {rows.length > 1 && <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="حذف این ردیف">حذف</button>}
+            </div>
           ))}
-        </div>
-        {pay === 'credit' && !phone && <p className="notice danger-notice" style={{ margin: 0 }}>برای نسیه، شماره مشتری لازم است.</p>}
-      </fieldset>
-      <Submit total={total} />
+          {tip && (
+            <div className="till-tip" role="note">
+              <span>
+                💡 {fa(tip.confidence * 100)}٪ کسانی که «{byId.get(tip.antecedent_id)?.name}» خریدند، «{tip.name}» هم برداشتند. بپرسید؛
+                هر عدد {fa(tip.unit_profit)} تومان سود دارد.
+              </span>
+              <button type="button" className="btn btn-primary" onClick={() => setRows((rs) => [...rs.filter((r) => r.product), { product: tip.product_id, qty: '1', price: String(tip.price) }])}>
+                + افزودن
+              </button>
+            </div>
+          )}
+          <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, { product: '', qty: '1', price: '' }])}>+ کالای دیگر</button>
+          {gift && <label><input type="checkbox" checked={Boolean(applied)} onChange={e => {
+            setPicked(e.target.checked ? gift.token : '');
+            if (e.target.checked && !gift.coupon && gift.bundle) {
+              const bundle = gift.bundle;
+              setRows(rs => [...rs.filter(r => r.product && !bundle.some(i => i.id === r.product)),
+                ...bundle.map(i => ({product:i.id, qty:rs.find(r => r.product === i.id)?.qty || '1', price:String(i.price)}))]);
+            }
+          }}/> اعمال هدیه تولد · {fa(gift.pct)}٪ · {gift.coupon ? 'تخفیف خرید' : gift.bundle?.map(i => i.name).join(' + ')}</label>}
+          <label>تخفیف کل فاکتور (تومان، اختیاری)<input inputMode="numeric" disabled={Boolean(applied)} value={applied ? String(Math.round(base * applied.pct / 100)) : discount} onChange={(e) => setDiscount(e.target.value)} dir="ltr" /></label>
+        </fieldset>
+      </div>
+      <div className="sell-checkout">
+        <fieldset className="sell-box">
+          <legend>{pos ? 'مشتری فاکتور' : 'مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)'}</legend>
+          <label>شماره همراه<input type="tel" required={pos} inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
+          {last.length > 0 && (
+            <button type="button" className="btn" onClick={() => last.forEach((x) => add(x.product_id, x.qty, x.price))}>
+              🔁 تکرار خرید قبلی این مشتری ({fa(last.length)} قلم)
+            </button>
+          )}
+          <label>نام (اگر مشتری تازه است)<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+          <label>از کجا آمده؟
+            <select value={channel} onChange={(e) => setChannel(e.target.value)}>{CHANNELS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          </label>
+          <label className="sell-check">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={!phone} />
+            <span>مشتری خودش گفت پیامک خبر و تخفیف بگیرد</span>
+          </label>
+          {/* what the store really gives for the number (lib/counter-pitch.mjs): the customer's own reason to say it */}
+          {pitch && !phone && <p className="sell-pitch" style={{ margin: 0 }}>💬 بگویید: «{pitch}»</p>}
+          <p hidden={pos} className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
+        </fieldset>
+
+        <fieldset className="sell-box">
+          <legend>پرداخت</legend>
+          <div className="sell-pay" role="radiogroup" aria-label="روش پرداخت">
+            {PAYS.map(([k, v]) => (
+              <label key={k} className={`sell-pay-opt${pay === k ? ' on' : ''}`}>
+                <input type="radio" name="pay-ui" value={k} checked={pay === k} onChange={() => setPay(k)} />{v}
+              </label>
+            ))}
+          </div>
+          {pay === 'credit' && !phone && <p className="notice danger-notice" style={{ margin: 0 }}>برای نسیه، شماره مشتری لازم است.</p>}
+        </fieldset>
+        <Submit total={total} />
+      </div>
     </form>
   );
 }

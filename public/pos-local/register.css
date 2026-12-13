@@ -12,3 +12,26 @@
   #items select { grid-column: auto; min-width: 0; }
   #items input { min-width: 0; width: 100%; }
 }
+
+/* Fit long product names and numeric inputs without widening the offline register. */
+main { width: 100%; max-width: 1440px; overflow-wrap: anywhere; }
+header { flex-wrap: wrap; }
+form, fieldset, label { grid-template-columns: minmax(0, 1fr); }
+#counter > *, #items, #items > div > *, label, input, select, button { min-width: 0; }
+input:not([type=checkbox]), select { width: 100%; min-height: 44px; font-size: 16px; }
+button { min-height: 44px; overflow-wrap: anywhere; }
+#matches { display: flex; flex-wrap: wrap; gap: 6px; }
+#items > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+#items select { grid-column: 1 / 3; }
+#items button { grid-area: 1 / 3; }
+#items label:last-of-type { grid-column: 2 / -1; }
+#save { padding-block: 12px; }
+@media (max-width: 480px) {
+  main { padding: 12px; }
+  form { padding: 12px; }
+  fieldset { margin: 0; padding: 8px; }
+}
+@media (min-width: 650px) {
+  #items > div { grid-template-columns: minmax(0, 2fr) minmax(66px, .75fr) minmax(132px, 1.3fr) auto; }
+  #items > div > :is(select, label:last-of-type, button) { grid-area: auto; }
+}

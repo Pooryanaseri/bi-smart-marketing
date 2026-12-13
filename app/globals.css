@@ -554,7 +554,7 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .sell-box { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 12px 14px 14px; display: grid; gap: 10px; background: var(--surface, #fff); margin: 0; }
 .sell-box legend { font-weight: 700; padding-inline: 4px; }
 .sell-row { display: grid; grid-template-columns: 1fr; gap: 8px; padding-block-end: 10px; border-block-end: 1px dashed var(--border, #e2e8f0); }
-@media (min-width: 641px) { .sell-row { grid-template-columns: 2fr 1fr 1.4fr auto; align-items: end; } }
+
 .sell-check { display: flex !important; gap: 8px; align-items: center; }
 .sell-pay { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @media (max-width: 420px) { .sell-pay { grid-template-columns: repeat(2, 1fr); } }
@@ -823,7 +823,7 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
   .tab-sell { color: var(--primary-ink); font-weight: 700; }
   .app-main { padding-block-end: calc(72px + env(safe-area-inset-bottom)); }
   html { scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom)); }
-  .sell-submit { position: sticky; inset-block-end: calc(88px + env(safe-area-inset-bottom)); z-index: 2; }
+  .sell :is(input, select, button) { scroll-margin-block: 84px calc(104px + env(safe-area-inset-bottom)); }
   /* the sale now has its own tab: the top bar keeps the brand and the menu */
   .appbar-today { display: none; }
 }
@@ -1030,3 +1030,63 @@ main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
 .sell-matches { flex-basis: 100%; list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sell-matches .btn { inline-size: 100%; min-block-size: 44px; justify-content: space-between; text-align: start; flex-wrap: wrap; }
 .sell-matches small { color: var(--muted); }
+
+/* The register may occupy the entire window or share it with the app navigation. */
+.shell.sell {
+  container: sale / inline-size;
+  max-inline-size: 1500px;
+  overflow-wrap: anywhere;
+}
+.sell .topbar { gap: 10px; margin-block-end: 16px; }
+.sell .sell-form { grid-template-columns: minmax(0, 1fr); }
+.sell .sell-workspace { max-inline-size: none; inline-size: 100%; align-items: start; gap: 16px; }
+.sell-cart, .sell-checkout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.sell-cart { container: cart / inline-size; }
+.sell-checkout { container: payment / inline-size; }
+.sell .sell-box { grid-template-columns: minmax(0, 1fr); }
+.sell :is(fieldset, legend, label, input, select, button, .btn, .sell-box > *, .sell-matches li) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.sell .sell-form :is(input:not([type=checkbox],[type=radio],[type=hidden]), select) {
+  inline-size: 100%;
+  font-size: 16px;
+}
+.sell .sell-form :is(select, input, button) { min-block-size: 44px; }
+.sell .sell-form input:is([type=checkbox],[type=radio]) { min-block-size: 0; flex: none; }
+.sell .sell-submit { min-block-size: 52px; }
+.sell .btn, .sell .chip { white-space: normal; overflow-wrap: anywhere; }
+.sell .sell-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+.sell-row > select { grid-column: 1 / -1; }
+.sell-row:has(button) > select { grid-column: 1 / 3; }
+.sell-row > button { grid-column: 3; grid-row: 1; }
+.sell-row > label:first-of-type { grid-column: 1; }
+.sell-row > label:last-of-type { grid-column: 2 / -1; }
+.sell .sell-pay { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sell .sell-matches { grid-template-columns: minmax(0, 1fr); }
+.sell .till-tip { flex-wrap: wrap; }
+.sell .till-tip span { flex: 1 1 14rem; }
+@container payment (min-width: 390px) {
+  .sell .sell-pay { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container cart (max-width: 460px) {
+  .sell .voice-fill input { flex-basis: 100% !important; }
+  .sell .voice-fill button { flex: 1 1 auto; }
+  .sell .sell-code label { flex-basis: 100%; }
+}
+@container cart (min-width: 555px) {
+  .sell .sell-row { grid-template-columns: minmax(0, 2fr) minmax(68px, .75fr) minmax(140px, 1.3fr) auto; }
+  .sell .sell-row > :is(select, label, button) { grid-area: auto; }
+}
+@container sale (min-width: 700px) {
+  .sell .sell-workspace { grid-template-columns: minmax(0, 1.55fr) minmax(292px, 1fr); }
+}
+@container sale (max-width: 420px) {
+  .sell .sell-box { padding: 10px; }
+  .sell .sell-box legend { font-size: 14px; }
+  .sell .sell-row label { font-size: 13px; }
+  .sell .sell-row input { padding-inline: 8px; }
+}

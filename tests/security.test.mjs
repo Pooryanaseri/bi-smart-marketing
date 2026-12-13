@@ -173,6 +173,9 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // 0187: the supporter's desk — the signed-in user's own active support memberships (names of those stores only),
     // and moving the user's own default store among the user's own active memberships (before any store claim fits)
     'my_support_stores()', 'switch_store(uuid)',
+    // Supervisory reads and replies span stores. Role membership is checked inside the functions.
+    // The background scan accepts no arguments and returns no store data. Only app_worker can run it.
+    'support_role_live()', 'support_overview(boolean)', 'support_manage(text,jsonb)', 'support_scan()',
     'support_pending_subscriptions()', 'support_activate_subscription(uuid)',
     // 0190: the goal guarantee — the claimed store's own ended goals, judged once; extends that store's subscription as
     // billing_confirm does (owner or the nightly worker); the operator's months and reach rate, behind app.is_operator

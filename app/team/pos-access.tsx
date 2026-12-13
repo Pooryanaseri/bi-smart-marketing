@@ -7,7 +7,7 @@ import type { TeamMember } from '@/modules/team';
 async function changeAccess(data: FormData) {
   'use server';
   return guarded(async () => {
-    const claims = await getSessionClaims();
+    const claims = await getSessionClaims('/team');
     const mode = data.get('mode');
     if (claims?.seller_role !== 'owner' || (mode !== 'pos' && mode !== 'staff')) redirect('/');
     await withTenant(claims, db => db.query('SELECT public.team_set_pos_only($1,$2)', [data.get('member'), mode === 'pos']));

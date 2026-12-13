@@ -12,7 +12,7 @@ const UNDOABLE = new Set(['set_price', 'markdown', 'pause_reorder', 'pause_actio
 
 /** Data → analysis → action → value, for each finding of the nightly analyses (0112-0113). */
 export default async function InsightsPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/insights');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const { open, recent, status } = await withTenant(claims, async (db) => ({

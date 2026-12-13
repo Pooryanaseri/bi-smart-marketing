@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -18,7 +19,7 @@ const PAY_FA: Record<string, string> = { pending: 'نیمه‌کاره', paid: '
 
 /** The app's operator (0119): price, discounts by length, discount codes, and how the stores stand. Not a store page. */
 export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const sp = await searchParams;
   const q = (sp.q ?? '').trim().slice(0, 80);
@@ -34,6 +35,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <header className="topbar">
         <div><h1>مدیریت سرویس</h1><div className="muted">قیمت اشتراک، تخفیف‌ها و وضعیت فروشگاه‌ها · هر تغییر ثبت می‌شود</div></div>
       </header>
+      <Link className="btn btn-primary" href="/oversight">پایش عملکرد، شکایات و تعیین سرپرست</Link>
 
       <section className="section" aria-labelledby="stores-h">
         <div className="section-head"><h2 id="stores-h">فروشگاه‌ها</h2><span className="muted">دریافتی ۳۰ روز اخیر: {faInt(Number(s.paid_30d_rial) / 10)} تومان</span></div>

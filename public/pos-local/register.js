@@ -39,6 +39,28 @@ async function boot() {
   if(!('serviceWorker' in navigator)) throw new Error('این مرورگر از صندوق آفلاین پشتیبانی نمی‌کند.');
   if (!await navigator.serviceWorker.getRegistration('/')) await navigator.serviceWorker.register('/sw.js');
   await navigator.serviceWorker.ready;
+  // A registration can be ready while a navigation that overlapped installation
+  // is still uncontrolled. Recover before unlocking, never after typing a sale.
+  const worker=navigator.serviceWorker;
+  if(!worker.controller) {
+    await new Promise(resolve=>{
+      const finish=()=>{clearTimeout(timer);worker.removeEventListener('controllerchange',finish);resolve();};
+      const timer=setTimeout(finish,800);
+      worker.addEventListener('controllerchange',finish);
+      if(worker.controller)finish();
+    });
+  }
+  const url=new URL(location.href);
+  if(!worker.controller) {
+    if(url.searchParams.has('posRetry')) throw new Error('صندوق آفلاین آماده نشد. اتصال را بررسی کنید و صفحه را دوباره باز کنید.');
+    url.searchParams.set('posRetry','1');
+    location.replace(url.href);
+    return;
+  }
+  if(url.searchParams.has('posRetry')) {
+    url.searchParams.delete('posRetry');
+    history.replaceState(null,'',url.href);
+  }
   try { remote=await api('/pos/transfer'); } catch { remote=null; }
   scope=remote?.scope || localStorage.getItem('kimia-pos-last');
   if(!scope) throw new Error('ابتدا آنلاین وارد صندوق شوید و دستگاه را به شعبه متصل کنید.');

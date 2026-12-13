@@ -35,7 +35,7 @@ function Hint({ e }: { e: UpcomingEvent }) {
 
 /** Occasions calendar: what is coming and when to start, from last year's sales around the same occasion. */
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ added?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/calendar');
   if (!claims) redirect('/');
   const { added } = await searchParams;
   const asOf = analyticsAsOf();

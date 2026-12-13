@@ -1,3 +1,4 @@
+import { permitted } from '@/lib/support-policy';
 import type { Metadata, Viewport } from 'next';
 import { registerSession, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -24,8 +25,8 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null } | null> {
-  const { claims, restricted } = await registerSession();
+async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null } | null> {
+  const { claims, restricted,blocked } = await registerSession();
   if (!claims || restricted) return null;
   try {
     // the menu follows the kind of store (0093): pages it rarely needs fold into «پیشرفته»
@@ -39,7 +40,9 @@ async function frame(): Promise<{ goalSummary: string | null; storeName: string;
         EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices,
         public.worker_stopped_minutes() AS worker_stopped
       FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0];
-      return { r, active: r?.name && seesOwner ? await activeAnalysisSummary(db, analyticsAsOf()) : null };
+      if(r && (await db.query("SELECT to_regprocedure('public.support_role_live()') IS NOT NULL AS ready")).rows[0].ready)
+        r.monitor=(await db.query("SELECT public.support_role_live() IN ('lead','admin') AS allowed")).rows[0].allowed;
+      return { r, active: r?.name && seesOwner && permitted(blocked,'goal') ? await activeAnalysisSummary(db, analyticsAsOf()) : null };
     });
     if (!r?.name) return null;
     const isOwner = claims.seller_role === 'owner';
@@ -54,12 +57,12 @@ async function frame(): Promise<{ goalSummary: string | null; storeName: string;
       { key: 'invoices', done: r.has_invoices, text: 'مسیر شروع را بر اساس سابقه فروشگاه انتخاب کنید', href: '/service-review' },
     ];
     return {
-      goalSummary, storeName: r.name, isOwner, seesOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
+      monitor:r.monitor===true, blocked, goalSummary, storeName: r.name, isOwner, seesOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
       billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { awaiting: r.awaiting, state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
       isOperator: r.operator === true,
       // 0172: a scheduler that was running and stopped (the owner only): nothing else can alert then
-      workerStopped: r.worker_stopped == null ? null : Number(r.worker_stopped),
+      workerStopped: blocked.includes("status") || r.worker_stopped == null ? null : Number(r.worker_stopped),
     };
   } catch {
     return null;                                             // the page itself reports a database problem
@@ -85,7 +88,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell monitor={f.monitor} blocked={f.blocked} goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

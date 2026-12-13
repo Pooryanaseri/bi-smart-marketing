@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function CustomerGroupsPage({ searchParams }: {
   searchParams: Promise<{ saved?: string; pv?: string; ar?: string; ch?: string; fh?: string; nm?: string; tp?: string }>;
 }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims) redirect('/');
   const sp = await searchParams;
   const int = (v?: string) => { const n = Number((v ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))); return Number.isInteger(n) ? n : NaN; };

@@ -12,7 +12,7 @@ export async function saveLoyaltyRules(form: FormData) {
 }
 
 async function saveRules(form: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('تغییر قوانین باشگاه در اختیار مالک فروشگاه است.');
 
   const read = (name: string) => toLatinDigits(String(form.get(name) ?? '').trim()).replace(/٫/g, '.');

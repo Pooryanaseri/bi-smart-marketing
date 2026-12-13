@@ -1,3 +1,4 @@
+import { SupportAccess } from './support-access';
 import { PosAccess } from './pos-access';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -5,20 +6,20 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import { authProvider, displayIdentifier } from '@/lib/local-auth.mjs';
-import { listTeam, ROLE_FA, supportAccess } from '@/modules/team';
+import { listTeam, ROLE_FA } from '@/modules/team';
 import { supportWeekSummary } from '@/modules/support';
 import { analyticsAsOf } from '@/lib/as-of';
-import { inviteMemberAction, memberNameAction, memberStatusAction, supportDataAction } from '../actions';
+import { inviteMemberAction, memberNameAction, memberStatusAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 /** Who may log in to this store (local login, 0115): the owner adds an email, the person logs in with a code. */
-export default async function TeamPage() {
-  const claims = await getSessionClaims();
+export default async function TeamPage({searchParams}:{searchParams:Promise<{permissions?:string}>}) {
+  const claims = await getSessionClaims('/team');
   if (!claims) redirect('/');
   if (claims.seller_role !== 'owner') redirect('/');
   const local = authProvider() === 'local';
-  const { team, access, week } = await withTenant(claims, async (db) => ({ team: await listTeam(db), access: await supportAccess(db), week: await supportWeekSummary(db, analyticsAsOf()) }));
+  const { team, week } = await withTenant(claims, async (db) => ({ team: await listTeam(db), week: await supportWeekSummary(db, analyticsAsOf()) }));
   const hasSupport = team.some((m) => m.role === 'support' && m.status === 'active');
 
   return (
@@ -30,6 +31,9 @@ export default async function TeamPage() {
         </div>
         <div className="topbar-actions"><Link href="/settings" className="btn">تنظیمات</Link></div>
       </header>
+      <p><Link className="btn" href="/care">تماس با سرپرست، شکایت و مشاهده عملکرد</Link></p>
+      {(await searchParams).permissions==='saved' && <p role="status" className="notice">مجوزهای پشتیبان ذخیره شد.</p>}
+      <SupportAccess team={team}/>
       <p className="notice">برای صندوق‌دار، حساب کارمند را به «فقط صندوق» محدود کنید. سپس در <Link href="/settings/branches">شعبه‌ها و صندوق‌ها</Link> دستگاه را متصل کنید و از حساب مالک خارج شوید.</p>
 
       {!local ? (
@@ -56,9 +60,7 @@ export default async function TeamPage() {
               <p className="muted" style={{ margin: 0 }}>
                 شماره همراه یا ایمیل را وارد کنید. آن شخص در صفحه ورود همان را می‌زند و با کدی که پیامک یا ایمیل می‌شود وارد می‌شود. رمز عبوری در کار نیست.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
-                «پشتیبان» پشتیبان سرویس است: تحلیل‌های شما (برنامه هدف، قیمت خرید کالاها، نشتی سود، وضعیت سامانه) را می‌بیند و پیشرفت کار را دنبال می‌کند.
-                در سطح «پایه» فقط ناظر است و داده وارد نمی‌کند؛ از «همراه» به بالا اگر اجازه بدهید، مشتری‌ها و فاکتورها را هم وارد می‌کند.
-                هیچ‌وقت چیزی را تأیید یا ارسال نمی‌کند و به حسابداری، اشتراک و تیم دسترسی ندارد. با «برداشتن دسترسی» همان لحظه بیرون می‌رود.
+                مجوزهای کاری پشتیبان جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی پشتیبان‌ها تنظیم کنید.
               </p>
               <form action={inviteMemberAction} className="inline-form">
                 <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
@@ -82,19 +84,6 @@ export default async function TeamPage() {
                   <td><MemberNameForm id={m.user_id} name={m.display_name} /></td>
                   <td>
                     {ROLE_FA[m.role] ?? m.role}<PosAccess member={m} />
-                    {m.role === 'support' && m.status === 'active' && (
-                      <div style={{ marginBlockStart: 4 }}>
-                        {access.members[m.user_id] && access.data_allowed ? <span className="badge success">ورود داده: مجاز</span>
-                          : <span className="badge neutral">ناظر</span>}
-                        {access.data_allowed ? (
-                          <form action={supportDataAction} className="inline-form" style={{ marginBlockStart: 4 }}>
-                            <input type="hidden" name="userId" value={m.user_id} />
-                            <input type="hidden" name="on" value={access.members[m.user_id] ? 'false' : 'true'} />
-                            <button type="submit" className="btn">{access.members[m.user_id] ? 'برداشتن اجازه ورود داده' : 'اجازه ورود مشتری و فاکتور'}</button>
-                          </form>
-                        ) : <div className="muted">در سطح «پایه» پشتیبان فقط ناظر است.</div>}
-                      </div>
-                    )}
                   </td>
                   <td>{m.status === 'active' ? 'فعال' : 'بدون دسترسی'}</td>
                   <td>{faDate(m.created_at)}</td>

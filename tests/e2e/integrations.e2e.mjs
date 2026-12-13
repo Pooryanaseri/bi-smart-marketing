@@ -42,12 +42,12 @@ function startMock() {
   });
 }
 
-/** As the store's owner in the database (committed: the app must see it). */
-async function asOwner(fn) {
+/** As an authenticated member in the database (committed: the app must see it). */
+async function asMember(fn, sub = seedUuid('user:negarin:owner'), seller_role = 'owner') {
   await db.query('BEGIN');
   try {
     await db.query('SET LOCAL ROLE authenticated');
-    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: seedUuid('user:negarin:owner'), role: 'authenticated', seller_id: A, seller_role: 'owner' })]);
+    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub, role: 'authenticated', seller_id: A, seller_role })]);
     const r = await fn();
     await db.query('COMMIT');
     return r;
@@ -55,8 +55,8 @@ async function asOwner(fn) {
 }
 /** A pending payment with the gateway's ticket, as billing_start and the request step leave it. */
 async function pendingPayment(authority) {
-  return asOwner(async () => {
-    const p = (await db.query("SELECT public.billing_start('base', 3, 'zarinpal', $1) AS r", [randomUUID()])).rows[0].r;
+  return asMember(async () => {
+    const p = (await db.query("SELECT public.billing_start('assisted_quarter', 3, 'zarinpal', $1) AS r", [randomUUID()])).rows[0].r;
     await db.query('SELECT public.billing_set_authority($1, $2)', [p.id, authority]);
     return p;
   });
@@ -67,7 +67,6 @@ before(async () => {
   await startMock();
   db = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();
-  await db.query("UPDATE public.billing_plans SET active = true WHERE key = 'base'");
   server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT), '-H', '127.0.0.1'], {
     env: { ...process.env, JWT_SECRET: randomBytes(32).toString('hex'), SUPABASE_URL: '', NODE_ENV: 'production', DEV_LOGIN_ENABLED: 'false',
            BILLING_GATEWAY: 'zarinpal', ZARINPAL_MERCHANT_ID: MERCHANT, ZARINPAL_BASE_URL: mockUrl, APP_BASE_URL: APP },
@@ -92,7 +91,7 @@ test('Zarinpal: the request step sends the database\'s amount in rial with the m
   assert.deepEqual([sent.merchant_id, sent.amount, sent.currency, sent.callback_url], [MERCHANT, 150_000_000, 'IRR', `${APP}/billing/callback`]);
 });
 
-test('Zarinpal: the payer comes back -> the app verifies the stored amount -> paid, the term extended; twice changes nothing', async () => {
+test('Zarinpal: the payer comes back -> the app verifies the stored amount -> paid, then activated by support exactly once', async () => {
   const auth = `A${randomBytes(12).toString('hex')}OK`;
   const p = await pendingPayment(auth);
   const before = (await db.query('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A])).rows[0]?.paid_until ?? null;
@@ -102,6 +101,14 @@ test('Zarinpal: the payer comes back -> the app verifies the stored amount -> pa
   const v = seen.zarinpal.filter((x) => x.path === 'verify' && x.json.authority === auth);
   assert.equal(v.length, 1);
   assert.deepEqual([v[0].json.merchant_id, v[0].json.amount], [MERCHANT, Number(p.amount_rial)], 'verified with the amount in the database, never the browser\'s');
+  const paid = (await db.query('SELECT status, ref_id, awaiting_activation, covers_from FROM public.billing_payments WHERE id=$1', [p.id])).rows[0];
+  assert.deepEqual(paid, { status: 'paid', ref_id: '987654', awaiting_activation: true, covers_from: null });
+  assert.deepEqual((await db.query('SELECT paid_until FROM public.subscriptions WHERE seller_id=$1', [A])).rows[0]?.paid_until ?? null, before);
+  const supporter = await asMember(async () => (await db.query("SELECT public.team_invite($1,'support') AS id", [randomUUID()+'@example.test'])).rows[0].id);
+  const activate = () => asMember(async () => (await db.query('SELECT public.support_activate_subscription($1) AS ends', [p.id])).rows[0].ends, supporter, 'support');
+  const first = await activate();
+  assert.ok(first);
+  assert.deepEqual(await activate(), first);
   const row = (await db.query('SELECT status, ref_id, covers_from IS NOT NULL AS covers FROM public.billing_payments WHERE id = $1', [p.id])).rows[0];
   assert.deepEqual([row.status, row.ref_id, row.covers], ['paid', '987654', true]);
   const until = (await db.query('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A])).rows[0].paid_until;
@@ -132,8 +139,8 @@ test('Zarinpal: a refused verify or a cancelled payment -> failed, nothing exten
 
 test('Bale: the morning message reaches the owner\'s chat, with the recovery quota when the goal is behind; recorded', async () => {
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
-  await db.query(`INSERT INTO public.messaging_settings (seller_id, owner_notify_enabled, owner_bale_chat_id) VALUES ($1, true, '4242')
-    ON CONFLICT (seller_id) DO UPDATE SET owner_notify_enabled = true, owner_bale_chat_id = '4242'`, [A]);
+  await db.query(`INSERT INTO public.messaging_settings (seller_id, owner_notify_enabled, owner_brief_enabled, owner_bale_chat_id) VALUES ($1, true, true, '4242')
+    ON CONFLICT (seller_id) DO UPDATE SET owner_notify_enabled = true, owner_brief_enabled = true, owner_bale_chat_id = '4242'`, [A]);
   await db.query("SET session_replication_role = 'replica'");   // a goal that is far behind, for the recovery line
   await db.query(`INSERT INTO public.profit_goals (seller_id, horizon_months, month_start, month_end, target_profit, baseline, proposed, proposal)
     VALUES ($1, 1, $2::date - 10, $2::date + 19, 1e11, 1, 1, '{}')

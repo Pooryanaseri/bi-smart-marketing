@@ -21,7 +21,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ step?: string; error?: string }> }) {
-  if (await getSessionClaims()) redirect('/');
+  if (await getSessionClaims('/login')) redirect('/');
   const { step, error } = await searchParams;
   const email = (await cookies()).get(LOGIN_EMAIL_COOKIE)?.value;
   const enabled = authProvider() !== null;

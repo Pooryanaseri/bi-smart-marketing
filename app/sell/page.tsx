@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic';
 
 /** A sale from the phone (0117), for stores that sell in the shop or on Instagram without shop software. */
 export default async function SellPage({ searchParams }: { searchParams: Promise<{ ok?: string; t?: string; new?: string; product?: string; consent?: string; inv?: string; vip?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/sell');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const q = await searchParams;

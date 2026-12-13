@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** «کیمیاگر» (was «دستیار پیشخوان»): ask by typing or by voice; short answers from the store's own data (POST /api/v1/assistant/chat). */
 export default async function AssistantPage({searchParams}: {searchParams: Promise<{h?:string}>}) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/assistant');
   if (!claims) redirect('/');
   const h = Number((await searchParams).h);
   const initialQuestion = [3,6,12].includes(h) ? 'کدام اقدام برای هدف '+HORIZON_FA[h]+' مناسب است؟' : '';

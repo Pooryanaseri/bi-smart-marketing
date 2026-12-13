@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic';
 
 /** Competitor prices (PDF §17): manual tracking, alerts with a margin-aware recommendation; connectors only after legal review. */
 export default async function CompetitorsPage({searchParams}: {searchParams: Promise<{h?:string; margin?:string}>}) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/competitors');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const query = await searchParams;

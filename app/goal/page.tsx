@@ -29,7 +29,7 @@ const keysAsked = (sp: Record<string, string | undefined>) => Object.keys(sp).so
  * its basis, GR-09); the owner's own figure; today's steps; past periods with their achievement %.
  */
 export default async function GoalPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/goal');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const seesAll = seesOwnerViews(claims);   // 0183: the supporter reads the whole team's share

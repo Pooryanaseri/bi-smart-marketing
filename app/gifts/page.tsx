@@ -25,7 +25,7 @@ function gateWords(g: Gate): string {
 
 /** «هدیه و استوری» (migration 0130): customers who bring customers, and what each link brought. */
 export default async function GiftsPage({ searchParams }: { searchParams: Promise<{ made?: string; refused?: string; amount?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/gifts');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;

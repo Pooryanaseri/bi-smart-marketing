@@ -9,7 +9,7 @@ import { createPartnerLink, createStoryLink, recordPartnerPayout, setGiftLinkAct
 import { parseAmount } from '@/modules/wallet';
 
 async function owner() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/gifts');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این بخش را تغییر می‌دهد.');
   return claims;
 }

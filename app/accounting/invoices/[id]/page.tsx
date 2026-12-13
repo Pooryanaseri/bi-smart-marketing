@@ -17,7 +17,8 @@ type Size = keyof typeof SIZES;
 interface Header { name: string; address: string | null; postal_code: string | null; phone: string | null; economic_code: string | null; national_id: string | null }
 
 export default async function InvoicePrintPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ size?: string }> }) {
-  const claims = await getSessionClaims();
+  await getSessionClaims('/tax');
+  const claims = await getSessionClaims('/accounting');
   if (!claims) redirect('/');
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();

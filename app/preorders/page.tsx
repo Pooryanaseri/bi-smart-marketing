@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 
 /** «پیش‌فروش» (migration 0135): ask who wants an item before buying it. */
 export default async function PreordersPage({ searchParams }: { searchParams: Promise<{ made?: string; notified?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/preorders');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;

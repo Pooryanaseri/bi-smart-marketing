@@ -12,7 +12,7 @@ import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 const UUID = /^[0-9a-f-]{36}$/;
 async function owner() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/preorders');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پیش‌فروش را مدیریت می‌کند.');
   return claims;
 }

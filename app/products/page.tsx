@@ -125,7 +125,7 @@ function VipOffer({ sp, offers, store, products }: { sp: { vip?: string; c?: str
 
 /** Products (0123): the list with stock and recent sales; the owner adds and edits. Staff see it without costs. */
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string; saved?: string; arrivals?: string; why?: string; vip?: string; c?: string; dup?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/products');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   // 0186: the owner, or a supporter the owner allowed: prepares products and the VIP offer (the owner approves)

@@ -20,7 +20,7 @@ const pp = (x: number | string | null) => faSigned(x);
 
 /** Uplift analysis and self-correction (PDF §15 learning loop, §21): what worked for whom, and what to change. */
 export default async function UpliftPage({ searchParams }: { searchParams: Promise<{ by?: string; view?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/uplift');
   if (!claims) redirect('/');
   const { by, view } = await searchParams;
   const dim: Dimension = (DIMENSIONS as readonly string[]).includes(by ?? '') ? (by as Dimension) : 'objective';

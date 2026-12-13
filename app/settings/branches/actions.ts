@@ -6,7 +6,7 @@ import { guarded } from '@/lib/flash';
 import { withTenant } from '@/lib/db';
 
 async function owner() {
-  const claims=await getSessionClaims();
+  const claims=await getSessionClaims('/settings');
   if (claims?.seller_role!=='owner') throw new Error('فقط مالک می‌تواند شعبه و دستگاه را مدیریت کند.');
   return claims;
 }

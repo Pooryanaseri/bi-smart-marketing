@@ -23,7 +23,8 @@ const tehranDate = (ts: string) => {
  * for the store's accountant or trusted provider. The owner or the store's supporter (0188). Not the tax system's own upload format.
  */
 export async function GET(req: NextRequest) {
-  const claims = await getSessionClaims();
+  await getSessionClaims('export');
+  const claims = await getSessionClaims('tax');
   if (!claims) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   if (!seesOwnerViews(claims)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });   // 0188: the supporter too
   const from = req.nextUrl.searchParams.get('from') ?? '', to = req.nextUrl.searchParams.get('to') ?? '';

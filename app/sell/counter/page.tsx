@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** A card for the counter: what the customer gets for their number, only what is on in this store (GR-05). */
 export default async function CounterCardPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/sell');
   if (!claims) redirect('/');
   const { store, facts } = await withTenant(claims, async (db) => ({
     store: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '',

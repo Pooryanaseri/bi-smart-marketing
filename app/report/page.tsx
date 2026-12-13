@@ -37,7 +37,7 @@ const INV_FIRST = 40;
 /** The store report (/report): everything the dashboard showed — sales, suggestions, campaigns, stock, basket, audit.
  *  The daily page is the home («امروز»); customers have their own page (/customers). */
 export default async function ReportPage({ searchParams }: { searchParams: Promise<{ notice?: string; inv?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims) redirect('/');
 
   const asOf = analyticsAsOf();

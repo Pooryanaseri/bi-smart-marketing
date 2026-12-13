@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 /** «نشتی سود» (0147), owner only: what leaked in 30 days, how each number is computed, examples, where to fix it. */
 export default async function LeaksPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/leaks');
   if (!claims) redirect('/');
   if (!seesOwnerViews(claims)) redirect('/');   // 0183: the supporter reads it too
   const asOf = analyticsAsOf();

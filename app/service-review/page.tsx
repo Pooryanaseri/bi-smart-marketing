@@ -12,7 +12,7 @@ const paths = {
 };
 
 export default async function ServiceReview() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/service-review');
   if (claims?.seller_role !== 'owner') redirect('/');
   const review = await withTenant(claims, async db => {
     const { rows: [schema] } = await db.query(`SELECT to_regclass('public.service_journeys') IS NOT NULL AND

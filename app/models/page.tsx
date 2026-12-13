@@ -77,7 +77,7 @@ function Readiness({ r }: { r: ReturnType<typeof modelReadiness> }) {
 
 /** Model registry (PDF §21): champion / challengers per model, validation vs the rule, calibration, drift and latency. */
 export default async function ModelsPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/models');
   if (!claims) redirect('/');
   const { models, runs, uplift } = await withTenant(claims, async (db) => ({ models: await listModels(db), runs: await listRuns(db), uplift: await getUpliftModel(db) }));
 

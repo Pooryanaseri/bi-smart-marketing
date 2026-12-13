@@ -1,7 +1,24 @@
--- Run once after 20261213000001_pos_only. Do not mix manual and tracked installation.
+-- Manual install or repair after 20261213000001_pos_only. Does not update migration history.
 BEGIN;
--- +migrate Up
-ALTER TABLE public.seller_members ADD COLUMN support_blocks text[] NOT NULL DEFAULT '{}';
+LOCK TABLE public.seller_members IN SHARE ROW EXCLUSIVE MODE;
+DO $install$
+DECLARE existing_type regtype;
+BEGIN
+ SELECT atttypid::regtype INTO existing_type FROM pg_catalog.pg_attribute
+ WHERE attrelid='public.seller_members'::regclass AND attname='support_blocks' AND NOT attisdropped;
+ IF NOT FOUND THEN
+   ALTER TABLE public.seller_members ADD COLUMN support_blocks text[] NOT NULL DEFAULT '{}';
+   -- Apply the initial default only once. Never reset an owner's choices on repair.
+   UPDATE public.seller_members m SET support_data=true WHERE role='support' AND NOT support_data
+     AND NOT EXISTS (SELECT FROM public.audit_log a WHERE a.seller_id=m.seller_id AND a.entity_id=m.user_id AND a.action='team.support_data_off');
+ ELSIF existing_type <> 'text[]'::regtype THEN
+   RAISE EXCEPTION 'Expected seller_members.support_blocks text[], found %', existing_type;
+ ELSE
+   ALTER TABLE public.seller_members ALTER COLUMN support_blocks SET DEFAULT '{}'::text[],
+     ALTER COLUMN support_blocks SET NOT NULL;
+ END IF;
+END
+$install$;
 CREATE OR REPLACE FUNCTION app.new_support_permissions() RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
 BEGIN
  IF NEW.role='support' AND (TG_OP='INSERT' OR OLD.role IS DISTINCT FROM 'support') THEN
@@ -10,20 +27,18 @@ BEGIN
  RETURN NEW;
 END
 $$;
-CREATE TRIGGER new_support_permissions BEFORE INSERT OR UPDATE OF role ON public.seller_members FOR EACH ROW EXECUTE FUNCTION app.new_support_permissions();
-UPDATE public.seller_members m SET support_data=true WHERE role='support' AND NOT support_data
- AND NOT EXISTS (SELECT FROM public.audit_log a WHERE a.seller_id=m.seller_id AND a.entity_id=m.user_id AND a.action='team.support_data_off');
+CREATE OR REPLACE TRIGGER new_support_permissions BEFORE INSERT OR UPDATE OF role ON public.seller_members FOR EACH ROW EXECUTE FUNCTION app.new_support_permissions();
 
-CREATE TABLE app.support_leads(user_id uuid PRIMARY KEY, appointed_by uuid NOT NULL, appointed_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE app.support_contact(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), phone text NOT NULL);
-CREATE TABLE app.support_cases(
+CREATE TABLE IF NOT EXISTS app.support_leads(user_id uuid PRIMARY KEY, appointed_by uuid NOT NULL, appointed_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS app.support_contact(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), phone text NOT NULL);
+CREATE TABLE IF NOT EXISTS app.support_cases(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), seller_id uuid NOT NULL REFERENCES public.sellers(id),
  author uuid NOT NULL, subject_user uuid, body text NOT NULL CHECK(length(btrim(body)) BETWEEN 5 AND 2000),
  state text NOT NULL DEFAULT 'open' CHECK(state IN ('open','review','resolved')),
  created_at timestamptz NOT NULL DEFAULT now(), first_reply timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
  history jsonb NOT NULL DEFAULT '[]', score smallint CHECK(score BETWEEN 1 AND 5));
-CREATE INDEX support_case_store ON app.support_cases(seller_id,created_at DESC);
-CREATE INDEX support_activity_agent ON public.support_task_log(seller_id,done_by,done_at DESC);
+CREATE INDEX IF NOT EXISTS support_case_store ON app.support_cases(seller_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS support_activity_agent ON public.support_task_log(seller_id,done_by,done_at DESC);
 ALTER TABLE app.support_leads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.support_contact ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.support_cases ENABLE ROW LEVEL SECURITY;
@@ -90,7 +105,7 @@ BEGIN
 END
 $$;
 
-CREATE TABLE app.support_scans(
+CREATE TABLE IF NOT EXISTS app.support_scans(
  bucket timestamptz PRIMARY KEY, checked_at timestamptz NOT NULL DEFAULT now(),
  unanswered int NOT NULL, overdue int NOT NULL, idle int NOT NULL
 );
@@ -274,3 +289,4 @@ GRANT CREATE ON SCHEMA public TO app_definer;
 ALTER FUNCTION public.support_permissions(uuid,text[],boolean) OWNER TO app_definer;
 REVOKE CREATE ON SCHEMA public FROM app_definer;
 COMMIT;
+SELECT 'support_review_ok' AS installation_status;

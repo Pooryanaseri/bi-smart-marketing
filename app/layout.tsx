@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
+import { registerSession, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { readFlash } from '@/lib/flash';
 import { foldedPages } from '@/lib/business-profile.mjs';
@@ -25,8 +25,8 @@ export const viewport: Viewport = {
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
 async function frame(): Promise<{ goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null } | null> {
-  const claims = await getSessionClaims();
-  if (!claims) return null;
+  const { claims, restricted } = await registerSession();
+  if (!claims || restricted) return null;
   try {
     // the menu follows the kind of store (0093): pages it rarely needs fold into «پیشرفته»
     // the subscription (0116) and, for a store that signed up, the first steps until they are done

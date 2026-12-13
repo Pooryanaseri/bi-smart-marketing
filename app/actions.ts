@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { guarded } from '@/lib/flash';
-import { canPrepare, getSessionClaims } from '@/lib/auth';
+import { canPrepare, getSessionClaims, saleClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { decideCampaign, dispatchCampaign } from '@/modules/action-engine';
 import { customerGroups, eraseCustomer, setChannelConsent } from '@/modules/customer-intelligence';
@@ -839,10 +839,10 @@ const money = (v: unknown) => { const s = toLatinDigits(v).replace(/[,،٬\s]/g,
 
 /** A sale from the phone (0117): the customer by phone, then the ordinary accounting sale. Owner or staff. */
 async function quickSaleAction_(formData: FormData) {
-  const claims = await getSessionClaims();
-  if (!claims) redirect('/');
   let p: Record<string, unknown>;
   try { p = JSON.parse(String(formData.get('payload') ?? '{}')); } catch { throw new Error('درخواست نامعتبر'); }
+  const claims = p?.pos === true ? await saleClaims() : await getSessionClaims();
+  if (!claims) redirect(p?.pos === true ? '/pos' : '/');
   const items = (Array.isArray(p.items) ? p.items : []).slice(0, 50).map((i: Record<string, unknown>) => ({
     product_id: UUID_RE.test(String(i.product_id)) ? String(i.product_id) : null,
     quantity: Math.trunc(money(i.quantity) ?? 0), unit_price: money(i.unit_price),

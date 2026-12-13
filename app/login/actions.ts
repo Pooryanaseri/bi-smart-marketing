@@ -4,7 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { guarded } from '@/lib/flash';
 import { withTenant } from '@/lib/db';
-import { cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
+import { registerOnly, cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
 import { requestLocalCode, requestSignup, signupEnabled, verifyLocalCode } from '@/lib/local-session';
@@ -99,6 +99,7 @@ async function verifyCodeAction_(formData: FormData) {
     // login (no profile yet), as a signup's is; never blocks the login
     if (!s.newStore) {
       const claims = await verifySessionToken(s.accessToken);
+      if (claims && await registerOnly(claims)) redirect('/pos');
       if (claims?.seller_role === 'owner') {
         await withTenant(claims, async (db) => {
           const k = (await db.query(`SELECT s.industry FROM public.sellers s WHERE s.id = app.current_seller_id()
@@ -124,7 +125,7 @@ async function verifyCodeAction_(formData: FormData) {
   jar.set(SESSION_COOKIE, s.accessToken, cookieOptions(s.expiresIn));
   jar.set(REFRESH_COOKIE, s.refreshToken, cookieOptions(REFRESH_MAX_AGE_S));
   jar.delete(LOGIN_EMAIL_COOKIE);
-  redirect('/');
+  redirect(await registerOnly(claims) ? '/pos' : '/');
 }
 
 async function restartLoginAction_() {

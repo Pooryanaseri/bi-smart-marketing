@@ -1,3 +1,4 @@
+import { PosAccess } from './pos-access';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -29,6 +30,7 @@ export default async function TeamPage() {
         </div>
         <div className="topbar-actions"><Link href="/settings" className="btn">تنظیمات</Link></div>
       </header>
+      <p className="notice">برای صندوق‌دار، حساب کارمند را به «فقط صندوق» محدود کنید. سپس در <Link href="/settings/branches">شعبه‌ها و صندوق‌ها</Link> دستگاه را متصل کنید و از حساب مالک خارج شوید.</p>
 
       {!local ? (
         <>
@@ -39,7 +41,7 @@ export default async function TeamPage() {
               <thead><tr><th scope="col">نقش</th><th scope="col">نام در تیم فروش</th></tr></thead>
               <tbody>{team.map((m) => (
                 <tr key={m.user_id}>
-                  <td>{ROLE_FA[m.role] ?? m.role}{m.is_me && <span className="muted"> (شما)</span>}</td>
+                  <td>{ROLE_FA[m.role] ?? m.role}<PosAccess member={m} />{m.is_me && <span className="muted"> (شما)</span>}</td>
                   <td><MemberNameForm id={m.user_id} name={m.display_name} /></td>
                 </tr>
               ))}</tbody>
@@ -79,7 +81,7 @@ export default async function TeamPage() {
                   <td>{m.email ? <bdi dir="ltr">{displayIdentifier(m.email)}</bdi> : <span className="muted">شماره یا ایمیل ورود ثبت نشده (با «افزودن» بدهید)</span>}{m.is_me && <span className="muted"> (شما)</span>}</td>
                   <td><MemberNameForm id={m.user_id} name={m.display_name} /></td>
                   <td>
-                    {ROLE_FA[m.role] ?? m.role}
+                    {ROLE_FA[m.role] ?? m.role}<PosAccess member={m} />
                     {m.role === 'support' && m.status === 'active' && (
                       <div style={{ marginBlockStart: 4 }}>
                         {access.members[m.user_id] && access.data_allowed ? <span className="badge success">ورود داده: مجاز</span>

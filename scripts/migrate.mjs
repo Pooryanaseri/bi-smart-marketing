@@ -40,7 +40,7 @@ export function splitMigration(sql, file) {
   return { upSql, downSql };
 }
 
-async function loadMigrations() {
+export async function loadMigrations() {
   const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
   const out = [];
   for (const file of files) {
@@ -58,7 +58,7 @@ async function loadMigrations() {
   return out;
 }
 
-async function ensureLedger(client) {
+export async function ensureLedger(client) {
   await client.query(`
     CREATE SCHEMA IF NOT EXISTS app_meta;
     REVOKE ALL ON SCHEMA app_meta FROM PUBLIC;
@@ -70,12 +70,12 @@ async function ensureLedger(client) {
     );`);
 }
 
-async function applied(client) {
+export async function applied(client) {
   const r = await client.query('SELECT version, name, checksum FROM app_meta.schema_migrations ORDER BY version');
   return r.rows;
 }
 
-async function inTx(client, fn) {
+export async function inTx(client, fn) {
   await client.query('BEGIN');
   try {
     await fn();

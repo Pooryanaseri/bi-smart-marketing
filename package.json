@@ -26,6 +26,7 @@
     "fn:snapshot": "node scripts/sql-functions.mjs snapshot",
     "fn:check": "node scripts/sql-functions.mjs check",
     "db:slow": "node --env-file-if-exists=.env.local scripts/db-slow.mjs",
+    "db:postgres": "node scripts/postgres-install.mjs",
     "db:shim": "node --env-file-if-exists=.env.local scripts/migrate.mjs shim",
     "db:login-roles": "node --env-file-if-exists=.env.local scripts/db-login-roles.mjs",
     "users:add": "node --env-file-if-exists=.env.local scripts/users-add.mjs",

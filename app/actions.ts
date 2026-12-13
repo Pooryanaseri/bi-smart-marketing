@@ -867,9 +867,11 @@ async function quickSaleAction_(formData: FormData) {
   if (shown.length) {
     await withTenant(claims, (db) => recordTillAddons(db, r.invoice_id, shown)).catch((e) => console.error(`till add-ons not recorded: ${e?.message}`));
   }
-  revalidatePath('/sell');
-  if (pos) redirect(`/pos?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}`);
-  redirect(`/sell?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${Number(r.vip_discount) > 0 ? `&vip=${Math.round(Number(r.vip_discount))}` : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`);
+  // The client shows the committed receipt immediately, then reloads the
+  // dynamic register. No second server render is needed in this action.
+  const url = pos ? `/pos?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}`
+    : `/sell?ok=${encodeURIComponent(r.order_number)}&inv=${r.invoice_id}&t=${Math.round(Number(r.total))}${r.new_customer ? '&new=1' : ''}${Number(r.vip_discount) > 0 ? `&vip=${Math.round(Number(r.vip_discount))}` : ''}${r.consent_needs_owner ? `&consent=${r.customer_id}` : ''}`;
+  return { url, number: String(r.order_number) };
 }
 
 async function quickProductAction_(formData: FormData) {

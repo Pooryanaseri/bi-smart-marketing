@@ -34,6 +34,12 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   const options = useMemo(() => products.map(p => <option key={p.id} value={p.id}>{p.name}</option>), [products]);
   const first = preselect && byId.has(preselect) ? preselect : '';
   const [key] = useState(newKey);
+  const [receipt, setReceipt] = useState<{url:string;number:string} | null>(null);
+  async function save(form: FormData) {
+    const confirmed = await quickSaleAction(form);
+    setReceipt(confirmed);
+    window.location.replace(confirmed.url);
+  }
   const [rows, setRows] = useState<Row[]>([{ product: first, qty: '1', price: first ? String(byId.get(first)!.sale_price) : '' }]);
   const [phone, setPhone] = useState(''); const [name, setName] = useState('');
   const [channel, setChannel] = useState(defaultChannel); const [pay, setPay] = useState('cash');
@@ -125,8 +131,11 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     addons_shown: shown,
   });
 
+  if (receipt) return (
+    <p className="notice" role="status">فروش {receipt.number} ثبت شد. <a href={receipt.url}>مشاهده رسید و ثبت فروش بعدی</a></p>
+  );
   return (
-    <form action={quickSaleAction} className="sell-form">
+    <form action={save} className="sell-form">
       <input type="hidden" name="payload" value={payload} />
       <VoiceFill products={products} onFill={fill} />
       <fieldset className="sell-box">

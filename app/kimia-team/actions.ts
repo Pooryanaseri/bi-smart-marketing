@@ -28,7 +28,9 @@ export async function changeMember(form: FormData) {
         payload.email = id.value;
       }
       payload.name = field('name');
-      payload.kind = field('kind');
+      const position = field('kind');
+      payload.kind = position.startsWith('agent:') ? 'agent' : position;
+      if (position.startsWith('agent:')) payload.supervisor = position.slice(6);
       if (authProvider() === 'supabase') {
         if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(field('external')))
           throw new Error('شناسهٔ حساب تأییدشده را وارد کنید.');
@@ -36,6 +38,10 @@ export async function changeMember(form: FormData) {
       }
     } else {
       payload.person = field('person');
+      if (op === 'transfer') {
+        if (!field('supervisor')) throw new Error('مسئول پشتیبان را انتخاب کنید.');
+        if (field('supervisor') !== 'admin') payload.supervisor = field('supervisor');
+      }
       if (field('store')) payload.store = field('store');
     }
     await withTenant(claims, (db) =>

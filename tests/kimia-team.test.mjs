@@ -132,3 +132,83 @@ test('Supabase SMS sign in requests an existing account only, with the sms verif
     ['https://example.test/auth/v1/verify', { phone, token: '123456', type: 'sms' }],
   ]);
 });
+
+test('Supervisors manage only their own agents. Admin can create, move and directly manage agents without changing store permissions', async () => {
+  const db = client();
+  await db.connect();
+  const store = seedUuid('seller:negarin'),
+    owner = ownerOf(store);
+  try {
+    await asClaims(db, owner, async () => {
+      const one = async (s, p) => (await db.query(s, p)).rows[0];
+      const login = async (sub) =>
+        one("select set_config('request.jwt.claims',$1,true)", [
+          JSON.stringify(sub ? { sub, role: 'authenticated', kimia_team: true } : owner),
+        ]);
+      const sql = 'select public.kimia_team_change($1,$2) id';
+      const change = async (op, p) => (await one(sql, [op, p])).id;
+      const board = async () => (await one('select public.kimia_team_board() b')).b;
+      const ids = async () => ((await board()).people ?? []).map((m) => m.id).sort();
+      const admin = await asRole(db, 'none', async () => {
+        await db.query('delete from public.platform_operators');
+        return (await one("select app.kimia_first_admin('09120111500') id")).id;
+      });
+      let n = 0;
+      const add = (kind = 'agent', supervisor) =>
+        change('create', { kind, name: 'عضو ' + ++n, phone: '0912011150' + n, supervisor });
+      await login(admin);
+      const direct = await add(),
+        a = await add('lead'),
+        b = await add('lead'),
+        byAdmin = await add('agent', b);
+      assert.equal((await board()).people.find((p) => p.id === direct).supervisor, null);
+      await login(a);
+      const x = await add(),
+        y = await add();
+      assert.deepEqual(await ids(), [x, y].sort());
+      await expectSqlError(
+        db,
+        sql,
+        ['create', { kind: 'agent', supervisor: b, name: 'عضو', phone: '09120111599' }],
+        '42501',
+      );
+      await change('assign', { person: x, store });
+      await login();
+      await one("select public.support_permissions($1,ARRAY['customers'],false)", [x]);
+      await login(b);
+      const z = await add();
+      assert.deepEqual(await ids(), [byAdmin, z].sort());
+      for (const op of ['pause', 'resume', 'assign', 'detach', 'transfer']) {
+        for (const person of [x, direct]) await expectSqlError(db, sql, [op, { person, store }], '42501');
+      }
+      assert.equal((await one("select public.support_overview(true)->>'role' r")).r, 'lead');
+      await login(admin);
+      await change('transfer', { person: x, supervisor: b });
+      await login(a);
+      assert.deepEqual(await ids(), [y]);
+      await expectSqlError(db, sql, ['pause', { person: x }], '42501');
+      await login(b);
+      assert.deepEqual(await ids(), [byAdmin, x, z].sort());
+      assert.equal((await board()).people.find((p) => p.id === x).stores[0].id, store);
+      await expectSqlError(db, sql, ['transfer', { person: x }], '42501');
+      await login(admin);
+      await change('pause', { person: b });
+      await expectSqlError(db, sql, ['transfer', { person: direct, supervisor: b }], '22023');
+      await change('transfer', { person: x });
+      await change('resume', { person: b });
+      await login(b);
+      assert.deepEqual(await ids(), [byAdmin, z].sort());
+      await asRole(db, 'none', async () =>
+        assert.deepEqual(
+          await one(
+            'select support_blocks,support_data,status from public.seller_members where seller_id=$1 and user_id=$2',
+            [store, x],
+          ),
+          { support_blocks: ['customers'], support_data: false, status: 'active' },
+        ),
+      );
+    });
+  } finally {
+    await db.end();
+  }
+});

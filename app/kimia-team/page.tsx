@@ -8,7 +8,9 @@ import { changeMember } from './actions';
 import css from './team.module.css';
 
 type Store = { id: string; name: string };
+type Lead = Store & { enabled: boolean };
 type Member = {
+  supervisor: string | null;
   id: string;
   name: string;
   phone: string | null;
@@ -20,19 +22,24 @@ type Member = {
   stores: (Store & { active: boolean; paused: boolean })[] | null;
 };
 type Board = {
+  hierarchy: boolean;
+  leads: Lead[] | null;
   role: 'lead' | 'admin';
   stores: Store[] | null;
   people: Member[] | null;
-  events: { at: string; action: string; actor: string; label: string; store: string | null }[] | null;
+  events:
+    | { at: string; action: string; actor: string; destination?: string; label: string; store: string | null }[]
+    | null;
 };
 const labels: Record<string, string> = {
   'team.create': 'ایجاد حساب',
   'team.pause': 'تعلیق',
   'team.resume': 'فعال‌سازی',
   'team.assign': 'تخصیص فروشگاه',
+  'team.transfer': 'تغییر مسئول پشتیبان',
   'team.detach': 'لغو تخصیص',
 };
-function MemberCard({ person: p, stores }: { person: Member; stores: Store[] }) {
+function MemberCard({ person: p, stores, leads }: { person: Member; stores: Store[]; leads?: Lead[] }) {
   const assigned = p.stores ?? [];
   const available = stores.filter((s) => !assigned.some((a) => a.id === s.id));
   return (
@@ -94,6 +101,36 @@ function MemberCard({ person: p, stores }: { person: Member; stores: Store[] }) 
           )}
         </>
       )}
+      {leads && p.kind === 'agent' && (p.supervisor || leads.some((l) => l.enabled)) && (
+        <details className={css.manage}>
+          <summary>تغییر مسئول پشتیبان</summary>
+          <form action={changeMember} className={css.line}>
+            <input type="hidden" name="person" value={p.id} />
+            <select
+              className="input"
+              name="supervisor"
+              aria-label={'مسئول جدید ' + p.name}
+              required
+              defaultValue=""
+            >
+              <option value="" disabled>
+                انتخاب مسئول جدید
+              </option>
+              {p.supervisor && <option value="admin">مستقیم زیر نظر مدیر اپ</option>}
+              {leads
+                .filter((l) => l.enabled && l.id !== p.supervisor)
+                .map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} · {l.id.slice(0, 8)}
+                  </option>
+                ))}
+            </select>
+            <button name="op" value="transfer" className="btn btn-primary">
+              انتقال با حفظ فروشگاه‌ها
+            </button>
+          </form>
+        </details>
+      )}
       <details className={css.manage}>
         <summary>{p.enabled ? 'تعلیق حساب' : 'فعال‌سازی دوباره'}</summary>
         <form action={changeMember}>
@@ -121,7 +158,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       return 'install' as const;
     const level = (await db.query('SELECT public.support_role_live() AS role')).rows[0].role;
     if (!['lead', 'admin'].includes(level)) return null;
-    return (await db.query('select public.kimia_team_board() as board')).rows[0].board;
+    const result: Board = (await db.query('select public.kimia_team_board() as board')).rows[0].board;
+    return result.hierarchy ? result : ('install' as const);
   });
   const logout = (
     <form method="post" action="/api/logout">
@@ -143,7 +181,19 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const admin = data.role === 'admin',
     people = data.people ?? [],
     stores = data.stores ?? [],
+    leads = data.leads ?? [],
+    agents = people.filter((p) => p.kind === 'agent'),
     done = labels['team.' + (await searchParams).done];
+  const groups = admin
+    ? [
+        { id: 'direct', title: 'پشتیبان‌های مستقیم مدیر اپ', members: agents.filter((p) => !p.supervisor) },
+        ...leads.map((l) => ({
+          id: l.id,
+          title: 'تیم ' + l.name + (l.enabled ? '' : ' · سرپرست غیرفعال'),
+          members: agents.filter((p) => p.supervisor === l.id),
+        })),
+      ]
+    : [{ id: 'mine', title: 'پشتیبان‌های من', members: agents }];
   return (
     <main className={'shell ' + css.team}>
       <header className="topbar">
@@ -168,7 +218,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       </header>
       {done && (
         <p role="status" className="notice">
-          {done} انجام شد.{done === 'create' && ' عضو جدید از صفحهٔ ورود کیمیا کد یک‌بارمصرف می‌گیرد.'}
+          {done} انجام شد.{done === labels['team.create'] && ' عضو جدید از صفحهٔ ورود کیمیا کد یک‌بارمصرف می‌گیرد.'}
         </p>
       )}
       <section className="card card-body">
@@ -189,10 +239,18 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <input className="input" name="name" minLength={2} maxLength={80} required />
           </label>
           <label>
-            نقش
+            نقش و مسئول مستقیم
             <select className="input" name="kind">
-              <option value="agent">پشتیبان</option>
+              <option value="agent">{admin ? 'پشتیبان مستقیم مدیر اپ' : 'پشتیبان تیم من'}</option>
               {admin && <option value="lead">سرپرست پشتیبانی</option>}
+              {admin &&
+                leads
+                  .filter((l) => l.enabled)
+                  .map((l) => (
+                    <option key={l.id} value={'agent:' + l.id}>
+                      پشتیبان تیم {l.name} · {l.id.slice(0, 8)}
+                    </option>
+                  ))}
             </select>
           </label>
           <label>
@@ -221,26 +279,43 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           </button>
         </form>
       </section>
-      <section>
-        <h2>اعضای تیم</h2>
-        {!people.length && (
-          <p className="notice">
-            هنوز عضوی از این پنل اضافه نشده است. بعد از ساخت حساب پشتیبان، فروشگاه او را همین‌جا مشخص کنید.
+      {admin && (
+        <section>
+          <h2>سرپرستان پشتیبانی · {faInt(leads.length)}</h2>
+          <p className="muted">
+            هر سرپرست اعضای تیم خودش را مدیریت می‌کند. با تعلیق سرپرست، اعضای تیم او همچنان فعال می‌مانند و مدیر
+            می‌تواند آن‌ها را منتقل کند.
           </p>
-        )}
-        <div className={css.grid}>
-          {people.map((p) => (
-            <MemberCard key={p.id} person={p} stores={stores} />
-          ))}
-        </div>
-      </section>
+          <div className={css.grid}>
+            {people
+              .filter((p) => p.kind === 'lead')
+              .map((p) => (
+                <MemberCard key={p.id} person={p} stores={stores} />
+              ))}
+          </div>
+        </section>
+      )}
+      {groups.map((g) => (
+        <section key={g.id}>
+          <h2>
+            {g.title} · {faInt(g.members.length)}
+          </h2>
+          {!g.members.length && <p className="muted">هنوز پشتیبانی در این گروه نیست.</p>}
+          <div className={css.grid}>
+            {g.members.map((p) => (
+              <MemberCard key={p.id} person={p} stores={stores} leads={admin ? leads : undefined} />
+            ))}
+          </div>
+        </section>
+      ))}
       {!!data.events?.length && (
         <section className="card card-body">
           <h2>آخرین تغییرات تیم</h2>
           {data.events.map((e, i) => (
             <div key={i} className={css.store}>
               <span>
-                {e.actor} · {labels[e.action]} · {e.label} {e.store && ' / ' + e.store}
+                {e.actor} · {labels[e.action]} · {e.label} {e.destination && ' ← ' + e.destination}{' '}
+                {e.store && ' / ' + e.store}
               </span>
               <small>{faDateTime(e.at)}</small>
             </div>

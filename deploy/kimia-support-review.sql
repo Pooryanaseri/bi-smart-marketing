@@ -1,10 +1,15 @@
 -- Manual install or repair after 20261213000001_pos_only. Does not update migration history.
 BEGIN;
+-- Bound each lock wait, including DDL and index creation, for this transaction only.
+SET LOCAL lock_timeout = '5s';
 LOCK TABLE public.seller_members IN SHARE ROW EXCLUSIVE MODE;
 DO $install$
-DECLARE existing_type regtype;
+DECLARE existing_type regtype; column_ready boolean;
 BEGIN
- SELECT atttypid::regtype INTO existing_type FROM pg_catalog.pg_attribute
+ SELECT atttypid::regtype, attnotnull AND EXISTS (
+   SELECT 1 FROM pg_catalog.pg_attrdef d WHERE d.adrelid=a.attrelid AND d.adnum=a.attnum
+     AND pg_catalog.pg_get_expr(d.adbin,d.adrelid) = '''{}''::text[]'
+ ) INTO existing_type, column_ready FROM pg_catalog.pg_attribute a
  WHERE attrelid='public.seller_members'::regclass AND attname='support_blocks' AND NOT attisdropped;
  IF NOT FOUND THEN
    ALTER TABLE public.seller_members ADD COLUMN support_blocks text[] NOT NULL DEFAULT '{}';
@@ -13,7 +18,7 @@ BEGIN
      AND NOT EXISTS (SELECT FROM public.audit_log a WHERE a.seller_id=m.seller_id AND a.entity_id=m.user_id AND a.action='team.support_data_off');
  ELSIF existing_type <> 'text[]'::regtype THEN
    RAISE EXCEPTION 'Expected seller_members.support_blocks text[], found %', existing_type;
- ELSE
+ ELSIF NOT column_ready THEN
    ALTER TABLE public.seller_members ALTER COLUMN support_blocks SET DEFAULT '{}'::text[],
      ALTER COLUMN support_blocks SET NOT NULL;
  END IF;

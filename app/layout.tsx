@@ -34,7 +34,7 @@ async function frame(): Promise<{ goalSummary: string | null; storeName: string;
     const { r, active } = await withTenant(claims, async db => {
       const r = (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
         app.subscription_state(s.id) AS sub, EXISTS (SELECT FROM public.billing_payments bp WHERE bp.seller_id=s.id AND
-        bp.awaiting_activation) AS awaiting, app.is_operator() AS operator,
+        (to_jsonb(bp)->>'awaiting_activation')::boolean) AS awaiting, app.is_operator() AS operator,
         EXISTS (SELECT 1 FROM public.products) AS has_products,
         EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices,
         public.worker_stopped_minutes() AS worker_stopped

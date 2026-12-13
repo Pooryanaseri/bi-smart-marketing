@@ -85,7 +85,7 @@ export async function verifySessionToken(token: string): Promise<TenantClaims | 
 export async function registerOnly(claims: TenantClaims): Promise<boolean> {
   return withTenant(claims, async db => {
     const { rows } = await db.query(
-      `SELECT role = 'staff' AND pos_only AS restricted FROM public.seller_members
+      `SELECT role = 'staff' AND coalesce((to_jsonb(m)->>'pos_only')::boolean,false) AS restricted FROM public.seller_members m
        WHERE seller_id = $1 AND user_id = $2 AND status = 'active'`, [claims.seller_id, claims.sub]);
     return rows[0]?.restricted !== false;
   });

@@ -21,9 +21,12 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'support') redirect('/');
   const { done } = await searchParams;
   const asOf = analyticsAsOf();
-  const stores = await withTenant(claims, (db) => mySupportStores(db));
+  const { stores, activationReady } = await withTenant(claims, async db => ({
+    stores: await mySupportStores(db),
+    activationReady: (await db.query("SELECT to_regprocedure('public.support_pending_subscriptions()') IS NOT NULL AS ready")).rows[0].ready === true,
+  }));
   const desk = await Promise.all(stores.map(async (s) => withTenant(claimsFor(claims, s.seller_id), async (db) => ({
-    purchases: (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
+    purchases: !activationReady ? [] : (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
     store: s, tasks: await supportTasks(db, asOf), week: await supportWeekSummary(db, asOf),
     period: (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
       CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log

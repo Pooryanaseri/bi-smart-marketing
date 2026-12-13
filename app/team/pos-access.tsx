@@ -17,6 +17,7 @@ async function changeAccess(data: FormData) {
 
 export function PosAccess({ member }: { member: TeamMember }) {
   if (member.role !== 'staff' || member.status !== 'active') return null;
+  if (member.pos_only == null) return <p className="muted">برای فعال‌سازی «فقط صندوق» ابتدا پایگاه داده را به‌روزرسانی کنید.</p>;
   return <form action={changeAccess}>
     <input type="hidden" name="member" value={member.user_id} />
     <strong>{member.pos_only ? 'فقط صندوق' : 'دسترسی عادی کارمند'}</strong>{' '}

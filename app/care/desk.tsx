@@ -155,15 +155,34 @@ function TicketCard({ c, monitor }: { c: Ticket; monitor: boolean }) {
   );
 }
 export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolean }) {
-  const claims = await getSessionClaims('/care');
+  const claims = await getSessionClaims(monitor ? '/oversight' : '/care');
   if (!claims) redirect('/login');
-  const data: Overview | null = await withTenant(claims, async (db) => {
+  const data: Overview | null | 'restricted' = await withTenant(claims, async (db) => {
     if (!(await db.query("SELECT to_regprocedure('public.support_role_live()') IS NOT NULL AS ready")).rows[0].ready)
       return null;
     const level = (await db.query('SELECT public.support_role_live() AS level')).rows[0].level;
-    if (monitor ? !['admin', 'lead'].includes(level) : claims.seller_role !== 'owner') notFound();
+    if (monitor && !['admin', 'lead'].includes(level)) return 'restricted' as const;
+    if (!monitor && claims.seller_role !== 'owner') notFound();
     return (await db.query('SELECT public.support_overview($1) AS data', [monitor])).rows[0].data;
   });
+  if (data === 'restricted')
+    return (
+      <main className="shell">
+        <h1>پایش تیم پشتیبانی</h1>
+        <section className="card">
+          <div className="card-body">
+            <h2>این حساب دسترسی پایش ندارد</h2>
+            <p>پایش همهٔ فروشگاه‌ها فقط برای مدیر اپ و سرپرست پشتیبانی فعال است.</p>
+            <p>اگر سرپرست هستید، شناسهٔ زیر را برای مدیر اپ بفرستید تا در «مدیریت سرپرستان و شماره تماس» ثبت کند.</p>
+            <p>شناسهٔ حساب فعلی <bdi dir="ltr">{claims.sub}</bdi></p>
+            {claims.seller_role === 'owner' && (
+              <Link className="btn btn-primary" href="/care">عملکرد پشتیبان فروشگاه من و ثبت شکایت</Link>
+            )}{' '}
+            <Link className="btn" href="/">بازگشت به امروز</Link>
+          </div>
+        </section>
+      </main>
+    );
   if (!data)
     return (
       <main className="shell">

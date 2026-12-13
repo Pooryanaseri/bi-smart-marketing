@@ -76,7 +76,7 @@ export default async function MyPage({ params, searchParams }: { params: Promise
           )}
         </div>
       </div>
-      {CODE.test(code) && <MadeWith kind="m" code={code} />}
+      {CODE.test(code) && <MadeWith />}
     </main>
   );
 }

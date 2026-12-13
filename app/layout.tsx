@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
+import { registerSession, seesOwnerViews } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { readFlash } from '@/lib/flash';
 import { foldedPages } from '@/lib/business-profile.mjs';
@@ -25,15 +25,16 @@ export const viewport: Viewport = {
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
 async function frame(): Promise<{ goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null } | null> {
-  const claims = await getSessionClaims();
-  if (!claims) return null;
+  const { claims, restricted } = await registerSession();
+  if (!claims || restricted) return null;
   try {
     // the menu follows the kind of store (0093): pages it rarely needs fold into «پیشرفته»
     // the subscription (0116) and, for a store that signed up, the first steps until they are done
     const seesOwner = seesOwnerViews(claims);
     const { r, active } = await withTenant(claims, async db => {
       const r = (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
-        app.subscription_state(s.id) AS sub, app.is_operator() AS operator,
+        app.subscription_state(s.id) AS sub, EXISTS (SELECT FROM public.billing_payments bp WHERE bp.seller_id=s.id AND
+        (to_jsonb(bp)->>'awaiting_activation')::boolean) AS awaiting, app.is_operator() AS operator,
         EXISTS (SELECT 1 FROM public.products) AS has_products,
         EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices,
         public.worker_stopped_minutes() AS worker_stopped
@@ -54,7 +55,7 @@ async function frame(): Promise<{ goalSummary: string | null; storeName: string;
     ];
     return {
       goalSummary, storeName: r.name, isOwner, seesOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
-      billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
+      billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { awaiting: r.awaiting, state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
       isOperator: r.operator === true,
       // 0172: a scheduler that was running and stopped (the owner only): nothing else can alert then

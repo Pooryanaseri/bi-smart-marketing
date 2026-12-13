@@ -188,7 +188,6 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           {rec.cash_over_found && <p style={{ margin: 0 }}>شمارش صندوق بیشتر از دفتر بوده{rec.cash_over != null ? <> ({toman(rec.cash_over)})</> : ''}؛ یعنی فروشی بی‌فاکتور مانده است.</p>}
           <p className="muted" style={{ margin: 0 }}>
             هدف و پیشرفت آن فقط با فروش ثبت‌شده سنجیده می‌شود؛ روز بی‌فاکتور، عقب‌ماندگی ساختگی نشان می‌دهد و نقشه جبران را بی‌جا به کار می‌اندازد.
-            ضمانت هدف هم فقط برای دوره‌ای است که فروشش کامل ثبت شده باشد (تا {faInt(rec.allowed)} روز بی‌فاکتور در این بازه پذیرفته است{rec.complete ? '؛ هنوز در همین مرز هستید' : '؛ این بازه از مرز گذشته است'}).
             {' '}<Link href="/sell" className="tap-link">ثبت فروش</Link>
           </p>
         </div></section>
@@ -412,7 +411,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         <div className="section-head"><h2 id="wins-h" style={{ margin: 0 }}>کارنامه موفقیت برای اشتراک‌گذاری</h2></div>
         <p className="muted" style={{ margin: 0 }}>
           برای هدفی که رسید، یک صفحه عمومی کوتاه بسازید: دوره، درصد رسیدن و رشد نسبت به روند خودتان. هیچ مبلغی در آن نیست و نام فروشگاه فقط اگر بخواهید.
-          هر وقت بخواهید برداشته می‌شود. فروشگاهی که از همین صفحه ثبت‌نام کند و اولین اشتراکش را بخرد، برای هر دو یک ماه رایگان می‌آورد.
+          هر وقت بخواهید برداشته می‌شود.
         </p>
         {wins.map((w) => (
           <article key={w.goal_id} className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>

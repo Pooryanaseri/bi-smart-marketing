@@ -77,7 +77,7 @@ export default async function FeedbackPage({ params, searchParams }: { params: P
           )}
         </div>
       </div>
-      {CODE.test(code) && <MadeWith kind="f" code={code} />}
+      {CODE.test(code) && <MadeWith />}
     </main>
   );
 }

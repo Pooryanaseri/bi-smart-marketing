@@ -1,3 +1,6 @@
+import { cache } from 'react';
+import { redirect } from 'next/navigation';
+import { withTenant } from './db';
 import 'server-only';
 import { cookies } from 'next/headers';
 import { authConfigFromEnv, jwks } from './gotrue.mjs';
@@ -78,8 +81,35 @@ export async function verifySessionToken(token: string): Promise<TenantClaims | 
   }) as TenantClaims | null;
 }
 
-/** Verified claims of the current request, or null when signed out. */
-export async function getSessionClaims(): Promise<TenantClaims | null> {
+// Resolve the live membership on each request. A change does not wait for JWT renewal.
+export async function registerOnly(claims: TenantClaims): Promise<boolean> {
+  return withTenant(claims, async db => {
+    const { rows } = await db.query(
+      `SELECT role = 'staff' AND coalesce((to_jsonb(m)->>'pos_only')::boolean,false) AS restricted FROM public.seller_members m
+       WHERE seller_id = $1 AND user_id = $2 AND status = 'active'`, [claims.seller_id, claims.sub]);
+    return rows[0]?.restricted !== false;
+  });
+}
+
+// Only the register and the root layout may read a restricted session directly.
+export const registerSession = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return token ? verifySessionToken(token) : null;
+  const claims = token ? await verifySessionToken(token) : null;
+  return { claims, restricted: claims ? await registerOnly(claims) : false };
+});
+
+export async function getSessionClaims(): Promise<TenantClaims | null> {
+  const { claims, restricted } = await registerSession();
+  if (restricted) redirect('/pos');
+  return claims;
+}
+
+export async function saleClaims(): Promise<TenantClaims | null> {
+  const { claims, restricted } = await registerSession();
+  if (!claims || !restricted) return claims;
+  const token = (await cookies()).get('kimia_pos')?.value;
+  if (!token || !/^[a-f0-9-]{36}$/i.test(token)) return null;
+  const active = await withTenant(claims, async db =>
+    (await db.query('SELECT public.pos_station($1) AS station', [token])).rows[0]?.station);
+  return active ? claims : null;
 }

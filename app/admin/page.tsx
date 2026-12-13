@@ -9,7 +9,7 @@ import { INDUSTRIES } from '@/lib/business-profile.mjs';
 import { amOperator, operatorAppErrors, operatorGoalKpi, operatorState, operatorStores, STATE_FA } from '@/modules/billing';
 import { industryOptions, kitOf } from '@/lib/industry-kits.mjs';
 import { authProvider } from '@/lib/local-auth.mjs';
-import { operatorCreateStoreAction, operatorStoreAction, operatorCouponAction, operatorDurationAction, operatorGoalGuaranteeAction, operatorGoalSettingsAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
+import { operatorCreateStoreAction, operatorStoreAction, operatorCouponAction, operatorDurationAction, operatorGoalSettingsAction, operatorLinesAction, operatorPlanAction, operatorSizeBandAction, operatorWaiveFeeAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -147,21 +147,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </span>
         </div>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
-          <p style={{ margin: 0 }}>{faInt(kpi.judged)} دوره سنجیده شد: {faInt(kpi.reached)} رسید، {faInt(kpi.granted)} ضمانت داده شد، {faInt(kpi.not_eligible)} به‌خاطر تصمیم‌های دیر مالک بدون ضمانت.</p>
-          <form action={operatorGoalGuaranteeAction} className="inline-form">
-            <label>ماه هدیه ضمانت (۰ = خاموش)<input name="months" defaultValue={kpi.months} inputMode="numeric" dir="ltr" style={{ inlineSize: 60, flex: 'none' }} /></label>
-            <button type="submit" className="btn">ثبت</button>
-          </form>
+          <p style={{ margin: 0 }}>{faInt(kpi.judged)} دوره سنجیده شد: {faInt(kpi.reached)} به هدف رسید.</p>
           <details>
-            <summary>مرزهای تضمین هدف (برای همه فروشگاه‌ها)</summary>
+            <summary>تنظیمات سنجش هدف (برای همه فروشگاه‌ها)</summary>
             <form action={operatorGoalSettingsAction} className="sell-form" style={{ marginBlockStart: 8 }}>
               <label>حاشیه هدف داخلی (درصد، ۰ تا ۵۰)<input name="margin_pct" defaultValue={kpi.settings.margin_pct} inputMode="numeric" dir="ltr" /></label>
               <label>پوشش فاصله با ابزارها در هدف تعهدی (برابر، ۱ تا ۳)<input name="coverage" defaultValue={kpi.settings.coverage} inputMode="decimal" dir="ltr" /></label>
               <label>سهم دوره‌های گذشته که هدف تعهدی می‌تواند از آن جا بماند (درصد، ۵ تا ۵۰؛ ۱۰ = «۹ از ۱۰»)<input name="fail_pct" defaultValue={kpi.settings.fail_pct} inputMode="numeric" dir="ltr" /></label>
               <label>هشدار عقب‌ماندگی از روز (۳ تا ۲۰)<input name="start_day" defaultValue={kpi.settings.start_day} inputMode="numeric" dir="ltr" /></label>
               <label>«فوری» بعد از چند روز بی‌جبران (۱ تا ۷)<input name="urgent_days" defaultValue={kpi.settings.urgent_days} inputMode="numeric" dir="ltr" /></label>
-              <label>مهلت تصمیم مالک برای ضمانت (روز، ۱ تا ۱۴)<input name="decision_days" defaultValue={kpi.settings.decision_days} inputMode="numeric" dir="ltr" /></label>
-              <label>روزهای پرفروشِ بی‌فاکتور که در ماه پذیرفته است (۰ تا ۱۰؛ بیشتر از آن یعنی فروش کامل ثبت نشده و ضمانت نیست)<input name="gap_days" defaultValue={kpi.settings.gap_days} inputMode="numeric" dir="ltr" /></label>
+              <label>مهلت بررسی تصمیم مالک (روز، ۱ تا ۱۴)<input name="decision_days" defaultValue={kpi.settings.decision_days} inputMode="numeric" dir="ltr" /></label>
+              <label>روزهای پرفروشِ بی‌فاکتور که در ماه پذیرفته است (۰ تا ۱۰؛ بیشتر از آن یعنی فروش کامل ثبت نشده)<input name="gap_days" defaultValue={kpi.settings.gap_days} inputMode="numeric" dir="ltr" /></label>
               <label>اضافه صندوق نسبت به دفتر که پذیرفته است (درصد فروش، ۰ تا ۱۰)<input name="cash_over_pct" defaultValue={kpi.settings.cash_over_pct} inputMode="decimal" dir="ltr" /></label>
               <label>هدف تعهدی فروشگاه تازه (کمتر از ۹۰ روز فروش)، چند درصد پایین‌تر از روندش (۰ تا ۵۰)<input name="new_store_pct" defaultValue={kpi.settings.new_store_pct} inputMode="numeric" dir="ltr" /></label>
               <button type="submit" className="btn">ذخیره</button>

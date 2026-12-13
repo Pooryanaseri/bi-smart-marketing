@@ -98,10 +98,9 @@ test('success card: only a reached, ended goal; percentages only; the name only 
       const owner = { sub: v.user_id, role: 'authenticated', seller_id: v.claims.seller_id, seller_role: 'owner' };
       await db.query('SET LOCAL ROLE authenticated');
       await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(owner)]);
-      assert.equal((await q1("SELECT public.record_store_referral('w', $1) AS s", [code])).s, 'recorded');
+      assert.equal((await q1("SELECT public.record_store_referral('w', $1) AS s", [code])).s, 'retired');
       await db.query('RESET ROLE');
-      assert.equal((await q1('SELECT seller_id, source FROM public.store_referrals WHERE referred_seller_id = $1', [owner.seller_id])).source, 'w');
-      assert.equal((await q1('SELECT seller_id FROM public.store_referrals WHERE referred_seller_id = $1', [owner.seller_id])).seller_id, A);
+      assert.equal(await q1('SELECT id FROM public.store_referrals WHERE referred_seller_id=$1',[owner.seller_id]), undefined);
     });
     await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(ownerOf(A))]);
     await db.query('SELECT public.revoke_success_card($1)', [code]);

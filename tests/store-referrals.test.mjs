@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenHash } from '../src/lib/local-auth.mjs';
 import { seedUuid } from '../scripts/seed.mjs';
-import { client, ownerOf } from './helpers.mjs';
+import { client } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 let db;
@@ -24,43 +24,25 @@ async function signUp(email, store) {
   return { sub: v.user_id, role: 'authenticated', seller_id: v.claims.seller_id, seller_role: 'owner' };
 }
 
-test('a referral is recorded once, from a store code or a public page; the first payment gives both stores a month', async () => {
+test('a legacy referral cannot extend either subscription after retirement', async () => {
   await db.query('BEGIN');
   try {
     const refCode = (await q1('SELECT ref_code FROM public.sellers WHERE id = $1', [A])).ref_code;
-    const joined0 = (await as('authenticated', ownerOf(A), () => q1('SELECT public.store_referral_status() AS r'))).r;
     const owner = await signUp('newshop@test.ir', 'فروشگاه تازه');
     const call = (k, c) => as('authenticated', owner, () => q1('SELECT public.record_store_referral($1, $2) AS s', [k, c])).then((r) => r.s);
-    assert.equal(await call('s', 'ZZZZZZZZZZ'), 'unknown');
-    assert.equal(await call('x', refCode), 'invalid');
-    const own = (await q1('SELECT ref_code FROM public.sellers WHERE id = $1', [owner.seller_id])).ref_code;
-    assert.equal(await call('s', own), 'self');
-    assert.equal(await call('s', refCode), 'recorded');
-    assert.equal(await call('s', refCode), 'already');
-    const st = await as('authenticated', ownerOf(A), () => q1('SELECT public.store_referral_status() AS r')).then((r) => r.r);
-    assert.equal(st.joined, joined0.joined + 1);
-    assert.equal(st.rewarded, joined0.rewarded);
-
-    const before = await q1('SELECT coalesce((SELECT greatest(now(), trial_ends_at, coalesce(paid_until, now())) FROM public.subscriptions WHERE seller_id = $1), now()) AS t', [A]);
+    assert.equal(await call('s',refCode),'retired');
+    await db.query("INSERT INTO public.store_referrals(seller_id,referred_seller_id,source) VALUES ($1,$2,'s')",[A,owner.seller_id]);
+    const baseline = await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id=$1',[A]);
     await db.query("UPDATE public.billing_plans SET monthly_toman = 490000, active = true WHERE key = 'standard'");
     const pay = (await as('authenticated', owner, () => q1("SELECT public.billing_start('standard', 3, 'sandbox', 'ref-pay-0001') AS r"))).r;
     await as('authenticated', owner, () => q1("SELECT public.billing_set_authority($1, 'sandbox_rrrrrrrrrrrr')", [pay.id]));
     assert.equal((await pub("SELECT public.billing_confirm('sandbox_rrrrrrrrrrrr', 'REF-9', true) AS r")).r.status, 'paid');
-    const ref = await q1(`SELECT paid_until >= $2::timestamptz + interval '1 month' - interval '1 minute' AS ok FROM public.subscriptions WHERE seller_id = $1`, [A, before.t]);
-    assert.equal(ref.ok, true, 'the referrer got one month');
-    const nw = await q1(`SELECT paid_until = trial_ends_at + interval '1 month' + interval '3 months' AS ok FROM public.subscriptions WHERE seller_id = $1`, [owner.seller_id]);
-    assert.equal(nw.ok, true, 'the new store: its 3 paid months on top of the free one');
-    assert.equal((await q1('SELECT rewarded_at IS NOT NULL AS r FROM public.store_referrals WHERE referred_seller_id = $1', [owner.seller_id])).r, true);
-    // a second payment gives nothing more
-    const until = (await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A])).paid_until;
-    const p2 = (await as('authenticated', owner, () => q1("SELECT public.billing_start('standard', 3, 'sandbox', 'ref-pay-0002') AS r"))).r;
-    await as('authenticated', owner, () => q1("SELECT public.billing_set_authority($1, 'sandbox_ssssssssssss')", [p2.id]));
-    await pub("SELECT public.billing_confirm('sandbox_ssssssssssss', 'REF-10', true) AS r");
-    assert.equal((await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A])).paid_until.getTime(), until.getTime());
-    // too late once paid
-    const other = await signUp('late@test.ir', 'فروشگاه دیگر');
-    await db.query("UPDATE public.sellers SET created_at = now() - interval '3 days' WHERE id = $1", [other.seller_id]);
-    assert.equal(await as('authenticated', other, () => q1("SELECT public.record_store_referral('s', $1) AS s", [refCode])).then((r) => r.s), 'too_late');
+    const supporter = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000987','support') AS id"))).id;
+    await as('authenticated', { ...owner, sub: supporter, seller_role: 'support' },
+      () => q1('SELECT public.support_activate_subscription($1)', [pay.id]));
+    assert.deepEqual(await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id=$1',[A]),baseline);
+    assert.equal((await q1("SELECT paid_until=trial_ends_at+interval '3 months' AS ok FROM public.subscriptions WHERE seller_id=$1",[owner.seller_id])).ok,true);
+    assert.equal((await q1('SELECT rewarded_at FROM public.store_referrals WHERE referred_seller_id=$1',[owner.seller_id])).rewarded_at,null);
   } finally {
     await db.query('ROLLBACK');
   }

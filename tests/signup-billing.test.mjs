@@ -109,6 +109,9 @@ test('billing: price from the plan, one attempt per key, owner only, paid only t
     // verified: paid, 3 months counted from the end of the trial; a second return changes nothing
     const ok = (await pub('SELECT public.billing_confirm($1, $2, $3) AS r', ['sandbox_aaaaaaaaaaaa', 'REF-1', true])).r;
     assert.equal(ok.status, 'paid');
+    const supporter = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000987','support') AS id"))).id;
+    await as('authenticated', { ...owner, sub: supporter, seller_role: 'support' },
+      () => q1('SELECT public.support_activate_subscription($1)', [a.id]));
     const s = await q1(`SELECT paid_until = trial_ends_at + interval '3 months' AS from_trial_end FROM public.subscriptions WHERE seller_id = $1`, [owner.seller_id]);
     assert.equal(s.from_trial_end, true);
     assert.equal((await pub('SELECT public.billing_confirm($1, $2, $3) AS r', ['sandbox_aaaaaaaaaaaa', 'REF-2', true])).r.status, 'paid');
@@ -182,5 +185,28 @@ test('pricing (0119): the operator sets the price, a discount per length and cod
     const st = await as('authenticated', op, async () => (await q1('SELECT public.operator_billing_state() AS s')).s);
     assert.equal(st.payments[0].coupon_code, 'WELCOME10');
     assert.ok(Number(st.paid_30d_rial) >= 43_200_000);
+  });
+});
+
+test('assisted purchase waits for its assigned supporter and can be activated only once', async () => {
+  await txn(async () => {
+    const owner = ownerClaims(await signUp('activation@test.ir', 'فروشگاه آزمایشی'));
+    const seller = owner.seller_id;
+    const user = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000951','support') AS id"))).id;
+    const payment = (await as('authenticated', owner, () => q1("SELECT public.billing_start('assisted_quarter',3,'sandbox','activate-001',NULL) AS p"))).p.id;
+    await as('authenticated', owner, () => q1("SELECT public.billing_set_authority($1,'sandbox_activate01')", [payment]));
+    const confirmation = await pub("SELECT public.billing_confirm('sandbox_activate01','test-ref',true) AS result");
+    assert.equal(confirmation.result.awaiting_activation, true);
+    assert.equal((await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id=$1',[seller])).paid_until, null);
+    const activate = 'SELECT public.support_activate_subscription($1) AS ends';
+    await as('authenticated', owner, () => expectSqlError(db, activate, [payment], '42501'));
+    await as('authenticated', { ...owner, sub:user, seller_role:'support' }, async () => {
+      assert.equal((await q1('SELECT payment_id FROM public.support_pending_subscriptions()')).payment_id,payment);
+      const first = await q1(activate,[payment]);
+      const again = await q1(activate,[payment]);
+      assert.deepEqual(first,again);
+      assert.equal(await q1('SELECT * FROM public.support_pending_subscriptions()'),undefined);
+    });
+    assert.equal((await q1("SELECT paid_until=trial_ends_at+interval '3 months' AS ok FROM public.subscriptions WHERE seller_id=$1",[seller])).ok,true);
   });
 });

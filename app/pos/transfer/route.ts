@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { sameOrigin } from '@/lib/api';
-import { getSessionClaims } from '@/lib/auth';
+import { registerSession } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { listSellProducts } from '@/modules/quick-sale';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 async function context() {
-  const claims=await getSessionClaims();
+  const {claims}=await registerSession();
   const token=(await cookies()).get('kimia_pos')?.value;
   if (!claims || !token || !uuid.test(token)) return null;
   const station=await withTenant(claims,async db=>(await db.query("SELECT public.pos_station($1) s WHERE app.current_seller_role() IN ('owner','staff')",[token])).rows[0]?.s);

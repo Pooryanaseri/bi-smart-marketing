@@ -1,4 +1,3 @@
-import { BRAND } from '@/lib/brand.mjs';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -7,13 +6,13 @@ import { withTenant } from '@/lib/db';
 import { faDate, faInt } from '@/lib/format';
 import { daysLeft, FEE_STATUS_FA, feeWhyText, gatewayName, MONTHS, recommendTier, sizeText, SUPPORT_FA, successTermsText } from '@/lib/billing.mjs';
 import { analyticsAsOf } from '@/lib/as-of';
-import { getSubscription, goalGuaranteeMonths, listPayments, listPlans, quote, settleFees, settleGoalGuarantee, STATE_FA, tierSignals, type Quote } from '@/modules/billing';
+import { getSubscription, listPayments, listPlans, quote, settleFees, STATE_FA, tierSignals, type Quote } from '@/modules/billing';
 import { billingStartAction, feePayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 const PAY_FA: Record<string, { text: string; bad?: boolean }> = {
-  paid: { text: 'پرداخت انجام شد و اشتراک تمدید شد.' },
+  paid: { text: 'پرداخت تأیید شد. وضعیت دوره را در همین صفحه ببینید.' },
   fee_paid: { text: 'سهم موفقیت پرداخت شد. ممنون؛ دوره بعد را می‌توانید از همین صفحه بخرید.' },
   failed: { text: 'پرداخت انجام نشد. اگر مبلغی از حساب شما کم شده، درگاه آن را برمی‌گرداند.', bad: true },
   unknown: { text: 'این پرداخت پیدا نشد.', bad: true },
@@ -30,7 +29,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;
   const coupon = rawCoupon && /^[A-Za-z0-9]{4,20}$/.test(rawCoupon.trim()) ? rawCoupon.trim().toUpperCase() : null;
-  const { sub, plans, payments, quotes, couponOk, invite, fees, advice, gg, ggMonths } = await withTenant(claims, async (db) => {
+  const { sub, plans, payments, quotes, couponOk, fees, advice } = await withTenant(claims, async (db) => {
     const plans = await listPlans(db);
     const quotes: Record<string, Quote[]> = {};
     let couponOk: boolean | null = coupon ? false : null;
@@ -44,16 +43,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         if (q.ok) quotes[p.key].push({ ...q, months: m } as Quote & { months: number });
       }
     }
-    // 0138: the store's own invitation link and what it brought
-    const invite = (await db.query('SELECT public.store_referral_status() AS r')).rows[0]?.r as { ref_code: string; joined: number; rewarded: number } | null;
     // 0178: ended terms settled now (idempotent; the nightly job does the same)
     const fees = await settleFees(db, analyticsAsOf());
     // the recommended tier: from what the store needs help with, never from what it can pay (only when tiers are on sale)
     const size = Object.values(quotes).flat().find((q) => q.size)?.size ?? null;
     const advice = plans.some((p) => p.floor_monthly_toman != null) ? recommendTier(await tierSignals(db, size?.band ?? null)) : null;
-    // 0190: the goal guarantee — ended committed goals judged now if due (idempotent; the nightly job does the same)
-    const gg = await settleGoalGuarantee(db, analyticsAsOf());
-    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, invite, fees, advice, gg, ggMonths: await goalGuaranteeMonths(db) };
+    return { sub: await getSubscription(db), plans, payments: await listPayments(db), quotes, couponOk, fees, advice };
   });
   const online = gatewayName() !== null && !!process.env.APP_BASE_URL;
   // 0180: the store's size band, as the server priced it (the same for every tier)
@@ -132,6 +127,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                       {q.amount_rial! < q.list_rial! && <div className="muted"><s>{faInt(q.list_rial! / 10)}</s> تومان</div>}
                       <div className="billing-price">{faInt(q.amount_rial! / 10)} تومان</div>
                       <div className="muted">{[q.duration_pct ? `${faInt(q.duration_pct)}٪ تخفیف مدت` : '', q.coupon_pct ? `${faInt(q.coupon_pct)}٪ کد تخفیف` : ''].filter(Boolean).join(' + ') || 'بدون تخفیف'}</div>
+                      <span className="muted">شروع دوره با فعال‌سازی پشتیبان پس از پرداخت</span>
                       {online && <button type="submit" className={`btn${q.months === 12 ? ' btn-primary' : ''}`}>پرداخت</button>}
                     </form>
                   ))}
@@ -139,25 +135,6 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 <p className="muted" style={{ margin: 0 }}>پرداخت با درگاه بانکی (زرین‌پال). مبلغ را سرور از روی قیمت و تخفیف‌ها حساب می‌کند. تمدید خودکار نیست.</p>
               </div></div>
             ))}</>}
-        </section>
-      )}
-
-      {ggMonths > 0 && (
-        <section className="section" aria-labelledby="gg-h">
-          <div className="section-head"><h2 id="gg-h">ضمانت هدف تعهدی</h2></div>
-          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
-            <p style={{ margin: 0 }}>
-              اگر سود خالص یک دوره به «هدف تعهدی» اپ نرسد و همه تصمیم‌های آن دوره (کمپین، پیشنهاد، بسته) را ظرف ۳ روز گرفته باشید،
-              {' '}{faInt(ggMonths)} ماه اشتراک هدیه می‌گیرید. ۷ روز بعد از پایان دوره و فقط از فاکتورهای معتبر سنجیده می‌شود.
-            </p>
-            {gg.length > 0 && <ul style={{ margin: 0, paddingInlineStart: 20 }}>{gg.map((g) => (
-              <li key={g.id}>
-                {faDate(g.evidence.period[0])} تا {faDate(g.evidence.period[1])}: سود {faInt(g.actual)} از تعهد {faInt(g.committed)} تومان —{' '}
-                {g.status === 'reached' ? 'رسید' : g.status === 'granted' ? `نرسید؛ ${faInt(g.months)} ماه هدیه داده شد` : g.status === 'noted' ? 'نرسید؛ ثبت شد'
-                  : g.evidence.decisions_late > 0 ? `نرسید؛ ${faInt(g.evidence.decisions_late)} تصمیم بیش از ۳ روز منتظر ماند، پس هدیه‌ای نیست` : 'نرسید؛ ضمانت خاموش بود'}
-              </li>
-            ))}</ul>}
-          </div></div>
         </section>
       )}
 
@@ -188,30 +165,6 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 )}
               </div></div>
             ))}
-          </div></div>
-        </section>
-      )}
-
-      {invite && (
-        <section className="section" aria-labelledby="invite-h">
-          <div className="section-head"><h2 id="invite-h">فروشگاه بیاورید، یک ماه هدیه بگیرید</h2></div>
-          <div className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
-            <p style={{ margin: 0 }}>
-              این پیوند را برای یک فروشگاه دیگر بفرستید. وقتی آن فروشگاه ثبت‌نام کرد و اولین اشتراکش را پرداخت، به هر دو فروشگاه یک ماه رایگان اضافه می‌شود.
-              پیوند «ساخته‌شده با …» پایین صفحه‌های عمومی شما (فاکتور دیجیتال، هدیه، پیش‌فروش) هم همین کار را می‌کند.
-            </p>
-            <p className="story-text" dir="ltr" style={{ textAlign: 'start' }}>{`${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/join?k=s&c=${invite.ref_code}`}</p>
-            {/* 0197: a message ready to send (plain facts, no deadline) */}
-            <p className="muted" style={{ margin: 0 }}>پیام آماده برای فرستادن:</p>
-            <p className="story-text" style={{ margin: 0 }}>
-              {`سلام، من برای فروشگاهم از «${BRAND.name}» استفاده می‌کنم: هر روز می‌گوید کدام مشتری دارد می‌رود، کدام کالا سود نمی‌دهد و برای رسیدن به هدف سود چه کار کنم. ۱۴ روز رایگان است. اگر با این پیوند ثبت‌نام کنی و بعد اشتراک بگیری، به هر دوی ما یک ماه رایگان اضافه می‌شود: ${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/join?k=s&c=${invite.ref_code}`}
-            </p>
-            <p className="muted" style={{ margin: 0 }}>
-              اگر هدف سودی را رساندید، صفحه «کارنامه موفقیت» آن (در «هدف سود»، بخش کارنامه) هم همین کار را می‌کند.
-            </p>
-            <p className="muted" style={{ margin: 0 }}>
-              {invite.joined === 0 ? 'هنوز فروشگاهی از راه شما نیامده است.' : `${faInt(invite.joined)} فروشگاه از راه شما آمد؛ ${faInt(invite.rewarded)} نفرشان پرداخت کردند و ${faInt(invite.rewarded)} ماه هدیه گرفتید.`}
-            </p>
           </div></div>
         </section>
       )}

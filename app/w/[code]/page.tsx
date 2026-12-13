@@ -45,7 +45,7 @@ export default async function SuccessCardPage({ params }: { params: Promise<{ co
               </p>
               {signupEnabled() && (
                 <p style={{ margin: 0 }}>
-                  <a className="btn btn-primary" href={`/join?k=w&c=${encodeURIComponent(c.code)}`}>برای فروشگاه شما هم: ۱۴ روز رایگان</a>
+                  <a className="btn btn-primary" href="/signup">برای فروشگاه شما هم: ۱۴ روز رایگان</a>
                 </p>
               )}
             </>

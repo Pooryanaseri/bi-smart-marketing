@@ -44,6 +44,9 @@ test('value next to the operator\'s price; the guarantee: operator terms, a wind
     const pay = (await as('authenticated', owner, () => q1("SELECT public.billing_start('standard', 3, 'sandbox', 'g-pay-00001') AS r"))).r;
     await as('authenticated', owner, () => q1("SELECT public.billing_set_authority($1, 'sandbox_gggggggggggg')", [pay.id]));
     await pub("SELECT public.billing_confirm('sandbox_gggggggggggg', 'REF-G', true)");
+    const supporter = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000987','support') AS id"))).id;
+    await as('authenticated', { ...owner, sub: supporter, seller_role: 'support' },
+      () => q1('SELECT public.support_activate_subscription($1)', [pay.id]));
     let g = (await as('authenticated', owner, () => q1('SELECT public.guarantee_status() AS g'))).g;
     assert.equal(g.state, 'running');
     assert.equal(Number(g.paid), 450000 * 3);

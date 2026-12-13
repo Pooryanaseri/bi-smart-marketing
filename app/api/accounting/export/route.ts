@@ -16,7 +16,8 @@ const csv = (head: string[], rows: unknown[][]) => `﻿${[head, ...rows].map((r)
 
 /** GET /api/accounting/export?kind=journal|trial|parties&from=&to= — the owner's books as CSV for the accountant (Excel opens it). */
 export async function GET(req: NextRequest) {
-  const claims = await getSessionClaims();
+  await getSessionClaims('export');
+  const claims = await getSessionClaims('accounting');
   if (!claims) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   if (claims.seller_role !== 'owner') return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const u = req.nextUrl.searchParams;

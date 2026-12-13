@@ -23,7 +23,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function ImportPage({ searchParams }: { searchParams: Promise<{ batch?: string; error?: string; reused?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/import');
   if (!claims) redirect('/');
   const { batch, error, reused } = await searchParams;
   const isOwner = claims.seller_role === 'owner';

@@ -67,7 +67,7 @@ const METRIC_FA: Record<string, string> = { revenue: 'درآمد', net_profit: '
 
 /** Sales forecast (PDF §21), restock signal and seasonal analysis (PDF §6). */
 export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ cash?: string | string[] }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/forecast');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const param = (await searchParams).cash;

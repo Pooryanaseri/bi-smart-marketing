@@ -16,7 +16,7 @@ const time = (iso: string) => new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia
 
 /** «رسیدهای چاپگر» (0164): receipts the shop's own software printed, waiting for one tap each. */
 export default async function PrinterReceiptsPage({ searchParams }: { searchParams: Promise<{ ok?: string; all?: string; failed?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/sell');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const q = await searchParams;

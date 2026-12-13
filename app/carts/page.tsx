@@ -17,7 +17,7 @@ interface Report {
 
 /** Checkouts customers started and did not pay, and what the reminder did (migration 0086). */
 export default async function CartsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/carts');
   if (!claims) redirect('/');
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 30;

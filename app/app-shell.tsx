@@ -1,4 +1,5 @@
 'use client';
+import { permitted } from '@/lib/support-policy';
 // The signed-in frame of every page: a side navigation on wide screens, a top bar with a slide-in menu on phones.
 // Public pages (an opt-out link /u/..., sign-in) render bare.
 import Link from 'next/link';
@@ -98,6 +99,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   ] },
 ];
 const FOOT: NavItem[] = [
+  { href:'/care', label:'تماس و شکایت از پشتیبانی', icon:'inquiry', ownerOnly:true },
   { href: '/guide', label: 'راهنما', icon: 'inquiry' },
   { href: '/settings', label: 'تنظیمات', icon: 'settings' },
   { href: '/support', label: 'میز پشتیبان', icon: 'status', supportOnly: true },
@@ -116,8 +118,8 @@ function NavLink({ i, path }: { i: NavItem; path: string }) {
   );
 }
 
-function Nav({ path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
-  const mine = (items: NavItem[]) => items.filter((i) => (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
+function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { monitor:boolean; blocked:string[]; path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
+  const mine = (items: NavItem[]) => items.filter((i) => permitted(blocked,i.href) && (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
   const featured = kitOf(industry)?.featured ?? [];
   const vocabulary = vocabOf(industry);
   const [hash, setHash] = useState('');
@@ -133,8 +135,8 @@ function Nav({ path, isOwner, seesOwner = isOwner, folded, industry, isOperator 
     all.filter(i => isActive(path, i.href)).sort((a,b) => b.href.length-a.href.length)[0]?.href ?? path;
   return (
     <nav aria-label="منوی اصلی" className="nav">
-      <NavLink i={TODAY} path={current} />
-      <NavLink i={SELL} path={current} />
+      {permitted(blocked,TODAY.href) && <NavLink i={TODAY} path={current} />}
+      {permitted(blocked,SELL.href) && <NavLink i={SELL} path={current} />}
       {GROUPS.map(group => {
         const [first, ...rest] = mine(group.items);
         if (!first) return null;
@@ -151,8 +153,9 @@ function Nav({ path, isOwner, seesOwner = isOwner, folded, industry, isOperator 
           </details>
         );
       })}
-      <NavLink i={ASK} path={current} />
+      {permitted(blocked,ASK.href) && <NavLink i={ASK} path={current} />}
       <div className="nav-group">{mine(FOOT).map((i) => <NavLink key={i.href} i={i} path={current} />)}</div>
+      {monitor && <Link href="/oversight" className="nav-link"><Icon name="status"/><span>پایش تیم پشتیبانی</span></Link>}
       {isOperator && (
         <div className="nav-group"><div className="nav-title">سرویس</div>
           <Link href="/admin" className={`nav-link${isActive(path, '/admin') ? ' active' : ''}`}><Icon name="settings" /><span>مدیریت سرویس</span></Link>
@@ -300,8 +303,8 @@ function labelStackTables(root: Element) {
   }
 }
 
-export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
-  goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
+export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
+  monitor?:boolean; blocked?:string[]; goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const goalLink = seesOwner && analysisGoalLink(path);
@@ -377,7 +380,7 @@ export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner,
       <a className="skip-content" href="#app-content">رفتن به محتوای صفحه</a>
       <aside className="sidebar">
         <Brand storeName={storeName} />
-        <Nav path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
+        <Nav monitor={monitor} blocked={blocked} path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
       </aside>
       <header className="appbar">
         <Brand storeName={storeName} />
@@ -400,7 +403,7 @@ export function AppShell({ goalSummary, storeName, isOwner, seesOwner = isOwner,
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
         </div>
-        <Nav path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
+        <Nav monitor={monitor} blocked={blocked} path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
         </>}
       </dialog>
       {navigating && <div className="nav-progress" role="progressbar" aria-label="در حال آماده کردن صفحه" />}

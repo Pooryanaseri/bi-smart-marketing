@@ -22,7 +22,7 @@ const fa = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
  * for the tags. No discount is suggested.
  */
 export default async function TouristPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/tourist');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const t = await withTenant(claims, (db) => getTourist(db, asOf));

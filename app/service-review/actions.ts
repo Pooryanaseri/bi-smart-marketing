@@ -4,7 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 
 export async function journeyAction(form: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/service-review');
   if (claims?.seller_role !== 'owner') redirect('/');
   const step = String(form.get('step'));
   const path = String(form.get('path'));

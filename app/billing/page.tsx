@@ -24,7 +24,7 @@ const STATUS_FA = { pending: 'نیمه‌کاره', paid: 'پرداخت‌شده
  * support, a fixed part and a success fee settled after the goal period, with its evidence. Owner only.
  */
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ pay?: string; a?: string; coupon?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/billing');
   if (!claims) redirect('/');
   if (claims.seller_role !== 'owner') redirect('/');
   const { pay, a, coupon: rawCoupon } = await searchParams;

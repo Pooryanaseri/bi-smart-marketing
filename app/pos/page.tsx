@@ -11,6 +11,7 @@ export const metadata={title:'صندوق کیمیا',manifest:'/pos/manifest.web
 export default async function POS({searchParams}:{searchParams:Promise<{ok?:string;inv?:string}>}) {
   const {claims, restricted}=await registerSession();
   if (!claims) redirect('/login');
+  if (claims.seller_role==='support') redirect('/support');
   const logout=<form method="post" action="/api/logout"><button className="btn">خروج از حساب</button></form>;
   const token=(await cookies()).get('kimia_pos')?.value;
   const station=token && /^[a-f0-9-]{36}$/i.test(token) ? await withTenant(claims,async db=>(await db.query('SELECT public.pos_station($1) AS s',[token])).rows[0].s) : null;

@@ -23,7 +23,7 @@ const latin = (v: string) => v.replace(FA_DIGITS, latinDigit);
  * see the list and make pro-formas. Nothing is recorded: the sale is entered as usual.
  */
 export default async function WholesalePage({ searchParams }: { searchParams: Promise<{ p?: string | string[]; n?: string | string[]; err?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/wholesale');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;

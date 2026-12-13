@@ -1,3 +1,4 @@
+import { permitted } from './support-policy';
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { withTenant } from './db';
@@ -82,30 +83,38 @@ export async function verifySessionToken(token: string): Promise<TenantClaims | 
 }
 
 // Resolve the live membership on each request. A change does not wait for JWT renewal.
-export async function registerOnly(claims: TenantClaims): Promise<boolean> {
+export async function liveAccess(claims: TenantClaims) {
   return withTenant(claims, async db => {
     const { rows } = await db.query(
-      `SELECT role = 'staff' AND coalesce((to_jsonb(m)->>'pos_only')::boolean,false) AS restricted FROM public.seller_members m
+      `SELECT role, to_jsonb(m)->'support_blocks' AS blocks, role = 'staff' AND coalesce((to_jsonb(m)->>'pos_only')::boolean,false) AS restricted FROM public.seller_members m
        WHERE seller_id = $1 AND user_id = $2 AND status = 'active'`, [claims.seller_id, claims.sub]);
-    return rows[0]?.restricted !== false;
+    const m = rows[0];
+    const blocked: string[] = m?.role === 'support' ? m.blocks ?? [] : [];
+    return { restricted:m?.restricted !== false, blocked, role:m?.role as SellerRole | undefined };
   });
 }
+
+export async function registerOnly(claims:TenantClaims) { return (await liveAccess(claims)).restricted; }
 
 // Only the register and the root layout may read a restricted session directly.
 export const registerSession = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const claims = token ? await verifySessionToken(token) : null;
-  return { claims, restricted: claims ? await registerOnly(claims) : false };
+  if (!claims) return {claims:null, restricted:false, blocked:[] as string[]};
+  const {restricted,blocked,role}=await liveAccess(claims);
+  return {claims:{...claims,seller_role:role},restricted,blocked};
 });
 
-export async function getSessionClaims(): Promise<TenantClaims | null> {
-  const { claims, restricted } = await registerSession();
+export async function getSessionClaims(path = "unclassified"): Promise<TenantClaims | null> {
+  const { claims, restricted,blocked } = await registerSession();
   if (restricted) redirect('/pos');
+  if (!permitted(blocked,path)) redirect('/support?denied=1');
   return claims;
 }
 
 export async function saleClaims(): Promise<TenantClaims | null> {
   const { claims, restricted } = await registerSession();
+  if (claims?.seller_role === 'support') return getSessionClaims('/sell');
   if (!claims || !restricted) return claims;
   const token = (await cookies()).get('kimia_pos')?.value;
   if (!token || !/^[a-f0-9-]{36}$/i.test(token)) return null;

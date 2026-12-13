@@ -59,7 +59,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** Human approval / rejection of a pending campaign (GR-07). The database re-checks the owner role. */
 async function decideCampaignAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند کمپین را تأیید یا رد کند.');
   const campaignId = String(formData.get('campaignId') ?? '');
   const decision = String(formData.get('decision') ?? '');
@@ -73,7 +73,7 @@ async function decideCampaignAction_(formData: FormData) {
 
 /** Owner starts an approved campaign: queues messages for the treatment group. */
 async function dispatchCampaignAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند ارسال را آغاز کند.');
   const campaignId = String(formData.get('campaignId') ?? '');
   if (!UUID_RE.test(campaignId)) throw new Error('درخواست نامعتبر');
@@ -84,7 +84,7 @@ async function dispatchCampaignAction_(formData: FormData) {
 
 /** Owner erases a customer's personal data (irreversible). The database re-checks owner + reason. */
 async function eraseCustomerAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند داده مشتری را حذف کند.');
   const customerId = String(formData.get('customerId') ?? '');
   const reason = String(formData.get('reason') ?? '').trim();
@@ -97,7 +97,7 @@ async function eraseCustomerAction_(formData: FormData) {
 
 /** Withdraw (any member) or grant with evidence (owner) one channel's consent. SQL re-checks both rules. */
 async function setChannelConsentAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const customerId = String(formData.get('customerId') ?? '');
   const channel = String(formData.get('channel') ?? '');
@@ -116,7 +116,7 @@ const KEY_RE = /^[0-9a-f-]{36}$/i;
 
 /** Owner credits a customer's wallet. The form carries a one-time key, so a double submit credits once (GR-04). */
 async function creditWalletAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند اعتبار خرید بدهد.');
   const customerId = String(formData.get('customerId') ?? '');
   const key = String(formData.get('key') ?? '');
@@ -134,7 +134,7 @@ async function creditWalletAction_(formData: FormData) {
 
 /** Any member turns a customer's points into wallet credit at the customer's request (rules in SQL). */
 async function redeemPointsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const customerId = String(formData.get('customerId') ?? '');
   const key = String(formData.get('key') ?? '');
@@ -147,7 +147,7 @@ async function redeemPointsAction_(formData: FormData) {
 
 /** Owner approves a referral invitation for an eligible customer (PDF §9). */
 async function inviteReferralAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند دعوت معرفی را تأیید کند.');
   const customerId = String(formData.get('customerId') ?? '');
   if (!UUID_RE.test(customerId)) throw new Error('درخواست نامعتبر');
@@ -158,7 +158,7 @@ async function inviteReferralAction_(formData: FormData) {
 
 /** Owner decides on a referral waiting for review. */
 async function decideReferralAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند درباره معرفی تصمیم بگیرد.');
   const id = String(formData.get('referralId') ?? '');
   const customerId = String(formData.get('customerId') ?? '');
@@ -174,7 +174,7 @@ async function decideReferralAction_(formData: FormData) {
 
 /** Owner reverses a credit (what is left of it) or refunds a debit. */
 async function reverseWalletAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند تراکنش اعتبار خرید را برگرداند.');
   const customerId = String(formData.get('customerId') ?? '');
   const txId = String(formData.get('txId') ?? '');
@@ -189,7 +189,7 @@ async function reverseWalletAction_(formData: FormData) {
 
 /** Owner approves or rejects a pending smart suggestion (GR-07). The database re-checks owner + reason. */
 async function decideSuggestionAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند درباره پیشنهاد تصمیم بگیرد.');
   const id = String(formData.get('suggestionId') ?? '');
   const decision = String(formData.get('decision') ?? '');
@@ -212,7 +212,7 @@ async function decideSuggestionAction_(formData: FormData) {
 
 /** A member proposes a bundle from the candidates; the discount must be profitable at the uplift cap (GR-06, checked in SQL). */
 async function proposeBundleAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const a = String(formData.get('antecedent') ?? ''), b = String(formData.get('consequent') ?? ''), key = String(formData.get('key') ?? '');
   const pct = Number(formData.get('discountPct') ?? 0);
@@ -226,7 +226,7 @@ async function proposeBundleAction_(formData: FormData) {
 
 /** The owner approves, rejects (with a reason) or retires (with a reason) a bundle (GR-07). */
 async function decideBundleAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره بسته تصمیم می‌گیرد.');
   const id = String(formData.get('bundleId') ?? '');
   const decision = String(formData.get('decision') ?? '');
@@ -241,7 +241,7 @@ async function decideBundleAction_(formData: FormData) {
 
 /** The owner applies or rejects a self-correction proposal (GR-07); a rejection needs a reason. */
 async function decideCorrectionAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره اصلاح تصمیم می‌گیرد.');
   const id = String(formData.get('correctionId') ?? '');
   const approve = String(formData.get('decision') ?? '') === 'approve';
@@ -261,7 +261,7 @@ const PROFILE_ERR: Record<string, string> = {
 
 /** Owner: what kind of store this is (migration 0093); «apply» also writes the industry's starting thresholds. */
 async function businessProfileAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه نوع کسب‌وکار را تعیین می‌کند.');
   const r = parseProfileForm((k) => (formData.get(k) == null ? null : String(formData.get(k))), (k) => formData.getAll(k).map(String));
   if (r.error !== undefined) throw new Error(PROFILE_ERR[r.error]);
@@ -272,7 +272,7 @@ async function businessProfileAction_(formData: FormData) {
 
 /** Owner: a message in the store's own words (0159); empty = back to the app's wording. The database checks honesty. */
 async function messageTemplateAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه متن پیام‌ها را تغییر می‌دهد.');
   const [type, step] = String(formData.get('kind') ?? '').split(':');
   const body = formData.get('reset') ? '' : String(formData.get('body') ?? '');
@@ -284,7 +284,7 @@ async function messageTemplateAction_(formData: FormData) {
 
 /** Owner: a threshold change measured from the store's own sales (migration 0094); a rejection needs a reason. */
 async function decideCalibrationAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره تغییر مرزها تصمیم می‌گیرد.');
   const id = String(formData.get('calibrationId') ?? '');
   const approve = String(formData.get('decision') ?? '') === 'approve';
@@ -299,7 +299,7 @@ async function decideCalibrationAction_(formData: FormData) {
 
 /** Owner: where a message's short link lands (0095); empty = messages carry no link. */
 async function clickUrlAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پیوند پیام‌ها را تعیین می‌کند.');
   const raw = String(formData.get('clickUrl') ?? '').trim();
   let url: string | null = null;
@@ -316,7 +316,7 @@ async function clickUrlAction_(formData: FormData) {
 
 /** Owner: count customers' past spend in today's toman (migration 0097). */
 async function inflationAdjustAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
   await withTenant(claims, (db) => setInflationAdjust(db, formData.get('on') === 'on'));
   revalidatePath('/settings');
@@ -325,7 +325,7 @@ async function inflationAdjustAction_(formData: FormData) {
 
 /** Owner: what one unit of a product costs to buy today (migration 0098); empty clears it. */
 async function replacementCostAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه قیمت خرید امروز را ثبت می‌کند.');
   const sku = String(formData.get('sku') ?? '').trim();
   const raw = String(formData.get('cost') ?? '').trim();
@@ -343,7 +343,7 @@ async function replacementCostAction_(formData: FormData) {
 
 /** Owner: a number marked as not receiving SMS gets messages again (migration 0099). */
 async function clearSmsUndeliverableAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه این علامت را برمی‌دارد.');
   const id = String(formData.get('customerId') ?? '');
   if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
@@ -354,7 +354,7 @@ async function clearSmsUndeliverableAction_(formData: FormData) {
 
 /** Owner: the post-purchase question (migration 0100). */
 async function feedbackSettingsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نظرسنجی را روشن یا خاموش می‌کند.');
   const days = parseAmount(String(formData.get('afterDays') ?? '').trim());
   if (!Number.isInteger(days) || days < 1 || days > 14) throw new Error('فاصله پرسش از خرید باید ۱ تا ۱۴ روز باشد.');
@@ -367,7 +367,7 @@ async function feedbackSettingsAction_(formData: FormData) {
 
 /** Owner: campaign messages by Bale to customers linked there (migration 0101). */
 async function balePreferredAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
   await withTenant(claims, (db) => setBalePreferred(db, formData.get('on') === 'on'));
   revalidatePath('/settings');
@@ -376,7 +376,7 @@ async function balePreferredAction_(formData: FormData) {
 
 /** Owner: the birthday greeting (migration 0102). */
 async function birthdayAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
   const raw = String(formData.get('discount') ?? '').trim();
   const pct = raw ? parseAmount(raw) : null;
@@ -388,7 +388,7 @@ async function birthdayAction_(formData: FormData) {
 
 /** Owner: a kind of action off (with a reason) or on again, from its measured profit (migration 0107). */
 async function actionKindAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نوع اقدام را خاموش یا روشن می‌کند.');
   const kind = String(formData.get('kind') ?? '');
   const enabled = String(formData.get('op') ?? '') === 'on';
@@ -403,7 +403,7 @@ async function actionKindAction_(formData: FormData) {
 
 /** Owner: when messages go out (usual purchase hour) and when a customer is rested (fatigue). */
 async function deliverySettingsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه تنظیمات ارسال را تغییر می‌دهد.');
   const int = (name: string, min: number, max: number) => {
     const n = parseAmount(String(formData.get(name) ?? '').trim());
@@ -418,7 +418,7 @@ async function deliverySettingsAction_(formData: FormData) {
 
 /** Owner: monthly marketing budget in toman; empty = no limit. */
 async function budgetAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه بودجه را تعیین می‌کند.');
   const raw = String(formData.get('budget') ?? '').trim();
   const budget = raw ? parseAmount(raw) : null;
@@ -430,7 +430,7 @@ async function budgetAction_(formData: FormData) {
 
 /** Owner: what it costs to serve an order (migration 0078). Empty = not entered. Persian digits and ٫ accepted. */
 async function costSettingsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه‌ها را تعیین می‌کند.');
   // a wrong entry comes back as a fixed key (?cost_err=field), shown by the page as a fixed message
   const num = (name: 'ship' | 'fee' | 'cod' | 'ret' | 'hold', max: number | null) => {
@@ -451,7 +451,7 @@ async function costSettingsAction_(formData: FormData) {
 
 /** Owner: a daily SMS when decisions wait (digits may be Persian; stored as +98... or 09...). */
 async function ownerNotifyAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
   const enabled = formData.get('enabled') === 'on';
   const raw = String(formData.get('phone') ?? '').trim()
@@ -466,7 +466,7 @@ async function ownerNotifyAction_(formData: FormData) {
 
 /** Owner: the evening reminder on Bale for members who record sales there (0163). */
 async function saleReminderAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه این تنظیم را تغییر می‌دهد.');
   await withTenant(claims, (db) => setSaleReminder(db, formData.get('enabled') === 'on'));
   revalidatePath('/settings');
@@ -475,7 +475,7 @@ async function saleReminderAction_(formData: FormData) {
 
 /** Owner: connect an online shop (orders arrive by webhook; off until turned on). */
 async function createShopAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اتصال فروشگاه اینترنتی را می‌سازد.');
   const kind = String(formData.get('kind') ?? '');
   if (kind !== 'woocommerce' && kind !== 'generic') throw new Error('نوع اتصال نامعتبر است.');
@@ -488,7 +488,7 @@ async function createShopAction_(formData: FormData) {
 
 /** Owner: turn a shop connection on/off, or rotate its signing key (the old key stops working at once). */
 async function shopIntegrationAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اتصال فروشگاه اینترنتی را تغییر می‌دهد.');
   const id = String(formData.get('id') ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('اتصال نامعتبر است.');
@@ -501,7 +501,7 @@ async function shopIntegrationAction_(formData: FormData) {
 
 /** Owner: add the Iranian occasions of a Jalali year to the calendar (only missing ones). */
 async function addOccasionsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/calendar');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه تقویم را تغییر می‌دهد.');
   const jy = parseAmount(String(formData.get('year') ?? ''));
   if (!Number.isInteger(jy) || jy < 1400 || jy > 1420) throw new Error('سال شمسی نامعتبر است.');
@@ -512,7 +512,7 @@ async function addOccasionsAction_(formData: FormData) {
 
 /** Owner: move a calendar event one day earlier or later (lunar occasions are approximate). */
 async function shiftEventAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/calendar');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه تقویم را تغییر می‌دهد.');
   const id = String(formData.get('id') ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('رویداد نامعتبر است.');
@@ -525,7 +525,7 @@ async function shiftEventAction_(formData: FormData) {
 
 /** Owner: global holdout share (0..20; 0 = off). Changing it starts a new measurement period. */
 async function holdoutAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه گروه مقایسه همیشگی را تنظیم می‌کند.');
   const raw = String(formData.get('pct') ?? '').trim();
   const pct = raw ? parseAmount(raw) : 0;
@@ -537,7 +537,7 @@ async function holdoutAction_(formData: FormData) {
 
 /** A member tracks a competitor's offer of one of the seller's products (PDF §17). */
 async function trackCompetitorAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/competitors');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const productId = String(formData.get('productId') ?? '');
   const name = String(formData.get('competitorName') ?? '').trim();
@@ -563,7 +563,7 @@ async function trackCompetitorAction_(formData: FormData) {
 
 /** A member records a competitor price seen by hand (manual source; never an automatic price change of ours). */
 async function recordCompetitorPriceAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/competitors');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const id = String(formData.get('trackingId') ?? '');
   const price = parseAmount(String(formData.get('price') ?? ''));
@@ -578,7 +578,7 @@ async function recordCompetitorPriceAction_(formData: FormData) {
 
 /** Owner turns a connector on (with a legal attestation) or off; any member can pull the kill switch for all. */
 async function competitorConnectorAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/competitors');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const op = String(formData.get('op') ?? '');
   if (op === 'kill') {
@@ -596,7 +596,7 @@ async function competitorConnectorAction_(formData: FormData) {
 
 /** Owner: a competitor site whose product pages are checked automatically (migration 0104). */
 async function competitorSiteAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/competitors');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک سایت رقیب را اضافه می‌کند.');
   const name = String(formData.get('name') ?? '').trim();
   const address = String(formData.get('address') ?? '').trim();
@@ -610,7 +610,7 @@ async function competitorSiteAction_(formData: FormData) {
 
 /** Owner: the adapter and config of an API connector (validated in SQL; a changed endpoint turns the connector off). */
 async function competitorConnectorConfigAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/competitors');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک اتصال را تنظیم می‌کند.');
   const source = String(formData.get('source') ?? '').trim();
   const adapter = String(formData.get('adapter') ?? 'http_json');
@@ -626,7 +626,7 @@ async function competitorConnectorConfigAction_(formData: FormData) {
 
 /** Owner: what a channel cost in a Jalali month (migration 0079). Errors come back as fixed keys (?err=). */
 async function acquisitionSpendAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/acquisition');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه جذب را ثبت می‌کند.');
   const back: (err: string) => never = (err) => redirect(`/acquisition?err=${err}#spend-h`);
   const channel = String(formData.get('channel') ?? '');
@@ -643,7 +643,7 @@ async function acquisitionSpendAction_(formData: FormData) {
 }
 
 async function deleteAcquisitionSpendAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/acquisition');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هزینه جذب را حذف می‌کند.');
   await withTenant(claims, (db) => deleteSpend(db, String(formData.get('id') ?? '')));
   revalidatePath('/acquisition');
@@ -652,7 +652,7 @@ async function deleteAcquisitionSpendAction_(formData: FormData) {
 
 /** Owner: correct a customer's first-touch channel ('' = unknown). */
 async function customerChannelAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه منبع جذب را اصلاح می‌کند.');
   const customerId = String(formData.get('customerId') ?? '');
   const raw = String(formData.get('channel') ?? '');
@@ -664,7 +664,7 @@ async function customerChannelAction_(formData: FormData) {
 
 /** Owner: a product's replenishment cycle in days ('' = learn from sales, 0 = never remind); checked again in SQL. */
 async function replenishDaysAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/products');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه دوره خرید دوباره را تعیین می‌کند.');
   const back: (err: string) => never = (err) => redirect(`/replenishment?err=${err}#cyc-h`);
   const productId = String(formData.get('productId') ?? '');
@@ -685,7 +685,7 @@ async function replenishDaysAction_(formData: FormData) {
 
 /** Any member: why a returned order came back ('' clears it); the store and the status are checked in SQL. */
 async function returnReasonAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/products');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const customerId = String(formData.get('customerId') ?? '');
   const invoiceId = String(formData.get('invoiceId') ?? '');
@@ -699,7 +699,7 @@ async function returnReasonAction_(formData: FormData) {
 
 /** Any member: the quick inquiry form (asked about a product, may not have bought). Checked again in SQL. */
 async function inquiryAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/inquiries');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const back: (err: string) => never = (err) => redirect(`/inquiries?err=${err}#new-h`);
   const f = (k: string) => String(formData.get(k) ?? '').trim();
@@ -737,7 +737,7 @@ async function inquiryAction_(formData: FormData) {
 
 /** Owner: confirm or decline the SMS permission a member recorded with an inquiry. */
 async function inquiryConsentAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/inquiries');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه رضایت پیامک را ثبت می‌کند.');
   // only an explicit choice counts: a missing or unknown value changes nothing (it never declines by default)
   const decision = String(formData.get('decision') ?? '');
@@ -749,7 +749,7 @@ async function inquiryConsentAction_(formData: FormData) {
 
 /** Any member: a new outcome, or the manual follow-up (a DM reply, a call) is done. */
 async function inquiryUpdateAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/inquiries');
   if (!claims) throw new Error('ابتدا وارد شوید.');
   const outcome = String(formData.get('outcome') ?? '');
   await withTenant(claims, (db) => updateInquiry(db, String(formData.get('id') ?? ''), isIn(INQUIRY_OUTCOMES, outcome) ? outcome : null,
@@ -760,7 +760,7 @@ async function inquiryUpdateAction_(formData: FormData) {
 
 /** Owner: the discount offer to inquiries still not bought after N days; GR-06 and GR-07 still decide each one. */
 async function inquiryOfferAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/inquiries');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پیشنهاد تخفیف را تنظیم می‌کند.');
   const back: (err: string) => never = (err) => redirect(`/inquiries?err=${err}#offer-h`);
   const enabled = formData.get('enabled') === 'on';
@@ -793,7 +793,7 @@ function insightError(e: unknown): never {
 
 /** The owner approves (the action runs) or rejects (with a reason) an insight of the nightly cycle (0112, GR-07). */
 async function decideInsightAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه درباره این اقدام تصمیم می‌گیرد.');
   const id = String(formData.get('insightId') ?? '');
   const decision = String(formData.get('decision') ?? '');
@@ -812,7 +812,7 @@ async function decideInsightAction_(formData: FormData) {
 
 /** The owner takes a done action back (with a reason): the previous price, reorder, kind of action or credit. */
 async function undoInsightAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اقدام را برمی‌گرداند.');
   const id = String(formData.get('insightId') ?? '');
   const note = String(formData.get('note') ?? '').trim().slice(0, 500);
@@ -825,7 +825,7 @@ async function undoInsightAction_(formData: FormData) {
 
 /** The owner sets or lifts "cash only" on a customer's page. */
 async function cashOnlyAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه فروش نسیه را محدود می‌کند.');
   const id = String(formData.get('customerId') ?? '');
   if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
@@ -841,7 +841,7 @@ const money = (v: unknown) => { const s = toLatinDigits(v).replace(/[,،٬\s]/g,
 async function quickSaleAction_(formData: FormData) {
   let p: Record<string, unknown>;
   try { p = JSON.parse(String(formData.get('payload') ?? '{}')); } catch { throw new Error('درخواست نامعتبر'); }
-  const claims = p?.pos === true ? await saleClaims() : await getSessionClaims();
+  const claims = p?.pos === true ? await saleClaims() : await getSessionClaims('/sell');
   if (!claims) redirect(p?.pos === true ? '/pos' : '/');
   const items = (Array.isArray(p.items) ? p.items : []).slice(0, 50).map((i: Record<string, unknown>) => ({
     product_id: UUID_RE.test(String(i.product_id)) ? String(i.product_id) : null,
@@ -873,7 +873,7 @@ async function quickSaleAction_(formData: FormData) {
 }
 
 async function quickProductAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/products');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه کالا و قیمت تعریف می‌کند.');
   const key = String(formData.get('key') ?? '');
   if (!UUID_RE.test(key)) throw new Error('درخواست نامعتبر');
@@ -890,7 +890,7 @@ const digitsOnly = (v: unknown) => toLatinDigits(v).replace(/[\s-]/g, '');
 const back = (fd: FormData) => { const b = String(fd.get('back') ?? ''); return /^\/(tax|customers\/[0-9a-f-]{36})(\?[\w=&]*)?$/.test(b) ? b : '/tax'; };
 
 async function taxProfileAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/tax');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اطلاعات مالیاتی را ثبت می‌کند.');
   const e = digitsOnly(formData.get('economic_code')), n = digitsOnly(formData.get('national_id')), m = toLatinDigits(formData.get('memory_id')).toUpperCase();
   const vat = money(formData.get('vat_rate'));
@@ -904,7 +904,7 @@ async function taxProfileAction_(formData: FormData) {
 }
 
 async function productTaxAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/tax');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه اطلاعات مالیاتی را ثبت می‌کند.');
   const id = String(formData.get('productId') ?? ''), sstid = digitsOnly(formData.get('sstid'));
   const vatRaw = String(formData.get('vat_rate') ?? '').trim(), vat = vatRaw === '' ? null : money(vatRaw);
@@ -917,7 +917,7 @@ async function productTaxAction_(formData: FormData) {
 }
 
 async function customerTaxAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/tax');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه اطلاعات مالیاتی را ثبت می‌کند.');
   const id = String(formData.get('customerId') ?? ''), t = digitsOnly(formData.get('tax_id'));
   if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
@@ -929,7 +929,7 @@ async function customerTaxAction_(formData: FormData) {
 
 /** The app's operator (0119): prices, durations and discount codes. The database checks platform_operators. */
 async function operatorPlanAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const monthly = money(formData.get('monthly_toman'));
   const name = String(formData.get('name') ?? '').trim();
@@ -956,7 +956,7 @@ async function operatorPlanAction_(formData: FormData) {
 }
 
 async function operatorDurationAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const months = Number(formData.get('months'));
   const pct = money(formData.get('discount_pct')) ?? 0;
@@ -967,7 +967,7 @@ async function operatorDurationAction_(formData: FormData) {
 }
 
 async function operatorCouponAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const code = toLatinDigits(formData.get('code')).toUpperCase();
   const percent = money(formData.get('percent'));
@@ -990,7 +990,7 @@ async function operatorCouponAction_(formData: FormData) {
 
 /** The printed invoice's header (0121): address, postal code, phone. Owner only (the database checks). */
 async function invoiceHeaderAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه سربرگ فاکتور را تعیین می‌کند.');
   const postal = toLatinDigits(formData.get('postal_code')).replace(/[\s-]/g, '');
   const phone = toLatinDigits(formData.get('phone'));
@@ -1003,7 +1003,7 @@ async function invoiceHeaderAction_(formData: FormData) {
 
 /** The products page (0123): add or edit a product. Owner only (the database checks too). */
 async function productSaveAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/products');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه کالا و قیمت تعریف می‌کند.');
   const id = String(formData.get('productId') ?? '');
   if (id && !UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
@@ -1024,7 +1024,7 @@ async function productSaveAction_(formData: FormData) {
 
 /** New arrivals for VIP customers first (0124): prepared by owner or staff, sent only after the owner approves. */
 async function newArrivalsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/products');
   if (!claims) redirect('/');
   const ids = formData.getAll('productIds').map(String).filter((x) => UUID_RE.test(x)).slice(0, 10);
   const message = String(formData.get('message') ?? '').trim();
@@ -1037,7 +1037,7 @@ async function newArrivalsAction_(formData: FormData) {
 
 /** A discount for every VIP customer (0125): the owner sets it; the database refuses it unless it pays for itself. */
 async function vipOfferAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه تخفیف تعیین می‌کند.');
   const pct = Number(toLatinDigits(formData.get('pct')).replace('٫', '.'));
   const days = Math.trunc(Number(toLatinDigits(formData.get('days'))));
@@ -1053,7 +1053,7 @@ async function vipOfferAction_(formData: FormData) {
 /** «برگردانش» on «پول خوابیده»: a win-back campaign for the customers drifting away, waiting for the owner's approval. */
 /** «پیام شخصی امروز» (0131): one tap after the message (or its answer); staff message too. */
 async function callAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/inquiries');
   if (!claims) redirect('/');
   const outcome = String(formData.get('outcome') ?? '') as CallOutcome;
   if (!CALL_OUTCOMES.includes(outcome)) throw new Error('نتیجه نامعتبر است.');
@@ -1064,7 +1064,7 @@ async function callAction_(formData: FormData) {
 
 /** «هدف امروز» (0133): the owner's monthly fixed costs; empty goes back to the books' figure. */
 async function fixedCostsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه هزینه‌های ثابت را ثبت می‌کند.');
   const raw = String(formData.get('amount') ?? '').trim();
   const amount = raw === '' ? null : parseAmount(raw);
@@ -1076,7 +1076,7 @@ async function fixedCostsAction_(formData: FormData) {
 
 /** 0197: share a reached goal (percentages only; the name if asked), or take the card down. */
 async function successCardAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('report');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه کارنامه موفقیت را منتشر می‌کند.');
   const code = String(formData.get('code') ?? '');
   if (formData.get('revoke') === 'yes' && /^[0-9A-Za-z]{10}$/.test(code)) {
@@ -1091,7 +1091,7 @@ async function successCardAction_(formData: FormData) {
 }
 
 async function profitGoalAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/goal');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه هدف سود را تعیین می‌کند.');
   const target = parseAmount(String(formData.get('target') ?? '').trim());
   if (!Number.isFinite(target) || target <= 0) throw new Error('هدف سود را به تومان و با عدد مثبت وارد کنید.');
@@ -1110,7 +1110,7 @@ async function profitGoalAction_(formData: FormData) {
  * campaign through its own gates; whatever a gate refuses simply stays out. Recorded in day_plans.
  */
 async function dayPlanAction_() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/goal');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه برنامه روز را تأیید می‌کند.');
   const asOf = analyticsAsOf();
   await withTenant(claims, (db) => approveDayOnce(db, asOf, async () => {
@@ -1141,7 +1141,7 @@ async function dayPlanAction_() {
 
 /** Price-tag names in English and Arabic (0148): owner or staff. */
 async function productNamesAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/products');
   if (!claims) redirect('/');
   const id = String(formData.get('productId') ?? '');
   const en = String(formData.get('name_en') ?? '').trim(), ar = String(formData.get('name_ar') ?? '').trim();
@@ -1153,7 +1153,7 @@ async function productNamesAction_(formData: FormData) {
 
 /** Wholesale tiers (0149), owner only: the floor margin and up to 5 rows of units + discount; empty rows are skipped. */
 async function wholesaleSettingsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه قیمت عمده را تعیین می‌کند.');
   const num = (v: unknown) => { const s = toLatinDigits(v).replace(/[,،٬\s]/g, '').replace('٫', '.'); return s === '' ? null : /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN; };
   const margin = num(formData.get('margin'));
@@ -1177,7 +1177,7 @@ async function wholesaleSettingsAction_(formData: FormData) {
 
 /** «ویترین آنلاین» (0153), owner only: on/off and the Bale username (optional). */
 async function storefrontAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه ویترین را روشن یا خاموش می‌کند.');
   const bale = String(formData.get('bale') ?? '').trim().replace(/^@/, '');
   if (bale && !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(bale)) redirect('/inquiries?err=bale#shop-h');
@@ -1187,7 +1187,7 @@ async function storefrontAction_(formData: FormData) {
 }
 
 async function winbackAction_() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/report');
   if (!claims) redirect('/');
   const r = await withTenant(claims, async (db) => {
     const store = (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? 'فروشگاه';
@@ -1199,7 +1199,7 @@ async function winbackAction_() {
 
 /** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
 async function billingStartAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/billing');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اشتراک را پرداخت می‌کند.');
   const gw = gatewayFromEnv();
   const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
@@ -1219,7 +1219,7 @@ async function billingStartAction_(formData: FormData) {
 
 /** 0178: the owner pays a due success fee through the gateway; the amount comes from the fee row. */
 async function feePayAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/billing');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پرداخت می‌کند.');
   const gw = gatewayFromEnv();
   const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
@@ -1237,7 +1237,7 @@ async function feePayAction_(formData: FormData) {
 
 /** 0180: a store size band — from how many invoices a month, and its price multiplier (the database checks the order). */
 async function operatorSizeBandAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const key = String(formData.get('key') ?? '');
   const min = money(formData.get('min_monthly_invoices'));
@@ -1252,7 +1252,7 @@ async function operatorSizeBandAction_(formData: FormData) {
 
 /** 0181: how many item lines count as one invoice for the store size. */
 async function operatorLinesAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const n = money(formData.get('lines_per_invoice'));
   if (n === null || !(n >= 1 && n <= 50)) throw new Error('ردیف در هر فاکتور بین ۱ و ۵۰ باشد.');
@@ -1267,7 +1267,7 @@ async function operatorLinesAction_(formData: FormData) {
 /** 0190: the months a missed committed goal gives (0 = off). */
 /** 0198: the operator makes a store (the database checks everything; the same form twice makes one store). */
 async function operatorCreateStoreAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const t = (k: string) => String(formData.get(k) ?? '').trim();
   const industry = t('industry');
@@ -1285,7 +1285,7 @@ async function operatorCreateStoreAction_(formData: FormData) {
 }
 
 async function operatorStoreAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const id = String(formData.get('seller') ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('فروشگاه نامعتبر است.');
@@ -1304,7 +1304,7 @@ async function operatorStoreAction_(formData: FormData) {
 
 /** 0194: the goal assurance thresholds (the database checks the ranges). */
 async function operatorGoalSettingsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const p: Record<string, number> = {};
   for (const k of ['margin_pct', 'coverage', 'fail_pct', 'start_day', 'urgent_days', 'decision_days', 'gap_days', 'cash_over_pct', 'new_store_pct']) {
@@ -1318,7 +1318,7 @@ async function operatorGoalSettingsAction_(formData: FormData) {
 }
 
 async function operatorWaiveFeeAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
   const fee = String(formData.get('fee') ?? '');
   const reason = String(formData.get('reason') ?? '').trim();
@@ -1330,7 +1330,7 @@ async function operatorWaiveFeeAction_(formData: FormData) {
 
 /** The owner adds or removes a login (local provider, 0115); the database re-checks the owner and audits it. */
 async function inviteMemberAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/team');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اعضای تیم را مدیریت می‌کند.');
   const id = loginIdentifier(formData.get('email'));
   const role = String(formData.get('role') ?? '');
@@ -1343,7 +1343,7 @@ async function inviteMemberAction_(formData: FormData) {
 
 /** 0184: the owner lets a supporter enter data (customers, sales, …), from «همراه» up; the database checks it. */
 async function supportDataAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/team');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اجازه پشتیبان را تعیین می‌کند.');
   const id = String(formData.get('userId') ?? '');
   if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
@@ -1353,7 +1353,7 @@ async function supportDataAction_(formData: FormData) {
 }
 
 async function memberStatusAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/team');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اعضای تیم را مدیریت می‌کند.');
   const id = String(formData.get('userId') ?? '');
   const status = String(formData.get('status') ?? '');
@@ -1364,7 +1364,7 @@ async function memberStatusAction_(formData: FormData) {
 }
 
 async function memberNameAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/team');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه نام اعضا را تعیین می‌کند.');
   const id = String(formData.get('userId') ?? '');
   const name = String(formData.get('name') ?? '').trim();
@@ -1462,7 +1462,7 @@ export async function storefrontAction(formData: FormData) { return guarded(() =
 
 /** The customer groups' boundaries (0167): the owner's call; the groups change at once. The database re-checks the role. */
 async function customerGroupsAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه مرز گروه‌های مشتری را تعیین می‌کند.');
   const n = (k: string) => {
     const v = Number(toLatinDigits(formData.get(k)));
@@ -1479,7 +1479,7 @@ export async function customerGroupsAction(formData: FormData) { return guarded(
 
 /** The owner's minutes a day for the profit goal's tools (0175); empty = not said. Owner only (the policies agree). */
 async function ownerMinutesAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('settings');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه وقت روزانه را تعیین می‌کند.');
   const raw = toLatinDigits(formData.get('minutes')).replace(/\s/g, '');
   const m = raw === '' ? null : Number(raw);

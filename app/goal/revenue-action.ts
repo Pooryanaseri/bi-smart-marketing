@@ -10,7 +10,7 @@ import { parseAmount } from '@/modules/wallet';
 
 export async function revenueGoalAction(data: FormData) {
   return guarded(async () => {
-    const claims = await getSessionClaims();
+    const claims = await getSessionClaims('/goal');
     if (claims?.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند هدف درآمد را ثبت کند.');
     const h = Number(data.get('horizon'));
     const target = parseAmount(String(data.get('target') ?? ''));

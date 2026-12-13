@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** «انجام شد»: a task of one of the supporter's stores, with minutes and a note (0187). */
 async function taskDoneAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/support');
   if (!claims || claims.seller_role !== 'support') throw new Error('این بخش مخصوص پشتیبان است.');
   const seller = String(formData.get('seller') ?? '');
   const key = String(formData.get('key') ?? '');
@@ -33,7 +33,7 @@ async function taskDoneAction_(formData: FormData) {
 
 /** «ورود به این فروشگاه»: the supporter's default store changes and the session is renewed for it. */
 async function switchStoreAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/support');
   if (!claims) redirect('/');
   const seller = String(formData.get('seller') ?? '');
   if (!UUID.test(seller)) throw new Error('درخواست نامعتبر');
@@ -53,7 +53,7 @@ export async function switchStoreAction(formData: FormData) { return guarded(() 
 
 export async function activateSubscriptionAction(form: FormData) {
   return guarded(async () => {
-    const claims = await getSessionClaims();
+    const claims = await getSessionClaims('/support');
     const seller = String(form.get('seller') ?? '');
     const payment = String(form.get('payment') ?? '');
     if (claims?.seller_role !== 'support' || !UUID.test(seller) || !UUID.test(payment)) throw new Error('درخواست فعال‌سازی نامعتبر است.');

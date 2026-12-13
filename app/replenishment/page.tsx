@@ -19,7 +19,7 @@ const ERR: Record<string, string> = {
 
 /** Which products are bought again on a cycle, and the owner's cycles (migration 0084). */
 export default async function ReplenishmentPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/replenishment');
   if (!claims) redirect('/');
   const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: the supporter sets the cycles too
   const sp = await searchParams;

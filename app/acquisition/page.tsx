@@ -30,7 +30,7 @@ function verdict(ltvCac: number | null): { text: string; tone: string } {
 
 /** Where customers come from, what winning them costs (CAC) and what they are worth (migration 0079). */
 export default async function AcquisitionPage({ searchParams }: { searchParams: Promise<{ days?: string; err?: string; ok?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/acquisition');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;

@@ -32,7 +32,7 @@ const COST_ERR: Record<string, string> = {
 const MESSAGE_ORDER = Object.keys(MESSAGE_KINDS);
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ cost_err?: string; msg?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/settings');
   const sp = await searchParams;
   const costErr = COST_ERR[sp.cost_err ?? ''] ?? null;
   if (!claims) redirect('/');

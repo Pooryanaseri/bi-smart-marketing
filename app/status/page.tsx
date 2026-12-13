@@ -17,7 +17,7 @@ const PENDING_FA: Record<string, string> = {
 
 /** "Is everything running, and what do I do if not?" for the owner: each problem in four plain lines (0114). */
 export default async function StatusPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/status');
   if (!claims) redirect('/');
   if (!seesOwnerViews(claims)) redirect('/');   // 0183: the supporter reads it too
   const s = await withTenant(claims, (db) => getSystemStatus(db));

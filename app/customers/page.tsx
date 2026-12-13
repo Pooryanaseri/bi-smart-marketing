@@ -16,7 +16,7 @@ const fmt = (n: number | null) => faDec(n);
 
 /** Customers (moved from the dashboard): find one by name, code or phone; the groups (RFM) and who is in each, with why. */
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ segment?: string; notice?: string; q?: string; all?: string}> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const { segment: segParam, notice, q: qParam, all } = await searchParams;

@@ -50,7 +50,7 @@ test('the owner adds a supporter; the supporter reads the owner\'s analysis and 
       await expectSqlError(db, 'SELECT public.team_members()', [], '42501');
       await expectSqlError(db, 'SELECT public.set_profit_goal(3, $1::date, ($1::date + 90), $1::date, 50000000)', [SEED_ANCHOR], '42501');
       await expectSqlError(db, "SELECT public.billing_start('base', 3, 'sandbox', $1)", [randomUUID()], '42501');
-      assert.equal(await tryWrite('UPDATE public.analytics_settings SET owner_minutes_per_day = 10'), '42501', 'settings are the owner\'s');
+      assert.equal((await db.query('UPDATE public.analytics_settings SET owner_minutes_per_day = 10')).rowCount, 0, 'RLS keeps owner settings unchanged even with data entry');
       // the books and the audit log stay the owner's
       for (const t of ['acc_entries', 'audit_log', 'billing_payments']) {
         await db.query('SAVEPOINT r');
@@ -93,7 +93,7 @@ test('a supporter\'s session token carries the role; an unknown role is refused'
   assert.equal(verifyAccessToken(bad, { jwtSecret: env.JWT_SECRET })?.seller_role, undefined);
 });
 
-// ---- 0184: duties by tier — «پایه»: watches and enters nothing; «همراه» up: data with the owner's permission ----------
+// ---- 0184 and support review: owner can disable operational entry at any tier
 const asSuperRole = async (fn) => { await db.query('RESET ROLE'); try { return await fn(); } finally { await db.query('SET LOCAL ROLE authenticated'); } };
 const tryWrite = async (sql, params) => {
   await db.query('SAVEPOINT w');
@@ -103,6 +103,7 @@ const tryWrite = async (sql, params) => {
 test('0184: a supporter without the owner\'s permission writes nothing, by any path; reading pages still keep their caches', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const user = (await q1("SELECT public.team_invite('09120000186', 'support') AS u")).u;
+    await db.query('SELECT public.team_set_support_data($1,false)',[user]);
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
     await as(sup, async () => {
       assert.equal((await q1('SELECT app.support_may_enter_data() AS s')).s, false);
@@ -114,7 +115,7 @@ test('0184: a supporter without the owner\'s permission writes nothing, by any p
   });
 });
 
-test('0184: the owner lets the supporter enter data; «پایه» refuses it and turns it off; «همراه» allows it', async () => {
+test('0184: the owner controls entry independently of subscription tier', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const user = (await q1("SELECT public.team_invite('09120000187', 'support') AS u")).u;
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
@@ -128,15 +129,15 @@ test('0184: the owner lets the supporter enter data; «پایه» refuses it and
       // decisions stay the owner's
       await expectSqlError(db, 'SELECT public.set_profit_goal(3, $1::date, ($1::date + 90), $1::date, 50000000)', [SEED_ANCHOR], '42501');
     });
-    // on «پایه»: the permission does not apply, and the owner cannot turn it on
+    // base keeps the same permission until the owner revokes it
     await asSuperRole(() => db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at) VALUES ($1, 'base', now() + interval '10 days')
       ON CONFLICT (seller_id) DO UPDATE SET plan_key = 'base'`, [A]));
     await as(sup, async () => {
-      assert.equal(await tryWrite("INSERT INTO public.customers (seller_id, code) VALUES ($1, 'SUP-3')", [A]), '42501');
+      assert.equal(await tryWrite("INSERT INTO public.customers (seller_id, code) VALUES ($1, 'SUP-3')", [A]), 'ok');
     });
     await db.query('SELECT public.team_set_support_data($1, false)', [user]);
-    await expectSqlError(db, 'SELECT public.team_set_support_data($1, true)', [user], '22023');
-    assert.equal((await q1('SELECT public.team_support_access() AS a')).a.data_allowed, false);
+    await as(sup,async()=>assert.equal((await q1('SELECT app.support_may_enter_data() s')).s,false));
+    assert.equal((await q1('SELECT public.team_support_access() AS a')).a.data_allowed, true);
     // on «همراه»: allowed again once the owner says so
     await asSuperRole(() => db.query("UPDATE public.subscriptions SET plan_key = 'support' WHERE seller_id = $1", [A]));
     await db.query('SELECT public.team_set_support_data($1, true)', [user]);
@@ -163,6 +164,7 @@ test('0184: every table of a store carries the supporter guard (a new table must
 test('0186: a supporter with the owner\'s permission prepares products; prices, stock and decisions stay the owner\'s', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const user = (await q1("SELECT public.team_invite('09120000188', 'support') AS u")).u;
+    await db.query('SELECT public.team_set_support_data($1,false)',[user]);
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
     const p = await q1("SELECT id, name, sale_price::bigint AS s, cost_price::bigint AS c FROM public.products WHERE seller_id = $1 AND is_active ORDER BY sku LIMIT 1", [A]);
     // without the permission: refused
@@ -238,6 +240,7 @@ test('a supporter cannot reach another store by claiming its id, nor become owne
 test('a supervising supporter cannot import, nor write through any staff function; the guard holds for every one', async () => {
   await asClaims(db, ownerOf(A), async () => {
     const user = (await q1("SELECT public.team_invite('09120000176', 'support') AS u")).u;
+    await db.query('SELECT public.team_set_support_data($1,false)',[user]);
     await as({ sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' }, async () => {
       assert.equal((await q1('SELECT app.can_prepare() AS c')).c, false);
       const cust = (await q1("SELECT id FROM public.customers WHERE code = 'NG-C001'")).id;

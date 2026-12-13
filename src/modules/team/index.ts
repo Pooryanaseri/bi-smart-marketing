@@ -1,12 +1,12 @@
 import type { PoolClient } from 'pg';
 
 /** The owner's team (0115, local login): who may log in to this store. The database checks the owner role. */
-export interface TeamMember { pos_only: boolean | null; user_id: string; email: string | null; role: 'owner' | 'staff' | 'support'; status: 'active' | 'revoked'; created_at: string; is_me: boolean; display_name: string | null }
+export interface TeamMember { support_blocks:string[]|null; support_data:boolean; pos_only: boolean | null; user_id: string; email: string | null; role: 'owner' | 'staff' | 'support'; status: 'active' | 'revoked'; created_at: string; is_me: boolean; display_name: string | null }
 
 export const ROLE_FA: Record<string, string> = { owner: 'مالک', staff: 'کارمند', support: 'پشتیبان' };
 
 export async function listTeam(db: PoolClient): Promise<TeamMember[]> {
-  return (await db.query(`SELECT t.*, (to_jsonb(m)->>'pos_only')::boolean AS pos_only, m.display_name FROM public.team_members() t
+  return (await db.query(`SELECT t.*,to_jsonb(m)->'support_blocks' AS support_blocks,m.support_data, (to_jsonb(m)->>'pos_only')::boolean AS pos_only, m.display_name FROM public.team_members() t
     LEFT JOIN public.seller_members m ON m.user_id = t.user_id`)).rows;
 }
 
@@ -49,7 +49,7 @@ export async function setSupportData(db: PoolClient, user: string, on: boolean):
 }
 
 /** 0186: may this member prepare (products, imports, costs, wording…)? The owner, or a supporter the owner allowed
- *  (from «همراه» up; public.can_enter_data). Staff: no. Only a supporter costs a query. */
+ *  (public.can_enter_data). Staff: no. Only a supporter costs a query. */
 export async function mayPrepare(db: PoolClient, role: string | undefined): Promise<boolean> {
   if (role === 'owner') return true;
   if (role !== 'support') return false;

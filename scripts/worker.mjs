@@ -150,6 +150,11 @@ async function runJob(client, spec, slot) {
 export async function tick(client, at = new Date(), timetable = TIMETABLE) {
   // the heartbeat says how often ticks come (0114): a worker started every N minutes by an outside timer is not "stopped"
   await asWorker(client, "SELECT public.scheduler_finish('_worker', 'heartbeat', true, 0, $1)", [`tick:${tickMinutes()}`]);
+  // The database claims one slot per hour. A missing migration or failed scan must not delay the other jobs.
+  try {
+    const ready = await asWorker(client, "SELECT to_regprocedure('public.support_scan()') IS NOT NULL AS ready");
+    if (ready?.ready) await asWorker(client, 'SELECT public.support_scan()');
+  } catch (e) { console.error('support scan failed', e.code); }
   const ran = [];
   for (const spec of timetable) {
     if (stopping) break;

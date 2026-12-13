@@ -60,7 +60,7 @@ function Table({ rows, first, link, hint = true }: { rows: RateRow[]; first: str
 
 /** Where returns come from, what they cost and why (migration 0085). */
 export default async function ReturnsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/returns');
   if (!claims) redirect('/');
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 365;

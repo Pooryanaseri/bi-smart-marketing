@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 
 /** «پیشنهاد و محتوای هفته» (L3): offers that leave more profit, and what to post each day, from the store's own data. */
 export default async function ContentPage({ searchParams }: { searchParams: Promise<{ g?: string; proposed?: string; cp?: string; tone?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/content');
   if (!claims) redirect('/');
   const sp = await searchParams;
   const g = Number(sp.g);

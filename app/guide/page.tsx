@@ -48,7 +48,7 @@ const ROLES: { key: string; title: string; who: string; parts: { when: string; s
 
 /** «راهنما»: who does what, when, and where; and the few words the app uses, said simply. */
 export default async function GuidePage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/guide');
   if (!claims) redirect('/');
   return (
     <main className="shell guide">

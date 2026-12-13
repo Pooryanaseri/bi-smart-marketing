@@ -2,7 +2,8 @@ import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { type NextRequest, NextResponse } from 'next/server';
-import { registerOnly, SESSION_COOKIE, type TenantClaims, verifySessionToken } from './auth';
+import { apiAllowed } from './support-policy';
+import { liveAccess, SESSION_COOKIE, type TenantClaims, verifySessionToken } from './auth';
 import { withTenant } from './db';
 import { analyticsAsOf } from './as-of';
 
@@ -79,8 +80,10 @@ async function authenticate(req: NextRequest): Promise<{ claims: TenantClaims; v
   const token = bearer ?? req.cookies.get(SESSION_COOKIE)?.value;
   const claims = token ? await verifySessionToken(token) : null;
   if (!claims?.seller_id) throw new ApiError(401, 'unauthenticated', 'ورود لازم است.');
-  if (await registerOnly(claims)) throw new ApiError(403, 'pos_only', 'این حساب فقط برای ثبت فروش است.');
-  return { claims, viaCookie: !bearer };
+  const access=await liveAccess(claims);
+  if (!apiAllowed(access.blocked,req.nextUrl.pathname)) throw new ApiError(403,'blocked','مالک این دسترسی را بسته است.');
+  if (access.restricted) throw new ApiError(403, 'pos_only', 'این حساب فقط برای ثبت فروش است.');
+  return { claims:{...claims,seller_role:access.role}, viaCookie: !bearer };
 }
 
 export function sameOrigin(req: Request): boolean {

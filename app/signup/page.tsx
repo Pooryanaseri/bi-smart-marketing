@@ -21,7 +21,7 @@ const ERRORS: Record<string, string> = {
 
 /** A seller starts alone (0116): store name + email; the store exists once the emailed code is entered. */
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (await getSessionClaims()) redirect('/');
+  if (await getSessionClaims('/signup')) redirect('/');
   if (!signupEnabled()) redirect('/login');
   const { error } = await searchParams;
   return (

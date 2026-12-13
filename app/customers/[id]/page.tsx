@@ -46,7 +46,7 @@ function consentSummary(c: { consent_sms: boolean; consent_email: boolean; archi
 }
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/customers');
   if (!claims) redirect('/');
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();

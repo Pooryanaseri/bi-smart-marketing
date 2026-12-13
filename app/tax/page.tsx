@@ -13,7 +13,7 @@ const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', '�
 
 /** Moadian readiness (0118): what a filing of this month needs, what is missing, and the file for the accountant. */
 export default async function TaxPage({ searchParams }: { searchParams: Promise<{ y?: string; m?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/tax');
   if (!claims) redirect('/');
   // 0188: the supporter reads it too; the store's tax details stay the owner's to change, product ids the preparer's
   if (!seesOwnerViews(claims)) redirect('/');

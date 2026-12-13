@@ -32,7 +32,7 @@ const SHIP: Record<FreeShippingRow['verdict'], { text: string; tone: string }> =
 
 /** How deep a discount pays per product, and a staged markdown for dead stock (migration 0080, GR-06). */
 export default async function PricingPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/pricing');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const { resp, plans, ship, lag, rises, changes, pnl, insights } = await withTenant(claims, async (db) => ({

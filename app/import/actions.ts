@@ -13,7 +13,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Owner uploads a CSV. The same file twice is the same batch (GR-04): idempotency key = hash of kind + bytes. */
 async function importCsvAction_(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/import');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه می‌تواند داده وارد کند.');
   const kind = String(formData.get('kind') ?? '') as ImportKind;
   const file = formData.get('file');
@@ -43,7 +43,7 @@ export interface PreviewState {
 }
 
 export async function previewCsvAction(_prev: PreviewState | null, formData: FormData): Promise<PreviewState> {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/import');
   if (!claims || !canPrepare(claims)) return { error: 'فقط مالک فروشگاه می‌تواند داده وارد کند.' };
   const kind = String(formData.get('kind') ?? '') as ImportKind;
   const file = formData.get('file');

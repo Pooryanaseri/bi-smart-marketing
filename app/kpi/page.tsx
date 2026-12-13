@@ -70,7 +70,7 @@ function Tile({ sec, name, v, cmp }: { sec: KpiSection; name: string; v: KpiValu
 }
 
 export default async function KpiPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/kpi');
   if (!claims) redirect('/');
   const { days: d } = await searchParams;
   const days = PERIODS.includes(Number(d)) ? Number(d) : 30;

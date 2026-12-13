@@ -10,7 +10,7 @@ import { createPrinterAgent, ignoreReceipt, recordMatchingReceipts, recordReceip
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const idOf = (fd: FormData) => { const id = String(fd.get('id') ?? ''); if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر'); return id; };
 
-async function signedIn() { const c = await getSessionClaims(); if (!c) redirect('/'); return c; }
+async function signedIn() { const c = await getSessionClaims('/sell'); if (!c) redirect('/'); return c; }
 
 async function record_(fd: FormData) {
   const claims = await signedIn();
@@ -45,7 +45,7 @@ export async function revokePrinterAgentAction(fd: FormData) { return guarded(()
 
 /** Owner: a new agent; the token comes back once, to this form only (never stored, never in a URL). */
 export async function createPrinterAgentAction(_prev: unknown, fd: FormData): Promise<{ id?: string; token?: string; error?: string }> {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/sell');
   if (!claims || claims.seller_role !== 'owner') return { error: 'فقط مالک فروشگاه چاپگر مجازی را وصل می‌کند.' };
   try {
     const r = await withTenant(claims, (db) => createPrinterAgent(db, String(fd.get('name') ?? '')));

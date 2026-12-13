@@ -19,7 +19,7 @@ const pv = (x: number | string) => (Number(x) < 0.0001 ? 'کمتر از ۰٫۰۰
 
 /** Advanced market basket and bundles (PDF §7): significance, stability, availability; bundles priced under GR-06, decided by the owner (GR-07). */
 export default async function BasketPage() {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/basket');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';

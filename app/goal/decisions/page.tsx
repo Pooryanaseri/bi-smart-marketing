@@ -28,7 +28,7 @@ function limit(value: string | string[] | undefined, fallback: number, max: numb
 }
 
 export default async function Decisions({searchParams}: {searchParams: Promise<Record<string,string|string[]|undefined>>}) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/goal');
   if (!claims || !seesOwnerViews(claims)) redirect('/');
   const asOf = analyticsAsOf(), query = await searchParams;
   const source = analysisSource(query.source);

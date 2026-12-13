@@ -10,7 +10,7 @@ type Branch=Counts & {id:string;name:string};
 type Device={id:string;name:string;branch:string};
 type Overview={branches:Branch[];devices:Device[];total:Counts;other:Counts|null};
 export default async function Branches() {
-  const claims=await getSessionClaims();
+  const claims=await getSessionClaims('/settings');
   if(claims?.seller_role!=='owner') redirect('/');
   const report:Overview=await withTenant(claims,async db=>(await db.query('SELECT public.pos_overview() AS report')).rows[0].report);
   const row=(key:string,name:string,c:Counts)=><tr key={key}><th>{name}</th><td>{faInt(c.invoices)}</td><td>{faInt(c.amount??0)}</td><td>{faInt(c.customers)}</td></tr>;

@@ -61,7 +61,7 @@ type SP = Promise<Record<string, string | undefined>>;
 
 /** Accounting for a micro business: one place for the daily books. */
 export default async function AccountingPage({ searchParams }: { searchParams: SP }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/accounting');
   if (!claims) redirect('/');
   const sp = await searchParams;
   const owner = claims.seller_role === 'owner';
@@ -81,7 +81,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
     return (
       <main className="shell">
         <header className="topbar"><div><h1>حسابداری</h1></div></header>
-        <p className="notice">پشتیبان این فروشگاه ناظر است و در حسابداری چیزی ثبت نمی‌کند. ورود فروش و مشتری با اجازه مالک و از سطح «همراه» به بالاست.</p>
+        <p className="notice">پشتیبان این فروشگاه ناظر است و در حسابداری چیزی ثبت نمی‌کند. برای ورود داده به مجوز مالک نیاز دارید.</p>
       </main>
     );
   }

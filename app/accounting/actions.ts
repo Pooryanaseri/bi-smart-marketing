@@ -39,7 +39,7 @@ function isoDate(v: unknown): string | undefined {
 }
 
 async function run(tab: Tab, fn: (db: PoolClient, claims: TenantClaims) => Promise<string>) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/accounting');
   if (!claims) redirect('/');
   let ok: string;
   try {

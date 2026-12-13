@@ -37,7 +37,7 @@ export interface BooksState {
 const latin = (s: string) => s.replace(FA_DIGITS, latinDigit);
 
 async function parse(formData: FormData) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/import');
   if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه می‌تواند داده وارد کند.');
   const file = formData.get('file');
   if (!(file instanceof File) || file.size === 0) throw new Error('فایل را انتخاب کنید.');

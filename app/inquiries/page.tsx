@@ -43,7 +43,7 @@ function Who({ r }: { r: InquiryRow }) {
 
 /** People who asked about a product and did not buy: record, follow up, measure (migration 0087). */
 export default async function InquiriesPage({ searchParams }: { searchParams: Promise<{ days?: string; err?: string; ok?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/inquiries');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;

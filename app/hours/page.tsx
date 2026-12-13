@@ -20,7 +20,7 @@ const slot = (c: HeatCell) => `${DAYS_FA[c.day]} ساعت ${faInt(c.hour)} تا 
  * counter, stock on the shelf, be online), the quiet ones (restock, calls, posts), and how concentrated the week is.
  */
 export default async function HoursPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
-  const claims = await getSessionClaims();
+  const claims = await getSessionClaims('/hours');
   if (!claims) redirect('/');
   const asked = Number((await searchParams).d);
   const days = PERIODS.includes(asked) ? asked : 90;

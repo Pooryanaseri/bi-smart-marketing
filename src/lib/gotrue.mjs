@@ -52,12 +52,12 @@ function session(r) {
 
 /** Sends a one-time code to an existing user. Unknown emails get the same answer (no account probing). */
 export async function sendCode(cfg, email) {
-  const r = await call(cfg, '/otp', { body: { email, create_user: false } });
+  const r = await call(cfg, '/otp', { body: { ...(email.startsWith('+98') ? {phone:email} : {email}), create_user: false } });
   return { ok: r.ok || r.status === 422 || r.status === 400, status: r.status, rateLimited: r.status === 429 };
 }
 
 export async function verifyCode(cfg, email, code) {
-  return session(await call(cfg, '/verify', { body: { type: 'email', email, token: code } }));
+  return session(await call(cfg, '/verify', { body: email.startsWith('+98') ? { type: 'sms', phone:email, token:code } : { type: 'email', email, token: code } }));
 }
 
 export async function refresh(cfg, refreshToken) {

@@ -1,0 +1,54 @@
+.team {
+  display: grid;
+  gap: 1.35rem;
+  overflow-wrap: anywhere;
+}
+.team h2,
+.team h3,
+.team h4 {
+  margin: 0.45rem 0;
+}
+.team label {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.team input,
+.team select {
+  width: 100%;
+  min-width: 0;
+}
+.create,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.create {
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.line,
+.store {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  margin: 0.55rem 0;
+}
+.line select {
+  flex: 1 1 11rem;
+}
+.store {
+  justify-content: space-between;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #829d9b40;
+}
+.manage {
+  margin-top: 1.2rem;
+}
+.manage summary {
+  cursor: pointer;
+  font-weight: 600;
+}

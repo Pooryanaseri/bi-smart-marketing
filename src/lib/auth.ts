@@ -26,6 +26,7 @@ export interface TenantClaims {
   sub: string;
   role: 'authenticated';
   seller_id: string;
+  kimia_team?: true;
   /** Human role inside the seller. Only 'owner' may approve campaigns (GR-07). 'support' (0183): the app's supporter,
    *  staff rights plus reading the owner's analysis; decides nothing. */
   seller_role?: SellerRole;
@@ -101,12 +102,15 @@ export const registerSession = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const claims = token ? await verifySessionToken(token) : null;
   if (!claims) return {claims:null, restricted:false, blocked:[] as string[]};
+  if (claims.kimia_team) return {claims, restricted:false, blocked:[] as string[]};
   const {restricted,blocked,role}=await liveAccess(claims);
+  if (!role) return {claims:null, restricted:false, blocked:[] as string[]};
   return {claims:{...claims,seller_role:role},restricted,blocked};
 });
 
 export async function getSessionClaims(path = "unclassified"): Promise<TenantClaims | null> {
   const { claims, restricted,blocked } = await registerSession();
+  if (claims?.kimia_team && !['/kimia-team','/oversight','/admin'].includes(path)) redirect('/kimia-team');
   if (restricted) redirect('/pos');
   if (!permitted(blocked,path)) redirect('/support?denied=1');
   return claims;
@@ -114,6 +118,7 @@ export async function getSessionClaims(path = "unclassified"): Promise<TenantCla
 
 export async function saleClaims(): Promise<TenantClaims | null> {
   const { claims, restricted } = await registerSession();
+  if (claims?.kimia_team) return null;
   if (claims?.seller_role === 'support') return getSessionClaims('/sell');
   if (!claims || !restricted) return claims;
   const token = (await cookies()).get('kimia_pos')?.value;

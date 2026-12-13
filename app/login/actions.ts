@@ -14,7 +14,6 @@ import { applyBusinessProfile } from '@/modules/settings';
 
 const INDUSTRY_COOKIE = 'bi_industry';
 
-const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const CODE_RE = /^\d{6,10}$/;
 const toLatinDigits = (s: string) => s.replace(FA_DIGITS, latinDigit);
 
@@ -61,8 +60,9 @@ async function requestCodeAction_(formData: FormData) {
     (await cookies()).set(LOGIN_EMAIL_COOKIE, id.value, cookieOptions(15 * 60));
     redirect('/login?step=code');
   }
-  const email = raw.trim().toLowerCase();
-  if (!EMAIL_RE.test(email)) redirect('/login?error=email');
+  const id = loginIdentifier(raw);
+  if (!id) redirect('/login?error=identifier');
+  const email = id.value;
   const r = await sendCode(config(), email);
   if (r.rateLimited) redirect('/login?error=rate');
   if (!r.ok) redirect('/login?error=unavailable');
@@ -70,7 +70,17 @@ async function requestCodeAction_(formData: FormData) {
   redirect('/login?step=code');
 }
 
-/** Step 2: code -> session. Only users with an active seller membership get in. */
+async function teamLanding(claims: NonNullable<Awaited<ReturnType<typeof verifySessionToken>>>) {
+  if (!claims.kimia_team && claims.seller_role !== 'support') return;
+  await withTenant(claims, async db => {
+    if ((await db.query("SELECT to_regprocedure('public.kimia_team_login()') IS NOT NULL AS ready")).rows[0].ready)
+      await db.query('SELECT public.kimia_team_login()');
+  }).catch(() => console.error('team login timestamp unavailable'));
+  if (claims.kimia_team) redirect('/kimia-team');
+  if (claims.seller_role === 'support') redirect('/support');
+}
+
+/** Step 2: code -> session with a live store or platform identity. */
 async function verifyCodeAction_(formData: FormData) {
   const jar = await cookies();
   const email = jar.get(LOGIN_EMAIL_COOKIE)?.value;
@@ -99,6 +109,7 @@ async function verifyCodeAction_(formData: FormData) {
     // login (no profile yet), as a signup's is; never blocks the login
     if (!s.newStore) {
       const claims = await verifySessionToken(s.accessToken);
+      if (claims) await teamLanding(claims);
       if (claims && await registerOnly(claims)) redirect('/pos');
       if (claims?.seller_role === 'owner') {
         await withTenant(claims, async (db) => {
@@ -125,6 +136,7 @@ async function verifyCodeAction_(formData: FormData) {
   jar.set(SESSION_COOKIE, s.accessToken, cookieOptions(s.expiresIn));
   jar.set(REFRESH_COOKIE, s.refreshToken, cookieOptions(REFRESH_MAX_AGE_S));
   jar.delete(LOGIN_EMAIL_COOKIE);
+  await teamLanding(claims);
   redirect(await registerOnly(claims) ? '/pos' : '/');
 }
 

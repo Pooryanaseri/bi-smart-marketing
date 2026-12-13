@@ -2,7 +2,8 @@ export interface VerifiedClaims {
   sub: string;
   role: 'authenticated';
   seller_id: string;
-  seller_role?: 'owner' | 'staff';
+  kimia_team?: true;
+  seller_role?: 'owner' | 'staff' | 'support';
   exp: number;
   iat: number;
 }

@@ -35,7 +35,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <header className="topbar">
         <div><h1>مدیریت سرویس</h1><div className="muted">قیمت اشتراک، تخفیف‌ها و وضعیت فروشگاه‌ها · هر تغییر ثبت می‌شود</div></div>
       </header>
-      <Link className="btn btn-primary" href="/oversight">پایش عملکرد، شکایات و تعیین سرپرست</Link>
+      <Link className="btn btn-primary" href="/kimia-team">مدیریت تیم کیمیا</Link>{' '}
+      <Link className="btn" href="/oversight">پایش عملکرد، شکایات و تعیین سرپرست</Link>
 
       <section className="section" aria-labelledby="stores-h">
         <div className="section-head"><h2 id="stores-h">فروشگاه‌ها</h2><span className="muted">دریافتی ۳۰ روز اخیر: {faInt(Number(s.paid_30d_rial) / 10)} تومان</span></div>

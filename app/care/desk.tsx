@@ -203,7 +203,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       <header className="topbar">
         <h1>{monitor ? 'پایش تیم پشتیبانی' : 'ارتباط با سرپرست پشتیبانی'}</h1>
         {monitor ? (
-          <Watch />
+          <><Link className="btn" href="/kimia-team">مدیریت تیم کیمیا</Link><Watch /></>
         ) : (
           <Link className="btn" href="/team">
             دسترسی پشتیبان‌ها

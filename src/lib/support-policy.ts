@@ -61,6 +61,7 @@ const routes: Record<string, Area[]> = {
   support: [],
   care: [],
   oversight: [],
+  'kimia-team': [],
   guide: [],
   login: [],
   signup: [],

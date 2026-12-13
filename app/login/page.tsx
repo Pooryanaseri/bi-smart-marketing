@@ -16,16 +16,15 @@ const ERRORS: Record<string, string> = {
   code: 'کد درست نیست یا منقضی شده است. کد تازه‌ترین پیامک یا ایمیل را وارد کنید.',
   rate: 'تعداد تلاش‌ها زیاد بود. چند دقیقه بعد دوباره امتحان کنید.',
   expired: 'مهلت ورود تمام شد. دوباره شروع کنید.',
-  membership: 'این حساب به هیچ فروشگاه فعالی وصل نیست. از مالک فروشگاه بخواهید شما را اضافه کند.',
+  membership: 'عضویت فعالی پیدا نشد. با مدیر تیم یا مالک فروشگاه تماس بگیرید.',
   unavailable: 'سرویس ورود الان در دسترس نیست. کمی بعد دوباره امتحان کنید.',
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ step?: string; error?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ step?: string; error?: string; team?: string }> }) {
   if (await getSessionClaims('/login')) redirect('/');
-  const { step, error } = await searchParams;
+  const { step, error, team } = await searchParams;
   const email = (await cookies()).get(LOGIN_EMAIL_COOKIE)?.value;
   const enabled = authProvider() !== null;
-  const local = authProvider() === 'local';
   const codeStep = step === 'code' && Boolean(email);
 
   return (
@@ -33,7 +32,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="card login">
         <div className="card-body">
           <h1 style={{ marginBlockStart: 0, fontSize: 20 }}>ورود</h1>
-          <DemoLogin />
+          {team === '1' ? (
+            <p className="notice">روش ورود تیم کیمیا · <bdi>{authProvider() ?? 'پیکربندی نشده'}</bdi></p>
+          ) : <DemoLogin />}
           {!enabled ? (demoLoginEnabled() ? null : (
             <p className="notice">ورود هنوز تنظیم نشده است: AUTH_PROVIDER=local (با پنل پیامک و/یا SMTP)، یا SUPABASE_URL و SUPABASE_ANON_KEY.</p>
           )) : (
@@ -55,12 +56,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               ) : (
                 <>
                   <p className="muted">
-                    {local ? 'شماره همراه یا ایمیلی را وارد کنید که با آن ثبت‌نام کرده‌اید یا مالک فروشگاه برای شما ثبت کرده است.' : 'ایمیلی را وارد کنید که مالک فروشگاه برای شما ثبت کرده است.'} یک کد یک‌بارمصرف برایتان می‌فرستیم.
-                    فروشگاه و نقش شما را سرور از عضویت ثبت‌شده تعیین می‌کند.
+                    شماره همراه یا ایمیل ثبت‌شدهٔ خود را وارد کنید. یک کد یک‌بارمصرف برایتان می‌فرستیم.
+                    اعضای تیم کیمیا از همین‌جا وارد می‌شوند و نیازی به ثبت فروشگاه ندارند.
                   </p>
                   <form action={requestCodeAction} className="login-form">
-                    <label htmlFor="email">{local ? 'شماره همراه یا ایمیل' : 'ایمیل'}</label>
-                    <input id="email" name="email" type={local ? 'text' : 'email'} className="input" autoComplete={local ? 'username' : 'email'} required autoFocus dir="ltr" />
+                    <label htmlFor="email">شماره همراه یا ایمیل</label>
+                    <input id="email" name="email" type="text" className="input" autoComplete="username" required autoFocus dir="ltr" />
                     <button className="btn btn-primary" type="submit">فرستادن کد</button>
                   </form>
                   {signupEnabled() && <p className="muted">فروشگاهتان هنوز حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link> · <Link href="/scan">اول اسکن رایگان فروشتان</Link></p>}

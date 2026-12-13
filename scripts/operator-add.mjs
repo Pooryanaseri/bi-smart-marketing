@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // The app's operator (0119): who sets the subscription price, the discounts by length and the discount codes
-// (/admin). Runs with the admin DATABASE_URL. The operator logs in like anyone else, so they need a store
-// membership; without one, an internal store "مدیریت سرویس" is created for them (it is never billed).
+// (/admin). Runs with the admin DATABASE_URL. The operator logs in like anyone else, so the team hook grants a platform-only session.
 //
 //   npm run operator:add -- --email you@example.ir     (or --phone 0912…, or --user <uuid> for a Supabase user)
 //   npm run operator:add -- --email you@example.ir --remove
@@ -36,10 +35,6 @@ async function main() {
       return;
     }
     await c.query('INSERT INTO public.platform_operators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [id]);
-    if (!(await c.query("SELECT 1 FROM public.seller_members WHERE user_id = $1 AND status = 'active'", [id])).rowCount) {
-      const s = (await c.query("INSERT INTO public.sellers (name) VALUES ('مدیریت سرویس') RETURNING id")).rows[0].id;
-      await c.query("INSERT INTO public.seller_members (seller_id, user_id, role, status, is_default) VALUES ($1, $2, 'owner', 'active', true)", [s, id]);
-    }
     await c.query('COMMIT');
     console.log(`✓ ${email ?? phone ?? id} is an operator: log in and open /admin`);
   } catch (e) {

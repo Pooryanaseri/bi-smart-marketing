@@ -1,0 +1,134 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { client, asClaims, asRole, ownerOf, expectSqlError } from './helpers.mjs';
+import { seedUuid } from '../scripts/seed.mjs';
+import { accessTokenFor, LOCAL_ISSUER } from '../src/lib/local-auth.mjs';
+import { verifyAccessToken } from '../src/lib/session-tokens.mjs';
+test('Kimia team: tenant-free sign in, separation, multiple assignments, immediate suspension and owner veto', async () => {
+  const db = client();
+  await db.connect();
+  const a = seedUuid('seller:negarin'),
+    b = seedUuid('seller:arian');
+  try {
+    await asClaims(db, ownerOf(a), async () => {
+      const one = async (s, p) => (await db.query(s, p)).rows[0];
+      const login = async (c) => one("select set_config('request.jwt.claims',$1,true)", [JSON.stringify(c)]);
+      const hook = async (id) =>
+        asRole(db, 'none', async () => (await one('select app.local_claims($1) c', [id])).c);
+      const change = 'select public.kimia_team_change($1,$2) id';
+      const doIt = async (op, p) => (await one(change, [op, p])).id;
+      const board = async () => (await one('select public.kimia_team_board() b')).b;
+      await expectSqlError(db, 'select public.kimia_team_board()', [], '42501');
+      await expectSqlError(db, "select app.kimia_first_admin('09120111221')", [], '42501');
+      const admin = await asRole(db, 'none', async () => {
+        await db.query('delete from public.platform_operators');
+        return (await one("select app.kimia_first_admin('09120111221',null,'admin-team@example.test') id")).id;
+      });
+      await asRole(db, 'app_public_actions', async () => {
+        for (const [i, identifier] of ['+989120111221', 'admin-team@example.test'].entries()) {
+          const digest = String(i + 1).repeat(64);
+          assert.equal(
+            (await one('select public.local_auth_request_code($1,$2,$1,null) s', [digest, identifier])).s,
+            'send',
+          );
+          const session = (await one('select public.local_auth_verify_code($1,$2,$2,7) s', [identifier, digest]))
+            .s;
+          assert.equal(session.user_id, admin);
+          assert.equal(session.claims.kimia_team, true);
+          assert.equal(session.new_store, false);
+        }
+      });
+      await expectSqlError(db, "select public.team_invite('09120111221','staff')", [], '42501');
+      const c = await hook(admin);
+      assert.equal(c.kimia_team, true);
+      assert.equal(c.seller_id, undefined);
+      await login(c);
+      assert.equal((await board()).role, 'admin');
+      await one('select public.support_manage(\'phone\',\'{"message":"02123456789"}\')');
+      const lead = await doIt('create', { name: 'سرپرست', phone: '09120111222', kind: 'lead' });
+      const lc = await hook(lead);
+      await login(lc);
+      assert.equal((await one("select public.support_overview(true)->>'role' r")).r, 'lead');
+      await expectSqlError(
+        db,
+        change,
+        ['create', { name: 'سرپرست', phone: '09120111224', kind: 'lead' }],
+        '42501',
+      );
+      const agent = await doIt('create', { name: 'پشتیبان', phone: '09120111223', kind: 'agent' });
+      await doIt('assign', { person: agent, store: a });
+      await doIt('assign', { person: agent, store: b });
+      assert.equal((await board()).people.find((p) => p.id === agent).stores.length, 2);
+      assert.equal((await hook(agent)).seller_role, 'support');
+      await login(ownerOf(a));
+      await one("select public.support_permissions($1,ARRAY['customers'],false)", [agent]);
+      await login(ownerOf(b));
+      await asRole(db, 'none', () =>
+        db.query("update public.seller_members set status='revoked' where seller_id=$1 and user_id=$2", [
+          b,
+          agent,
+        ]),
+      );
+      await login(lc);
+      await doIt('pause', { person: agent });
+      assert.equal((await hook(agent)).seller_id, undefined);
+      assert.equal((await hook(agent)).kimia_team, undefined);
+      await doIt('resume', { person: agent });
+      await expectSqlError(db, change, ['assign', { person: agent, store: b }], '42501');
+      await asRole(db, 'none', async () => {
+        assert.deepEqual(
+          await one(
+            'select support_blocks,support_data,status from public.seller_members where seller_id=$1 and user_id=$2',
+            [a, agent],
+          ),
+          { support_blocks: ['customers'], support_data: false, status: 'active' },
+        );
+        await expectSqlError(
+          db,
+          "update public.local_users set email='someone@example.org' where id=$1",
+          [lead],
+          '42501',
+        );
+      });
+      await doIt('detach', { person: agent, store: a });
+      await doIt('assign', { person: agent, store: a });
+      await login(c);
+      await doIt('pause', { person: lead });
+      await login(lc);
+      await expectSqlError(db, 'select public.kimia_team_board()', [], '42501');
+      await expectSqlError(db, 'select public.support_overview(true)', [], '42501');
+      await login(c);
+      await doIt('resume', { person: lead });
+      await login(lc);
+      await one('select public.kimia_team_login()');
+      assert.equal((await board()).role, 'lead');
+    });
+  } finally {
+    await db.end();
+  }
+});
+test('identity-only token cannot carry a store role', () => {
+  const secret = 'z'.repeat(48),
+    user = seedUuid('team:agent');
+  const token = accessTokenFor(user, { kimia_team: true }, { JWT_SECRET: secret });
+  const c = verifyAccessToken(token, { jwtSecret: secret, issuer: LOCAL_ISSUER });
+  assert.equal(c.kimia_team, true);
+  assert.equal(c.seller_role, undefined);
+  assert.equal(c.seller_id, '');
+});
+test('Supabase SMS sign in requests an existing account only, with the sms verification type', async (t) => {
+  const { sendCode, verifyCode } = await import('../src/lib/gotrue.mjs');
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([url, JSON.parse(options.body)]);
+    return Response.json({ access_token: 'test', refresh_token: 'test' });
+  });
+  const cfg = { url: 'https://example.test', anonKey: 'test' },
+    phone = '+989120111221';
+  await sendCode(cfg, phone);
+  await verifyCode(cfg, phone, '123456');
+  assert.deepEqual(calls, [
+    ['https://example.test/auth/v1/otp', { phone, create_user: false }],
+    ['https://example.test/auth/v1/verify', { phone, token: '123456', type: 'sms' }],
+  ]);
+});

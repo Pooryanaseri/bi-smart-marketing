@@ -64,6 +64,8 @@ export const tokenHash = (t) => createHash('sha256').update(String(t)).digest('h
 
 /** An access token for the claims the database gave (custom_access_token_hook), or null without a store. */
 export function accessTokenFor(userId, claims, env = process.env) {
+  if (claims?.kimia_team === true && !claims.seller_id && !claims.seller_role)
+    return signHs256({ sub: userId, role: 'authenticated', aud: 'authenticated', iss: LOCAL_ISSUER, kimia_team: true }, secretOf(env), ACCESS_TTL_S);
   if (typeof claims?.seller_id !== 'string') return null;
   const role = ['owner', 'staff', 'support'].includes(claims.seller_role) ? claims.seller_role : undefined;   // 0183: support
   return signHs256({ sub: userId, role: 'authenticated', aud: 'authenticated', iss: LOCAL_ISSUER, seller_id: claims.seller_id,

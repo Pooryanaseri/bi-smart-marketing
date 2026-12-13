@@ -175,6 +175,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'my_support_stores()', 'switch_store(uuid)',
     // Supervisory reads and replies span stores. Role membership is checked inside the functions.
     // The background scan accepts no arguments and returns no store data. Only app_worker can run it.
+    // Dedicated staff directory: live cross-store role checks, login timestamp for self only,
+    // and two trigger-only guards (no direct execute grant).
+    'kimia_team_board()', 'kimia_team_change(text,jsonb)', 'kimia_team_login()',
+    'app.kimia_identity_guard()', 'app.kimia_member_guard()',
     'support_role_live()', 'support_overview(boolean)', 'support_manage(text,jsonb)', 'support_scan()',
     'support_pending_subscriptions()', 'support_activate_subscription(uuid)',
     // 0190: the goal guarantee — the claimed store's own ended goals, judged once; extends that store's subscription as

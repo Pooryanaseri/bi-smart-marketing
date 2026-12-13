@@ -4,7 +4,7 @@
 // Accepted signatures:
 //   ES256 / RS256  Supabase JWT signing keys, public keys from the project's JWKS
 //   HS256          Supabase legacy JWT secret (JWT_SECRET), also used by dev login
-// Always checked: exp, role = authenticated, aud = authenticated, a seller_id
+// Always checked: exp, role = authenticated, aud = authenticated, a seller_id or a team-only marker
 // set by the custom access token hook, and (when known) the issuer.
 import { createHmac, createPublicKey, timingSafeEqual, verify as cryptoVerify } from 'node:crypto';
 
@@ -77,6 +77,10 @@ export function verifyAccessToken(token, opts = {}) {
       return null;
     }
     if (typeof c.sub !== 'string' || !UUID_RE.test(c.sub)) return null;
+    if (c.kimia_team === true) {
+      if (c.seller_id !== undefined || c.seller_role !== undefined) return null;
+      return { sub: c.sub, role: 'authenticated', seller_id: '', kimia_team: true, exp: c.exp, iat: c.iat };
+    }
     if (typeof c.seller_id !== 'string' || !UUID_RE.test(c.seller_id)) return null;
     if (c.seller_role !== undefined && c.seller_role !== 'owner' && c.seller_role !== 'staff' && c.seller_role !== 'support') return null;
     return {

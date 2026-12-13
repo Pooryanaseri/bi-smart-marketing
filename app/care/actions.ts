@@ -7,7 +7,7 @@ import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 export async function manage(form: FormData) {
   return guarded(async () => {
-    const claims = await getSessionClaims('/care');
+    const claims = await getSessionClaims('/oversight');
     if (!claims) redirect('/login');
     const op = String(form.get('op'));
     let message = String(form.get('message') ?? '').trim();

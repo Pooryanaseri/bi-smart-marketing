@@ -4,7 +4,8 @@ import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
 import { businessToday } from '@/lib/as-of';
 import { tracks, barriers, sectors, periods, decisions, plusDays, readFields } from '@/lib/coaching.mjs';
-import { evidence } from '@/modules/coaching';
+import { counters, metrics } from '@/lib/growth-guidance';
+import { evidence, readJournal, growthContext } from '@/modules/coaching';
 import { claimsFor } from '@/modules/support';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -40,6 +41,10 @@ export async function saveGrowth(form: FormData) {
       if (op !== 'reply' && store !== c.seller_id) throw new Error('فروشگاه تغییر کرده است. صفحه را تازه کن.');
       await withTenant(op === 'reply' ? claimsFor(c, store) : c, async (db) => {
         let data: object;
+        let revision = op === 'reply' ? 0 : integer('revision', 0, 2147483647);
+        const j = ['start', 'check', 'review'].includes(op) ? await readJournal(db) : null;
+        const active = j?.active;
+        if (j && j.revision !== revision) throw new Error('برنامه تغییر کرده است. صفحه را تازه کن.');
         switch (op) {
           case 'profile':
             data = {
@@ -54,28 +59,60 @@ export async function saveGrowth(form: FormData) {
             break;
           case 'start': {
             const period = key('period', periods);
+            const focus = key('focus', tracks);
+            const metric = text('metric') ? key('metric', metrics) : undefined;
+            const counter = text('counter') ? key('counter', counters) : undefined;
+            if (counter && counters[counter][0] !== focus)
+              throw new Error('شیوه شمارش با حوزه برنامه سازگار نیست.');
+            if (!j) throw new Error('دفتر رشد در دسترس نیست.');
+            const context = await growthContext(db, j);
+            const causes = Array.from({ length: 5 }, (_, i) => text('why' + i, 150)).filter(Boolean);
+            const since = counter
+              ? (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since
+              : undefined;
             data = {
               period,
               due: plusDays(businessToday(), periods[period][1] - 1),
-              focus: key('focus', tracks),
-              action: text('action', 180, 3),
+              focus,
+              metric,
+              threshold: metric ? integer('threshold', 1, 1e14) : undefined,
+              evidence: context.findings.find((f) => f.focus === focus)?.value,
+              causes,
+              hypothesis: text('hypothesis', 200),
+              disproof: text('disproof', 200),
+              counter,
+              since,
+              action: counter ? counters[counter][1] : text('action', 180, 3),
               target: integer('target', 1, 10000),
-              unit: text('unit', 30, 1),
+              unit: counter ? counters[counter][2] : text('unit', 30, 1),
               responsible: text('responsible', 60, 2),
               confidence: integer('confidence', 1, 10),
               reality: text('reality', 300, 3),
               trigger: text('trigger', 180, 3),
               fallback: text('fallback', 240, 3),
               expect: text('expect', 180, 3),
-              baseline: (await evidence(db)).snapshot,
+              baseline: context.snapshot,
             };
             break;
           }
           case 'check':
-            data = { done: integer('done', 0, 10000), barrier: key('barrier', barriers), note: text('note', 300) };
+            data = {
+              done: active?.events != null ? active.done : integer('done', 0, 10000),
+              barrier: key('barrier', barriers),
+              note: text('note', 300),
+            };
             break;
           case 'review':
+            // The stored count can lag live events. Freeze the final observation and close atomically.
+            if (active?.events != null && active.checks[0]?.done !== active.done) {
+              await db.query("SELECT public.growth_write('check',$1,$2::jsonb)", [
+                revision++,
+                { automatic: true, done: active.done, barrier: 'none', note: 'شمارش خودکار پایان دوره' },
+              ]);
+            }
             data = {
+              reflection: text('reflection', 300),
+              events: active?.events,
               outcome: key('outcome', { met: 1, partial: 1, miss: 1, unknown: 1 }),
               lesson: text('lesson', 500, 3),
               decision: key('decision', decisions),
@@ -92,11 +129,7 @@ export async function saveGrowth(form: FormData) {
           default:
             throw new Error('عملیات نامعتبر است.');
         }
-        await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [
-          op,
-          op === 'reply' ? 0 : integer('revision', 0, 2147483647),
-          data,
-        ]);
+        await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [op, revision, data]);
       });
     }
     for (const p of ['/', '/growth', '/assistant', '/support', '/kimia-team']) revalidatePath(p);

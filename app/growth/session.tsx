@@ -5,6 +5,8 @@ import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { tracks, barriers, periods, plusDays } from '@/lib/coaching.mjs';
 import { faDate, faInt } from '@/lib/format';
+import { metrics, observed, counters, type Finding } from '@/lib/growth-guidance';
+import type { Snapshot } from '@/modules/coaching';
 import { saveGrowth } from './actions';
 import css from './growth.module.css';
 
@@ -40,6 +42,9 @@ type Props = {
   revision: number;
   today: string;
   choice: string;
+  findings: Finding[];
+  suggestions: { key: string; focus: string; title: string; href: string; basis: string }[];
+  snapshot: Snapshot;
   limit: number;
   tip: string;
   why: string;
@@ -52,6 +57,12 @@ export function Session(p: Props) {
   const [period, change] = useState('week');
   const [confidence, rate] = useState(7);
   const [pace, paceChange] = useState(p.limit);
+  const [metric, measure] = useState('');
+  const [counter, trackWith] = useState('');
+  const [depth, expand] = useState(1);
+  const event = counters[counter];
+  const options = Object.entries(counters).filter(([, v]) => v[0] === focus);
+  const related = p.findings.filter((f) => f.focus === focus);
   const track = tracks[focus];
   const same = p.prior?.focus === focus ? p.prior : null;
   const due = plusDays(p.today, periods[period][1] - 1);
@@ -88,6 +99,7 @@ export function Session(p: Props) {
               value={focus}
               onChange={(e) => {
                 choose(e.target.value);
+                trackWith('');
                 updateGoal(suggestion);
               }}
             >
@@ -110,6 +122,43 @@ export function Session(p: Props) {
             />
           </label>
           <label>
+            سنجش نتیجه با داده‌های ۷ روز اخیر
+            <select name="metric" value={metric} onChange={(e) => measure(e.target.value)}>
+              <option value="">ارزیابی خودم</option>
+              {Object.entries(metrics).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          {metric && (
+            <label>
+              حداقل مقدار مطلوب در زمان مرور · فعلی{' '}
+              {observed(p.snapshot, metric) == null ? 'نامشخص' : faInt(observed(p.snapshot, metric))}
+              <input
+                key={metric}
+                name="threshold"
+                required
+                inputMode="numeric"
+                pattern="[0-9۰-۹٠-٩٬,]+"
+                onInput={(e) => {
+                  const f = e.currentTarget;
+                  const v = Number(toLatinDigits(f.value.replace(/[٬,]/g, '')));
+                  f.setCustomValidity(
+                    Number.isInteger(v) && v > 0 && v <= 1e14
+                      ? ''
+                      : 'حد مطلوب باید یک عدد صحیح مثبت تا صد هزار میلیارد باشد.',
+                  );
+                }}
+                maxLength={20}
+              />
+              <small>
+                این عدد با تعداد دفعات اجرای اقدام فرق دارد. برای مقایسه دو هفته مستقل دست‌کم ۷ روز فاصله لازم است.
+              </small>
+            </label>
+          )}
+          <label>
             زمان مرور نتیجه
             <select
               value={period}
@@ -130,7 +179,20 @@ export function Session(p: Props) {
       </div>
       <div hidden={step !== 1}>
         <div className={css.group}>
-          <p>{p.why}</p>
+          {related.length ? (
+            related.slice(0, 3).map((f, i) => (
+              <div key={i} className={css.tile}>
+                <b>{f.source}</b> · {f.value}
+                <br />
+                {f.question}{' '}
+                <Link href={f.href} target="_blank" rel="noopener">
+                  شواهد ↗
+                </Link>
+              </div>
+            ))
+          ) : (
+            <p>{p.why}</p>
+          )}
           <label>
             {track[4]}
             <textarea
@@ -141,40 +203,128 @@ export function Session(p: Props) {
               placeholder="چه اتفاقی در فروشگاه افتاد؟ اگر مطمئن نیستی، بنویس چه چیزی را باید بررسی کنی."
             />
           </label>
+          <details>
+            <summary>ریشه‌یابی با پرسش «چرا؟»</summary>
+            <div className={css.group}>
+              <small>
+                از یک اتفاق مشخص شروع کن. فقط تا جایی ادامه بده که شاهد داری. لازم نیست حتماً پنج پاسخ بنویسی.
+              </small>
+              {Array.from({ length: depth }, (_, i) => (
+                <label key={i}>
+                  {faInt(i + 1)} · {i ? 'چرا مورد قبلی اتفاق افتاد؟' : 'چرا فکر می‌کنی این اتفاق افتاد؟'}
+                  <input name={'why' + i} maxLength={150} />
+                </label>
+              ))}
+              {depth < 5 && (
+                <button type="button" className="btn" onClick={() => expand(depth + 1)}>
+                  یک چرا بیشتر
+                </button>
+              )}
+              <label>
+                کدام مانع را می‌توانی تغییر بدهی؟
+                <input
+                  name="hypothesis"
+                  maxLength={200}
+                  placeholder="مثلاً فروشنده هنگام شلوغی پیشنهاد مکمل نمی‌دهد"
+                />
+              </label>
+              <label>
+                چه مشاهده‌ای نشان می‌دهد این برداشت اشتباه است؟
+                <input
+                  name="disproof"
+                  maxLength={200}
+                  placeholder="مثلاً پیشنهادها ثبت می‌شوند ولی مشتری نمی‌پذیرد"
+                />
+              </label>
+            </div>
+          </details>
           <p className={css.tip}>{p.tip}</p>
         </div>
       </div>
       <div hidden={step !== 2}>
         <div className={css.group}>
-          <p>کدام راه با شرایط تو سازگارتر است؟ پیشنهاد را ویرایش کن یا راه خودت را بنویس.</p>
-          <div className={css.grid}>
-            {[track[1], alternatives[focus]].map((action, i) => (
-              <button
-                type="button"
-                className={'btn ' + css.option}
-                key={i}
-                onClick={(e) => {
-                  const form = e.currentTarget.form!;
-                  const field = form.elements.namedItem('action') as HTMLInputElement;
-                  field.value = action;
-                  field.focus();
-                }}
-              >
-                {action}
-              </button>
-            ))}
-          </div>
-          <label>
-            اقدام انتخابی
-            <input
-              key={focus}
-              name="action"
-              defaultValue={same?.action ?? track[1]}
-              required
-              minLength={3}
-              maxLength={180}
-            />
-          </label>
+          {options.length > 0 && (
+            <label>
+              روش پیگیری
+              <select name="counter" value={counter} onChange={(e) => trackWith(e.target.value)}>
+                <option value="">ثبت دستی اقدام دلخواه</option>
+                {options.map(([k, v]) => (
+                  <option key={k} value={k}>
+                    خودکار · {v[1]}
+                  </option>
+                ))}
+              </select>
+              {event && (
+                <small>
+                  از لحظه شروع تا پایان موعد، هر رکورد مرتبط شمرده می‌شود. این شمارش به‌تنهایی نتیجه فروش یا عملکرد
+                  فرد را ثابت نمی‌کند.
+                </small>
+              )}
+            </label>
+          )}
+          {event ? (
+            <p className={css.tip}>{event[1]}</p>
+          ) : (
+            <>
+              <p>کدام راه با شرایط تو سازگارتر است؟ پیشنهاد را ویرایش کن یا راه خودت را بنویس.</p>
+              <div className={css.grid}>
+                {[track[1], alternatives[focus]].map((action, i) => (
+                  <button
+                    type="button"
+                    className={'btn ' + css.option}
+                    key={i}
+                    onClick={(e) => {
+                      const form = e.currentTarget.form!;
+                      const field = form.elements.namedItem('action') as HTMLInputElement;
+                      field.value = action;
+                      (form.elements.namedItem('unit') as HTMLInputElement).value = track[2];
+                      field.focus();
+                    }}
+                  >
+                    {action}
+                  </button>
+                ))}
+              </div>
+              {p.suggestions
+                .filter((v) => v.focus === focus)
+                .map((v) => (
+                  <div key={v.key} className={css.tile}>
+                    <b>از برنامه هدف · {v.basis}</b>
+                    <p>{v.title}</p>
+                    <div className={css.row}>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={(e) => {
+                          const f = e.currentTarget.form!;
+                          const action = f.elements.namedItem('action') as HTMLInputElement;
+                          action.value = 'بررسی امکان اجرای پیشنهاد «' + v.title + '»';
+                          (f.elements.namedItem('unit') as HTMLInputElement).value = 'بررسی';
+                          updateGoal(1);
+                          action.focus();
+                        }}
+                      >
+                        انتخاب برای بررسی
+                      </button>
+                      <Link href={v.href} target="_blank" rel="noopener">
+                        جزئیات ↗
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              <label>
+                اقدام انتخابی
+                <input
+                  key={focus}
+                  name="action"
+                  defaultValue={same?.action ?? track[1]}
+                  required
+                  minLength={3}
+                  maxLength={180}
+                />
+              </label>
+            </>
+          )}
           <div className={css.grid}>
             <label>
               تعداد کل تا {faDate(due)}
@@ -190,7 +340,14 @@ export function Session(p: Props) {
             </label>
             <label>
               واحد
-              <input key={focus} name="unit" required maxLength={30} defaultValue={same?.unit ?? track[2]} />
+              <input
+                key={focus + counter}
+                name="unit"
+                required
+                readOnly={!!event}
+                maxLength={30}
+                defaultValue={event?.[2] ?? same?.unit ?? track[2]}
+              />
             </label>
             <label>
               مسئول اجرا
@@ -216,7 +373,7 @@ export function Session(p: Props) {
             >
               آزمایش کوچک، روزی یک مورد
             </button>
-            <Link href={track[3]} target="_blank" rel="noopener">
+            <Link href={event?.[3] ?? track[3]} target="_blank" rel="noopener">
               بررسی ابزار مرتبط ↗
             </Link>
           </div>
@@ -321,7 +478,9 @@ export function Check({
   done,
   target,
   prompt,
+  automatic,
 }: {
+  automatic?: boolean;
   prompt: string;
   store: string;
   revision: number;
@@ -334,8 +493,16 @@ export function Check({
       <Hidden store={store} revision={revision} op="check" />
       <div className={css.grid}>
         <label>
-          مجموع انجام‌شده از {faInt(target)}
-          <input name="done" inputMode="numeric" required defaultValue={done} pattern="[0-9۰-۹٠-٩]+" />
+          {automatic ? 'شمارش خودکار تا سقف تعهد' : 'مجموع انجام‌شده'} از {faInt(target)}
+          <input
+            key={done}
+            readOnly={automatic}
+            name="done"
+            inputMode="numeric"
+            required
+            defaultValue={done}
+            pattern="[0-9۰-۹٠-٩]+"
+          />
         </label>
         <label>
           چه مانعی داشتی؟
@@ -357,5 +524,30 @@ export function Check({
       </label>
       <Submit label="ثبت پیشرفت" />
     </form>
+  );
+}
+
+export function AskCoach({ draft }: { draft: string }) {
+  const [value, setValue] = useState('');
+  return (
+    <>
+      <label>
+        پرسش من
+        <textarea
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          name="text"
+          required
+          minLength={3}
+          maxLength={600}
+        />
+      </label>
+      {draft && (
+        <button type="button" className="btn" disabled={!!value} onClick={() => setValue(draft)}>
+          افزودن خلاصه برنامه برای بازبینی پیش از ارسال
+        </button>
+      )}
+      <small>متن را بازبینی کن. فقط با زدن دکمه ارسال، همین متن در اختیار مربی قرار می‌گیرد.</small>
+    </>
   );
 }

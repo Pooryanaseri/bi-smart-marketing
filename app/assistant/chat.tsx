@@ -14,7 +14,7 @@ const QUICK = ['چی بفروشم؟', 'به کی زنگ بزنم؟', 'چی سف�
  * The chat: typed or spoken questions (Web Speech API, fa-IR; nothing is recorded or uploaded, only the recognised text
  * is sent), the answer shown and, if the owner wants, read aloud (speechSynthesis).
  */
-export function AssistantChat({initialQuestion}: {initialQuestion:string}) {
+export function AssistantChat({initialQuestion,owner}: {initialQuestion:string;owner?:boolean}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState(initialQuestion);
   const [busy, setBusy] = useState(false);
@@ -73,7 +73,7 @@ export function AssistantChat({initialQuestion}: {initialQuestion:string}) {
     <section className="card assistant" aria-label="گفت‌وگو با کیمیاگر">
       <div className="card-body" style={{ display: 'grid', gap: 10 }}>
         <div className="assistant-quick">
-          {QUICK.map((q) => <button key={q} type="button" className="btn" disabled={busy} onClick={() => ask(q, { mode: 'text' })}>{q}</button>)}
+          {(owner ? ['برنامه رشد من چیست؟', 'مربی رشد، چرا این پیشنهاد؟', 'از جلسه رشد قبلی چه آموختم؟', ...QUICK] : QUICK).map((q) => <button key={q} type="button" className="btn" disabled={busy} onClick={() => ask(q, { mode: 'text' })}>{q}</button>)}
         </div>
         <ol className="assistant-turns" aria-live="polite">
           {turns.map((t, i) => (

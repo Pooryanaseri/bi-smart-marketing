@@ -5,20 +5,11 @@ import { withTenant } from '@/lib/db';
 import { businessToday } from '@/lib/as-of';
 import { faDate, faInt } from '@/lib/format';
 import { toman } from '@/lib/explain.mjs';
-import {
-  barriers,
-  coachingPlan,
-  decisions,
-  levels,
-  nextStep,
-  reflection,
-  periods,
-  sectors,
-  tracks,
-} from '@/lib/coaching.mjs';
-import { readJournal, evidence, type Snapshot } from '@/modules/coaching';
+import { barriers, decisions, levels, nextStep, reflection, periods, sectors, tracks } from '@/lib/coaching.mjs';
+import { readJournal, growthContext, type Snapshot, type Plan } from '@/modules/coaching';
 import { saveGrowth } from './actions';
-import { Session, Check, Hidden, Submit } from './session';
+import { Session, Check, Hidden, Submit, AskCoach } from './session';
+import { metrics, observed, milestones, managerPractice, counters } from '@/lib/growth-guidance';
 import css from './growth.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -47,6 +38,42 @@ function Comparison({ start, end }: { start: Snapshot; end: Snapshot }) {
     </div>
   );
 }
+function Study({ a, s }: { a: Plan; s: Snapshot }) {
+  const k = a.metric;
+  const now = k ? observed(s, k) : null;
+  const start = k ? observed(a.baseline, k) : null;
+  return (
+    <div className={css.group}>
+      {a.evidence && <p>شاهد شروع · {a.evidence}</p>}
+      {a.causes?.length ? (
+        <details>
+          <summary>زنجیره چراها</summary>
+          <ol>
+            {a.causes.map((t, i) => (
+              <li key={i}>{t}</li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+      {a.hypothesis && <p>فرضیه من · {a.hypothesis}</p>}
+      {a.disproof && <p>شاهدی که فرض را رد می‌کند · {a.disproof}</p>}
+      {k && a.threshold != null && (
+        <div className={css.tip}>
+          <b>{metrics[k]} در ۷ روز اخیر</b>
+          <p>
+            شروع {faInt(start)} · مشاهده {faInt(now)} · حد مطلوب {faInt(a.threshold)}
+          </p>
+          {now === null
+            ? 'داده‌ای برای ارزیابی نداریم.'
+            : s.asOf <= a.baseline.asOf
+              ? 'هنوز تاریخ تحلیل جلو نرفته است.'
+              : (now >= a.threshold ? 'عدد مشاهده‌شده به حد مطلوب رسیده است.' : 'هنوز زیر حد مطلوب است.') +
+                (Date.parse(s.asOf) - Date.parse(a.baseline.asOf) < 604800000 ? ' بازه‌ها هم‌پوشانی دارند.' : '')}
+        </div>
+      )}
+    </div>
+  );
+}
 const messages: Record<string, string> = {
   profile: 'شرایط فروشگاه ذخیره شد.',
   start: 'برنامه شروع شد. پیشرفت را از همین‌جا ثبت کن.',
@@ -61,7 +88,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
   const today = businessToday();
   const data = await withTenant(c, async (db) => {
     const j = await readJournal(db);
-    return j ? { j, ...(await evidence(db)) } : null;
+    return j ? { j, ...(await growthContext(db, j)) } : null;
   });
   if (!data)
     return (
@@ -74,13 +101,13 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
   const { j, snapshot: s, diagnosis: d } = data;
   const { active: a, history: h, profile: p } = j;
   const fields = { store: c.seller_id, revision: j.revision };
-  const plan = coachingPlan(d, p, h);
+  const { plan, findings, steps, reason } = data;
   const last = h[0];
   const msg = (await searchParams).done ?? '';
   const total = h.filter((x) => x.done === x.target).length;
   const focus = Object.keys(tracks).filter((k) => p.skills?.[k] === 1);
   const prior =
-    last?.review.decision === 'repeat'
+    last?.review.decision === 'repeat' && !last.counter
       ? { focus: last.focus, unit: last.unit, action: last.action, target: last.target }
       : undefined;
   return (
@@ -133,6 +160,47 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             از مبلغ کالا پس از تخفیف محاسبه می‌شود. ناقص بودن ثبت، تعطیلی و تغییر قیمت را هم بررسی کن.
           </small>
         </details>
+      </section>
+      <section className={'card card-body ' + css.group}>
+        <h2>{a ? 'نشانه‌های تازه فروشگاه' : 'چرا این پیشنهاد؟'}</h2>
+        <p>{a ? findings[0].value : reason}</p>
+        <details>
+          <summary>بررسی شواهد و راه‌های دیگر · {faInt(findings.length)} نشانه</summary>
+          <div className={css.grid}>
+            {findings.map((f, i) => (
+              <div key={i} className={css.tile}>
+                <strong>{f.source}</strong>
+                <p>{f.value}</p>
+                <p>{f.question}</p>
+                <Link href={f.href}>بررسی گزارش ←</Link>
+              </div>
+            ))}
+          </div>
+          <small>
+            اولویت بررسی با کیفیت ثبت است. سپس فاصله درآمد، هزینه، کمبود کالا و اجرای برنامه بررسی می‌شود. ترتیب
+            پیشنهادها قاعده‌محور است و رابطه علّی را اثبات نمی‌کند.
+          </small>
+        </details>
+        {steps.length > 0 && (
+          <details>
+            <summary>گزینه‌های هدف فروشگاه · {faInt(steps.length)} راه قابل بررسی</summary>
+            <p>
+              ابتدا راه‌های هم‌راستا با تمرکز پیشنهادی جلسه و وقت روزانه را ببین. قبل از هر اقدامی هزینه و موجودی
+              را کنترل کن.
+            </p>
+            {steps.map((t, i) => (
+              <details key={i} className={css.entry}>
+                <summary>{t.title}</summary>
+                <p>{t.why}</p>
+                <p>
+                  {t.basis} {t.minutes > 0 ? ' · حدود ' + faInt(t.minutes) + ' دقیقه' : ''}{' '}
+                  {!t.fits ? ' · بیش از زمان روزانه' : ''}
+                </p>
+                <Link href={t.href}>{tracks[t.focus][0]} · بررسی ابزار ←</Link>
+              </details>
+            ))}
+          </details>
+        )}
       </section>
       <details className="card card-body" key={'profile' + j.revision}>
         <summary>
@@ -227,6 +295,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             key={j.revision}
             {...fields}
             {...plan}
+            suggestions={steps}
+            findings={findings}
+            snapshot={s}
             prior={prior}
             today={today}
             why={d.why}
@@ -247,7 +318,27 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             </strong>
           </div>
           <progress aria-label="اجرای تعهد" value={a.done} max={a.target} />
+          {a.events != null && (
+            <p>
+              شمارش خودکار · {faInt(a.events)} رکورد بین شروع و موعد برنامه تا این لحظه. نوار پیشرفت در حد تعهد
+              متوقف می‌شود.
+            </p>
+          )}
+          <div className={css.grid}>
+            {milestones(a, today).map((m) => (
+              <div key={m.label} className={css.tile}>
+                <b>
+                  {m.label} · {faDate(m.end)}
+                </b>
+                <strong>
+                  {faInt(m.left)} {a.unit} مانده
+                </strong>
+                <small>هدف تجمعی {faInt(m.target)}</small>
+              </div>
+            ))}
+          </div>
           <p>نتیجه مورد انتظار · {a.expect}</p>
+          <Study a={a} s={s} />
           {a.baseline.target !== s.target || a.baseline.end !== s.end ? (
             <p className="notice">هدف فعال یا دوره آن تغییر کرده است. تناسب این اقدام با هدف جدید را مرور کن.</p>
           ) : null}
@@ -261,8 +352,14 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             <br />
             برنامه جایگزین · {a.fallback}
           </p>
-          <Link href={tracks[a.focus][3]}>رفتن به ابزار اجرا ←</Link>
-          <Check prompt={reflection(a, today)} {...fields} done={a.done} target={a.target} />
+          <Link href={(a.counter && counters[a.counter]?.[3]) || tracks[a.focus][3]}>رفتن به ابزار اجرا ←</Link>
+          <Check
+            automatic={a.events != null}
+            prompt={reflection(a, today)}
+            {...fields}
+            done={a.done}
+            target={a.target}
+          />
           {a.checks.length > 0 && (
             <details>
               <summary>پیگیری‌های اخیر</summary>
@@ -292,6 +389,14 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               <label>
                 چه آموختی و دفعه بعد چه می‌کنی؟
                 <textarea name="lesson" minLength={3} maxLength={500} required />
+              </label>
+              <label>
+                کدام فرض یا قاعده کاری‌ات را با دیدن نتیجه تغییر می‌دهی؟
+                <textarea
+                  name="reflection"
+                  maxLength={300}
+                  placeholder="مثلاً مانع اصلی زمان ارائه پیشنهاد بود، نه قیمت کالا."
+                />
               </label>
               <label>
                 تصمیم من برای برنامه بعد
@@ -337,10 +442,25 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                 ))}
               </select>
             </label>
-            <label>
-              پرسش من
-              <textarea name="text" required minLength={3} maxLength={600} />
-            </label>
+            <AskCoach
+              draft={
+                a
+                  ? 'برای ' +
+                    tracks[a.focus][0] +
+                    ' این اقدام را انتخاب کرده‌ام «' +
+                    a.action +
+                    '». تا اینجا ' +
+                    faInt(a.done) +
+                    ' از ' +
+                    faInt(a.target) +
+                    ' ' +
+                    a.unit +
+                    ' انجام شده است. انتظار داشتم ' +
+                    a.expect +
+                    ' . برای آزمودن علت چه چیزی را بررسی کنم؟'
+                  : ''
+              }
+            />
             <Submit label="ارسال همین پرسش به مربی" />
           </form>
         ) : (
@@ -364,6 +484,29 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             )}
           </div>
         ))}
+      </details>
+      <details className="card card-body">
+        <summary>عادت‌های مدیریتی من در عمل</summary>
+        <p>
+          این گزارش از دوره‌های بسته‌شده ساخته می‌شود. خودارزیابی جداست. این اعداد کیفیت مدیریت یا مهارت واقعی را
+          تأیید نمی‌کنند.
+        </p>
+        <div className={css.grid}>
+          {Object.entries(tracks).map(([k, t]) => {
+            const m = managerPractice(h, k);
+            return (
+              <div className={css.tile} key={k}>
+                <strong>{t[0]}</strong>
+                <p>خودارزیابی · {levels[p.skills?.[k] ?? 0]}</p>
+                <p>
+                  {faInt(m.cycles)} دوره · {faInt(m.checks)} با پیگیری · {faInt(m.tested)} با مرور فرضیه
+                </p>
+                <b>{['بدون سابقه', 'شروع تمرین', 'پیگیری تکرارشده', 'بازنگری تکرارشده'][m.level]}</b>
+                <p>{m.advice}</p>
+              </div>
+            );
+          })}
+        </div>
       </details>
       <details className="card card-body">
         <summary>
@@ -390,6 +533,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               )[x.review.outcome] ?? 'ثبت نشده'}
             </p>
             <p className={css.tip}>{x.review.lesson}</p>
+            <Study a={x} s={x.review.result} />
+            {x.review.reflection && <p>بازنگری فرض · {x.review.reflection}</p>}
+            {x.review.events != null && <p>تعداد رکوردها در زمان مرور · {faInt(x.review.events)}</p>}
             <Comparison start={x.baseline} end={x.review.result} />
             {x.checks.map((v, k) => (
               <p key={k}>

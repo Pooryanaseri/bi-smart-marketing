@@ -107,12 +107,13 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
     add(
       'orders',
       'رفتار مشتریان',
-      fa(c.risk) +
-        ' نفر در خطر ریزش و ' +
-        fa(c.opportunity) +
-        ' مشتری فرصت از ' +
+      'از ' +
         fa(c.total) +
-        ' نفر' +
+        ' مشتری، ' +
+        fa(c.risk) +
+        ' نفر در گروه «احتمال از دست رفتن» و ' +
+        fa(c.opportunity) +
+        ' نفر در گروه «فرصت رشد» هستند.' +
         (fresh ? '' : ' · تحلیل بیش از یک هفته قدمت دارد'),
       'آیا افت مراجعه با زمان خرید دوباره مشتریان قبلی هم‌زمان است؟',
       '/customers',

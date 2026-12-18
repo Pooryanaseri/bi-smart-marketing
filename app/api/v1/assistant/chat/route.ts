@@ -1,3 +1,6 @@
+import { readJournal } from '@/modules/coaching';
+import { nextStep } from '@/lib/coaching.mjs';
+import { businessToday } from '@/lib/as-of';
 import { ApiError, apiQuery } from '@/lib/api';
 import { analyticsAsOf } from '@/lib/as-of';
 import { cleanMessage } from '@/lib/assistant.mjs';
@@ -17,7 +20,7 @@ export const runtime = 'nodejs';   // the database driver (pg over TCP) is not a
  *         links to the call list's customers, the pages of today's tasks…, built on the server), fallback_reason?, input_mode }.
  * Limits: 10 questions a minute per user (ASSISTANT_RATE_PER_MIN).
  */
-export const POST = apiQuery(async ({ body, run }) => {
+export const POST = apiQuery(async ({ body, run, claims }) => {
   if (body.audio !== undefined) {
     throw new ApiError(422, 'transcription_not_configured', 'صدای خام پذیرفته نمی‌شود؛ متن گفته‌شده را بفرستید (تشخیص گفتار مرورگر).');
   }
@@ -36,6 +39,11 @@ export const POST = apiQuery(async ({ body, run }) => {
   if (mode === 'voice' && confidence !== null && confidence < 0.5) {
     const reply = 'خوب نشنیدم؛ یک بار دیگه بگو.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
+  }
+  if (claims.seller_role==='owner' && /مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد/.test(message)) {
+    const j=await run(db=>readJournal(db,true));
+    const reply=j?nextStep(j.active,businessToday()):'برای فعال شدن مربی، پایگاه داده باید به‌روز شود.';
+    return {reply,speak:{text:reply,lang:'fa-IR'},mode:'rules',tools:['growth'],actions:[{label:'مسیر رشد من',href:'/growth'}],input_mode:mode};
   }
   const started = Date.now();
   try {

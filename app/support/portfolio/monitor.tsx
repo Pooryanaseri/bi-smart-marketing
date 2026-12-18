@@ -24,7 +24,7 @@ export function MonitorPortfolio({stores,role,uid,people,leads}:{stores:Portfoli
  ]}/>
  {role==='lead'&&<section className="card card-body"><h3>تیم من</h3><StatTiles items={[
  ['اعضای فعال تیم',people.filter(p=>p.kind==='agent'&&p.enabled).length],['کسب‌وکارهای تیم من',own.length],['نیازمند اقدام فوری در تیم',counts(own).urgent],['کار ثبت‌شده تیم در ۷ روز',own.reduce((n,s)=>n+s.agents.filter(a=>a.supervisor===uid).reduce((sum,a)=>sum+Number(a.weekDone),0),0)]
- ]}/><p className="muted">آمار کسب‌وکارها یکتا است. شاخص‌های فروشگاه ممکن است حاصل همکاری چند تیم باشند.</p></section>}
+ ]}/><p className="muted">آمار کسب‌وکارها یکتا است. عددهای فروشگاه ممکن است حاصل همکاری چند تیم باشند.</p></section>}
  {role==='admin'&&<section><h3>عملکرد تیم‌ها و بار کاری</h3><div className="portfolio-grid">{teams.filter(t=>t.id!=='unassigned').map(t=>{
    const members=(a:PortfolioAgent)=>(a.supervisor??'direct')===t.id;
    const ss=ranked.filter(s=>s.agents.some(members));

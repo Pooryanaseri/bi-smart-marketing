@@ -1,3 +1,4 @@
+import { FilterLink } from "../filter-link";
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -179,7 +180,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
             <p>اگر سرپرست هستید، شناسهٔ زیر را برای مدیر اپ بفرستید تا در «مدیریت سرپرستان و شماره تماس» ثبت کند.</p>
             <p>شناسهٔ حساب فعلی <bdi dir="ltr">{claims.sub}</bdi></p>
             {claims.seller_role === 'owner' && (
-              <Link className="btn btn-primary" href="/care">عملکرد پشتیبان فروشگاه من و ثبت شکایت</Link>
+              <FilterLink className="btn btn-primary" href="/care">عملکرد پشتیبان فروشگاه من و ثبت شکایت</FilterLink>
             )}{' '}
             <Link className="btn" href="/">بازگشت به امروز</Link>
           </div>
@@ -226,7 +227,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       {monitor ? (
         <>
           {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">برای نمایش داشبورد جامع، Migration جدید را نصب کنید. پایش قبلی همچنان فعال است.</p>}
-          <h2>شاخص‌های رسیدگی و عملکرد پشتیبانی</h2>
+          <h2>عددهای رسیدگی و عملکرد پشتیبانی</h2>
           <div className={styles.stats}>
             {stats.map(([k, n]) => (
               <div key={k} className="card card-body">

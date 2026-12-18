@@ -1,3 +1,6 @@
+import { GrowthBrief } from '../growth/brief';
+import { readJournal } from '@/modules/coaching';
+import { withTenant } from '@/lib/db';
 import { HORIZON_FA } from '@/lib/goal.mjs';
 import { llmEnabled } from '@/modules/assistant';
 import { redirect } from 'next/navigation';
@@ -22,6 +25,7 @@ export default async function AssistantPage({searchParams}: {searchParams: Promi
         </div>
       </header>
       <p className="muted">{llmEnabled() ? 'گزارش فروشگاه در کیمیا محاسبه می‌شود. برای پیشنهاد عمومی، فقط عنوان موضوع از فهرست مشخص به مدل بیرونی می‌رسد.' : 'پاسخ متنی در سامانه کیمیا و با داده همین فروشگاه تهیه می‌شود.'}</p>
+      {claims.seller_role==='owner' && <GrowthBrief journal={await withTenant(claims,db=>readJournal(db,true))}/>}
       <AssistantChat initialQuestion={initialQuestion} />
     </main>
   );

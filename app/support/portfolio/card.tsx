@@ -15,7 +15,7 @@ export function StoreCard({s,children,monitor=false,open}:{s:Scored;children?:Re
  <p>فروش ثبت‌شده {faTomanCompact(s.actual)} از {faTomanCompact(s.target)} · مانده {faTomanCompact(signal.remaining)}</p>
  {signal.remaining!=null&&signal.remaining>0&&s.remainingDays!=null&&s.remainingDays>0&&<small>میانگین فروش لازم برای جبران مانده در روزهای باقی‌مانده: {faTomanCompact(signal.remaining/s.remainingDays)} در روز (محاسبه حسابی، نه پیش‌بینی).</small>}
  <small>سهم زمان {faInt(s.pace)}٪ · پایان {faDate(s.end)} · {faInt(s.remainingDays)} روز مانده</small>
- </>}</>:<p className="muted">دسترسی به شاخص‌های درآمد محدود است.</p>}
+ </>}</>:<p className="muted">دسترسی به عددهای درآمد محدود است.</p>}
  <div className="portfolio-metrics">
  {open!=null&&<div><small>کار باز</small><strong>{faInt(open)}</strong></div>}
  {s.billingVisible&&<div><small>مانده اشتراک</small><strong>{s.subscriptionDays==null?'تعریف نشده':s.subscriptionDays<0?'پایان یافته':faInt(s.subscriptionDays)+' روز'}</strong></div>}

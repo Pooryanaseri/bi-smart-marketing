@@ -1,3 +1,4 @@
+import { FilterLink } from "../filter-link";
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, LOGIN_EMAIL_COOKIE } from '@/lib/auth';
@@ -49,12 +50,12 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{st
           <label htmlFor="password">رمز عبور</label><input id="password" name="password" type="password" autoComplete="current-password" maxLength={512} required dir="ltr"/>
           <label className="consent-check"><input type="checkbox" name="remember" value="yes" defaultChecked={Boolean(jar.get('bi_trusted_device')?.value)}/> این دستگاه شخصی و مورد اعتماد من است (۳۰ روز، به‌جز حساب مدیر و سرپرست)</label>
           <button className="btn btn-primary">ورود به کیمیا</button>
-        </form><p><Link href="/login?step=setup">ورود اول / تعیین یا بازیابی رمز عبور</Link></p>
+        </form><p><FilterLink href="/login?step=setup">ورود اول / تعیین یا بازیابی رمز عبور</FilterLink></p>
         <p className="muted">مدیران و سرپرستان در صورت فراموشی رمز با مسئول امن سرور تماس بگیرند.</p>
       </> : <>
         <p className="muted">{local ? 'راه ارتباطی اصلی ثبت‌شده (در صورت ثبت موبایل، شماره همراه) را وارد کنید تا کد تعیین رمز دریافت کنید.' : 'شماره همراه یا ایمیل ثبت‌شده را وارد کنید تا کد دریافت کنید.'}</p>
         <form action={requestCodeAction} className="login-form"><label htmlFor="email">شماره همراه یا ایمیل</label><input id="email" name="email" type="text" autoComplete="username" required autoFocus dir="ltr"/><button className="btn btn-primary">فرستادن کد</button></form>
-        {local && <p><Link href="/login">بازگشت به ورود با رمز</Link></p>}
+        {local && <p><FilterLink href="/login">بازگشت به ورود با رمز</FilterLink></p>}
       </>}
       {signupEnabled() && !codeStep && !mfaStep && <p className="muted">فروشگاهتان هنوز حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link> · <Link href="/scan">اول اسکن رایگان فروشتان</Link></p>}
     </>}

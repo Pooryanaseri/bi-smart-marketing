@@ -113,6 +113,9 @@ async function install() {
         AND to_regprocedure('public.kimia_team_board()') IS NOT NULL
         AND to_regprocedure('public.kimia_team_change(text,jsonb)') IS NOT NULL
         AND to_regprocedure('public.support_overview(boolean)') IS NOT NULL
+        AND to_regprocedure('public.growth_write(text,integer,jsonb)') IS NOT NULL
+        AND to_regprocedure('public.growth_read(text)') IS NOT NULL
+        AND NOT has_table_privilege('authenticated','app.growth_journal','SELECT')
         AND to_regprocedure('public.support_portfolio(date)') IS NOT NULL
         AND to_regprocedure('public.support_followup_change(text,date,text,uuid)') IS NOT NULL
         AND EXISTS(SELECT FROM pg_class WHERE oid=to_regclass('app.support_followups') AND relrowsecurity)

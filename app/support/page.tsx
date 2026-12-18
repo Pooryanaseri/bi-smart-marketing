@@ -1,3 +1,5 @@
+import {coachInbox} from '@/modules/coaching';
+import {saveGrowth} from '../growth/actions';
 import { permitted } from '@/lib/support-policy';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -23,8 +25,7 @@ export const dynamic = 'force-dynamic';
  * store's own claims (the database checks the membership). Supporters only.
  */
 export default async function SupportDesk({ searchParams }: { searchParams: Promise<{ done?: string;denied?:string }> }) {
-  const claims = await getSessionClaims('/support');
-  if (!claims) redirect('/');
+  const claims = (await getSessionClaims('/support')) ?? redirect('/');
   if (claims.seller_role !== 'support') redirect('/');
   const { done, denied } = await searchParams;
   const asOf = analyticsAsOf();
@@ -47,7 +48,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       const existing=(await db.query("SELECT done_at AS at,minutes,note,period::text FROM public.support_task_log WHERE seller_id=$1 AND task_key='revenue_attention' AND period=$2::date",[s.seller_id,asOf])).rows[0]??null;
       tasks.tasks.unshift({key:'revenue_attention',kind:'daily',priority:portfolioSignal(summary).priority===3?0:1,title:'عقب‌ماندگی هدف درآمد فروش',why:'مانده هدف '+faTomanCompact(portfolioSignal(summary).remaining)+'؛ سهم زمان '+faInt(summary.pace)+'٪، تحقق '+faInt(portfolioSignal(summary).progress)+'٪.',action:'نقشه جبران درآمد و پیشنهادهای کیمیاگر را بررسی کنید؛ اقدامات نیازمند تأیید را به مالک بسپارید.',link:'/goal',period:asOf,done:existing});
     }
-    return {blocked,summary,
+    return {blocked,summary,questions:await coachInbox(db),
     purchases: !activationReady || blocked.includes('activation') ? [] : (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
     store: s, tasks, week: blocked.includes('tasks') ? {week:asOf,tasks:0,minutes:0} : await supportWeekSummary(db, asOf),
     period: blocked.includes('tasks') || !permitted(blocked,'/service-review') ? null : (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
@@ -66,6 +67,13 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         <div><h1>میز پشتیبان</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
         <Watch />
       </header>
+      {live.some(d=>d.questions!==null)&&<section className="card card-body"><h2>میز مربی · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
+        {live.map(d=>d.questions?.map(q=><form key={q.id} action={saveGrowth} className="card card-body">
+         <strong>{d.store.name} · {faDate(q.sent)}</strong><p style={{overflowWrap:'anywhere'}}>{q.question}</p>
+         <input type="hidden" name="store" value={d.store.seller_id}/><input type="hidden" name="op" value="reply"/><input type="hidden" name="id" value={q.id}/>
+         <label>پاسخ به مالک<textarea name="text" maxLength={600} minLength={3} required/></label><button className="btn btn-primary">ارسال پاسخ</button>
+        </form>))}
+      </section>}
       {denied && <p role="alert" className="notice">مالک فروشگاه دسترسی به این بخش یا یکی از اطلاعات مورد نیاز آن را بسته است.</p>}
       {done && <p className="notice" role="status">ثبت شد.</p>}
       {live.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست، یا مالک از بخش تیم فروشگاه، باید کسب‌وکار را به شما تخصیص دهد.</p>}
@@ -74,7 +82,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         <StatTiles items={[
           ['کسب‌وکارهای تحت پوشش',live.length],['نیازمند اقدام فوری',summaries.filter(s=>s.signal.priority===3).length],['کارهای باز مجاز',open],['کارهای امروز من',summaries.reduce((n,s)=>n+Number(s.agents[0]?.todayDone??0),0)],['پیگیری‌های سررسیدشده',summaries.reduce((n,s)=>n+Number(s.due??0),0)],['اشتراک رو به پایان',summaries.filter(s=>s.signal.renewal).length]
         ]}/>
-        <p className="muted">اولویت بر مبنای هشدار واقعی، فاصله از مسیر درآمد، پیگیری و اشتراک است؛ رشد ناشی از اقدام تضمین یا برآورد نشده است. اطلاعات محدودشده توسط مالک در شاخص‌ها لحاظ نمی‌شود.</p>
+        <p className="muted">اولویت بر مبنای هشدار واقعی، فاصله از مسیر درآمد، پیگیری و اشتراک است؛ رشد ناشی از اقدام تضمین یا برآورد نشده است. اطلاعات محدودشده توسط مالک در محاسبات لحاظ نمی‌شود.</p>
         <PortfolioFilter entries={summaries.map(s=>({id:s.id,name:s.name,search:s.name,priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:false,supervisors:[],card:<StoreCard s={s} open={s.d.tasks.tasks.filter(t=>!t.done).length}>
           <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار</button>{s.signal.behind&&permitted(s.d.blocked,'/goal')&&<button className="btn" name="destination" value="/goal">نقشه جبران درآمد</button>}</form>
           {s.d.tasks.tasks.some(t=>!t.done)&&<div className="portfolio-next"><strong>اقدام بعدی پیشنهادی</strong><p>{[...s.d.tasks.tasks].filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0].action}</p></div>}

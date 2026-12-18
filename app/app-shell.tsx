@@ -60,6 +60,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'هوش فروش', items: [
     { href: '/goal', label: 'هدف درآمد و سود', icon: 'trend' },
+    { href: '/growth', label: 'مسیر رشد من', icon: 'trend', ownerOnly: true },
     { href: '/inquiries', label: 'پیگیری استعلام‌ها', icon: 'inquiry' },
     { href: '/carts', label: 'سبدهای نیمه‌کاره', icon: 'cart' },
     { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },

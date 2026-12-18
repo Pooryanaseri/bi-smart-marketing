@@ -204,6 +204,21 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'operator_create_store(jsonb)', 'operator_stores(text)', 'operator_set_support(uuid,text)', 'operator_extend_trial(uuid,integer)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
+    // The private team directory, journals and follow-ups grant no app role direct access.
+    // These five entry points must have the directory's owner, an empty search path,
+    // a verified identity and an authenticated-only grant. Exercise actual scope in
+    // growth-coaching-db and support-portfolio-db, including revocation and forged stores.
+    if (['growth_read(text)','growth_write(text,integer,jsonb)','growth_team(uuid,boolean)',
+         'support_portfolio(date)','support_followup_change(text,date,text,uuid)'].includes(r.fn)) {
+      const {rows:[guard]}=await db.query(`SELECT p.proowner=(SELECT relowner FROM pg_class WHERE oid='app.kimia_team'::regclass)
+        AND p.proconfig @> ARRAY['search_path=""']
+        AND has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('app_public_actions',p.oid,'EXECUTE')
+        AS ok FROM pg_proc p WHERE oid=$1::regprocedure`,[r.fn]);
+      assert.equal(guard.ok,true,r.fn);
+      continue;
+    }
     if (systemPaths.includes(r.fn)) continue;
     assert.deepEqual([r.rolname, r.rolsuper, r.rolbypassrls], ['app_definer', false, false], r.fn);
   }

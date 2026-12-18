@@ -60,6 +60,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'هوش فروش', items: [
     { href: '/goal', label: 'هدف درآمد و سود', icon: 'trend' },
+    { href: '/growth', label: 'مسیر رشد من', icon: 'trend', ownerOnly: true },
     { href: '/inquiries', label: 'پیگیری استعلام‌ها', icon: 'inquiry' },
     { href: '/carts', label: 'سبدهای نیمه‌کاره', icon: 'cart' },
     { href: '/preorders', label: 'پیش‌فروش', icon: 'basket' },
@@ -304,8 +305,8 @@ function labelStackTables(root: Element) {
   }
 }
 
-export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, notice, children }: {
-  monitor?:boolean; blocked?:string[]; goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; children: ReactNode;
+export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, isOwner, seesOwner = isOwner, folded, industry = null, pinnedAsOf = null, askProfile, billing, setup, isOperator = false, workerStopped = null, supportPicker, notice, children }: {
+  monitor?:boolean; blocked?:string[]; goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; supportPicker?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
   const goalLink = seesOwner && analysisGoalLink(path);
@@ -317,6 +318,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
   useEffect(() => {
     const main = content.current;
     if (!main) return;
+    if (!location.hash && main.closest('.app-form-view')) main.scrollTop = 0;
     const enhance = (root: Element) => { labelStackTables(root); clampLongText(root); };
     enhance(main);
     let frame = 0;
@@ -377,7 +379,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
   if (path === '/pos' || path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/w/') || path.startsWith('/login')) return <>{notice}{children}</>;
 
   return (
-    <div className="app">
+    <div className={['/sell','/growth','/assistant'].includes(path) ? 'app app-form-view' : 'app'}>
       <a className="skip-content" href="#app-content">رفتن به محتوای صفحه</a>
       <aside className="sidebar">
         <Brand storeName={storeName} />
@@ -410,6 +412,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
       {navigating && <div className="nav-progress" role="progressbar" aria-label="در حال آماده کردن صفحه" />}
       <div ref={content} id="app-content" tabIndex={-1} className="app-main">
         {notice}
+        {supportPicker}
         {workerStopped != null && path !== '/status' && (
           <p className="notice danger-notice" role="alert">
             کارهای خودکار {workerStopped >= 120 ? `${faNum(Math.floor(workerStopped / 60))} ساعت` : `${faNum(workerStopped)} دقیقه`} است متوقف‌اند:

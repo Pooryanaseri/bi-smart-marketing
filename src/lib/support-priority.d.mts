@@ -1,0 +1,3 @@
+export type PortfolioSignal = {priority:number; reasons:{level:number;key:string;text:string}[]; progress:number|null; gap:number|null; remaining:number|null; renewal:boolean; behind:boolean};
+export function portfolioSignal(s: {goalVisible:boolean;target:number|null;actual:number|null;pace:number|null;openCases:number|null;due:number|null;remainingDays:number|null;subscriptionDays:number|null;agents:{idle:boolean}[];tasksVisible:boolean;pending:number|null},urgentTasks?:number): PortfolioSignal;
+export function comparePortfolio(a:{id:string;name:string;signal:PortfolioSignal},b:{id:string;name:string;signal:PortfolioSignal}):number;

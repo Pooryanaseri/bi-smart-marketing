@@ -1,0 +1,408 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { businessToday } from '@/lib/as-of';
+import { faDate, faInt } from '@/lib/format';
+import { toman } from '@/lib/explain.mjs';
+import {
+  barriers,
+  coachingPlan,
+  decisions,
+  levels,
+  nextStep,
+  reflection,
+  periods,
+  sectors,
+  tracks,
+} from '@/lib/coaching.mjs';
+import { readJournal, evidence, type Snapshot } from '@/modules/coaching';
+import { saveGrowth } from './actions';
+import { Session, Check, Hidden, Submit } from './session';
+import css from './growth.module.css';
+
+export const dynamic = 'force-dynamic';
+function Comparison({ start, end }: { start: Snapshot; end: Snapshot }) {
+  return (
+    <div className={css.group}>
+      <div className={css.grid}>
+        {[start, end].map((s, i) => (
+          <div key={i} className={css.tile}>
+            <strong>
+              {i ? 'مرور' : 'شروع'} · {faDate(s.asOf)}
+            </strong>
+            <div>فاکتور در ۷ روز اخیر · {faInt(s.orders)}</div>
+            <div>میانگین فاکتور · {toman(s.basket)}</div>
+            <div>درآمد دوره · {toman(s.actual)}</div>
+            <div>سود دوره · {toman(s.profit)}</div>
+          </div>
+        ))}
+      </div>
+      <small>
+        {start.end !== end.end ? 'دوره هدف تغییر کرده و جمع دوره‌ها قابل مقایسه نیست. ' : ''}
+        {Date.parse(end.asOf) - Date.parse(start.asOf) < 604800000 ? 'بازه‌های هفتگی هم‌پوشانی دارند. ' : ''}این
+        اعداد تغییر هم‌زمان را نشان می‌دهند. اثر مستقل اقدام نیاز به بررسی جداگانه دارد.{' '}
+        <Link href="/goal/decisions">سنجش نتیجه اقدامات</Link>
+      </small>
+    </div>
+  );
+}
+const messages: Record<string, string> = {
+  profile: 'شرایط فروشگاه ذخیره شد.',
+  start: 'برنامه شروع شد. پیشرفت را از همین‌جا ثبت کن.',
+  check: 'پیشرفت ثبت شد.',
+  review: 'نتیجه در سوابق ذخیره شد.',
+  ask: 'پرسش برای مربی ثبت شد.',
+  revoke: 'دسترسی به درخواست لغو شد.',
+};
+export default async function Growth({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
+  const c = await getSessionClaims('/growth');
+  if (c?.seller_role !== 'owner') redirect('/');
+  const today = businessToday();
+  const data = await withTenant(c, async (db) => {
+    const j = await readJournal(db);
+    return j ? { j, ...(await evidence(db)) } : null;
+  });
+  if (!data)
+    return (
+      <main className="shell">
+        <h1>مسیر رشد من</h1>
+        <p>برای فعال‌سازی، مدیر سرور باید به‌روزرسانی پایگاه داده کوچینگ را نصب کند.</p>
+        <Link href="/">امروز</Link>
+      </main>
+    );
+  const { j, snapshot: s, diagnosis: d } = data;
+  const { active: a, history: h, profile: p } = j;
+  const fields = { store: c.seller_id, revision: j.revision };
+  const plan = coachingPlan(d, p, h);
+  const last = h[0];
+  const msg = (await searchParams).done ?? '';
+  const total = h.filter((x) => x.done === x.target).length;
+  const focus = Object.keys(tracks).filter((k) => p.skills?.[k] === 1);
+  const prior =
+    last?.review.decision === 'repeat'
+      ? { focus: last.focus, unit: last.unit, action: last.action, target: last.target }
+      : undefined;
+  return (
+    <main className={'shell ' + css.root}>
+      <header className="topbar">
+        <div>
+          <h1>مسیر رشد من</h1>
+          <span className="muted">کیمیاگر · {faDate(today)}</span>
+        </div>
+        <Link className="btn" href="/">
+          امروز
+        </Link>
+      </header>
+      {Object.hasOwn(messages, msg) && (
+        <p role="status" className="notice">
+          {messages[msg]}
+        </p>
+      )}
+      <section className={css.top}>
+        <div className={css.row}>
+          <h2>{a ? tracks[a.focus][0] : 'تمرکز پیشنهادی · ' + tracks[plan.choice][0]}</h2>
+          <Link href="/goal">هدف درآمد و سود ←</Link>
+        </div>
+        <div className={css.grid}>
+          <div className={css.tile}>
+            درآمد کالا · {s.name}
+            <strong>{toman(s.actual)}</strong>
+            {s.target ? 'از هدف ' + toman(s.target) : <Link href="/goal">هدف درآمد را تعیین کن</Link>}
+          </div>
+          <div className={css.tile}>
+            سود دوره<strong>{toman(s.profit)}</strong>
+            {s.profitGoal ? 'از هدف ' + toman(s.profitGoal) : 'هدف سود تعیین نشده'}
+          </div>
+          <div className={css.tile}>
+            {s.shortfall == null ? 'فاکتور در ۷ روز اخیر' : 'فاصله تا سهم برنامه درآمد'}
+            <strong>{s.shortfall == null ? faInt(s.orders) + ' فاکتور' : toman(s.shortfall)}</strong>تا پایان{' '}
+            {faDate(s.asOf)}
+          </div>
+        </div>
+        {s.asOf !== today && (
+          <p className="notice">
+            تاریخ تحلیل با امروز فرق دارد. موعد برنامه بر اساس امروز در تهران محاسبه می‌شود.
+          </p>
+        )}
+        <details>
+          <summary>چه چیزی در فروشگاه تغییر کرده است؟</summary>
+          <p>{d.why}</p>
+          <small>
+            ۷ روز منتهی به تاریخ تحلیل با میانگین ۱۲ هفته قبل مقایسه شده است. متوسط فاکتور از مبلغ کل و هدف درآمد
+            از مبلغ کالا پس از تخفیف محاسبه می‌شود. ناقص بودن ثبت، تعطیلی و تغییر قیمت را هم بررسی کن.
+          </small>
+        </details>
+      </section>
+      <details className="card card-body" key={'profile' + j.revision}>
+        <summary>
+          شرایط من و خودارزیابی مدیریت{' '}
+          {p.minutes ? ' · روزانه ' + faInt(p.minutes) + ' دقیقه' : ' · تنظیم پیشنهادها'}
+        </summary>
+        <form action={saveGrowth} className={css.form}>
+          <Hidden {...fields} op="profile" />
+          <div className={css.grid}>
+            <label>
+              صنف برای پیشنهادهای مربی
+              <select name="sector" defaultValue={p.sector}>
+                {Object.entries(sectors).map(([k, [v]]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              وقت روزانه برای کوچینگ (دقیقه)
+              <input inputMode="numeric" name="minutes" required defaultValue={p.minutes ?? 15} />
+            </label>
+            <label>
+              تعداد افراد با خودم
+              <input name="team" inputMode="numeric" required defaultValue={p.team ?? 1} />
+            </label>
+            <label>
+              بودجه آزمایش (تومان)
+              <input name="budget" inputMode="numeric" defaultValue={p.budget ?? ''} placeholder="اختیاری" />
+            </label>
+          </div>
+          <label>
+            شش ماه دیگر چه تغییری می‌خواهم؟
+            <input name="vision" defaultValue={p.vision} maxLength={300} />
+          </label>
+          <label>
+            محدودیت اصلی من
+            <input name="constraint" defaultValue={p.constraint} maxLength={300} />
+          </label>
+          <details>
+            <summary>خودارزیابی مهارت‌ها</summary>
+            <p>
+              برای هر حوزه نزدیک‌ترین رفتار به کار واقعی خودت را انتخاب کن. این ارزیابی شخصی است و امتیاز
+              اعتبارسنجی‌شده ندارد.
+            </p>
+            <div className={css.grid}>
+              {Object.entries(tracks).map(([k, [name]]) => (
+                <label key={k}>
+                  {name}
+                  <select name={'skill_' + k} defaultValue={p.skills?.[k] ?? 0}>
+                    {levels.map((l, i) => (
+                      <option key={l} value={i}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </details>
+          <Submit label="ذخیره شرایط و تنظیم برنامه" />
+        </form>
+      </details>
+      {!a ? (
+        <section className={'card card-body ' + css.group}>
+          <h2>جلسه با مربی رشد</h2>
+          <p>
+            {s.shortfall == null
+              ? 'می‌توانی ابتدا یک آزمایش کوچک تعریف کنی و بعد هدف درآمد فروشگاه را ثبت کنی.'
+              : s.shortfall > 0
+                ? 'کدام اقدام می‌تواند فاصله درآمد را کمتر کند، بدون اینکه سود آسیب ببیند؟'
+                : 'برای حفظ روند درآمد و مراقبت از سود، چه کار را تکرار می‌کنی؟'}
+          </p>
+          {p.vision && <p>چشم‌انداز من · {p.vision}</p>}
+          {p.constraint && <p>محدودیت فعلی · {p.constraint}</p>}
+          {focus.length > 0 && (
+            <p>
+              برای منظم‌تر شدن ثبت، با یکی از این حوزه‌ها شروع کن · {focus.map((k) => tracks[k][0]).join('، ')}
+            </p>
+          )}
+          {last && (
+            <div className={css.tip}>
+              درس جلسه قبل · {last.review.lesson}
+              <br />
+              {decisions[last.review.decision]}
+              {plan.adapted ? ' · این بار یک جزء از روش قبلی را تغییر بده.' : ''}
+            </div>
+          )}
+          {plan.repeated && <p>مانع تکراری در جلسات اخیر · {barriers[plan.repeated][0]}</p>}
+          <Session
+            key={j.revision}
+            {...fields}
+            {...plan}
+            prior={prior}
+            today={today}
+            why={d.why}
+            minutes={p.minutes}
+            tip={
+              plan.tip +
+              (p.budget === 0 ? ' این بار بدون خرید و تبلیغ پولی آزمایش کن.' : '') +
+              (p.team === 1 ? ' کاری انتخاب کن که خودت به‌تنهایی تمام کنی.' : '')
+            }
+          />
+        </section>
+      ) : (
+        <section className={'card card-body ' + css.group} key={j.revision}>
+          <div className={css.row}>
+            <h2>تعهد من · {periods[a.period][0]}</h2>
+            <strong>
+              {faInt(a.done)} از {faInt(a.target)} {a.unit}
+            </strong>
+          </div>
+          <progress aria-label="اجرای تعهد" value={a.done} max={a.target} />
+          <p>نتیجه مورد انتظار · {a.expect}</p>
+          {a.baseline.target !== s.target || a.baseline.end !== s.end ? (
+            <p className="notice">هدف فعال یا دوره آن تغییر کرده است. تناسب این اقدام با هدف جدید را مرور کن.</p>
+          ) : null}
+          <p>
+            {a.action} · {a.responsible} · تا {faDate(a.due)}
+          </p>
+          <p className={css.tip}>{nextStep(a, today)}</p>
+          <p>اطمینان در شروع · {faInt(a.confidence)} از ۱۰</p>
+          <p>
+            زمان شروع · {a.trigger}
+            <br />
+            برنامه جایگزین · {a.fallback}
+          </p>
+          <Link href={tracks[a.focus][3]}>رفتن به ابزار اجرا ←</Link>
+          <Check prompt={reflection(a, today)} {...fields} done={a.done} target={a.target} />
+          {a.checks.length > 0 && (
+            <details>
+              <summary>پیگیری‌های اخیر</summary>
+              {a.checks.map((v, i) => (
+                <p key={i}>
+                  {faDate(v.day)} · {faInt(v.done)} {a.unit} · {barriers[v.barrier][0]} {v.note}
+                </p>
+              ))}
+            </details>
+          )}
+          <details open={a.done === a.target || today >= a.due}>
+            <summary>مرور نتیجه و بستن برنامه</summary>
+            <p>برداشت اولیه · {a.reality}</p>
+            <p>انتظار من · {a.expect}</p>
+            <Comparison start={a.baseline} end={s} />
+            <form className={css.form} action={saveGrowth}>
+              <Hidden {...fields} op="review" />
+              <label>
+                نتیجه مورد انتظار تا چه حد محقق شد؟
+                <select name="outcome" defaultValue="unknown">
+                  <option value="unknown">شواهد کافی ندارم</option>
+                  <option value="met">به نتیجه رسیدم</option>
+                  <option value="partial">بخشی از نتیجه حاصل شد</option>
+                  <option value="miss">به نتیجه نرسیدم</option>
+                </select>
+              </label>
+              <label>
+                چه آموختی و دفعه بعد چه می‌کنی؟
+                <textarea name="lesson" minLength={3} maxLength={500} required />
+              </label>
+              <label>
+                تصمیم من برای برنامه بعد
+                <select name="decision" required defaultValue="">
+                  <option value="" disabled>
+                    انتخاب کن
+                  </option>
+                  {Object.entries(decisions).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small>
+                با بستن برنامه، آخرین پیشرفت ثبت‌شده ({faInt(a.done)} از {faInt(a.target)}) در سوابق می‌ماند. شروع
+                دوره بعد با انتخاب خودت است.
+              </small>
+              <Submit label="ثبت نتیجه و پایان دوره" />
+            </form>
+          </details>
+        </section>
+      )}
+      <details
+        className="card card-body"
+        id="human"
+        open={msg === 'ask' || msg === 'revoke' || j.requests.some((q) => q.reply && !q.revoked)}
+      >
+        <summary>
+          گفت‌وگو با مربی انسانی · {faInt(j.requests.filter((q) => q.reply && !q.revoked).length)} پاسخ
+        </summary>
+        <p>فقط متن پرسش به مربی منتخب می‌رسد. یادداشت‌ها و سوابق خصوصی‌اند. اطلاعات شناسایی مشتریان را ننویس.</p>
+        {j.coaches.length ? (
+          <form className={css.form} action={saveGrowth}>
+            <Hidden {...fields} op="ask" />
+            <label>
+              مربی مجاز
+              <select name="id">
+                {j.coaches.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              پرسش من
+              <textarea name="text" required minLength={3} maxLength={600} />
+            </label>
+            <Submit label="ارسال همین پرسش به مربی" />
+          </form>
+        ) : (
+          <p>
+            فعلاً مربی مجاز برای این فروشگاه در دسترس نیست. <Link href="/care">ارتباط با تیم پشتیبانی</Link>
+          </p>
+        )}
+        {j.requests.map((q) => (
+          <div key={q.id} className={css.entry}>
+            <strong>
+              {q.name} · {faDate(q.sent)}
+            </strong>
+            <p>{q.question}</p>
+            <p>{q.reply ?? (q.revoked ? 'درخواست بسته شد' : 'در انتظار پاسخ')}</p>
+            {!q.revoked && !q.reply && (
+              <form action={saveGrowth}>
+                <Hidden {...fields} op="revoke" />
+                <input type="hidden" name="id" value={q.id} />
+                <button className="btn">لغو درخواست</button>
+              </form>
+            )}
+          </div>
+        ))}
+      </details>
+      <details className="card card-body">
+        <summary>
+          سوابق رشد · {faInt(total)} تعهد کامل از {faInt(h.length)} دوره اخیر
+        </summary>
+        {!h.length && <p>پس از اولین مرور، نتیجه و درس‌های دوره اینجا می‌مانند.</p>}
+        {h.map((x, i) => (
+          <details className={css.entry} key={i}>
+            <summary>
+              {tracks[x.focus][0]} · {faDate(x.closed)} · {decisions[x.review.decision]}
+            </summary>
+            <p>
+              {x.action} · {faInt(x.done)} از {faInt(x.target)} {x.unit}
+            </p>
+            <p>{x.reality}</p>
+            <p>انتظار · {x.expect}</p>
+            <p>
+              ارزیابی مالک ·{' '}
+              {(
+                { unknown: 'شواهد ناکافی', partial: 'تحقق جزئی', miss: 'محقق نشد', met: 'محقق شد' } as Record<
+                  string,
+                  string
+                >
+              )[x.review.outcome] ?? 'ثبت نشده'}
+            </p>
+            <p className={css.tip}>{x.review.lesson}</p>
+            <Comparison start={x.baseline} end={x.review.result} />
+            {x.checks.map((v, k) => (
+              <p key={k}>
+                {faDate(v.day)} · {barriers[v.barrier][0]} {v.note}
+              </p>
+            ))}
+          </details>
+        ))}
+      </details>
+      <p className="muted">
+        تصمیم‌ها نزد مالک حساب می‌مانند. کیمیاگر این برنامه را با قواعد داخلی فروشگاه پیشنهاد می‌کند.{' '}
+        <Link href="/assistant">از کیمیاگر بپرس</Link>
+      </p>
+    </main>
+  );
+}

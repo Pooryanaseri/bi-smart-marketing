@@ -92,6 +92,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
+      {owner && <Link className="btn" href="/growth">برنامه رشد برای هدف فعال</Link>}
       <nav className="goal-tabs" aria-label="دوره هدف">
         {navigation.map((x) => (
           <FilterLink key={x.horizon} href={`/goal?h=${x.horizon}`} className="btn" aria-current={x.horizon === h ? 'page' : undefined}>

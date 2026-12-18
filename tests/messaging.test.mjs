@@ -1,3 +1,4 @@
+import {reversibleFixture} from './support/migration-boundary.mjs';
 // Outbox worker, retries/dead letter, kill switches, quiet hours, opt-out and
 // delivery receipts. The worker commits, so this suite builds its own
 // disposable database on TEST_MIGRATIONS_DATABASE_URL and clears it after.
@@ -78,7 +79,7 @@ before(async () => {
   if (skip) return;
   migrate('shim');
   migrate('down', '--all');
-  migrate('up');
+  await reversibleFixture(url);
   db = client(url);
   await db.connect();
   await seed(db, buildDataset());

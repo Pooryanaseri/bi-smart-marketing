@@ -1,3 +1,5 @@
+import { GrowthBrief } from './growth/brief';
+import { readJournal } from '@/modules/coaching';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import type { TenantClaims } from '@/lib/auth';
@@ -51,6 +53,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const owner = claims.seller_role === 'owner';
   const { done, goal } = await searchParams;
   const main = withTenant(claims, async (db) => ({
+    growth: owner ? await readJournal(db,true) : null,
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getWeeklySalesComparison(db, asOf),
     items: await getInbox(db, asOf, 'decisions'),
@@ -104,6 +107,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
 
+      {owner && <GrowthBrief journal={data.growth}/>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />

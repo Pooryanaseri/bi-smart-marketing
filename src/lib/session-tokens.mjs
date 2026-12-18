@@ -77,16 +77,18 @@ export function verifyAccessToken(token, opts = {}) {
       return null;
     }
     if (typeof c.sub !== 'string' || !UUID_RE.test(c.sub)) return null;
+    const session = c.session_family === undefined ? {} : (typeof c.session_family === 'string' && UUID_RE.test(c.session_family) ? { session_family: c.session_family } : null);
+    if (!session) return null;
     if (c.kimia_team === true) {
       if (c.seller_id !== undefined || c.seller_role !== undefined) return null;
-      return { sub: c.sub, role: 'authenticated', seller_id: '', kimia_team: true, exp: c.exp, iat: c.iat };
+      return { sub: c.sub, role: 'authenticated', seller_id: '', kimia_team: true, ...session, exp: c.exp, iat: c.iat };
     }
     if (typeof c.seller_id !== 'string' || !UUID_RE.test(c.seller_id)) return null;
     if (c.seller_role !== undefined && c.seller_role !== 'owner' && c.seller_role !== 'staff' && c.seller_role !== 'support') return null;
     return {
       sub: c.sub, role: 'authenticated', seller_id: c.seller_id,
       ...(c.seller_role ? { seller_role: c.seller_role } : {}),
-      exp: c.exp, iat: c.iat,
+      ...session, exp: c.exp, iat: c.iat,
     };
   } catch {
     return null;

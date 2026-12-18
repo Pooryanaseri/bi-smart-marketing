@@ -1090,3 +1090,57 @@ main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
   .sell .sell-row label { font-size: 13px; }
   .sell .sell-row input { padding-inline: 8px; }
 }
+
+/* Support portfolio: bounded columns and touch-friendly controls, independent of sidebar width. */
+.portfolio-shell {max-inline-size:1500px;display:grid;gap:16px;overflow-wrap:anywhere;min-inline-size:0}
+.portfolio-shell :is(h1,h2,h3,p),.portfolio-card :is(h3,p) {margin-block:4px}
+.portfolio-stats,.portfolio-grid,.portfolio-filters,.portfolio-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;min-inline-size:0}
+.portfolio-stats strong {font-family:var(--font-display);font-size:24px;display:block;color:var(--primary-ink)}
+.portfolio-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));align-items:start}
+.portfolio-grid>div,.portfolio-card,.portfolio-card label,.portfolio-filters label {min-inline-size:0;max-inline-size:100%}
+.portfolio-card {display:grid;gap:10px;border-inline-start:4px solid var(--border-strong);scroll-margin-block:90px}
+.portfolio-card[data-priority='3'] {border-inline-start-color:var(--danger)}
+.portfolio-card[data-priority='2'] {border-inline-start-color:var(--warning)}
+.portfolio-card[data-priority='1'] {border-inline-start-color:var(--primary)}
+.portfolio-card header {justify-content:space-between;align-items:center}
+.portfolio-card h3 {min-inline-size:0;overflow-wrap:anywhere}
+.portfolio-card :is(input:not([type=hidden]),select,textarea),.portfolio-filters :is(input,select) {min-inline-size:0;max-inline-size:100%;inline-size:100%;font-size:16px;min-block-size:44px}
+.portfolio-card .btn,.portfolio-filters .btn {min-block-size:44px;white-space:normal;overflow-wrap:anywhere}
+.portfolio-card .inline-form input:not([type=hidden]) {flex:1 1 100px;inline-size:auto}
+.portfolio-filters label,.portfolio-card .portfolio-form {display:grid;gap:6px}
+.portfolio-metrics {grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:8px}
+.portfolio-metrics>div {padding:9px;background:var(--surface-muted);border-radius:var(--radius-sm);min-inline-size:0}
+.portfolio-metrics strong,.portfolio-metrics small {display:block}
+.portfolio-progress {block-size:10px;background:var(--surface-2);border-radius:999px;overflow:hidden}
+.portfolio-progress span {display:block;block-size:100%;background:var(--primary);border-radius:999px}
+.portfolio-next {padding:10px;background:var(--surface-muted);border-radius:var(--radius-sm)}
+.portfolio-next ul {margin:4px 0;padding-inline-start:20px}
+.portfolio-agent {padding:8px 0;border-block-end:1px solid var(--border)}
+.portfolio-switch {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface)}
+.portfolio-switch select {flex:1 1 140px;min-inline-size:0;max-inline-size:100%}
+.portfolio-switch .btn {min-block-size:44px;flex:0 0 auto}
+.portfolio-switch label {flex-basis:100%;font-size:12px;color:var(--text-2)}
+@media(max-width:640px){.portfolio-shell{gap:12px}.portfolio-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-grid,.portfolio-filters{grid-template-columns:minmax(0,1fr)}.portfolio-card .card-body{padding:12px}}
+
+/* Keep the navigation outside the scrollable form. A touch near the lower edge
+   must reach the form control even after the browser scrolls it into view. */
+@media screen and (max-width: 1023px) {
+  .app.app-form-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    block-size: 100vh;
+    block-size: 100dvh;
+    min-block-size: 0;
+  }
+  .app-form-view > .appbar { grid-row: 1; position: relative; }
+  .app-form-view > .app-main {
+    grid-row: 2;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding-block-end: 12px;
+    scroll-padding-block: 12px;
+  }
+  .app-form-view > .tabbar { grid-row: 3; position: relative; margin-block-start: 18px; }
+  .app-form-view .sell :is(input, select, button) { scroll-margin-block: 12px; }
+}

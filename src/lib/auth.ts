@@ -1,7 +1,7 @@
 import { permitted } from './support-policy';
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
-import { withTenant } from './db';
+import { withTenant, withPublicActions } from './db';
 import 'server-only';
 import { cookies } from 'next/headers';
 import { authConfigFromEnv, jwks } from './gotrue.mjs';
@@ -27,6 +27,7 @@ export interface TenantClaims {
   role: 'authenticated';
   seller_id: string;
   kimia_team?: true;
+  session_family?: string;
   /** Human role inside the seller. Only 'owner' may approve campaigns (GR-07). 'support' (0183): the app's supporter,
    *  staff rights plus reading the owner's analysis; decides nothing. */
   seller_role?: SellerRole;
@@ -64,7 +65,14 @@ export function signDevJwt(claims: { sub: string; seller_id: string; seller_role
 export async function verifySessionToken(token: string): Promise<TenantClaims | null> {
   // the local login (0115) signs with JWT_SECRET and its own issuer: nothing else is accepted then
   if (authProvider() === 'local') {
-    return verifyAccessToken(token, { jwtSecret: jwtSecretOf(), issuer: LOCAL_ISSUER, allowDevIssuer: devLoginAllowed(), allowDemoIssuer: demoLoginEnabled() }) as TenantClaims | null;
+    const claims = verifyAccessToken(token, { jwtSecret: jwtSecretOf(), issuer: LOCAL_ISSUER, allowDevIssuer: devLoginAllowed(), allowDemoIssuer: demoLoginEnabled() }) as TenantClaims | null;
+    if (!claims) return null;
+    // The issuer is read only after the signature has been verified. Legacy local OTP tokens are invalid after cutover.
+    const issuer = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).iss;
+    if (issuer !== LOCAL_ISSUER) return claims;
+    if (!claims.session_family) return null;
+    const live = await withPublicActions(async db => (await db.query('SELECT public.local_password_session_live($1,$2) AS ok', [claims.sub, claims.session_family])).rows[0].ok).catch(() => false);
+    return live ? claims : null;
   }
   const cfg = authConfigFromEnv();
   let kid: string | undefined;

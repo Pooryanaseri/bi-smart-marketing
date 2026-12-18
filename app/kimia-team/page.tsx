@@ -1,3 +1,5 @@
+import { saveGrowth } from '../growth/actions';
+import { installed } from '@/modules/coaching';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -22,6 +24,7 @@ type Member = {
   stores: (Store & { active: boolean; paused: boolean })[] | null;
 };
 type Board = {
+  coaches?: string[];
   hierarchy: boolean;
   leads: Lead[] | null;
   role: 'lead' | 'admin';
@@ -32,6 +35,8 @@ type Board = {
     | null;
 };
 const labels: Record<string, string> = {
+  'team.approve': 'تأیید مجوز مربی رشد',
+  'team.remove': 'لغو مجوز مربی رشد',
   'team.create': 'ایجاد حساب',
   'team.pause': 'تعلیق',
   'team.resume': 'فعال‌سازی',
@@ -39,7 +44,17 @@ const labels: Record<string, string> = {
   'team.transfer': 'تغییر مسئول پشتیبان',
   'team.detach': 'لغو تخصیص',
 };
-function MemberCard({ person: p, stores, leads }: { person: Member; stores: Store[]; leads?: Lead[] }) {
+function MemberCard({
+  person: p,
+  stores,
+  leads,
+  coaches,
+}: {
+  coaches?: string[];
+  person: Member;
+  stores: Store[];
+  leads?: Lead[];
+}) {
   const assigned = p.stores ?? [];
   const available = stores.filter((s) => !assigned.some((a) => a.id === s.id));
   return (
@@ -59,6 +74,18 @@ function MemberCard({ person: p, stores, leads }: { person: Member; stores: Stor
       </p>
       {p.kind === 'agent' && (
         <>
+          {coaches && (p.enabled || coaches.includes(p.id)) && (
+            <form action={saveGrowth} className={css.line}>
+              <input type="hidden" name="id" value={p.id} />
+              <input type="hidden" name="op" value={coaches.includes(p.id) ? 'remove' : 'approve'} />
+              <button type="submit" className="btn">
+                {coaches.includes(p.id) ? 'لغو مجوز مربی رشد' : 'تأیید صلاحیت مربی رشد'}
+              </button>
+              <small>
+                فقط پرسش‌های ارسالی مالک در فروشگاه‌های تخصیص‌یافته. لغو مجوز درخواست‌های باز را می‌بندد.
+              </small>
+            </form>
+          )}
           <h4>فروشگاه‌های تخصیص‌یافته</h4>
           {!assigned.length && <p className="muted">هنوز فروشگاهی به این حساب وصل نشده است.</p>}
           {assigned.map((s) => (
@@ -67,9 +94,12 @@ function MemberCard({ person: p, stores, leads }: { person: Member; stores: Stor
               <input type="hidden" name="store" value={s.id} />
               <span>{s.name}</span>
               {p.enabled && s.active ? (
-                <button className="btn" name="op" value="detach">
-                  لغو تخصیص
-                </button>
+                <>
+                  <input type="hidden" name="op" value="detach" />
+                  <button type="submit" className="btn">
+                    لغو تخصیص
+                  </button>
+                </>
               ) : (
                 <span>{s.paused ? 'معلق' : 'عضویت غیرفعال'}</span>
               )}
@@ -94,7 +124,8 @@ function MemberCard({ person: p, stores, leads }: { person: Member; stores: Stor
                   </option>
                 ))}
               </select>
-              <button className="btn btn-primary" name="op" value="assign">
+              <input type="hidden" name="op" value="assign" />
+              <button type="submit" className="btn btn-primary">
                 تخصیص فروشگاه
               </button>
             </form>
@@ -125,7 +156,8 @@ function MemberCard({ person: p, stores, leads }: { person: Member; stores: Stor
                   </option>
                 ))}
             </select>
-            <button name="op" value="transfer" className="btn btn-primary">
+            <input type="hidden" name="op" value="transfer" />
+            <button type="submit" className="btn btn-primary">
               انتقال با حفظ فروشگاه‌ها
             </button>
           </form>
@@ -140,7 +172,8 @@ function MemberCard({ person: p, stores, leads }: { person: Member; stores: Stor
               ? 'دسترسی این عضو به تیم و فروشگاه‌های تخصیص‌یافته قطع می‌شود. سوابق او باقی می‌ماند.'
               : 'دسترسی‌های پیش از تعلیق با حفظ محدودیت‌های مالک برمی‌گردد.'}
           </p>
-          <button name="op" className="btn" value={p.enabled ? 'pause' : 'resume'}>
+          <input type="hidden" name="op" value={p.enabled ? 'pause' : 'resume'} />
+          <button type="submit" className="btn">
             {p.enabled ? 'تأیید تعلیق' : 'تأیید فعال‌سازی'}
           </button>
         </form>
@@ -159,6 +192,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     const level = (await db.query('SELECT public.support_role_live() AS role')).rows[0].role;
     if (!['lead', 'admin'].includes(level)) return null;
     const result: Board = (await db.query('select public.kimia_team_board() as board')).rows[0].board;
+    if (level === 'admin' && (await installed(db)))
+      result.coaches = (await db.query('SELECT public.growth_team() ids')).rows[0].ids;
     return result.hierarchy ? result : ('install' as const);
   });
   const logout = (
@@ -218,7 +253,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       </header>
       {done && (
         <p role="status" className="notice">
-          {done} انجام شد.{done === labels['team.create'] && ' عضو جدید از صفحهٔ ورود کیمیا کد یک‌بارمصرف می‌گیرد.'}
+          {done} انجام شد.
+          {done === labels['team.create'] && ' عضو جدید از صفحهٔ ورود کیمیا ابتدا رمز عبور خودش را تعیین می‌کند.'}
         </p>
       )}
       <section className="card card-body">
@@ -274,7 +310,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
               <input className="input" name="external" dir="ltr" required />
             </label>
           )}
-          <button className="btn btn-primary" name="op" value="create">
+          <input type="hidden" name="op" value="create" />
+          <button type="submit" className="btn btn-primary">
             ایجاد حساب تیم
           </button>
         </form>
@@ -303,7 +340,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           {!g.members.length && <p className="muted">هنوز پشتیبانی در این گروه نیست.</p>}
           <div className={css.grid}>
             {g.members.map((p) => (
-              <MemberCard key={p.id} person={p} stores={stores} leads={admin ? leads : undefined} />
+              <MemberCard
+                key={p.id}
+                person={p}
+                stores={stores}
+                leads={admin ? leads : undefined}
+                coaches={data.coaches}
+              />
             ))}
           </div>
         </section>

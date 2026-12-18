@@ -1,0 +1,207 @@
+.root {
+  display: grid;
+  gap: 16px;
+  max-width: 980px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.9;
+}
+.root > * {
+  min-width: 0;
+}
+.root h2,
+.root h3,
+.root p,
+.card p {
+  margin-block: 0 6px;
+}
+.root summary {
+  cursor: pointer;
+  font-weight: 750;
+  color: var(--primary-ink);
+  padding-block: 5px;
+}
+.root summary:focus-visible,
+.root button:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+.card,
+.top {
+  background: linear-gradient(115deg, var(--surface), var(--primary-soft));
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.card {
+  margin-block: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.card > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.group,
+.form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.form label {
+  font-size: 14px;
+  font-weight: 600;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.form input,
+.form select,
+.form textarea,
+.form fieldset {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px;
+}
+.form fieldset {
+  padding: 16px;
+  margin: 0;
+}
+.form legend {
+  color: var(--primary-ink);
+  font-weight: bold;
+  padding-inline: 7px;
+}
+.form button {
+  justify-self: start;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+.tile {
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+.tile strong {
+  font-size: 1.08rem;
+  display: block;
+}
+.tip {
+  border-inline-start: 4px solid var(--primary);
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  padding: 12px 16px;
+}
+.root progress,
+.card progress {
+  width: 100%;
+  accent-color: var(--primary);
+  height: 12px;
+}
+.form small {
+  color: var(--text-2);
+  font-weight: 400;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.steps span {
+  border-block-end: 3px solid var(--border);
+  text-align: center;
+  font-size: 0.86rem;
+  padding-block: 6px;
+}
+.steps span[aria-current] {
+  color: var(--primary-ink);
+  font-weight: 800;
+  border-color: var(--primary);
+}
+.root details[open] > summary {
+  margin-block-end: 10px;
+}
+.entry {
+  border-block-start: 1px solid var(--border);
+  padding-block: 10px;
+}
+@media (max-width: 520px) {
+  .top,
+  .card,
+  .form fieldset {
+    padding: 12px;
+  }
+  .root {
+    gap: 12px;
+  }
+  .form input,
+  .form textarea,
+  .form select {
+    font-size: 16px;
+  }
+  .form button {
+    width: 100%;
+  }
+  .card > a {
+    width: 100%;
+  }
+}
+.form .option {
+  white-space: normal;
+  height: auto;
+  line-height: 1.75;
+  text-align: start;
+  padding: 12px;
+  justify-content: start;
+  background: var(--surface-muted);
+}
+.form .option:hover,
+.form .option:focus-visible {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+@media (max-width: 520px) {
+  .top > .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 13px;
+    gap: 6px;
+  }
+  .top .tile {
+    padding: 9px;
+  }
+  .top .tile strong {
+    font-size: 15px;
+  }
+  .top .tile:last-child {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}

@@ -218,7 +218,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       </header>
       {done && (
         <p role="status" className="notice">
-          {done} انجام شد.{done === labels['team.create'] && ' عضو جدید از صفحهٔ ورود کیمیا کد یک‌بارمصرف می‌گیرد.'}
+          {done} انجام شد.{done === labels['team.create'] && ' عضو جدید از صفحهٔ ورود کیمیا ابتدا رمز عبور خودش را تعیین می‌کند.'}
         </p>
       )}
       <section className="card card-body">

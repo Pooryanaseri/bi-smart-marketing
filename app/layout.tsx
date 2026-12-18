@@ -7,6 +7,10 @@ import { foldedPages } from '@/lib/business-profile.mjs';
 import { activeAnalysisSummary } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
+import { mySupportStores } from '@/modules/support';
+import { switchStoreAction } from './support/actions';
+import { authProvider } from '@/lib/local-auth.mjs';
+import Link from 'next/link';
 import { AppShell, type Billing, type SetupStep } from './app-shell';
 import { FlashNotice } from './flash-notice';
 import { SwRegister } from './sw-register';
@@ -25,14 +29,14 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null } | null> {
+async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null; supportStores: {seller_id:string;name:string;current:boolean}[] } | null> {
   const { claims, restricted,blocked } = await registerSession();
   if (!claims || restricted || claims.kimia_team) return null;
   try {
     // the menu follows the kind of store (0093): pages it rarely needs fold into «پیشرفته»
     // the subscription (0116) and, for a store that signed up, the first steps until they are done
     const seesOwner = seesOwnerViews(claims);
-    const { r, active } = await withTenant(claims, async db => {
+    const { r, active, supportStores } = await withTenant(claims, async db => {
       const r = (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
         app.subscription_state(s.id) AS sub, EXISTS (SELECT FROM public.billing_payments bp WHERE bp.seller_id=s.id AND
         (to_jsonb(bp)->>'awaiting_activation')::boolean) AS awaiting, app.is_operator() AS operator,
@@ -42,7 +46,7 @@ async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary
       FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0];
       if(r && (await db.query("SELECT to_regprocedure('public.support_role_live()') IS NOT NULL AS ready")).rows[0].ready)
         r.monitor=(await db.query("SELECT public.support_role_live() IN ('lead','admin') AS allowed")).rows[0].allowed;
-      return { r, active: r?.name && seesOwner && permitted(blocked,'goal') ? await activeAnalysisSummary(db, analyticsAsOf()) : null };
+      return { r, supportStores:claims.seller_role==='support'&&authProvider()==='local'?await mySupportStores(db):[], active: r?.name && seesOwner && permitted(blocked,'goal') ? await activeAnalysisSummary(db, analyticsAsOf()) : null };
     });
     if (!r?.name) return null;
     const isOwner = claims.seller_role === 'owner';
@@ -57,7 +61,7 @@ async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary
       { key: 'invoices', done: r.has_invoices, text: 'مسیر شروع را بر اساس سابقه فروشگاه انتخاب کنید', href: '/service-review' },
     ];
     return {
-      monitor:r.monitor===true, blocked, goalSummary, storeName: r.name, isOwner, seesOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
+      monitor:r.monitor===true, blocked, supportStores, goalSummary, storeName: r.name, isOwner, seesOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
       billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { awaiting: r.awaiting, state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
       isOperator: r.operator === true,
@@ -88,7 +92,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell monitor={f.monitor} blocked={f.blocked} goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell monitor={f.monitor} blocked={f.blocked} goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} supportPicker={f.supportStores.length>0?<div className="shell-top"><form action={switchStoreAction} className="portfolio-switch"><label htmlFor="portfolio-store">کسب‌وکار در حال راهبری</label><select id="portfolio-store" name="seller" key={f.supportStores.find(s=>s.current)?.seller_id} defaultValue={f.supportStores.find(s=>s.current)?.seller_id} required>{f.supportStores.map(s=><option key={s.seller_id} value={s.seller_id}>{s.name}</option>)}</select><button className="btn" type="submit">ورود</button><Link href="/support" className="btn">میز پشتیبان</Link></form></div>:null} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

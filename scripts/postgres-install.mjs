@@ -113,7 +113,13 @@ async function install() {
         AND to_regprocedure('public.kimia_team_board()') IS NOT NULL
         AND to_regprocedure('public.kimia_team_change(text,jsonb)') IS NOT NULL
         AND to_regprocedure('public.support_overview(boolean)') IS NOT NULL
+        AND to_regprocedure('public.support_portfolio(date)') IS NOT NULL
+        AND to_regprocedure('public.support_followup_change(text,date,text,uuid)') IS NOT NULL
+        AND EXISTS(SELECT FROM pg_class WHERE oid=to_regclass('app.support_followups') AND relrowsecurity)
+        AND NOT has_table_privilege('authenticated','app.support_followups','SELECT')
         AND to_regprocedure('public.local_auth_verify_code(text,text,text,integer)') IS NOT NULL
+        AND to_regprocedure('public.local_password_session_live(uuid,uuid)') IS NOT NULL
+        AND to_regprocedure('public.local_password_start(uuid,text,text,text,text,text,text)') IS NOT NULL
         AND NOT has_schema_privilege('app_definer','public','CREATE')
         AND NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p') AND NOT relrowsecurity)
         AND EXISTS(SELECT FROM pg_attribute WHERE attrelid='app.kimia_team'::regclass AND attname='supervisor_id' AND NOT attisdropped)

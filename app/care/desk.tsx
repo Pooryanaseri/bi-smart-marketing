@@ -6,6 +6,9 @@ import { faDateTime, faInt } from '@/lib/format';
 import { capabilities, type Area } from '@/lib/support-policy';
 import { manage } from './actions';
 import { Watch } from './watch';
+import { readPortfolio } from '@/modules/support/portfolio';
+import { analyticsAsOf } from '@/lib/as-of';
+import { MonitorPortfolio } from '../support/portfolio/monitor';
 import styles from './desk.module.css';
 
 type Agent = {
@@ -189,17 +192,22 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
         <p className="notice">برای راه‌اندازی این بخش، به‌روزرسانی پایگاه داده پشتیبانی لازم است.</p>
       </main>
     );
+  const portfolio = monitor ? await withTenant(claims, async db=>{
+    const stores=await readPortfolio(db,analyticsAsOf());
+    const board=stores===null?null:(await db.query('SELECT public.kimia_team_board() AS board')).rows[0].board;
+    return {stores,people:board?.people??[],leads:board?.leads??[]};
+  }):null;
   const agents = data.agents ?? [],
     cases = data.cases ?? [],
     active = cases.filter((c) => c.state !== 'resolved');
   const stats = [
     ['پرونده باز', active.length],
     ['بی‌پاسخ بیش از ۲۴ ساعت', cases.filter((c) => c.late).length],
-    ['بدون فعالیت ۷ روزه', agents.filter((a) => a.idle).length],
+    ['تخصیص‌های بدون فعالیت ۷ روزه', agents.filter((a) => a.idle).length],
     ['فروشگاه عقب از هدف', new Set(agents.filter(behind).map((a) => a.seller)).size],
   ] as const;
   return (
-    <main className={'shell ' + styles.desk}>
+    <main className={'shell ' + styles.desk + (monitor?' portfolio-shell':'')}>
       <header className="topbar">
         <h1>{monitor ? 'پایش تیم پشتیبانی' : 'ارتباط با سرپرست پشتیبانی'}</h1>
         {monitor ? (
@@ -217,6 +225,8 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       )}
       {monitor ? (
         <>
+          {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">برای نمایش داشبورد جامع، Migration جدید را نصب کنید. پایش قبلی همچنان فعال است.</p>}
+          <h2>شاخص‌های رسیدگی و عملکرد پشتیبانی</h2>
           <div className={styles.stats}>
             {stats.map(([k, n]) => (
               <div key={k} className="card card-body">
@@ -321,7 +331,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
           </form>
         </section>
       )}
-      <h2>پرونده‌های رسیدگی</h2>
+      <h2 id="support-cases">پرونده‌های رسیدگی</h2>
       {!cases.length && <p className="muted">هنوز پرونده‌ای ثبت نشده است.</p>}
       {cases.map((c) => (
         <TicketCard key={c.id} c={c} monitor={monitor} />

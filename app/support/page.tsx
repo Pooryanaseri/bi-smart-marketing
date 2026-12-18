@@ -3,11 +3,17 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
-import { analyticsAsOf } from '@/lib/as-of';
+import { analyticsAsOf, businessToday } from '@/lib/as-of';
 import { toFaDigits } from '@/lib/digits.mjs';
-import { faDate, faInt } from '@/lib/format';
+import { faDate, faInt, faTomanCompact } from '@/lib/format';
 import { claimsFor, mySupportStores, supportTasks, supportWeekSummary, type SupportTask } from '@/modules/support';
-import { activateSubscriptionAction, switchStoreAction, taskDoneAction } from './actions';
+import { activateSubscriptionAction, switchStoreAction, taskDoneAction, followupAction } from './actions';
+
+import { readPortfolio, scoredStore, type PortfolioStore } from '@/modules/support/portfolio';
+import { comparePortfolio, portfolioSignal } from '@/lib/support-priority.mjs';
+import { StoreCard, StatTiles } from './portfolio/card';
+import { PortfolioFilter } from './portfolio/filter';
+import { Watch } from '../care/watch';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,65 +28,90 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'support') redirect('/');
   const { done, denied } = await searchParams;
   const asOf = analyticsAsOf();
-  const { stores, activationReady } = await withTenant(claims, async db => ({
+  const { stores, activationReady, portfolio } = await withTenant(claims, async db => ({
     stores: await mySupportStores(db),
+    portfolio: await readPortfolio(db,asOf),
     activationReady: (await db.query("SELECT to_regprocedure('public.support_pending_subscriptions()') IS NOT NULL AS ready")).rows[0].ready === true,
   }));
-  const desk = await Promise.all(stores.map(async (s) => withTenant(claimsFor(claims, s.seller_id), async (db) => {
+  const desk: Awaited<ReturnType<typeof loadStore>>[]=[];
+  // Bound concurrent connections even when a supporter has dozens of stores.
+  async function loadStore(s: typeof stores[number]) {return withTenant(claimsFor(claims, s.seller_id), async (db) => {
     const access=(await db.query("SELECT to_jsonb(m)->'support_blocks' AS blocked,m.support_data FROM public.seller_members m WHERE m.user_id=$1 AND m.seller_id=$2 AND role='support' AND status='active'",[claims.sub,s.seller_id])).rows[0];
     const blocked:string[]=access?.blocked??[];
-    const tasks=await supportTasks(db,asOf);
+    if (!access) return null;
+    const tasks=blocked.includes('tasks') ? {as_of:asOf,week:asOf,full:false,tasks:[] as SupportTask[]} : await supportTasks(db,asOf);
     tasks.tasks=tasks.tasks.filter(t=>!blocked.includes('tasks') && permitted(blocked,t.link)
       && !(t.key==='renewal' && blocked.includes('activation')) && !(t.key==='data_entry'&&!access?.support_data));
-    return {blocked,
-    purchases: !activationReady ? [] : (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
-    store: s, tasks, week: await supportWeekSummary(db, asOf),
-    period: (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
+    const summary=portfolio?.find(p=>p.id===s.seller_id);
+    if (summary?.tasksVisible && portfolioSignal(summary).behind && permitted(blocked,'/goal')) {
+      const existing=(await db.query("SELECT done_at AS at,minutes,note,period::text FROM public.support_task_log WHERE seller_id=$1 AND task_key='revenue_attention' AND period=$2::date",[s.seller_id,asOf])).rows[0]??null;
+      tasks.tasks.unshift({key:'revenue_attention',kind:'daily',priority:portfolioSignal(summary).priority===3?0:1,title:'عقب‌ماندگی هدف درآمد فروش',why:'مانده هدف '+faTomanCompact(portfolioSignal(summary).remaining)+'؛ سهم زمان '+faInt(summary.pace)+'٪، تحقق '+faInt(portfolioSignal(summary).progress)+'٪.',action:'نقشه جبران درآمد و پیشنهادهای کیمیاگر را بررسی کنید؛ اقدامات نیازمند تأیید را به مالک بسپارید.',link:'/goal',period:asOf,done:existing});
+    }
+    return {blocked,summary,
+    purchases: !activationReady || blocked.includes('activation') ? [] : (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
+    store: s, tasks, week: blocked.includes('tasks') ? {week:asOf,tasks:0,minutes:0} : await supportWeekSummary(db, asOf),
+    period: blocked.includes('tasks') || !permitted(blocked,'/service-review') ? null : (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
       CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log
       WHERE done_at>=b.lo AND done_at<b.hi) t`)).rows[0],
-  };})));
+  };});}
+  for(let i=0;i<stores.length;i+=4) desk.push(...await Promise.all(stores.slice(i,i+4).map(loadStore)));
+  const live=desk.filter((d):d is NonNullable<typeof d>=>d!==null);
+  const summaries=live.flatMap(d=>d.summary?[{...scoredStore(d.summary,d.tasks.tasks.filter(t=>!t.done&&t.priority<=1).length),d}]:[]).sort(comparePortfolio);
   const rate = Number(process.env.SUPPORT_HOURLY_COST_TOMAN);
-  const open = desk.reduce((n, d) => n + d.tasks.tasks.filter((t) => !t.done).length, 0);
+  const open = live.reduce((n, d) => n + d.tasks.tasks.filter((t) => !t.done).length, 0);
 
   return (
-    <main className="shell">
+    <main className="shell portfolio-shell">
       <header className="topbar">
-        <div><h1>میز پشتیبان</h1><div className="muted">{faInt(desk.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
+        <div><h1>میز پشتیبان</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
+        <Watch />
       </header>
       {denied && <p role="alert" className="notice">مالک فروشگاه دسترسی به این بخش یا یکی از اطلاعات مورد نیاز آن را بسته است.</p>}
       {done && <p className="notice" role="status">ثبت شد.</p>}
-      {desk.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مالک فروشگاه باید شما را در «تیم» با نقش «پشتیبان» اضافه کند.</p>}
-      {desk.map(({ store, tasks, week, period, purchases, blocked }) => {
-        const daily = tasks.tasks.filter((t) => t.kind === 'daily');
-        const weekly = tasks.tasks.filter((t) => t.kind === 'weekly');
-        return (
-          <section key={store.seller_id} id={`s-${store.seller_id}`} className="section" aria-labelledby={`h-${store.seller_id}`}>
-            <div className="section-head">
-              <h2 id={`h-${store.seller_id}`}>{store.name}</h2>
-              <span className="badge neutral">{blocked.length?'دسترسی سفارشی':'پشتیبان فروشگاه'}</span>
-              {store.current ? <span className="badge success">فروشگاه فعلی</span> : (
-                <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={store.seller_id} /><button type="submit" className="btn">ورود به این فروشگاه</button></form>
-              )}
-            </div>
-            {purchases.map(p => <form key={p.payment_id} action={activateSubscriptionAction} className="inline-form">
+      {live.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست، یا مالک از بخش تیم فروشگاه، باید کسب‌وکار را به شما تخصیص دهد.</p>}
+      {portfolio===null&&<p className="notice">برای فعال شدن داشبورد جامع و یادآوری‌ها، Migration جدید را نصب کنید. امکانات قبلی در دسترس هستند.</p>}
+      {portfolio!==null&&<>
+        <StatTiles items={[
+          ['کسب‌وکارهای تحت پوشش',live.length],['نیازمند اقدام فوری',summaries.filter(s=>s.signal.priority===3).length],['کارهای باز مجاز',open],['کارهای امروز من',summaries.reduce((n,s)=>n+Number(s.agents[0]?.todayDone??0),0)],['پیگیری‌های سررسیدشده',summaries.reduce((n,s)=>n+Number(s.due??0),0)],['اشتراک رو به پایان',summaries.filter(s=>s.signal.renewal).length]
+        ]}/>
+        <p className="muted">اولویت بر مبنای هشدار واقعی، فاصله از مسیر درآمد، پیگیری و اشتراک است؛ رشد ناشی از اقدام تضمین یا برآورد نشده است. اطلاعات محدودشده توسط مالک در شاخص‌ها لحاظ نمی‌شود.</p>
+        <PortfolioFilter entries={summaries.map(s=>({id:s.id,name:s.name,search:s.name,priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:false,supervisors:[],card:<StoreCard s={s} open={s.d.tasks.tasks.filter(t=>!t.done).length}>
+          <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار</button>{s.signal.behind&&permitted(s.d.blocked,'/goal')&&<button className="btn" name="destination" value="/goal">نقشه جبران درآمد</button>}</form>
+          {s.d.tasks.tasks.some(t=>!t.done)&&<div className="portfolio-next"><strong>اقدام بعدی پیشنهادی</strong><p>{[...s.d.tasks.tasks].filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0].action}</p></div>}
+          <details open={s.signal.priority===3}><summary>اقدامات و پیگیری‌های فروشگاه</summary><StoreTasks d={s.d} rate={rate}/></details>
+          {s.tasksVisible&&<Followups s={s}/>}
+        </StoreCard>}))}/>
+      </>}
+      {portfolio===null&&live.map(d=><section key={d.store.seller_id} id={'s-'+d.store.seller_id} className="card card-body"><h2>{d.store.name}</h2><form action={switchStoreAction}><input type="hidden" name="seller" value={d.store.seller_id}/><button className="btn">ورود به فروشگاه</button></form><StoreTasks d={d} rate={rate}/></section>)}
+    </main>
+  );
+}
+
+type StoreDetail = {store: {seller_id:string;name:string;current:boolean};tasks: import('@/modules/support').SupportTasks;week:{week:string;tasks:number;minutes:number};period:{contract?:unknown;timed?:unknown;tasks?:unknown;minutes?:unknown}|null; purchases:{payment_id:string;months:number;paid_at:string}[];blocked:string[]};
+function StoreTasks({d,rate}:{d:StoreDetail;rate:number}) {
+ const {store,tasks,week,period,purchases,blocked}=d;
+ const daily=tasks.tasks.filter(t=>t.kind==='daily'), weekly=tasks.tasks.filter(t=>t.kind==='weekly');
+ return <>            {purchases.map(p => <form key={p.payment_id} action={activateSubscriptionAction} className="inline-form">
               <input type="hidden" name="seller" value={store.seller_id} />
               <input type="hidden" name="payment" value={p.payment_id} />
               <span>اشتراک {faInt(p.months)} ماهه · پرداخت‌شده در {faDate(p.paid_at)}</span>
               <button className="btn btn-primary">فعال‌سازی اشتراک</button>
             </form>)}
             {blocked.includes('tasks')?<p>دسترسی به کارهای این فروشگاه بسته است.</p>:<>
-            <p className="muted">این هفته: {faInt(week.tasks)} کار انجام شد، {faInt(week.minutes)} دقیقه.</p>
-            <p>{period.contract ? 'دوره قرارداد' : '۹۰ روز اخیر'}: زمان {faInt(Number(period.timed))} از {faInt(Number(period.tasks))} کار ثبت شد. هزینه زمان ثبت‌شده: {Number.isFinite(rate) && rate > 0 && period.minutes != null ? faInt(Math.round(Number(period.minutes) * rate / 60)) + ' تومان' : 'برای محاسبه به زمان ثبت‌شده و نرخ ساعتی پشتیبانی نیاز است'}.</p>
+            <p className="muted">این هفته: {faInt(week.tasks)} کار انجام شد، {faInt(week.minutes)} دقیقه (همه اعضای فروشگاه).</p>
+            {period&&<p>{period?.contract ? 'دوره قرارداد' : '۹۰ روز اخیر'}: زمان {faInt(Number(period?.timed))} از {faInt(Number(period?.tasks))} کار ثبت شد. هزینه زمان ثبت‌شده: {Number.isFinite(rate) && rate > 0 && period?.minutes != null ? faInt(Math.round(Number(period?.minutes) * rate / 60)) + ' تومان' : 'برای محاسبه به زمان ثبت‌شده و نرخ ساعتی پشتیبانی نیاز است'}.</p>}
             <h3 style={{ marginBlock: 8 }}>امروز</h3>
             {daily.length === 0 ? <p className="muted">امروز کار فوری‌ای نیست.</p> : daily.map((t) => <Task key={t.key} t={t} seller={store.seller_id} current={store.current} />)}
             <h3 style={{ marginBlock: 8 }}>این هفته (از {faDate(tasks.week)})</h3>
             {weekly.map((t) => <Task key={t.key} t={t} seller={store.seller_id} current={store.current} />)}
             </>}
-          </section>
-        );
-      })}
-    </main>
-  );
+</>;
+}
+function Followups({s}:{s:PortfolioStore}) {
+ return <details open={Number(s.due)>0}><summary>یادآوری پیگیری بعدی و نتیجه</summary>
+ <form action={followupAction} className="portfolio-form"><input type="hidden" name="seller" value={s.id}/><input type="hidden" name="op" value="add"/><label>تاریخ پیگیری (میلادی)<input type="date" name="due" min={businessToday()} defaultValue={businessToday()} required/></label><label>موضوع پیگیری<textarea name="note" minLength={3} maxLength={500} required placeholder="مثلاً تماس درباره اجرای پیشنهاد فروش"/></label><button className="btn">ثبت یادآوری</button></form>
+ {s.followups.map(f=><div key={f.id} className="portfolio-agent"><strong>{faDate(f.due_date)} · {f.completed_at?'انجام شد':f.due_date<=businessToday()?'سررسید شده':'باز'}</strong><p>{f.note}</p>{f.completed_at?<p>نتیجه: {f.result}</p>:<form action={followupAction} className="portfolio-form"><input type="hidden" name="seller" value={s.id}/><input type="hidden" name="op" value="complete"/><input type="hidden" name="id" value={f.id}/><label>نتیجه واقعی پیگیری<input name="note" minLength={3} maxLength={500} required/></label><button className="btn">ثبت نتیجه و بستن</button></form>}</div>)}
+ <small className="muted">تا ۵۰ پیگیری آخر؛ شمار پیگیری باز شامل همه موارد است.</small></details>;
 }
 
 function Task({ t, seller, current }: { t: SupportTask; seller: string; current: boolean }) {

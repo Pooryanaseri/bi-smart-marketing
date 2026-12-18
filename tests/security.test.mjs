@@ -122,6 +122,10 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // and only the HMAC of the right code (≤ 5 tries, 10 minutes) or a live refresh token yields a session
     'local_auth_request_code(text,text,text,text)', 'local_auth_verify_code(text,text,text,integer)',
     'local_auth_refresh(text,text,integer)', 'local_auth_logout(text)',
+    'local_password_request(text,text,text,text)', 'local_password_set(text,text,text,text)',
+    'local_password_lookup(text,text,text)', 'local_password_start(uuid,text,text,text,text,text,text)',
+    'local_password_confirm(text,text,text)', 'local_password_session_live(uuid,uuid)',
+    'app.password_revoke_on_user_change()',
     // the owner's team (0115): the claimed owner of the claimed store only; reads local_users, which no app role may
     'team_members()', 'team_invite(text,text)', 'team_set_status(uuid,text)',
     // signup (0116): before any claim, app_public_actions only, the same limits as the login

@@ -123,7 +123,7 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
     add(
       'market',
       'خریداران هفته',
-      fa(s.newBuyers) + ' خریدار تازه و ' + fa(s.returning) + ' خریدار برگشتی',
+      fa(s.newBuyers) + ' خریدار تازه و ' + fa(s.returning) + ' خریدار برگشتی شناسایی شده‌اند.',
       'کدام مسیر آشنایی به خرید واقعی رسید؟',
       '/acquisition',
       s.newBuyers === 0 && s.returning > 0 && gap ? 72 : 0,
@@ -144,7 +144,10 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
     add(
       'stock',
       'کالای راکد',
-      fa(proposal.dead_stock.products) + ' کالا به ارزش خرید ' + toman(proposal.dead_stock.cash),
+      fa(proposal.dead_stock.products) +
+        ' کالای راکد به ارزش خرید ' +
+        toman(proposal.dead_stock.cash) +
+        ' شناسایی شده است.',
       'چه بخشی از این موجودی هنوز مشتری دارد؟',
       '/pricing',
       35,
@@ -196,11 +199,14 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
   if (e && e.behind_days > 0)
     add(
       'team',
-      'اجرای برنامه',
-      fa(e.acted_days) + ' روز اقدام ثبت‌شده در ' + fa(e.behind_days) + ' روز عقب‌ماندگی از هدف',
-      'چه مانعی بین تصمیم و انجام کار تکرار می‌شود؟',
+      'پیگیری هدف سود توسط پشتیبانی',
+      fa(e.acted_days) +
+        ' روز با ثبت پیگیری جبران توسط پشتیبانی از ' +
+        fa(e.behind_days) +
+        ' روز زیر خط کنترل سود',
+      'در چه روزهایی نیاز به هماهنگی بیشتری با پشتیبان داشتی؟',
       '/goal',
-      e.acted_days === 0 ? 80 : 25,
+      e.acted_days === 0 ? 55 : 25,
     );
   findings.sort((a, b) => b.priority - a.priority);
   const lead = findings[0];
@@ -236,11 +242,12 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
 }
 
 export const metrics: Record<string, string> = {
+  goods: 'درآمد کالا پس از تخفیف (تومان)',
   orders: 'تعداد فاکتور',
   basket: 'متوسط فاکتور (تومان)',
   weeklyProfit: 'سود هفته (تومان)',
-  newBuyers: 'خریداران جدید',
-  returning: 'خریداران برگشتی',
+  newBuyers: 'خریداران جدید شناسایی‌شده',
+  returning: 'خریداران برگشتی شناسایی‌شده',
 };
 export function observed(s: Snapshot, k: string) {
   const v = s[k as keyof Snapshot];
@@ -318,7 +325,9 @@ export function coachResponse(message: string, j: Journal, g: ReturnType<typeof 
   const k = a?.focus ?? g.plan.choice;
   const latest = j.history[0];
   const obstacle = Object.keys(obstacles).find((id) => obstacles[id].test(message));
-  const prefix = 'مربی رشد · ' + tracks[k][0] + '\n';
+  const previous = /قبلی|قبل|آموختم|یاد گرفت/.test(message);
+  const title = previous && latest && !obstacle ? latest.focus : k;
+  const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
   if (obstacle) {
     const before = j.history.find(
       (v) => v.checks.some((c) => c.barrier === obstacle) && v.review.outcome === 'met',
@@ -330,7 +339,7 @@ export function coachResponse(message: string, j: Journal, g: ReturnType<typeof 
       ' کدام بخش را می‌توانی امروز امتحان کنی؟'
     );
   }
-  if (/قبلی|قبل|آموختم|یاد گرفت/.test(message))
+  if (previous)
     return (
       prefix +
       (latest
@@ -371,5 +380,11 @@ export function coachResponse(message: string, j: Journal, g: ReturnType<typeof 
         : nextStep(a, today))
     );
   }
-  return prefix + g.reason + ' ' + tracks[k][4] + ' می‌توانی بگویی «وقت ندارم» یا بپرسی «دفعه قبل چه آموختم؟».';
+  return (
+    prefix +
+    g.reason +
+    ' ' +
+    (g.findings.find((f) => f.focus === k)?.question ?? tracks[k][4]) +
+    ' می‌توانی بگویی «وقت ندارم» یا بپرسی «دفعه قبل چه آموختم؟».'
+  );
 }

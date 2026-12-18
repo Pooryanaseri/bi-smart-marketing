@@ -25,6 +25,7 @@ export type Snapshot = {
   actual: number;
   profit: number;
   profitGoal: number | null;
+  goods?: number;
   weeklyProfit?: number;
   newBuyers?: number;
   returning?: number;
@@ -109,7 +110,18 @@ export async function evidence(db: PoolClient) {
   const asOf = analyticsAsOf();
   const g = await getActiveGoal(db, asOf);
   const w: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) data', [asOf])).rows[0].data;
+  // The goal's recent_week excludes today and may be truncated at the period boundary.
+  // Align this review KPI with the seven inclusive dates of week_drivers instead.
+  const goods = (
+    await db.query<{ amount: number }>(
+      `SELECT coalesce(sum(subtotal-discount_amount),0)::float8 amount
+     FROM public.v_valid_invoices WHERE status='completed'
+     AND purchased_at>=app.day_start($1::date-6) AND purchased_at<app.day_start($1::date+1)`,
+      [asOf],
+    )
+  ).rows[0].amount;
   const snapshot: Snapshot = {
+    goods,
     asOf,
     end: g.month_end,
     name: g.name,
@@ -118,8 +130,8 @@ export async function evidence(db: PoolClient) {
     profit: g.profit_so_far,
     profitGoal: g.goal?.target ?? null,
     weeklyProfit: w.week.net_profit,
-    newBuyers: w.week.new,
-    returning: w.week.returning,
+    newBuyers: w.week.buyers ? w.week.new : undefined,
+    returning: w.week.buyers ? w.week.returning : undefined,
     orders: w.week.orders,
     basket: w.week.orders ? w.week.revenue / w.week.orders : null,
     shortfall: revenuePath(g.revenue, g.days_elapsed, g.days_total)?.shortfall ?? null,

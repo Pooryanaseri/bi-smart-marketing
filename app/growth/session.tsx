@@ -65,6 +65,10 @@ export function Session(p: Props) {
   const related = p.findings.filter((f) => f.focus === focus);
   const track = tracks[focus];
   const same = p.prior?.focus === focus ? p.prior : null;
+  const defaultAction =
+    focus === 'stock' && related[0]?.href === '/pricing'
+      ? 'دلیل فروش نرفتن یک کالای راکد را با بررسی تقاضا و قیمت می‌سنجم'
+      : track[1];
   const due = plusDays(p.today, periods[period][1] - 1);
   const days = periods[period][1];
   const suggestion = Math.min(10000, pace * days);
@@ -194,7 +198,7 @@ export function Session(p: Props) {
             <p>{p.why}</p>
           )}
           <label>
-            {track[4]}
+            {related.length ? 'کدام نشانه با تجربه تو سازگار است و چرا؟' : track[4]}
             <textarea
               name="reality"
               required
@@ -268,7 +272,7 @@ export function Session(p: Props) {
             <>
               <p>کدام راه با شرایط تو سازگارتر است؟ پیشنهاد را ویرایش کن یا راه خودت را بنویس.</p>
               <div className={css.grid}>
-                {[track[1], alternatives[focus]].map((action, i) => (
+                {[defaultAction, alternatives[focus]].map((action, i) => (
                   <button
                     type="button"
                     className={'btn ' + css.option}
@@ -317,7 +321,7 @@ export function Session(p: Props) {
                 <input
                   key={focus}
                   name="action"
-                  defaultValue={same?.action ?? track[1]}
+                  defaultValue={same?.action ?? defaultAction}
                   required
                   minLength={3}
                   maxLength={180}

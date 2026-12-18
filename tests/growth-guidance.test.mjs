@@ -54,7 +54,7 @@ test('fresh customer segments, inventory, competitors, execution and failed camp
   assert.equal(context({ customers: { ...customers, date: '2026-10-01' } }).findings[0].source, 'فروش هفتگی');
   for (const route of ['/forecast', '/competitors', '/goal/decisions'])
     assert.ok(g.findings.some((v) => v.href === route));
-  assert.equal(context({ execution: { behind_days: 6, acted_days: 0 } }).plan.choice, 'team');
+  assert.equal(context({ execution: { behind_days: 6, acted_days: 0 } }).plan.choice, 'orders');
 });
 test('rolling milestones remain cumulative and do not demand work after the deadline', () => {
   const a = { started: '2026-12-01', due: '2027-02-28', target: 90, done: 7 };
@@ -68,6 +68,7 @@ test('rolling milestones remain cumulative and do not demand work after the dead
   );
   assert.equal(milestones(a, a.due).length, 1);
   assert.equal(observed({ basket: null }, 'basket'), null);
+  assert.equal(observed({ goods: 123 }, 'goods'), 123);
   assert.equal(observed({ orders: 0 }, 'orders'), 0);
   assert.equal(observed({ profit: 1 }, 'profit'), null);
 });
@@ -102,5 +103,19 @@ test('management habits require repeat evidence and ignore auto-close records', 
       'stock',
     ).level,
     1,
+  );
+});
+
+test('when sales are steady, ask about dormant inventory rather than an unrelated shortage', () => {
+  const stable = { orders: 10, revenue: 200, net_profit: 40 };
+  const g = context({
+    proposal: { levers: [], dead_stock: { products: 4, cash: 500 } },
+    w: { week: stable, usual: stable },
+  });
+  assert.equal(g.plan.choice, 'stock');
+  assert.match(coachResponse('برنامه رشد من', journal, g, day), /این موجودی هنوز مشتری/);
+  assert.equal(
+    context({ w: { week: stable, usual: stable }, execution: { behind_days: 6, acted_days: 0 } }).plan.choice,
+    'team',
   );
 });

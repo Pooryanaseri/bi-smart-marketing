@@ -318,6 +318,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
   useEffect(() => {
     const main = content.current;
     if (!main) return;
+    if (!location.hash && main.closest('.app-form-view')) main.scrollTop = 0;
     const enhance = (root: Element) => { labelStackTables(root); clampLongText(root); };
     enhance(main);
     let frame = 0;
@@ -378,7 +379,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
   if (path === '/pos' || path.startsWith('/u/') || path.startsWith('/f/') || path.startsWith('/w/') || path.startsWith('/login')) return <>{notice}{children}</>;
 
   return (
-    <div className="app">
+    <div className={['/sell','/growth','/assistant'].includes(path) ? 'app app-form-view' : 'app'}>
       <a className="skip-content" href="#app-content">رفتن به محتوای صفحه</a>
       <aside className="sidebar">
         <Brand storeName={storeName} />

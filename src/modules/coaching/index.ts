@@ -1,6 +1,10 @@
+import { countEvents } from './events';
 import type { PoolClient } from 'pg';
 import type { WeekDrivers } from '@/lib/whyweek.mjs';
-import { getActiveGoal } from '@/modules/goals';
+import { getCustomerOverview } from '@/modules/customer-intelligence';
+import { getCampaignLedger } from '@/modules/goals/contact-sales';
+import { guidance, counters } from '@/lib/growth-guidance';
+import { getActiveGoal, getGoalCosts, getGoalExecution, getGoalRecording } from '@/modules/goals';
 import { diagnose } from '@/lib/coaching.mjs';
 import { revenuePath } from '@/lib/revenue-path.mjs';
 import { analyticsAsOf } from '@/lib/as-of';
@@ -21,6 +25,10 @@ export type Snapshot = {
   actual: number;
   profit: number;
   profitGoal: number | null;
+  goods?: number;
+  weeklyProfit?: number;
+  newBuyers?: number;
+  returning?: number;
   orders: number;
   basket: number | null;
   shortfall: number | null;
@@ -42,10 +50,26 @@ export type Plan = {
   reality: string;
   expect: string;
   baseline: Snapshot;
-  checks: { day: string; done: number; barrier: string; note: string }[];
+  hypothesis?: string;
+  disproof?: string;
+  causes?: string[];
+  metric?: string;
+  threshold?: number;
+  counter?: string;
+  since?: string;
+  evidence?: string;
+  events?: number;
+  checks: { automatic?: boolean; day: string; done: number; barrier: string; note: string }[];
 };
 export type Past = Plan & {
-  review: { outcome: string; lesson: string; decision: string; result: Snapshot };
+  review: {
+    outcome: string;
+    lesson: string;
+    reflection?: string;
+    events?: number;
+    decision: string;
+    result: Snapshot;
+  };
   closed: string;
 };
 export type Question = { id: string; question: string; sent: string };
@@ -64,6 +88,11 @@ export async function installed(db: PoolClient) {
 export async function readJournal(db: PoolClient, brief = false): Promise<Journal | null> {
   if (!(await installed(db))) return null;
   const data = (await db.query('SELECT public.growth_read($1) data', [brief ? 'brief' : 'full'])).rows[0].data;
+  if (data.active?.since && Object.hasOwn(counters, data.active.counter)) {
+    const a = data.active;
+    a.events = await countEvents(db, a);
+    a.done = Math.min(a.target, a.events);
+  }
   if (!brief) {
     const prefs = (
       await db.query(`SELECT (SELECT industry_key FROM public.business_profiles LIMIT 1) sector,
@@ -81,7 +110,18 @@ export async function evidence(db: PoolClient) {
   const asOf = analyticsAsOf();
   const g = await getActiveGoal(db, asOf);
   const w: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) data', [asOf])).rows[0].data;
+  // The goal's recent_week excludes today and may be truncated at the period boundary.
+  // Align this review KPI with the seven inclusive dates of week_drivers instead.
+  const goods = (
+    await db.query<{ amount: number }>(
+      `SELECT coalesce(sum(subtotal-discount_amount),0)::float8 amount
+     FROM public.v_valid_invoices WHERE status='completed'
+     AND purchased_at>=app.day_start($1::date-6) AND purchased_at<app.day_start($1::date+1)`,
+      [asOf],
+    )
+  ).rows[0].amount;
   const snapshot: Snapshot = {
+    goods,
     asOf,
     end: g.month_end,
     name: g.name,
@@ -89,10 +129,55 @@ export async function evidence(db: PoolClient) {
     actual: g.revenue.actual,
     profit: g.profit_so_far,
     profitGoal: g.goal?.target ?? null,
+    weeklyProfit: w.week.net_profit,
+    newBuyers: w.week.buyers ? w.week.new : undefined,
+    returning: w.week.buyers ? w.week.returning : undefined,
     orders: w.week.orders,
     basket: w.week.orders ? w.week.revenue / w.week.orders : null,
     shortfall: revenuePath(g.revenue, g.days_elapsed, g.days_total)?.shortfall ?? null,
   };
   const stock = Math.max(0, ...g.proposal.levers.map((l) => l.out_now ?? 0));
-  return { snapshot, diagnosis: diagnose(w, stock) };
+  return { snapshot, diagnosis: diagnose(w, stock), w, g };
+}
+
+export async function growthContext(db: PoolClient, j: Journal) {
+  const { snapshot, diagnosis, w, g } = await evidence(db);
+  const date = snapshot.asOf;
+  const recording = await getGoalRecording(db, date);
+  const execution = await getGoalExecution(db, date);
+  const costs = await getGoalCosts(db, g.month_start, g.month_end, date);
+  const overview = await getCustomerOverview(db, date, null, false);
+  const customers = {
+    total: overview.total,
+    risk: overview.segments.find((v) => v.segment === 'At Risk')?.customers ?? 0,
+    opportunity: overview.segments.find((v) => v.segment === 'Opportunity')?.customers ?? 0,
+    date: overview.source.kind === 'snapshot' ? overview.source.asOf : date,
+  };
+  const ledger = await getCampaignLedger(db, g.month_start, date);
+  const campaigns = {
+    measured: ledger.filter((v) => v.outcome === 'positive' || v.outcome === 'not_positive').length,
+    negative: ledger.filter((v) => v.outcome === 'not_positive').length,
+  };
+  const signals = (
+    await db.query(
+      `SELECT
+ count(*) FILTER(WHERE feature='competitors')::int competitors,
+ count(*) FILTER(WHERE feature IN ('pricing','product_pnl'))::int prices,
+ count(*) FILTER(WHERE feature='credit')::int credit,
+ (SELECT count(*)::int FROM public.product_reorder_points r JOIN public.products p ON p.seller_id=r.seller_id AND p.id=r.product_id
+ WHERE p.is_active AND r.order_qty>0 AND r.as_of BETWEEN $1::date-6 AND $1::date) restock,
+ (SELECT count(*)::int FROM public.call_list($1::date,5)) calls
+ FROM public.insights WHERE status='open' AND last_seen BETWEEN $1::date-6 AND $1::date`,
+      [date],
+    )
+  ).rows[0];
+  return {
+    snapshot,
+    diagnosis,
+    ...guidance(
+      snapshot,
+      { w, proposal: g.proposal, recording, execution, costs, customers, signals, campaigns },
+      j,
+    ),
+  };
 }

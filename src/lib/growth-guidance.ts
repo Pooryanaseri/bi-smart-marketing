@@ -1,0 +1,391 @@
+import { tracks, diagnose, coachingPlan, plusDays, barriers, nextStep, reflection } from './coaching.mjs';
+import { goalSteps, basisText } from './goal.mjs';
+import { splitChange } from './whyweek.mjs';
+import { toman } from './explain.mjs';
+import type { WeekDrivers } from './whyweek.mjs';
+import type { GoalProposal, GoalExecution, GoalRecording, GoalCosts } from '../modules/goals';
+import type { Journal, Plan, Snapshot, Past } from '../modules/coaching';
+
+const fa = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
+export const toolFocus: Record<string, string> = {
+  calls: 'orders',
+  winback: 'orders',
+  replenish: 'orders',
+  inquiries: 'orders',
+  carts: 'orders',
+  till: 'basket',
+  bundles: 'basket',
+  price: 'margin',
+  wholesale: 'margin',
+  costs: 'margin',
+  leaks: 'margin',
+  acquisition: 'market',
+  campaigns: 'market',
+  markdown: 'stock',
+  stockouts: 'stock',
+  dead: 'stock',
+  preorders: 'strategy',
+};
+export type Inputs = {
+  w: WeekDrivers;
+  proposal: GoalProposal;
+  recording: GoalRecording | null;
+  execution: GoalExecution | null;
+  costs: GoalCosts | null;
+  customers: { total: number; risk: number; opportunity: number; date: string };
+  signals: { restock: number; competitors: number; prices: number; credit: number; calls: number };
+  campaigns: { measured: number; negative: number };
+};
+export type Finding = {
+  focus: string;
+  source: string;
+  value: string;
+  question: string;
+  href: string;
+  priority: number;
+};
+export function guidance(s: Snapshot, x: Inputs, j: Journal) {
+  const { w, proposal, recording: r, execution: e, costs, customers: c, signals: f, campaigns } = x;
+  const stock = Math.max(0, ...proposal.levers.map((l) => l.out_now ?? 0));
+  const base = diagnose(w, stock);
+  const findings: Finding[] = [];
+  const add = (focus: string, source: string, value: string, question: string, href: string, priority = 0) => {
+    findings.push({ focus, source, value, question, href, priority });
+  };
+  const gap = (s.shortfall ?? 0) > 0;
+  if (r && !r.complete)
+    add(
+      'records',
+      'کنترل ثبت',
+      fa(r.silent_n) + ' روز بدون ثبت در روزهای معمولاً شلوغ' + (r.cash_over_found ? ' و اختلاف صندوق' : ''),
+      'فروش ثبت نشده یا فروشگاه تعطیل بوده؟ اول با صندوق تطبیق بده.',
+      '/goal',
+      110,
+    );
+  const weak = base.key === 'records' || proposal.new_store === true;
+  if (weak)
+    add(
+      'records',
+      'سابقه فروش',
+      base.key === 'records'
+        ? base.why
+        : 'سابقه فروش کمتر از ۹۰ روز است. مقایسه با ۱۲ هفته پیش ممکن است گمراه‌کننده باشد.',
+      'کدام هفته کامل و قابل مقایسه است؟',
+      '/report',
+      100,
+    );
+  else {
+    add(
+      base.key,
+      'فروش هفتگی',
+      base.why,
+      tracks[base.key][4],
+      '/report',
+      base.key === 'market' ? 10 : gap ? 76 : 65,
+    );
+    const parts = splitChange(w.week, w.usual);
+    if (parts) {
+      for (const k of ['orders', 'basket', 'margin'] as const) {
+        const n = parts[k];
+        if (n >= -0.5) continue;
+        add(
+          k,
+          'تفکیک تغییر سود',
+          { orders: 'تعداد فاکتور', basket: 'مبلغ متوسط فاکتور', margin: 'حاشیه سود' }[k] +
+            ' · سهم کاهشی ' +
+            toman(-n) +
+            ' در مقایسه با هفته معمول',
+          tracks[k][4],
+          '/report',
+          k === 'margin' && !gap ? 77 : 40,
+        );
+      }
+    }
+  }
+  if (c.total > 0) {
+    const fresh = c.date >= plusDays(s.asOf, -7);
+    add(
+      'orders',
+      'رفتار مشتریان',
+      'از ' +
+        fa(c.total) +
+        ' مشتری، ' +
+        fa(c.risk) +
+        ' نفر در گروه «احتمال از دست رفتن» و ' +
+        fa(c.opportunity) +
+        ' نفر در گروه «فرصت رشد» هستند.' +
+        (fresh ? '' : ' · تحلیل بیش از یک هفته قدمت دارد'),
+      'آیا افت مراجعه با زمان خرید دوباره مشتریان قبلی هم‌زمان است؟',
+      '/customers',
+      fresh && c.risk > 0 && base.key === 'orders' ? 78 : 0,
+    );
+  }
+  if (s.newBuyers != null && s.returning != null)
+    add(
+      'market',
+      'خریداران هفته',
+      fa(s.newBuyers) + ' خریدار تازه و ' + fa(s.returning) + ' خریدار برگشتی شناسایی شده‌اند.',
+      'کدام مسیر آشنایی به خرید واقعی رسید؟',
+      '/acquisition',
+      s.newBuyers === 0 && s.returning > 0 && gap ? 72 : 0,
+    );
+  if (stock > 0 || f.restock > 0)
+    add(
+      'stock',
+      'موجودی و پیش‌بینی تقاضا',
+      fa(stock) +
+        ' کالای ناموجود در تحلیل کسری و ' +
+        fa(f.restock) +
+        ' قلم با پیشنهاد خرید در پیش‌بینی هفت روز اخیر',
+      'قبل از سفارش، کدام کسری را با شمارش واقعی تأیید می‌کنی؟',
+      '/forecast',
+      stock > 0 && gap ? 86 : f.restock ? 48 : 30,
+    );
+  if (proposal.dead_stock?.products)
+    add(
+      'stock',
+      'کالای راکد',
+      fa(proposal.dead_stock.products) +
+        ' کالای راکد به ارزش خرید ' +
+        toman(proposal.dead_stock.cash) +
+        ' شناسایی شده است.',
+      'چه بخشی از این موجودی هنوز مشتری دارد؟',
+      '/pricing',
+      35,
+    );
+  if (costs && costs.source !== 'none')
+    add(
+      'margin',
+      'هزینه‌های دوره',
+      toman(costs.expenses) +
+        ' هزینه ' +
+        (costs.source === 'books' ? 'دفتر' : 'برآوردی ثابت') +
+        ' و ' +
+        toman(costs.after) +
+        ' سود پس از هزینه‌ها',
+      'اگر فروش بیشتر شود کدام هزینه هم بیشتر می‌شود؟',
+      '/goal',
+      costs.after < 0 ? 90 : 15,
+    );
+  if (f.credit || f.prices)
+    add(
+      'margin',
+      'هشدارهای باز هفته',
+      fa(f.credit) + ' مورد اعتبار و ' + fa(f.prices) + ' مورد قیمت یا سود کالا',
+      'کدام قیمت یا شرط فروش نیاز به بررسی دارد؟',
+      '/insights',
+      45,
+    );
+  if (f.competitors)
+    add(
+      'strategy',
+      'بازار و رقبا',
+      fa(f.competitors) + ' مورد باز مرتبط با رقبا در هفته اخیر',
+      'کالا، کیفیت و شرایط تحویل واقعاً یکسان‌اند؟',
+      '/competitors',
+      54,
+    );
+  if (campaigns.measured)
+    add(
+      'market',
+      'نتیجه کمپین‌ها',
+      fa(campaigns.negative) +
+        ' نتیجه غیرمثبت از ' +
+        fa(campaigns.measured) +
+        ' نتیجه سنجیده در حداکثر ۲۰ کمپین اخیر دوره',
+      'قبل از تکرار، نتیجه گروه مقایسه و هزینه را بررسی کن.',
+      '/goal/decisions',
+      campaigns.negative ? 62 : 0,
+    );
+  if (e && e.behind_days > 0)
+    add(
+      'team',
+      'پیگیری هدف سود توسط پشتیبانی',
+      fa(e.acted_days) +
+        ' روز با ثبت پیگیری جبران توسط پشتیبانی از ' +
+        fa(e.behind_days) +
+        ' روز زیر خط کنترل سود',
+      'در چه روزهایی نیاز به هماهنگی بیشتری با پشتیبان داشتی؟',
+      '/goal',
+      e.acted_days === 0 ? 55 : 25,
+    );
+  findings.sort((a, b) => b.priority - a.priority);
+  const lead = findings[0];
+  const plan = coachingPlan({ key: lead.focus }, j.profile, j.history);
+  if (lead.focus !== 'records' && j.history[0]?.review.decision === 'stop' && j.history[0].focus === lead.focus) {
+    plan.choice = findings.find((f) => f.focus !== lead.focus && f.priority > 0)?.focus ?? plan.choice;
+  }
+  const steps = goalSteps(proposal, { callsToday: f.calls })
+    .filter((t) => toolFocus[t.key])
+    .map((t) => ({
+      key: t.key,
+      focus: toolFocus[t.key],
+      title: t.title,
+      minutes: t.minutes,
+      href: t.href,
+      why: t.why,
+      basis: t.key === 'dead' ? 'ارزش خرید' : basisText(t.basis),
+      fits: t.minutes <= (j.profile.minutes ?? 15),
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.focus === plan.choice) - Number(a.focus === plan.choice) || Number(b.fits) - Number(a.fits),
+    );
+  const reason =
+    plan.choice === lead.focus
+      ? lead.value
+      : (j.history[0]?.review.decision === 'repeat'
+          ? 'در مرور قبل ادامه روش را انتخاب کردی.'
+          : 'در مرور قبل توقف روش را انتخاب کردی. این مسیر جایگزین را بررسی کن.') +
+        ' نشانه اصلی فعلی · ' +
+        lead.value;
+  return { findings, steps, plan, reason };
+}
+
+export const metrics: Record<string, string> = {
+  goods: 'درآمد کالا پس از تخفیف (تومان)',
+  orders: 'تعداد فاکتور',
+  basket: 'متوسط فاکتور (تومان)',
+  weeklyProfit: 'سود هفته (تومان)',
+  newBuyers: 'خریداران جدید شناسایی‌شده',
+  returning: 'خریداران برگشتی شناسایی‌شده',
+};
+export function observed(s: Snapshot, k: string) {
+  const v = s[k as keyof Snapshot];
+  return Object.hasOwn(metrics, k) && typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
+}
+export const counters: Record<string, [string, string, string, string]> = {
+  contacts: ['orders', 'تماس یا پیام شخصی ثبت‌شده در فروشگاه', 'ارتباط', '/#calls-h'],
+  addons: ['basket', 'پیشنهاد مکمل ثبت‌شده در صندوق‌های فروشگاه', 'پیشنهاد', '/sell'],
+  decisions: ['team', 'تصمیم من درباره یافته‌های کیمیا', 'تصمیم', '/insights'],
+};
+export function milestones(a: Plan, today: string) {
+  const duration = 1 + Math.round((Date.parse(a.due) - Date.parse(a.started)) / 86400000);
+  if (!(duration > 0 && duration <= 93)) return [];
+  if (today > a.due)
+    return [{ end: a.due, target: a.target, left: Math.max(0, a.target - a.done), label: 'پایان دوره' }];
+  const days = Math.max(
+    1,
+    Math.min(duration, 1 + Math.round((Date.parse(today) - Date.parse(a.started)) / 86400000)),
+  );
+  return [...new Set([1, 7, 30, duration].map((k) => Math.min(k, duration)))]
+    .map((k) => {
+      const end = Math.min(duration, k * Math.ceil(days / k));
+      const target = Math.ceil((a.target * end) / duration);
+      return {
+        end: plusDays(a.started, end - 1),
+        target,
+        left: Math.max(0, target - a.done),
+        label:
+          k === duration ? 'پایان دوره' : k === 1 ? 'امروز' : k === 7 ? 'پایان هفته برنامه' : 'پایان ماه برنامه',
+      };
+    })
+    .filter((m, i, items) => items.findLastIndex((v) => v.end === m.end) === i);
+}
+export function managerPractice(h: Past[], focus: string) {
+  const plans = h.filter((a) => a.focus === focus);
+  const checks = plans.filter((a) => a.checks.some((c) => !c.automatic)).length;
+  const tested = plans.filter(
+    (a) =>
+      a.checks.some((c) => !c.automatic) && a.review.outcome !== 'unknown' && a.hypothesis && a.review.reflection,
+  ).length;
+  const level = tested >= 2 ? 3 : checks >= 2 ? 2 : plans.length ? 1 : 0;
+  const advice = [
+    'یک آزمایش کوتاه تعریف کن.',
+    'در دو دوره پیشرفت را حین اجرا ثبت کن.',
+    'در دو دوره، فرضیه و شواهد نتیجه را مرور کن.',
+    'بررسی کن کدام روش را می‌توان به همکار دیگری آموزش داد.',
+  ][level];
+  return { level, checks, tested, cycles: plans.length, advice };
+}
+
+const topic = /مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
+const obstacles: Record<string, RegExp> = {
+  time: /وقت ندار|کمبود وقت|وقتم کم|زمان ندار|نرسیدم/,
+  money: /بودجه ندار|پول ندار|هزینه زیاد/,
+  staff: /نیرو ندار|تنها هستم|کارمند ندار/,
+  stock: /موجودی ندار|کالا ندار|ناموجود/,
+  worry: /می‌ترسم|نگرانم|میترسم/,
+  fit: /اثر نداشت|جواب نداد|نتیجه نگرفتم/,
+  skills: /بلد نیستم|چی بگم/,
+};
+export function growthIntent(message: string, history: { role: string; text: string }[]) {
+  if (topic.test(message)) return true;
+  const previous = history.at(-1);
+  return (
+    previous?.role === 'assistant' &&
+    previous.text.startsWith('مربی رشد · ') &&
+    (/چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|بعدی|ادامه|پیشرفت|فرضیه|چقدر مانده/.test(
+      message,
+    ) ||
+      Object.values(obstacles).some((re) => re.test(message)))
+  );
+}
+export function coachResponse(message: string, j: Journal, g: ReturnType<typeof guidance>, today: string) {
+  const a = j.active;
+  const k = a?.focus ?? g.plan.choice;
+  const latest = j.history[0];
+  const obstacle = Object.keys(obstacles).find((id) => obstacles[id].test(message));
+  const previous = /قبلی|قبل|آموختم|یاد گرفت/.test(message);
+  const title = previous && latest && !obstacle ? latest.focus : k;
+  const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  if (obstacle) {
+    const before = j.history.find(
+      (v) => v.checks.some((c) => c.barrier === obstacle) && v.review.outcome === 'met',
+    );
+    return (
+      prefix +
+      barriers[obstacle][1] +
+      (before ? ' قبلاً با همین مانع به نتیجه رسیدی. درس تو «' + before.review.lesson + '».' : '') +
+      ' کدام بخش را می‌توانی امروز امتحان کنی؟'
+    );
+  }
+  if (previous)
+    return (
+      prefix +
+      (latest
+        ? 'در «' +
+          tracks[latest.focus][0] +
+          '» نوشته بودی «' +
+          latest.review.lesson +
+          '». ' +
+          (latest.review.reflection ?? '') +
+          ' این بار کدام بخش را نگه می‌داری؟'
+        : 'هنوز دوره‌ای را نبسته‌ای. چه نتیجه‌ای می‌خواهی در اولین مرور بسنجی؟')
+    );
+  if (/چرا|فرضیه/.test(message)) {
+    const related = g.findings.find((f) => f.focus === k);
+    return (
+      prefix +
+      (related?.value ?? g.reason) +
+      ' ' +
+      (a?.hypothesis
+        ? 'فرض تو «' + a.hypothesis + '». ' + (a.disproof ? 'نشانه رد آن «' + a.disproof + '». ' : '')
+        : '') +
+      (related?.question ?? tracks[k][4])
+    );
+  }
+  if (/مانع|راه دیگر|ساده‌تر|کوچک‌تر|تغییر/.test(message)) {
+    const b = a?.checks.find((v) => v.barrier !== 'none')?.barrier ?? g.plan.repeated;
+    return (
+      prefix + (b ? barriers[b][1] : g.plan.tip) + ' اگر فقط پنج دقیقه فرصت داشته باشی کدام بخش را انجام می‌دهی؟'
+    );
+  }
+  if (a) {
+    const now = fa(a.done) + ' از ' + fa(a.target) + ' ' + a.unit + ' ثبت شده. ';
+    return (
+      prefix +
+      now +
+      (/انجام دادم/.test(message)
+        ? 'این پیام پیشرفت را تغییر نمی‌دهد. ' + reflection(a, today)
+        : nextStep(a, today))
+    );
+  }
+  return (
+    prefix +
+    g.reason +
+    ' ' +
+    (g.findings.find((f) => f.focus === k)?.question ?? tracks[k][4]) +
+    ' می‌توانی بگویی «وقت ندارم» یا بپرسی «دفعه قبل چه آموختم؟».'
+  );
+}

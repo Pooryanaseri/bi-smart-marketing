@@ -1,5 +1,5 @@
-import { readJournal } from '@/modules/coaching';
-import { nextStep } from '@/lib/coaching.mjs';
+import { readJournal,growthContext } from '@/modules/coaching';
+import { growthIntent, coachResponse } from '@/lib/growth-guidance';
 import { businessToday } from '@/lib/as-of';
 import { ApiError, apiQuery } from '@/lib/api';
 import { analyticsAsOf } from '@/lib/as-of';
@@ -40,10 +40,14 @@ export const POST = apiQuery(async ({ body, run, claims }) => {
     const reply = 'خوب نشنیدم؛ یک بار دیگه بگو.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
   }
-  if (claims.seller_role==='owner' && /مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد/.test(message)) {
-    const j=await run(db=>readJournal(db,true));
-    const reply=j?nextStep(j.active,businessToday()):'برای فعال شدن مربی، پایگاه داده باید به‌روز شود.';
-    return {reply,speak:{text:reply,lang:'fa-IR'},mode:'rules',tools:['growth'],actions:[{label:'مسیر رشد من',href:'/growth'}],input_mode:mode};
+  if (claims.seller_role === 'owner' && growthIntent(message, history)) {
+    const reply = await run(async db => {
+      const journal = await readJournal(db);
+      if (!journal) return 'برای فعال شدن مربی، پایگاه داده باید به‌روز شود.';
+      return coachResponse(message, journal, await growthContext(db, journal), businessToday());
+    });
+    return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: ['growth'],
+      actions: [{ label: 'مسیر رشد من', href: '/growth' }], input_mode: mode };
   }
   const started = Date.now();
   try {

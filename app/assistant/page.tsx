@@ -26,7 +26,7 @@ export default async function AssistantPage({searchParams}: {searchParams: Promi
       </header>
       <p className="muted">{llmEnabled() ? 'گزارش فروشگاه در کیمیا محاسبه می‌شود. برای پیشنهاد عمومی، فقط عنوان موضوع از فهرست مشخص به مدل بیرونی می‌رسد.' : 'پاسخ متنی در سامانه کیمیا و با داده همین فروشگاه تهیه می‌شود.'}</p>
       {claims.seller_role==='owner' && <GrowthBrief journal={await withTenant(claims,db=>readJournal(db,true))}/>}
-      <AssistantChat initialQuestion={initialQuestion} />
+      <AssistantChat owner={claims.seller_role==='owner'} initialQuestion={initialQuestion} />
     </main>
   );
 }

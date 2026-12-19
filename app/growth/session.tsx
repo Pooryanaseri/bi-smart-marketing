@@ -198,6 +198,11 @@ export function Session(p: Props) {
               {faInt(Math.ceil(gap / p.snapshot.orders))} تومان بیشتر شود. این محاسبه سود را پیش‌بینی نمی‌کند.
             </p>
           )}
+          {metric && period === 'day' && (
+            <small>
+              مرور یک‌روزه فقط برای بررسی اجراست. برای مقایسه هفته‌ها، دوره هفتگی یا طولانی‌تر انتخاب کن.
+            </small>
+          )}
           {p.path &&
             (p.path.due >= due ? (
               <label>
@@ -313,22 +318,37 @@ export function Session(p: Props) {
               <p>{memory.summary}</p>
               {memory.excluded > 0 && (
                 <small>
-                  {faInt(memory.excluded)} دوره به دلیل کمبود شواهد، اجرای ناقص یا تغییر شرایط کنار گذاشته شد.
+                  {faInt(memory.excluded)} دوره کنار گذاشته شد. {memory.reasons.join('، ')}
                 </small>
               )}
               {memory.avoid.map((m, i) => (
-                <p key={i}>نیاز به بازنگری · {m.action}</p>
+                <p key={i}>نیاز به بازنگری · {m.tactic || m.action}</p>
               ))}
+              {memory.preferred &&
+                (period !== memory.preferred.period ||
+                  Number(toLatinDigits(limit.replace(/[٬,]/g, ''))) !== memory.preferred.threshold) && (
+                  <small>
+                    مدت یا حد مطلوب این برنامه فرق دارد. برای انتخاب مستقیم، مدت و حد قبلی (
+                    {faInt(memory.preferred.threshold)}) را در مرحله هدف بررسی کن.
+                  </small>
+                )}
               {memory.preferred && (
                 <button
                   type="button"
                   className={'btn ' + css.option}
+                  disabled={
+                    period !== memory.preferred.period ||
+                    Number(toLatinDigits(limit.replace(/[٬,]/g, ''))) !== memory.preferred.threshold
+                  }
                   onClick={() => {
                     trackWith(memory.preferred?.counter ?? '');
                     pick(focus + '-' + metric);
+                    if (memory.preferred) updateGoal(memory.preferred.target);
                   }}
                 >
-                  انتخاب برای آزمون دوباره · {memory.preferred.action}
+                  انتخاب برای آزمون دوباره · {memory.preferred.tactic || memory.preferred.action} ·{' '}
+                  {faInt(memory.preferred.target)} {memory.preferred.unit} در{' '}
+                  {periods[memory.preferred.period]?.[0]}
                 </button>
               )}
             </div>
@@ -336,7 +356,14 @@ export function Session(p: Props) {
           {options.length > 0 && (
             <label>
               روش پیگیری
-              <select name="counter" value={counter} onChange={(e) => trackWith(e.target.value)}>
+              <select
+                name="counter"
+                value={counter}
+                onChange={(e) => {
+                  pick('');
+                  trackWith(e.target.value);
+                }}
+              >
                 <option value="">ثبت دستی اقدام دلخواه</option>
                 {options.map(([k, v]) => (
                   <option key={k} value={k}>
@@ -353,7 +380,24 @@ export function Session(p: Props) {
             </label>
           )}
           {event ? (
-            <p className={css.tip}>{event[1]}</p>
+            <>
+              <p className={css.tip}>{event[1]}</p>
+              <label>
+                این کار را با چه روشی انجام می‌دهی؟
+                <input
+                  name="tactic"
+                  key={counter + picked}
+                  defaultValue={picked ? memory?.preferred?.tactic : ''}
+                  minLength={3}
+                  maxLength={180}
+                  placeholder="مثلاً تماس با خریدار قبلی، دو روز پس از خرید"
+                />
+                <small>
+                  برای مقایسه دوره‌ها، نام همان روش را تکرار کن. با تغییر روش، نام تازه‌ای بنویس. شمارنده همه
+                  ثبت‌های مرتبط فروشگاه را می‌شمارد.
+                </small>
+              </label>
+            </>
           ) : (
             <>
               <p>کدام راه با شرایط تو سازگارتر است؟ پیشنهاد را ویرایش کن یا راه خودت را بنویس.</p>

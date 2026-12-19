@@ -64,6 +64,7 @@ export type Plan = {
   metric?: string;
   threshold?: number;
   counter?: string;
+  tactic?: string;
   since?: string;
   evidence?: string;
   events?: number;
@@ -81,6 +82,7 @@ export type Past = Plan & {
     campaign?: CampaignSignal;
     observation?: Observation;
     disrupted?: string;
+    extraCost?: number;
     outcome: string;
     lesson: string;
     reflection?: string;
@@ -190,8 +192,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
     )
   ).rows[0];
   const campaignsInPlan = j.active ? await planCampaigns(db, j.active, date) : [];
-  const assessment =
-    j.active?.initial && j.active.metric ? await observation(db, j.active.metric, j.active.due) : undefined;
+  const assessment = j.active ? await reviewWindow(db, j.active) : undefined;
   return {
     campaignsInPlan,
     assessment,
@@ -229,4 +230,28 @@ export async function observation(db: PoolClient, metric: string, cutoff: string
     reliable: !reason && amount != null,
     reason,
   };
+}
+
+// Keep the accepted baseline immutable. A backdated sale, return or corrected cost
+// can change the reference week even when the close date is pinned.
+export async function reviewWindow(db: PoolClient, plan: Plan): Promise<Observation | undefined> {
+  const { metric, initial } = plan;
+  if (!metric || !initial) return;
+  const end = await observation(db, metric, plan.due);
+  if (!initial.reliable || initial.asOf !== plusDays(plan.started, -1) || end.asOf <= initial.asOf) return end;
+  const verified = await observation(db, metric, initial.asOf);
+  if (
+    verified.amount !== initial.amount ||
+    verified.profit !== initial.profit ||
+    !verified.reliable ||
+    verified.asOf !== initial.asOf
+  ) {
+    return {
+      ...end,
+      reliable: false,
+      reason: 'ارقام یا کیفیت ثبت هفته شروع تغییر کرده است.',
+      revisedStart: { amount: verified.amount, profit: verified.profit },
+    };
+  }
+  return end;
 }

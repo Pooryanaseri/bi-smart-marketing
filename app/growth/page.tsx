@@ -1,5 +1,6 @@
 import { PathCard, Practice, CampaignCard, Result } from './review';
-import { learn, schedule } from '@/lib/growth-review';
+import { Debrief } from './debrief';
+import { learn, schedule, assessmentBasis, reviewAdvice, followupOutcomes } from '@/lib/growth-review';
 import { Followup } from './followup';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -48,6 +49,7 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
   return (
     <div className={css.group}>
       {a.path && <p>مسیر ۹۰ روزه · {a.path.title}</p>}
+      {a.tactic && <p>روش من · {a.tactic}</p>}
       {a.test && <p>روش آزمون · {a.test}</p>}
       {a.risk && <p>توضیح دیگر · {a.risk}</p>}
       {a.evidence && <p>شاهد شروع · {a.evidence}</p>}
@@ -69,12 +71,9 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
           <p>
             شروع {faInt(start)} · مشاهده {faInt(now)} · حد مطلوب {faInt(a.threshold)}
           </p>
-          {now === null
-            ? 'داده‌ای برای ارزیابی نداریم.'
-            : s.asOf <= a.baseline.asOf
-              ? 'هنوز تاریخ تحلیل جلو نرفته است.'
-              : (now >= a.threshold ? 'عدد مشاهده‌شده به حد مطلوب رسیده است.' : 'هنوز زیر حد مطلوب است.') +
-                (Date.parse(s.asOf) - Date.parse(a.baseline.asOf) < 604800000 ? ' بازه‌ها هم‌پوشانی دارند.' : '')}
+          <small>
+            نمای جاری ممکن است شامل امروز یا روزهای پس از موعد باشد. برای تصمیم، سنجش هفته‌های کامل را ببین.
+          </small>
         </div>
       )}
     </div>
@@ -116,9 +115,12 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
   const total = h.filter((x) => x.done === x.target).length;
   const focus = Object.keys(tracks).filter((k) => p.skills?.[k] === 1);
   const reminder = a ? schedule(a, today) : null;
-  const memory = Object.fromEntries(
-    h.filter((x) => x.metric).map((x) => [x.focus + '-' + x.metric, learn(h, x.focus, x.metric!)]),
-  );
+  const memory =
+    plan.choice === 'records' && findings[0].focus === 'records'
+      ? {}
+      : Object.fromEntries(
+          h.filter((x) => x.metric).map((x) => [x.focus + '-' + x.metric, learn(h, x.focus, x.metric!)]),
+        );
   return (
     <main className={'shell ' + css.root}>
       <header className="topbar">
@@ -297,6 +299,12 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               درس جلسه قبل · {last.review.lesson}
               <br />
               {decisions[last.review.decision]}
+              {data.reconsider && (
+                <p>
+                  انتخاب تو حفظ شد. برای پیشنهاد بعدی، شواهد ادامه این روش هنوز کافی نیست.{' '}
+                  {reviewAdvice(last, last.review).question}
+                </p>
+              )}
               {plan.adapted ? ' · این بار یک جزء از روش قبلی را تغییر بده.' : ''}
             </div>
           )}
@@ -371,9 +379,11 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           )}
           <Followup
             {...fields}
+            today={today}
+            deadline={a.due}
             seen={a.checks.map((v) => v.barrier)}
             prior={a.checks.find((v) => v.session)?.session}
-            due={reminder?.kind === 'monthly' || reminder?.kind === 'weekly'}
+            due={reminder?.kind === 'appointment' || reminder?.kind === 'monthly' || reminder?.kind === 'weekly'}
           />
           <Check
             automatic={a.events != null}
@@ -391,7 +401,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                   {v.session && (
                     <span>
                       {' '}
-                      · تجربه {v.session.exception} · اطمینان {faInt(v.session.confidence)} از ۱۰
+                      {v.session.previous && ' · نتیجه قرار قبلی «' + followupOutcomes[v.session.previous] + '»'}
+                      {v.session.due && ' · موعد ' + faDate(v.session.due)} · تجربه {v.session.exception} · اطمینان{' '}
+                      {faInt(v.session.confidence)} از ۱۰
                     </span>
                   )}
                 </p>
@@ -414,40 +426,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                       <CampaignCard key={c.id} c={c} />
                     ))}
                   </details>
-                  <label>
-                    اگر اقدام تو همین کمپین بوده، نتیجه‌اش را به مرور وصل کن
-                    <select name="campaign">
-                      <option value="">بدون اتصال</option>
-                      {data.campaignsInPlan.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} · {faDate(c.started)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <small>
-                    آخرین گزارش موجود ذخیره می‌شود. در صورت ناتمام بودن سنجش، برای ثبت نتیجه نهایی صبر کن.
-                  </small>
                 </>
               )}
-              <label>
-                چه اتفاق دیگری ممکن است نتیجه را عوض کرده باشد؟
-                <input
-                  name="disrupted"
-                  maxLength={200}
-                  placeholder="فقط اگر اتفاق افتاده، مانند تعطیلی یا جهش قیمت"
-                />
-                <small>با ثبت این مورد، دوره در پیشنهاد تکرار روش لحاظ نمی‌شود.</small>
-              </label>
-              <label>
-                نتیجه مورد انتظار تا چه حد محقق شد؟
-                <select name="outcome" defaultValue="unknown">
-                  <option value="unknown">شواهد کافی ندارم</option>
-                  <option value="met">به نتیجه رسیدم</option>
-                  <option value="partial">بخشی از نتیجه حاصل شد</option>
-                  <option value="miss">به نتیجه نرسیدم</option>
-                </select>
-              </label>
+              <Debrief plan={assessmentBasis(a)} end={data.assessment} campaigns={data.campaignsInPlan} />
               <label>
                 چه آموختی و دفعه بعد چه می‌کنی؟
                 <textarea name="lesson" minLength={3} maxLength={500} required />
@@ -598,6 +579,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             <p className={css.tip}>{x.review.lesson}</p>
             <Study a={x} s={x.review.result} />
             <Result a={x} end={x.review.observation} />
+            {x.review.extraCost != null && <p>هزینه اضافه اعلام‌شده · {faInt(x.review.extraCost)} تومان</p>}
+            {x.review.observation && <p className={css.tip}>{reviewAdvice(x, x.review).question}</p>}
             {x.review.disrupted && <p>عامل هم‌زمان · {x.review.disrupted}</p>}
             {x.review.campaign && <CampaignCard c={x.review.campaign} />}
             {x.review.reflection && <p>بازنگری فرض · {x.review.reflection}</p>}
@@ -609,7 +592,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                 {v.session && (
                   <span>
                     {' '}
-                    · تجربه {v.session.exception} · اطمینان {faInt(v.session.confidence)} از ۱۰
+                    {v.session.previous && ' · نتیجه قرار قبلی «' + followupOutcomes[v.session.previous] + '»'}
+                    {v.session.due && ' · موعد ' + faDate(v.session.due)} · تجربه {v.session.exception} · اطمینان{' '}
+                    {faInt(v.session.confidence)} از ۱۰
                   </span>
                 )}
               </p>

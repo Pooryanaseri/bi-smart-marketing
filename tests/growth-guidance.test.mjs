@@ -119,3 +119,17 @@ test('when sales are steady, ask about dormant inventory rather than an unrelate
     'team',
   );
 });
+test('a repeat request without verified results cannot replace the current diagnosis', () => {
+  const last = {
+    focus: 'basket',
+    action: 'فروش مکمل',
+    unit: 'بار',
+    checks: [],
+    metric: 'goods',
+    review: { decision: 'repeat', outcome: 'met' },
+  };
+  const recommendation = context({}, { ...journal, history: [last] });
+  assert.equal(recommendation.plan.choice, 'orders');
+  assert.equal(recommendation.reconsider, true);
+  assert.equal(last.review.decision, 'repeat');
+});

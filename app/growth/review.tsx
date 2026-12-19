@@ -116,6 +116,12 @@ export function Result({ a, end }: { a: Plan; end?: Observation }) {
       <p>
         هفته تا {faDate(a.initial.asOf)} · {num(a.initial.amount)} | هفته تا {faDate(end.asOf)} · {num(end.amount)}
       </p>
+      {end.revisedStart && (
+        <p>
+          مقدار بازخوانی‌شده برای هفته شروع · {num(end.revisedStart.amount)} · سود {num(end.revisedStart.profit)}{' '}
+          تومان
+        </p>
+      )}
       {r.eligible && (
         <p>
           تغییر · {num(r.delta)} · سود هفته از {num(a.initial.profit)} به {num(end.profit)} تومان
@@ -123,7 +129,7 @@ export function Result({ a, end }: { a: Plan; end?: Observation }) {
       )}
       <p>{r.reason}</p>
       <small>
-        {end.asOf < a.due
+        {a.period !== 'day' && end.asOf < a.due
           ? 'برای ثبت نتیجه کامل تا روز بعد از موعد صبر کن. بستن زودتر در پیشنهاد تکرار روش لحاظ نمی‌شود. '
           : ''}
         این مقایسه تغییر هم‌زمان فروشگاه را نشان می‌دهد. اثر جداگانه اقدام هنوز مشخص نیست.
@@ -147,12 +153,16 @@ export function CampaignCard({ c }: { c: CampaignSignal }) {
           <p>
             تفاوت برآوردی سود · {toman(c.profit!)} · بازه ۹۵٪ از {toman(c.low!)} تا {toman(c.high!)}
           </p>
-          {c.revenue != null && c.revenueLow != null && c.revenueHigh != null && (
-            <p>
-              درآمد اضافه برآوردی کالا · {toman(c.revenue)} · بازه ۹۵٪ از {toman(c.revenueLow)} تا{' '}
-              {toman(c.revenueHigh)}
-            </p>
-          )}
+          {c.revenue != null &&
+            c.revenueLow != null &&
+            c.revenueHigh != null &&
+            c.revenueLow <= c.revenue &&
+            c.revenue <= c.revenueHigh && (
+              <p>
+                درآمد اضافه برآوردی کالا · {toman(c.revenue)} · بازه ۹۵٪ از {toman(c.revenueLow)} تا{' '}
+                {toman(c.revenueHigh)}
+              </p>
+            )}
         </>
       )}
     </div>

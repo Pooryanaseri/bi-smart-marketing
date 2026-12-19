@@ -178,6 +178,9 @@ export function reflection(a, today) {
 }
 export function nextStep(a, today) {
   if (!a) return 'از بین راه‌های رشد، یک اقدام کوچک و قابل سنجش انتخاب کن.';
+  const meeting = a.checks.find((c) => c.session)?.session;
+  if (meeting?.due && meeting.due <= today && today <= a.due)
+    return 'قرار تو «' + meeting.next + '» بود. چه مقدار از آن را انجام دادی؟';
   if (a.done >= a.target) return 'تعهدت انجام شد. نتیجه چه تفاوتی با انتظارت داشت؟';
   if (a.due < today) return 'موعد گذشته است. مانع را ثبت کن و درباره تغییر روش تصمیم بگیر.';
   const days = 1 + Math.round((Date.parse(a.due) - Date.parse(today)) / 86400000);
@@ -188,7 +191,9 @@ export function nextStep(a, today) {
   const intro = weekly
     ? 'مرور هفتگی عقب افتاده است. چه چیزی باید تغییر کند؟ '
     : last?.day === today
-      ? 'پیشرفت امروز ثبت شد. برنامه باقیمانده را بررسی کن. '
+      ? last.session
+        ? 'قرار بعدی ثبت شد. '
+        : 'پیشرفت امروز ثبت شد. برنامه باقیمانده را بررسی کن. '
       : '';
   if (last?.day === today)
     return intro + (last.barrier !== 'none' ? barriers[last.barrier][1] : reflection(a, today));

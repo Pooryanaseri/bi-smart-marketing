@@ -1,3 +1,4 @@
+import { assess, learn, schedule, type Observation } from './growth-review.ts';
 import { tracks, diagnose, coachingPlan, plusDays, barriers, nextStep, reflection } from './coaching.mjs';
 import { goalSteps, basisText } from './goal.mjs';
 import { splitChange } from './whyweek.mjs';
@@ -255,6 +256,13 @@ export function observed(s: Snapshot, k: string) {
   return Object.hasOwn(metrics, k) && typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
 }
 export const counters: Record<string, [string, string, string, string]> = {
+  close: ['records', 'بستن صندوق ثبت‌شده در حسابداری', 'ثبت', '/accounting'],
+  expenses: ['margin', 'سند هزینه ثبت‌شده و برگشت‌نخورده', 'سند', '/accounting'],
+  stocktake: ['stock', 'کالای متمایز با اصلاح موجودی ثبت‌شده', 'کالا', '/accounting'],
+  prices: ['strategy', 'قیمت رقیب ثبت‌شده دستی یا از فایل', 'قیمت', '/competitors'],
+  inquiries: ['market', 'پرس‌وجوی مشتری ثبت‌شده در فروشگاه', 'پرس‌وجو', '/inquiries'],
+  followup: ['orders', 'استعلام دارای پیگیری ثبت‌شده', 'پیگیری', '/inquiries'],
+  reasons: ['records', 'علت برگشت ثبت‌شده در فروشگاه', 'ثبت', '/returns'],
   contacts: ['orders', 'تماس یا پیام شخصی ثبت‌شده در فروشگاه', 'ارتباط', '/#calls-h'],
   addons: ['basket', 'پیشنهاد مکمل ثبت‌شده در صندوق‌های فروشگاه', 'پیشنهاد', '/sell'],
   decisions: ['team', 'تصمیم من درباره یافته‌های کیمیا', 'تصمیم', '/insights'],
@@ -315,19 +323,27 @@ export function growthIntent(message: string, history: { role: string; text: str
   return (
     previous?.role === 'assistant' &&
     previous.text.startsWith('مربی رشد · ') &&
-    (/چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|بعدی|ادامه|پیشرفت|فرضیه|چقدر مانده/.test(
+    (/چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|بعدی|ادامه|پیشرفت|فرضیه|نتیجه برنامه|کدام روش|قرار بعدی|مرور هفتگی|چقدر مانده/.test(
       message,
     ) ||
       Object.values(obstacles).some((re) => re.test(message)))
   );
 }
-export function coachResponse(message: string, j: Journal, g: ReturnType<typeof guidance>, today: string) {
+export function coachResponse(
+  message: string,
+  j: Journal,
+  g: ReturnType<typeof guidance> & { assessment?: Observation },
+  today: string,
+) {
   const a = j.active;
   const k = a?.focus ?? g.plan.choice;
   const latest = j.history[0];
   const obstacle = Object.keys(obstacles).find((id) => obstacles[id].test(message));
   const previous = /قبلی|قبل|آموختم|یاد گرفت/.test(message);
-  const title = previous && latest && !obstacle ? latest.focus : k;
+  const title =
+    latest && !obstacle && (previous || (!a && /کدام روش|تکرار کنم|نتیجه برنامه/.test(message)))
+      ? latest.focus
+      : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
   if (obstacle) {
     const before = j.history.find(
@@ -336,8 +352,50 @@ export function coachResponse(message: string, j: Journal, g: ReturnType<typeof 
     return (
       prefix +
       barriers[obstacle][1] +
-      (before ? ' قبلاً با همین مانع به نتیجه رسیدی. درس تو «' + before.review.lesson + '».' : '') +
+      (before ? ' قبلاً با همین مانع نوشته بودی که به نتیجه رسیدی. درس تو «' + before.review.lesson + '».' : '') +
       ' کدام بخش را می‌توانی امروز امتحان کنی؟'
+    );
+  }
+  if (/کدام روش|تکرار کنم/.test(message)) {
+    const plan = a ?? latest;
+    if (!plan?.metric) return prefix + 'برای مقایسه روش‌ها یک معیار عددی در مرحله هدف انتخاب کن.';
+    const m = learn(j.history, plan.focus, plan.metric);
+    return (
+      prefix +
+      metrics[plan.metric] +
+      ' · ' +
+      m.summary +
+      (m.preferred
+        ? ' روش پیشنهادی «' + m.preferred.action + '».'
+        : m.avoid.length
+          ? ' روش نیازمند بازبینی «' + m.avoid[0].action + '».'
+          : '')
+    );
+  }
+  if (/نتیجه برنامه/.test(message)) {
+    const plan = a ?? latest;
+    if (!plan?.metric) return prefix + 'برای مقایسه به برنامه با هدف عددی نیاز داریم.';
+    const r = assess(plan, a ? g.assessment : latest.review.observation);
+    return (
+      prefix +
+      metrics[plan.metric] +
+      ' · ' +
+      r.reason +
+      (r.eligible ? ' تغییر ' + fa(r.delta!) + ' است. چه عامل دیگری هم تغییر کرده؟' : '')
+    );
+  }
+  if (a && /قرار بعدی|مرور هفتگی|مرور ماهانه/.test(message)) {
+    const session = a.checks.find((c) => c.session)?.session;
+    const when = schedule(a, today);
+    return (
+      prefix +
+      when.label +
+      ' · ' +
+      new Date(when.date).toLocaleDateString('fa-IR', { timeZone: 'UTC' }) +
+      ' · ' +
+      (session
+        ? 'قرار تو «' + session.next + '» با اطمینان ' + fa(session.confidence) + ' از ۱۰ بود. چه کمکی لازم داری؟'
+        : reflection(a, today))
     );
   }
   if (previous)

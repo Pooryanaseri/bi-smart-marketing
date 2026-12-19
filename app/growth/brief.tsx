@@ -1,3 +1,4 @@
+import { schedule } from '@/lib/growth-review';
 import { FilterLink } from '../filter-link';
 import { businessToday } from '@/lib/as-of';
 import { faDate, faInt } from '@/lib/format';
@@ -8,6 +9,7 @@ import css from './growth.module.css';
 export function GrowthBrief({ journal }: { journal: Journal | null }) {
   if (!journal) return null;
   const a = journal.active;
+  const reminder = a ? schedule(a, businessToday()) : null;
   return (
     <section className={css.card}>
       <div>
@@ -17,7 +19,7 @@ export function GrowthBrief({ journal }: { journal: Journal | null }) {
           <>
             <progress aria-label="پیشرفت برنامه" value={a.done} max={a.target} />
             <small>
-              {faInt(a.done)} از {faInt(a.target)} {a.unit} · مرور {faDate(a.due)}
+              {faInt(a.done)} از {faInt(a.target)} {a.unit} · {reminder?.label} {reminder && faDate(reminder.date)}
             </small>
           </>
         )}

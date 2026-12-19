@@ -73,7 +73,7 @@ export function AssistantChat({initialQuestion,owner}: {initialQuestion:string;o
     <section className="card assistant" aria-label="گفت‌وگو با کیمیاگر">
       <div className="card-body" style={{ display: 'grid', gap: 10 }}>
         <div className="assistant-quick">
-          {(owner ? ['برنامه رشد من چیست؟', 'مربی رشد، چرا این پیشنهاد؟', 'از جلسه رشد قبلی چه آموختم؟', 'مربی رشد، قرار بعدی من چیست؟', 'نتیجه برنامه رشد چیست؟', 'مربی رشد، کدام روش را تکرار کنم؟', ...QUICK] : QUICK).map((q) => <button key={q} type="button" className="btn" disabled={busy} onClick={() => ask(q, { mode: 'text' })}>{q}</button>)}
+          {(owner ? ['مربی رشد، برنامه جبران امروز چیست؟', 'برنامه رشد من چیست؟', 'مربی رشد، چرا این پیشنهاد؟', 'از جلسه رشد قبلی چه آموختم؟', 'مربی رشد، قرار بعدی من چیست؟', 'نتیجه برنامه رشد چیست؟', 'مربی رشد، کدام روش را تکرار کنم؟', ...QUICK] : QUICK).map((q) => <button key={q} type="button" className="btn" disabled={busy} onClick={() => ask(q, { mode: 'text' })}>{q}</button>)}
         </div>
         <ol className="assistant-turns" aria-live="polite">
           {turns.map((t, i) => (

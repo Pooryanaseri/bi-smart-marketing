@@ -1,5 +1,6 @@
 'use client';
 import { toLatinDigits } from '@/lib/digits.mjs';
+import { work, type Allocation } from '@/lib/growth-target';
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
@@ -56,6 +57,7 @@ type Props = {
   choice: string;
   findings: Finding[];
   suggestions: { key: string; focus: string; title: string; href: string; basis: string }[];
+  allocation?: Allocation;
   snapshot: Snapshot;
   limit: number;
   tip: string;
@@ -67,11 +69,11 @@ type Props = {
 export function Session(p: Props) {
   const [step, set] = useState(0);
   const [focus, choose] = useState(p.choice);
-  const [period, change] = useState('week');
+  const [period, change] = useState(p.allocation ? 'day' : 'week');
   const [confidence, rate] = useState(7);
   const [pace, paceChange] = useState(p.limit);
   const [metric, measure] = useState('');
-  const [counter, trackWith] = useState('');
+  const [counter, trackWith] = useState<string>(p.allocation?.key ?? '');
   const [depth, expand] = useState(1);
   const event = counters[counter];
   const options = Object.entries(counters).filter(([, v]) => v[0] === focus);
@@ -90,10 +92,16 @@ export function Session(p: Props) {
       : track[1];
   const due = plusDays(p.today, periods[period][1] - 1);
   const days = periods[period][1];
-  const suggestion = Math.min(10000, pace * days);
+  const quantity = (k: string, t: string) =>
+    p.snapshot.pace
+      ? t === 'day' && p.allocation?.key === k
+        ? p.allocation.count
+        : ''
+      : Math.min(10000, pace * periods[t][1]);
+  const suggestion = quantity(counter, period);
   const [raw, setRaw] = useState(String(suggestion));
   const goal = Number(toLatinDigits(raw));
-  const updateGoal = (n: number) => setRaw(String(n));
+  const updateGoal = (n: number | string) => setRaw(String(n));
   const valid = /^\d+$/.test(toLatinDigits(raw)) && goal >= 1 && goal <= 10000;
   const [problem, selectProblem] = useState('time');
   const titles = ['هدف', 'وضعیت', 'راه‌ها', 'تعهد'];
@@ -124,7 +132,7 @@ export function Session(p: Props) {
                 pick('');
                 choose(e.target.value);
                 trackWith('');
-                updateGoal(suggestion);
+                updateGoal(quantity('', period));
               }}
             >
               {Object.entries(tracks).map(([k, t]) => (
@@ -145,6 +153,30 @@ export function Session(p: Props) {
               placeholder="مثلاً افزایش متوسط مبلغ فاکتور از ۴۰۰ به ۴۵۰ هزار تومان"
             />
           </label>
+          {p.snapshot.pace && days >= 7 && due <= p.snapshot.pace.end && p.snapshot.pace.date === p.today && (
+            <div className={css.row}>
+              {(['sales', 'profit'] as const).map((k) => {
+                const q = p.snapshot.pace?.[k]?.quota ?? 0;
+                return q > 0 && 7 * q <= 1e14 ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    key={k}
+                    onClick={(e) => {
+                      pick('');
+                      measure(k === 'sales' ? 'goods' : 'weeklyProfit');
+                      setLimit(String(7 * q));
+                      (
+                        e.currentTarget.form?.elements.namedItem('threshold') as HTMLInputElement | null
+                      )?.setCustomValidity('');
+                    }}
+                  >
+                    سهم ۷ روزه {k === 'sales' ? 'فروش' : 'سود'} با تقسیم برابر · {faInt(7 * q)} تومان
+                  </button>
+                ) : null;
+              })}
+            </div>
+          )}
           <label>
             سنجش نتیجه با داده‌های ۷ روز اخیر
             <select
@@ -171,10 +203,11 @@ export function Session(p: Props) {
               <input
                 key={metric}
                 name="threshold"
+                value={limit}
                 required
                 inputMode="numeric"
                 pattern="[0-9۰-۹٠-٩٬,]+"
-                onInput={(e) => {
+                onChange={(e) => {
                   const f = e.currentTarget;
                   setLimit(f.value);
                   const v = Number(toLatinDigits(f.value.replace(/[٬,]/g, '')));
@@ -225,7 +258,7 @@ export function Session(p: Props) {
               name="period"
               onChange={(e) => {
                 change(e.target.value);
-                updateGoal(pace * periods[e.target.value][1]);
+                updateGoal(quantity(counter, e.target.value));
               }}
             >
               {Object.entries(periods).map(([k, [v, n]]) => (
@@ -362,6 +395,7 @@ export function Session(p: Props) {
                 onChange={(e) => {
                   pick('');
                   trackWith(e.target.value);
+                  updateGoal(quantity(e.target.value, period));
                 }}
               >
                 <option value="">ثبت دستی اقدام دلخواه</option>
@@ -387,7 +421,13 @@ export function Session(p: Props) {
                 <input
                   name="tactic"
                   key={counter + picked}
-                  defaultValue={picked ? memory?.preferred?.tactic : ''}
+                  defaultValue={
+                    picked
+                      ? memory?.preferred?.tactic
+                      : p.allocation?.key === counter
+                        ? work[p.allocation.key].tactic
+                        : ''
+                  }
                   minLength={3}
                   maxLength={180}
                   placeholder="مثلاً تماس با خریدار قبلی، دو روز پس از خرید"

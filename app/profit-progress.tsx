@@ -1,3 +1,4 @@
+import type { Pace } from '@/lib/growth-target';
 import { revenuePath } from '@/lib/revenue-path.mjs';
 import Link from 'next/link';
 import { faInt, faTomanCompact } from '@/lib/format';
@@ -6,10 +7,10 @@ import type { GoalStatus } from '@/modules/goals';
 import styles from './profit-progress.module.css';
 
 export async function ProfitProgress({ period, owner }: {
-  period: Promise<{ active: GoalStatus }>;
+  period: Promise<{ active: GoalStatus; pace?: Pace | null }>;
   owner: boolean;
 }) {
-  const { active: s } = await period;
+  const { active: s, pace } = await period;
   const { actual, target, available, covered } = s.revenue;
   const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
   const percent = path?.percent ?? null;
@@ -28,7 +29,7 @@ export async function ProfitProgress({ period, owner }: {
             aria-valuenow={bar} aria-valuetext={pct(percent)}>
             <span style={{ inlineSize: `${bar}%` }} />
           </div>
-          <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : path.shortfall === 0 ? 'به سهم فروش تا پایان امروز رسیده‌اید' : 'مانده تا سهم فروش پایان امروز: ' + faTomanCompact(path.shortfall)}</b>
+          <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : path.shortfall === 0 ? 'به سهم فروش تا پایان امروز رسیده‌اید' : 'عقب‌ماندگی از برنامه تجمعی تا پایان امروز: ' + faTomanCompact(path.shortfall)}</b>
             <span>{pct(s.time_pct)} از دوره گذشته · {faInt(s.days_left)} روز مانده</span></div>
           <dl className={styles.figures}>
             <div><dt>درآمد فروش ثبت‌شده</dt><dd>{faTomanCompact(actual)}</dd></div>
@@ -41,6 +42,11 @@ export async function ProfitProgress({ period, owner }: {
         <div className={styles.summary}><strong>{faTomanCompact(actual)}</strong><span>درآمد فروش ثبت‌شده در دوره</span></div>
         <p>{available ? 'برای این دوره هنوز هدف درآمد فروش تعیین نشده است.' : 'ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.'}</p>
       </>}
+      {owner && pace && <div>
+        <b>مانده امروز با تقسیم هدف باقی‌مانده بین {faInt(pace.days)} روز از امروز</b>
+        <p>{[pace.sales && 'درآمد ' + faTomanCompact(pace.sales.left), pace.profit && 'سود ' + faTomanCompact(pace.profit.left)].filter(Boolean).join(' · ')}</p>
+        <Link href="/growth#daily">برنامه مربی و سهم هر اقدام در جبران فاصله</Link>
+      </div>}
       {owner && <><Link href={`/goal/decisions?h=${s.horizon}`}>انتخاب اقدام امروز با وقت و بودجه فروشگاه</Link>
         <Link href={`/assistant?h=${s.horizon}`}>دلیل اولویت اقدام را از کیمیاگر بپرسید</Link></>}
       <details>

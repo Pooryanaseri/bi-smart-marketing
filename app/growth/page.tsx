@@ -1,3 +1,4 @@
+import { DailyTarget, ProgressAgainstGoal, ResourceFields } from './target';
 import { PathCard, Practice, CampaignCard, Result } from './review';
 import { Debrief } from './debrief';
 import { learn, schedule, assessmentBasis, reviewAdvice, followupOutcomes } from '@/lib/growth-review';
@@ -80,6 +81,7 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
   );
 }
 const messages: Record<string, string> = {
+  dayAction: 'تعهد امروز با سهم پیشنهادی ثبت شد.',
   path: 'مسیر ۹۰ روزه آغاز شد.',
   finishPath: 'مسیر بسته شد.',
   session: 'قرار بعدی در دفتر رشد ثبت شد.',
@@ -172,6 +174,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           </small>
         </details>
       </section>
+      <DailyTarget data={data} today={today} store={fields.store} />
       <section className={'card card-body ' + css.group}>
         <h2>{a ? 'نشانه‌های تازه فروشگاه' : 'چرا این پیشنهاد؟'}</h2>
         <p>{a ? findings[0].value : reason}</p>
@@ -232,7 +235,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               </select>
             </label>
             <label>
-              وقت روزانه برای کوچینگ (دقیقه)
+              کل وقت آزاد تیم برای اقدام روزانه (دقیقه)
               <input inputMode="numeric" name="minutes" required defaultValue={p.minutes ?? 15} />
             </label>
             <label>
@@ -244,6 +247,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               <input name="budget" inputMode="numeric" defaultValue={p.budget ?? ''} placeholder="اختیاری" />
             </label>
           </div>
+          <ResourceFields profile={p} />
           <label>
             شش ماه دیگر چه تغییری می‌خواهم؟
             <input name="vision" defaultValue={p.vision} maxLength={300} />
@@ -313,6 +317,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             key={j.revision}
             {...fields}
             {...plan}
+            allocation={data.day?.pace.date === today ? data.day.lines[0] : undefined}
             suggestions={steps}
             findings={findings}
             snapshot={s}
@@ -357,6 +362,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             ))}
           </div>
           <p>نتیجه مورد انتظار · {a.expect}</p>
+          {data.finalDay && <p className={css.tip}>{data.finalDay.text}</p>}
+          <ProgressAgainstGoal a={a} current={s.pace} />
           <Study a={a} s={s} />
           {a.baseline.target !== s.target || a.baseline.end !== s.end ? (
             <p className="notice">هدف فعال یا دوره آن تغییر کرده است. تناسب این اقدام با هدف جدید را مرور کن.</p>
@@ -577,6 +584,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               )[x.review.outcome] ?? 'ثبت نشده'}
             </p>
             <p className={css.tip}>{x.review.lesson}</p>
+            {x.review.finalDay && <p>{x.review.finalDay.text}</p>}
+            <ProgressAgainstGoal a={x} current={x.review.result.pace} />
             <Study a={x} s={x.review.result} />
             <Result a={x} end={x.review.observation} />
             {x.review.extraCost != null && <p>هزینه اضافه اعلام‌شده · {faInt(x.review.extraCost)} تومان</p>}

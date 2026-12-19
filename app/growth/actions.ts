@@ -5,11 +5,12 @@ import { guarded } from '@/lib/flash';
 import { businessToday } from '@/lib/as-of';
 import { tracks, barriers, sectors, periods, decisions, plusDays, readFields } from '@/lib/coaching.mjs';
 import { counters, metrics } from '@/lib/growth-guidance';
+import { stamp, work } from '@/lib/growth-target';
 import { randomUUID } from 'node:crypto';
 import { planCampaigns } from '@/modules/coaching/events';
 import { analyticsAsOf } from '@/lib/as-of';
 import { checkDays, followupDate, followupOutcomes } from '@/lib/growth-review';
-import { evidence, readJournal, growthContext, observation, reviewWindow } from '@/modules/coaching';
+import { dayResult, evidence, readJournal, growthContext, observation, reviewWindow } from '@/modules/coaching';
 import { claimsFor } from '@/modules/support';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -22,6 +23,7 @@ export async function saveGrowth(form: FormData) {
       path: 1,
       finishPath: 1,
       session: 1,
+      dayAction: 1,
       start: 1,
       check: 1,
       review: 1,
@@ -91,6 +93,13 @@ export async function saveGrowth(form: FormData) {
             data = {
               path: j?.profile.path,
               previousPaths: j?.profile.previousPaths,
+              dailyCash: text('dailyCash') ? integer('dailyCash', 0, 1e13) : 0,
+              purchaseCash: text('purchaseCash') ? integer('purchaseCash', 0, 1e13) : 0,
+              minMargin: text('minMargin') ? integer('minMargin', 0, 100) : 0,
+              contactMinutes: text('contactMinutes') ? integer('contactMinutes', 1, 1440) : 2,
+              addonMinutes: text('addonMinutes') ? integer('addonMinutes', 1, 1440) : 1,
+              contactCost: text('contactCost') ? integer('contactCost', 0, 1e12) : 0,
+              addonCost: text('addonCost') ? integer('addonCost', 0, 1e12) : 0,
               minutes: integer('minutes', 1, 1440),
               team: integer('team', 1, 100000),
               sector: key('sector', sectors),
@@ -100,6 +109,40 @@ export async function saveGrowth(form: FormData) {
               skills: Object.fromEntries(Object.keys(tracks).map((k) => [k, integer('skill_' + k, 0, 3)])),
             };
             break;
+          case 'dayAction': {
+            if (!j || active) throw new Error('اول برنامه فعال را مرور کن.');
+            const context = await growthContext(db, j);
+            const day = context.day;
+            const line = day?.lines.find((v) => v.key === key('counter', work));
+            if (!day || !line || day.pace.date !== businessToday() || text('stamp', 512) !== stamp(day, line))
+              throw new Error('وضعیت فروش یا ظرفیت تغییر کرد. پیشنهاد امروز را دوباره بررسی کن.');
+            const item = work[line.key];
+            const since = (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since;
+            const path = text('linkPath') === 'yes' ? j.profile.path : undefined;
+            if (path && path.due < day.pace.date) throw new Error('موعد مسیر گذشته است.');
+            data = {
+              period: 'day',
+              due: day.pace.date,
+              focus: item.focus,
+              counter: line.key,
+              since,
+              path,
+              evidence: context.findings[0].value,
+              assignment: line,
+              action: item.tactic,
+              tactic: item.tactic,
+              target: line.count,
+              unit: item.unit,
+              responsible: text('responsible', 60, 2),
+              confidence: integer('confidence', 1, 10),
+              reality: text('reality', 300, 3),
+              trigger: text('trigger', 180, 3),
+              fallback: text('fallback', 240, 3),
+              expect: text('expect', 180, 3),
+              baseline: context.snapshot,
+            };
+            break;
+          }
           case 'start': {
             const period = key('period', periods);
             const focus = key('focus', tracks);
@@ -187,6 +230,7 @@ export async function saveGrowth(form: FormData) {
               ]);
             }
             data = {
+              finalDay: await dayResult(db, active),
               campaign,
               observation: await reviewWindow(db, active),
               extraCost: text('extraCost') ? integer('extraCost', 0, 1e14) : undefined,
@@ -210,7 +254,14 @@ export async function saveGrowth(form: FormData) {
           default:
             throw new Error('عملیات نامعتبر است.');
         }
-        const operation = op === 'session' ? 'check' : op === 'path' || op === 'finishPath' ? 'profile' : op;
+        const operation =
+          op === 'dayAction'
+            ? 'start'
+            : op === 'session'
+              ? 'check'
+              : op === 'path' || op === 'finishPath'
+                ? 'profile'
+                : op;
         await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [operation, revision, data]);
       });
     }

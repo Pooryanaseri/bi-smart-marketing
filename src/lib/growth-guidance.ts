@@ -1,3 +1,5 @@
+import type { Cause } from './growth-causes';
+import { arm, type Impact } from './growth-impact.ts';
 import { dayBrief, compareGoal, type TargetPlan } from './growth-target.ts';
 import { assess, reviewAdvice, learn, schedule, type Observation } from './growth-review.ts';
 import { tracks, diagnose, coachingPlan, plusDays, barriers, nextStep, reflection } from './coaching.mjs';
@@ -325,7 +327,7 @@ export function managerPractice(h: Past[], focus: string) {
 }
 
 const topic =
-  /اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
+  /ریشه افت فروش|اثر واقعی اقدام|اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
 const obstacles: Record<string, RegExp> = {
   time: /وقت ندار|کمبود وقت|وقتم کم|زمان ندار|نرسیدم/,
   money: /بودجه ندار|پول ندار|هزینه زیاد/,
@@ -353,6 +355,8 @@ export function coachResponse(
   g: ReturnType<typeof guidance> & {
     assessment?: Observation;
     day?: TargetPlan | null;
+    roots?: Cause[];
+    proof?: { impact?: Impact };
     finalDay?: { text: string };
   },
   today: string,
@@ -367,6 +371,43 @@ export function coachResponse(
       ? latest.focus
       : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  if (/علت افت|ریشه افت|ریشه‌یابی|چرا فروش.*کم|چرا فروش.*افت/.test(message)) {
+    const row = g.roots?.[0];
+    return (
+      prefix +
+      (row
+        ? (row.strength ? 'فرضیه برای بررسی · ' : 'شاهد کافی نداریم · ') +
+          row.title +
+          ' · ' +
+          row.support +
+          ' ' +
+          row.against +
+          ' ' +
+          row.test
+        : 'با داده موجود علت مشخصی را نمی‌توان ترجیح داد.')
+    );
+  }
+  if (/اثر واقعی|سنجش اثر|چقدر اثر|اثر اقدام/.test(message)) {
+    const result = a ? g.proof?.impact : latest?.review.impact;
+    return (
+      prefix +
+      (result
+        ? result.message +
+          ' ' +
+          result.more +
+          (result.kind === 'history' && result.warning ? ' ' + result.warning : '')
+        : 'ابتدا یک اقدام مشخص را ثبت کن. برای سنجش، هزینه و روزهای قابل مقایسه لازم است.')
+    );
+  }
+  if (a?.experiment && /برنامه جبران امروز|تعهد امروز|قرار بعدی/.test(message))
+    return (
+      prefix +
+      'تقویم مقایسه امروز · ' +
+      arm(a.experiment, today) +
+      ' · ' +
+      a.tactic +
+      ' . برای جدا ماندن نتیجه، روش تازه را تنها در روز تعیین‌شده اجرا کن.'
+    );
   if (/اگر امروز جواب نداد|فردا چه|تعهد دیروز/.test(message)) {
     const end = a ? g.finalDay : latest?.review?.finalDay;
     if (end) return prefix + end.text + ' تغییر فروش کل فروشگاه اثر این کار را به‌تنهایی مشخص نمی‌کند.';
@@ -404,6 +445,7 @@ export function coachResponse(
       (v) =>
         v.checks.some((c) => c.barrier === obstacle) &&
         v.review.outcome === 'met' &&
+        (!v.experiment || v.review.impact?.status === 'gain') &&
         v.review.decision === 'repeat' &&
         (!v.metric || reviewAdvice(v, v.review).kind === 'promising'),
     );

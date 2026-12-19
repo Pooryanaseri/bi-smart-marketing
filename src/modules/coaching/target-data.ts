@@ -29,16 +29,7 @@ export async function activity(db: PoolClient, day: string) {
   ).rows[0];
 }
 
-// Same-day associations only. Each completed invoice can be attached to a
-// single successful personal touch OR its accepted add-ons. Ignore overlapping
-// marketing, missing costs, returns and anonymous contact matches.
-export async function channels(db: PoolClient, day: string) {
-  return (
-    await db.query<Channel>(
-      `
- WITH span AS (SELECT app.day_start($1::date-56) first,app.day_start($1::date-7) recent,
- app.day_start($1::date) today,app.day_start($1::date+1) finish),
- calls AS MATERIALIZED(
+const linked = ` calls AS MATERIALIZED(
  SELECT l.seller_id,l.customer_id,l.called_at,l.outcome FROM public.call_logs l, span s WHERE l.called_at>=s.first AND l.called_at<s.finish),
  extras AS MATERIALIZED(
  SELECT a.seller_id,a.invoice_id,a.product_id,a.accepted,a.created_at FROM public.till_addons a,span s WHERE a.created_at>=s.first AND a.created_at<s.finish),
@@ -62,6 +53,17 @@ export async function channels(db: PoolClient, day: string) {
  WHERE EXISTS(SELECT FROM extras a,span s WHERE a.seller_id=i.seller_id AND a.invoice_id=i.id AND a.product_id=it.product_id AND a.accepted AND a.created_at<s.today)
  AND NOT EXISTS(SELECT FROM matched m WHERE m.seller_id=i.seller_id AND m.id=i.id)
  GROUP BY i.id,i.goods,it.product_id),
+`;
+// Same-day associations only. Each completed invoice can be attached to a
+// single successful personal touch OR its accepted add-ons. Ignore overlapping
+// marketing, missing costs, returns and anonymous contact matches.
+export async function channels(db: PoolClient, day: string) {
+  return (
+    await db.query<Channel>(
+      `
+ WITH span AS (SELECT app.day_start($1::date-56) first,app.day_start($1::date-7) recent,
+ app.day_start($1::date) today,app.day_start($1::date+1) finish),
+${linked}
  pairs AS (
  SELECT r.antecedent_id,r.product_id FROM public.till_addon_rules() r
  WHERE r.unit_profit>0 AND r.price>r.unit_profit AND (SELECT sum(e.quantity) FROM public.inventory_events e WHERE e.product_id=r.product_id)>0),
@@ -89,6 +91,20 @@ export async function channels(db: PoolClient, day: string) {
  FROM span s
  `,
       [day],
+    )
+  ).rows;
+}
+
+export type Linked = { key: 'contacts' | 'addons'; n: number; wins: number; sales: number; profit: number };
+export async function linkedOrders(db: PoolClient, since: string, end: string) {
+  return (
+    await db.query<Linked>(
+      `WITH span AS (SELECT $1::timestamptz first,least(now(),app.day_start($2::date+1)) today,least(now(),app.day_start($2::date+1)) finish),
+ ${linked}
+ results AS (SELECT 'contacts' AS key,(SELECT count(*)::int FROM calls) n,count(*)::int wins,coalesce(sum(goods),0)::float8 sales,coalesce(sum(net_profit),0)::float8 profit FROM matched
+ UNION ALL SELECT 'addons',(SELECT count(*)::int FROM extras),count(*)::int,coalesce(sum(goods),0)::float8,coalesce(sum(net_profit),0)::float8 FROM sold)
+ SELECT * FROM results`,
+      [since, end],
     )
   ).rows;
 }

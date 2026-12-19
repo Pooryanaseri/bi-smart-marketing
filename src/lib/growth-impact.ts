@@ -1,0 +1,200 @@
+import { plusDays } from './coaching.mjs';
+import { toman } from './explain.mjs';
+export type Experiment = { start: string; extra: string[]; cost: number };
+export type SalesDay = {
+  date: string;
+  sales: number;
+  profit: number;
+  orders: number;
+  valid: boolean;
+  events: number;
+  promo: number;
+  discount: number;
+  identified: number;
+};
+export type Impact = {
+  kind: 'paired' | 'history';
+  message: string;
+  more: string;
+  status: 'pending' | 'unclear' | 'gain' | 'loss' | 'observed';
+  sales?: number;
+  profit?: number;
+  cost?: number;
+  n?: number;
+  warning?: string;
+};
+export function schedulePairs(start: string, coin: () => boolean, cost: number): Experiment {
+  const first = plusDays(start, 1);
+  return {
+    start: first,
+    cost,
+    extra: Array.from({ length: 14 }, (_, i) =>
+      plusDays(first, Math.floor(i / 7) * 14 + (i % 7) + (coin() ? 7 : 0)),
+    ).sort(),
+  };
+}
+export function arm(x: Experiment, date: string) {
+  if (date < x.start || date > plusDays(x.start, 27)) return 'خارج از روزهای مقایسه';
+  return x.extra.includes(date) ? 'روش تازه' : 'روال معمول';
+}
+const fa = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+const mean = (a: number[]) => a.reduce((n, x) => n + x, 0) / a.length;
+const signed = (n: number) =>
+  (n < 0 ? 'کاهش ' : n > 0 ? 'افزایش ' : 'بدون تغییر ') + toman(Math.abs(Math.round(n)));
+// Exact two-sided randomization test of the preselected net-profit outcome.
+// Keep every assigned pair, including days when the seller did not execute.
+export function probability(d: number[]) {
+  if (d.length !== 14 || d.some((v) => !Number.isFinite(v))) return 1;
+  const threshold = Math.abs(d.reduce((a, b) => a + b, 0));
+  let hit = 0;
+  for (let mask = 0; mask < 16384; mask++) {
+    let n = 0;
+    for (let i = 0; i < 14; i++) n += mask & (1 << i) ? d[i] : -d[i];
+    if (Math.abs(n) + 1e-6 >= threshold) hit++;
+  }
+  return hit / 16384;
+}
+export function evaluate(
+  x: Experiment,
+  days: SalesDay[],
+  asOf: string,
+  recorded: boolean,
+  disrupted = false,
+  adhered = false,
+): Impact {
+  const pending = (message: string): Impact => ({
+    kind: 'paired',
+    message,
+    more: 'همه ۱۴ جفت روز باید تمام شوند. حذف انتخابی روزها مجاز نیست.',
+    status: 'pending',
+  });
+  if (asOf < plusDays(x.start, 27)) return pending('دوره مقایسه هنوز تمام نشده است.');
+  const by = new Map(days.map((v) => [v.date, v]));
+  const changes: number[] = [],
+    sales: number[] = [];
+  let runs = 0,
+    normal = 0,
+    executed = 0,
+    promos = 0;
+  for (let i = 0; i < 14; i++) {
+    const a = plusDays(x.start, Math.floor(i / 7) * 14 + (i % 7)),
+      b = plusDays(a, 7);
+    if (x.extra.includes(a) === x.extra.includes(b)) return pending('تقویم مقایسه معتبر نیست.');
+    const t = by.get(x.extra.includes(a) ? a : b),
+      c = by.get(x.extra.includes(a) ? b : a);
+    if (!t || !c || !t.valid || !c.valid || !recorded || !Number.isSafeInteger(x.cost) || x.cost < 0)
+      return pending('کیفیت ثبت یا بهای خرید برای گزارش نهایی کافی نیست.');
+    changes.push(t.profit - c.profit - (t.events - c.events) * x.cost);
+    sales.push(t.sales - c.sales);
+    runs += t.events;
+    normal += c.events;
+    executed += Number(t.events > 0);
+    promos += t.promo + c.promo;
+  }
+  const p = probability(changes),
+    profit = mean(changes);
+  const warning = disrupted
+    ? 'مالک از تغییر شرایط خبر داده است.'
+    : promos
+      ? 'در همین دوره پیام تبلیغاتی ثبت شده است.'
+      : runs <= normal || executed < 10
+        ? 'اجرای روش تازه به اندازه کافی از روال معمول متمایز نیست.'
+        : !adhered
+          ? 'رعایت تقویم هنوز در مرور پایان دوره تأیید نشده است.'
+          : p >= 0.05
+            ? 'تفاوت سود از نوسان معمول قابل تشخیص نیست.'
+            : '';
+  const status = warning ? 'unclear' : profit > 0 ? 'gain' : 'loss';
+  return {
+    kind: 'paired',
+    status,
+    n: 14,
+    profit: Math.round(profit),
+    sales: Math.round(mean(sales)),
+    warning,
+    message:
+      (warning
+        ? 'نتیجه نامشخص است. ' + warning
+        : status === 'gain'
+          ? 'شواهد به نفع سود بیشتر در روزهای روش تازه است. تکرار محدود را بسنج.'
+          : 'سود در روزهای روش تازه کمتر است. پیش از تکرار روش را بازبینی کن.') +
+      ' تفاوت میانگین هر روز در ۱۴ جفت · درآمد ' +
+      signed(mean(sales)) +
+      '، سود پس از هزینه مستقیم ' +
+      signed(profit) +
+      '.',
+    more:
+      'تعداد اجرا در روزهای روش تازه ' +
+      fa(runs) +
+      ' و روال معمول ' +
+      fa(normal) +
+      '، هزینه هر اجرا ' +
+      toman(x.cost) +
+      '، احتمال دیدن اختلاف سود به این بزرگی یا بیشتر در فرض نبود اثر ' +
+      (p < 0.0001 ? 'کمتر از ۰٫۰۱' : fa(100 * p)) +
+      ' درصد. نتیجه به رعایت تقویم و منتقل نشدن اثر به روز بعد وابسته است. برای فروش و سودِ هر فرد نتیجه جدا نمی‌دهد.',
+  };
+}
+export function historical(
+  days: SalesDay[],
+  start: string,
+  last: string,
+  recorded: boolean,
+  extraCost?: number,
+  disrupted = false,
+): Impact {
+  const pending = (message: string): Impact => ({
+    kind: 'history',
+    status: 'pending',
+    message,
+    more: 'نتیجه فقط با داده کامل و چهار هفته مرجع نمایش داده می‌شود.',
+  });
+  if (last < start) return pending('پس از پایان روز، فروش ثبت‌شده با روزهای مشابه مقایسه می‌شود.');
+  const before = days.filter((r) => r.date < start),
+    after = days.filter((r) => r.date >= start && r.date <= last);
+  if (
+    !recorded ||
+    before.length !== 28 ||
+    before.filter((t) => t.orders > 0).length < 12 ||
+    !after.length ||
+    days.some((r) => !r.valid)
+  )
+    return pending('سابقه روزهای مشابه، ثبت فروش یا بهای خرید کافی نیست.');
+  const key = (d: SalesDay) => new Date(d.date).getUTCDay();
+  const diff = (k: 'sales' | 'profit' | 'discount' | 'orders' | 'identified' | 'promo') =>
+    after.reduce((v, r) => v + r[k] - mean(before.filter((t) => key(t) === key(r)).map((t) => t[k])), 0);
+  const profit = diff('profit'),
+    sales = diff('sales'),
+    known = extraCost != null;
+  const reasons = [
+    disrupted ? 'تغییر شرایط اعلام‌شده' : '',
+    days.some((v) => v.promo > 0) ? 'ارسال هم‌زمان کمپین' : '',
+    Math.abs(diff('discount')) >= Math.max(1, Math.abs(sales) * 0.1) ? 'تفاوت تخفیف' : '',
+    after.some((r) => !r.orders) ? 'روز بدون فاکتور' : '',
+    !known ? 'هزینه اضافه مشخص نیست' : '',
+  ].filter(Boolean);
+  return {
+    kind: 'history',
+    status: 'observed',
+    n: after.length,
+    sales: Math.round(sales),
+    profit: known ? Math.round(profit - extraCost) : undefined,
+    cost: extraCost,
+    message:
+      'در ' +
+      fa(after.length) +
+      ' روز، در مقایسه با میانگین همان روزهای هفته در چهار هفته پیش از شروع · درآمد ' +
+      signed(sales) +
+      '، سود فاکتورها ' +
+      signed(profit) +
+      (known ? '، تغییر سود پس از هزینه اعلامی ' + signed(profit - extraCost) : '') +
+      '.',
+    more:
+      'تغییر تعداد فاکتور ' +
+      fa(diff('orders')) +
+      '، تغییر تعداد فاکتور با خریدار مشخص ' +
+      fa(diff('identified')) +
+      '. کل روز از جمله قبل از پذیرش لحاظ شده است. قیمت، ترکیب خریداران و مناسبت‌ها می‌توانند نتیجه را تغییر دهند. این اختلاف اثر قطعی اقدام نیست.',
+    warning: reasons.join('، '),
+  };
+}

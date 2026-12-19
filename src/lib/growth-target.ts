@@ -245,51 +245,89 @@ export function planDay(
   );
   plan.used = Number.isFinite(usedToday) ? Math.max(0, usedToday) : limits.minutes;
   plan.spent = Number.isFinite(paidToday) ? Math.max(0, paidToday) : limits.budget;
-  for (const { s, minutes, cost, room, routine, perSale, net, measured } of candidates) {
-    if (!plan.residual && !plan.profitResidual) break;
-    if (!measured && plan.lines.length) continue;
+  // Enumerate each feasible dose (including zero). Each active channel pays its
+  // routine overhead once. Never book revenue for attempts already made.
+  const pools = candidates.map(({ s, minutes, cost, room, routine, perSale, net, measured }) => {
+    const past = Math.max(0, s.today - s.routine);
     const need = measured
-      ? Math.max(
-          pos(plan.residual / perSale),
-          plan.profitResidual ? pos((plan.profitResidual + routine * cost) / net) : 0,
-        )
+      ? Math.max(pos(sales / perSale), profit ? pos((profit + routine * cost) / net) : 0)
       : Math.min(5, Math.max(1, pace.ordersNeeded ?? 1));
-    const wanted = Math.max(0, need - Math.max(0, s.today - s.routine));
-    if (!wanted) {
-      plan.notes.push(work[s.key].title + ' · تعداد برنامه‌ریزی‌شده امروز ثبت شده است. نتیجه خرید را بررسی کن.');
-      continue;
-    }
-    const count = Math.min(
-      wanted,
+    // A routine cost may require several surplus attempts before the margin
+    // floor is feasible. Don't prune that minimum when the sales gap is tiny.
+    const overhead = routine * cost;
+    const spread = 100 * net - limits.minMargin * perSale;
+    const minimum =
+      measured && overhead
+        ? Math.max(Math.floor(overhead / net) + 1, spread > 0 ? Math.ceil((100 * overhead) / spread) : Infinity)
+        : 1;
+    const max = Math.min(
+      need <= past ? 0 : Math.max(minimum, need - past),
       room,
       Math.floor((limits.minutes - plan.used) / minutes) - routine,
       cost ? Math.floor((limits.budget - plan.spent) / cost) - routine : Infinity,
     );
-    if (!(count > 0)) {
-      plan.notes.push(work[s.key].title + ' · زمان یا بودجه باقیمانده کافی نیست.');
-      continue;
+    const rows: Allocation[] = [];
+    for (let n = 1; n <= max; n++) {
+      const count = n + routine,
+        amount = n * perSale,
+        margin = n * net - routine * cost;
+      if (measured && (margin <= 0 || 100 * margin < limits.minMargin * amount)) continue;
+      rows.push({
+        key: s.key,
+        count,
+        minutes: count * minutes,
+        cost: count * cost,
+        sales: amount,
+        profit: margin,
+        assigned: 0,
+        sample: s.attempts,
+        wins: s.wins,
+        room,
+        routine,
+        trial: !measured,
+        perSale,
+      });
     }
-    const amount = count * perSale,
-      margin = count * net;
-    if (measured && (margin <= routine * cost || 100 * (margin - routine * cost) < limits.minMargin * amount)) {
-      plan.notes.push(work[s.key].title + ' · پس از هزینه کارهای معمول، سود برنامه به حد لازم نمی‌رسد.');
-      continue;
+    if (!rows.length)
+      plan.notes.push(
+        work[s.key].title +
+          ' · ' +
+          (need <= past
+            ? 'تعداد امروز ثبت شد. خریدهای بعد از اجرا را بررسی کن.'
+            : max < 1
+              ? 'وقت یا بودجه باقی‌مانده کافی نیست.'
+              : 'سود پس از هزینه کارهای معمول کافی نیست.'),
+      );
+    return rows;
+  });
+  const measured = pools.filter((r) => r.length && !r[0].trial);
+  let best: Allocation[] = [];
+  let rank: number[] | undefined;
+  const better = (a: number[], b: number[]) => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
+    return false;
+  };
+  // There are exactly two disjoint pools: contacts and add-ons.
+  for (const a of [undefined, ...(measured[0] ?? [])]) {
+    for (const b of [undefined, ...(measured[1] ?? [])]) {
+      const time = (a?.minutes ?? 0) + (b?.minutes ?? 0),
+        cash = (a?.cost ?? 0) + (b?.cost ?? 0);
+      if (plan.used + time > limits.minutes || plan.spent + cash > limits.budget) continue;
+      const revenue = (a?.sales ?? 0) + (b?.sales ?? 0),
+        gain = (a?.profit ?? 0) + (b?.profit ?? 0);
+      const score = [pos(sales - revenue), pos(profit - gain), time, cash, -gain, -revenue, a ? 0 : 1];
+      if (!rank || better(score, rank)) {
+        rank = score;
+        best = [a, b].filter((v): v is Allocation => !!v);
+      }
     }
-    const line = {
-      key: s.key,
-      count: count + routine,
-      minutes: (count + routine) * minutes,
-      cost: (count + routine) * cost,
-      sales: amount,
-      profit: margin - routine * cost,
-      assigned: Math.min(plan.residual, amount),
-      sample: s.attempts,
-      wins: s.wins,
-      room,
-      routine,
-      trial: !measured,
-      perSale,
-    };
+  }
+  if (!best.length) {
+    const trial = pools.find((r) => r.length && r[0].trial)?.at(-1);
+    if (trial) best = [trial];
+  }
+  for (const line of best) {
+    line.assigned = Math.min(plan.residual, line.sales);
     plan.lines.push(line);
     plan.used += line.minutes;
     plan.spent += line.cost;
@@ -300,9 +338,7 @@ export function planDay(
   plan.why = first
     ? first.trial
       ? 'سابقه کافی نداریم. فقط یک آزمون بدون هزینه مستقیم پیشنهاد می‌شود. هیچ درآمدی برای آن منظور نشده است.'
-      : sales
-        ? 'با توجه به فاصله فروش، اولویت با درآمد مشاهده‌شده بیشتر در هر دقیقه پس از کنترل سود است.'
-        : 'فروش اضافه لازم نیست. اولویت با سود بیشتر در هر دقیقه است.'
+      : 'ترکیب‌های ممکن تماس و پیشنهاد مکمل با زمان و بودجه باقی‌مانده بررسی شد. اول کمترین کسری درآمد، سپس کمترین کسری سود و در تساوی، زمان و هزینه کمتر ملاک است.'
     : 'با شرایط فعلی، اقدام قابل اتکایی برای پوشش این فاصله پیدا نشد. زمان، موجودی یا راه دیگری را بررسی کن.';
   if (first) plan.focus = work[first.key].focus;
   return plan;
@@ -409,6 +445,18 @@ export function stamp(d: TargetPlan, line: Allocation) {
     line.profit,
     line.cost,
     line.trial,
+    d.lines.map((v) => [
+      v.key,
+      v.count,
+      v.minutes,
+      v.cost,
+      v.assigned,
+      v.profit,
+      v.sample,
+      v.wins,
+      v.perSale,
+      v.routine,
+    ]),
   ]);
 }
 

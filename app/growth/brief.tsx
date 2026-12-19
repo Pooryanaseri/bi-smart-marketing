@@ -1,3 +1,4 @@
+import { arm } from '@/lib/growth-impact';
 import { schedule } from '@/lib/growth-review';
 import { FilterLink } from '../filter-link';
 import { businessToday } from '@/lib/as-of';
@@ -14,7 +15,11 @@ export function GrowthBrief({ journal }: { journal: Journal | null }) {
     <section className={css.card}>
       <div>
         <strong>مربی رشد {a ? ' · ' + tracks[a.focus][0] : ''}</strong>
-        <p>{nextStep(a, businessToday())}</p>
+        <p>
+          {a?.experiment
+            ? 'تقویم مقایسه امروز · ' + arm(a.experiment, businessToday())
+            : nextStep(a, businessToday())}
+        </p>
         {a && (
           <>
             <progress aria-label="پیشرفت برنامه" value={a.done} max={a.target} />

@@ -1,4 +1,5 @@
 'use client';
+import type { Cause } from '@/lib/growth-causes';
 import { toLatinDigits } from '@/lib/digits.mjs';
 import { work, type Allocation } from '@/lib/growth-target';
 import { useState } from 'react';
@@ -57,6 +58,7 @@ type Props = {
   choice: string;
   findings: Finding[];
   suggestions: { key: string; focus: string; title: string; href: string; basis: string }[];
+  roots: Cause[];
   allocation?: Allocation;
   snapshot: Snapshot;
   limit: number;
@@ -80,6 +82,7 @@ export function Session(p: Props) {
   const related = p.findings.filter((f) => f.focus === focus);
   const track = tracks[focus];
   const memory = p.memory[focus + '-' + metric];
+  const [rootId, setRoot] = useState('');
   const [picked, pick] = useState('');
   const same =
     memory?.preferred && picked === focus + '-' + metric && !memory.preferred.counter ? memory.preferred : null;
@@ -130,6 +133,7 @@ export function Session(p: Props) {
               value={focus}
               onChange={(e) => {
                 pick('');
+                setRoot('');
                 choose(e.target.value);
                 trackWith('');
                 updateGoal(quantity('', period));
@@ -296,6 +300,42 @@ export function Session(p: Props) {
               placeholder="چه اتفاقی در فروشگاه افتاد؟ اگر مطمئن نیستی، بنویس چه چیزی را باید بررسی کنی."
             />
           </label>
+          {p.roots.some((r) => r.focus === focus) && (
+            <label>
+              فرضیه‌ای که در این دوره بررسی می‌کنی
+              <select
+                name="rootId"
+                value={rootId}
+                onChange={(e) => {
+                  setRoot(e.target.value);
+                  const row = p.roots.find((r) => r.id === e.target.value);
+                  if (!row) return;
+                  const form = e.currentTarget.form!;
+                  for (const [k, v] of [
+                    ['hypothesis', row.title],
+                    ['disproof', row.against],
+                    ['test', row.test],
+                  ]) {
+                    const input = form.elements.namedItem(k) as HTMLInputElement;
+                    if (!input.value || p.roots.some((r) => [r.title, r.against, r.test].includes(input.value)))
+                      input.value = v;
+                  }
+                }}
+              >
+                <option value="">انتخاب آزاد</option>
+                {p.roots
+                  .filter((r) => r.focus === focus)
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.title}
+                    </option>
+                  ))}
+              </select>
+              {rootId && (
+                <small>پرسش‌ها را در ریشه‌یابی بازبینی کن. فرضیه و شواهد روز شروع نگهداری می‌شوند.</small>
+              )}
+            </label>
+          )}
           <details>
             <summary>ریشه‌یابی با پرسش «چرا؟»</summary>
             <div className={css.group}>
@@ -554,6 +594,32 @@ export function Session(p: Props) {
         </div>
       </div>
       <div hidden={step !== 3}>
+        {period === 'month' &&
+          p.today === p.snapshot.asOf &&
+          ['contacts', 'addons', 'followup'].includes(counter) && (
+            <details>
+              <summary>سنجش اختیاری سود با مقایسه روزهای مشابه</summary>
+              <p>
+                از فردا برای چهار هفته، هر دو روز هم‌نام از دو هفته پیاپی یک جفت است. کیمیا به قید قرعه یکی را به
+                روش تازه و دیگری را به روال معمول می‌دهد. برنامه از ابتدا ثابت می‌ماند.
+              </p>
+              <p>
+                فقط تغییر تکرارپذیر با نتیجه همان روز را انتخاب کن. اگر اثر به روز بعد منتقل می‌شود یا هزینه هر
+                اجرا ثابت نیست، این روش مناسب نیست. نام روش را در گام قبلی بنویس. تمام ثبت‌های این نوع در فروشگاه
+                شمرده می‌شوند. سود پس از هزینه مستقیم معیار اصلی است.
+              </p>
+              <label>
+                هزینه مستقیم هر بار در هر دو حالت (تومان، بدون هزینه صفر)
+                <input name="unitExpense" inputMode="numeric" />
+              </label>
+              <label>
+                <select name="experiment" defaultValue="no">
+                  <option value="no">مقایسه عادی با گذشته</option>
+                  <option value="yes">تقویم تصادفی برای روش مشخص‌شده ایجاد شود</option>
+                </select>
+              </label>
+            </details>
+          )}
         <div className={css.group}>
           <p className={css.tip}>
             {track[0]} · {faInt(goal)} مورد تا {faDate(due)}

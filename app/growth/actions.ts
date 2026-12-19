@@ -6,7 +6,9 @@ import { businessToday } from '@/lib/as-of';
 import { tracks, barriers, sectors, periods, decisions, plusDays, readFields } from '@/lib/coaching.mjs';
 import { counters, metrics } from '@/lib/growth-guidance';
 import { stamp, work } from '@/lib/growth-target';
-import { randomUUID } from 'node:crypto';
+import { schedulePairs } from '@/lib/growth-impact';
+import { evidenceOfAction } from '@/modules/coaching';
+import { randomInt, randomUUID } from 'node:crypto';
 import { planCampaigns } from '@/modules/coaching/events';
 import { analyticsAsOf } from '@/lib/as-of';
 import { checkDays, followupDate, followupOutcomes } from '@/lib/growth-review';
@@ -51,7 +53,9 @@ export async function saveGrowth(form: FormData) {
       await withTenant(op === 'reply' ? claimsFor(c, store) : c, async (db) => {
         let data: object;
         let revision = op === 'reply' ? 0 : integer('revision', 0, 2147483647);
-        const j = !['ask', 'revoke', 'reply'].includes(op) ? await readJournal(db, true) : null;
+        const j = !['ask', 'revoke', 'reply'].includes(op)
+          ? await readJournal(db, !['start', 'dayAction'].includes(op))
+          : null;
         const active = j?.active;
         if (j && j.revision !== revision) throw new Error('برنامه تغییر کرده است. صفحه را تازه کن.');
         switch (op) {
@@ -114,9 +118,13 @@ export async function saveGrowth(form: FormData) {
             const context = await growthContext(db, j);
             const day = context.day;
             const line = day?.lines.find((v) => v.key === key('counter', work));
-            if (!day || !line || day.pace.date !== businessToday() || text('stamp', 512) !== stamp(day, line))
+            if (!day || !line || day.pace.date !== businessToday() || text('stamp', 1024) !== stamp(day, line))
               throw new Error('وضعیت فروش یا ظرفیت تغییر کرد. پیشنهاد امروز را دوباره بررسی کن.');
             const item = work[line.key];
+            const bundle = text('bundle') === 'yes' ? day.lines : undefined;
+            if (bundle && (bundle.length !== 2 || bundle[0].key !== line.key))
+              throw new Error('برنامه ترکیبی تغییر کرده است.');
+            const tactic = bundle ? 'اجرای ترکیبی تماس و پیشنهاد مکمل' : item.tactic;
             const since = (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since;
             const path = text('linkPath') === 'yes' ? j.profile.path : undefined;
             if (path && path.due < day.pace.date) throw new Error('موعد مسیر گذشته است.');
@@ -129,10 +137,12 @@ export async function saveGrowth(form: FormData) {
               path,
               evidence: context.findings[0].value,
               assignment: line,
-              action: item.tactic,
-              tactic: item.tactic,
-              target: line.count,
-              unit: item.unit,
+              bundle,
+              origin: context.roots.find((v) => v.focus === item.focus && v.strength > 0),
+              action: tactic,
+              tactic,
+              target: bundle ? bundle[0].count + bundle[1].count : line.count,
+              unit: bundle ? 'مورد' : item.unit,
               responsible: text('responsible', 60, 2),
               confidence: integer('confidence', 1, 10),
               reality: text('reality', 300, 3),
@@ -152,6 +162,22 @@ export async function saveGrowth(form: FormData) {
               throw new Error('شیوه شمارش با حوزه برنامه سازگار نیست.');
             if (!j) throw new Error('دفتر رشد در دسترس نیست.');
             const context = await growthContext(db, j);
+            const origin = context.roots.find((r) => r.id === text('rootId', 40) && r.focus === focus);
+            let experiment;
+            if (text('experiment') === 'yes') {
+              if (
+                period !== 'month' ||
+                !['contacts', 'addons', 'followup'].includes(counter ?? '') ||
+                analyticsAsOf() !== businessToday() ||
+                !text('tactic', 180).trim()
+              )
+                throw new Error('برای سنجش، روش مشخص و اقدام قابل شمارش در برنامه ۳۰ روزه لازم است.');
+              experiment = schedulePairs(
+                businessToday(),
+                () => randomInt(2) === 1,
+                integer('unitExpense', 0, 1e9),
+              );
+            }
             const causes = Array.from({ length: 5 }, (_, i) => text('why' + i, 150)).filter(Boolean);
             const start = businessToday(),
               due = plusDays(start, periods[period][1] - 1);
@@ -164,6 +190,8 @@ export async function saveGrowth(form: FormData) {
               period,
               due,
               initial,
+              origin,
+              experiment,
               path,
               test: text('test', 220),
               risk: text('risk', 180),
@@ -230,6 +258,18 @@ export async function saveGrowth(form: FormData) {
               ]);
             }
             data = {
+              ...(await evidenceOfAction(
+                db,
+                active,
+                text('periodCost') ? integer('periodCost', 0, 1e14) : undefined,
+                !!text('disrupted', 200),
+                text('adhered') === 'yes',
+              )),
+              revisedCause: active.origin
+                ? (await growthContext(db, j!)).roots.find((v) => v.id === active.origin?.id)
+                : undefined,
+              adhered: active.experiment ? text('adhered') === 'yes' : undefined,
+              progress: active.progress,
               finalDay: await dayResult(db, active),
               campaign,
               observation: await reviewWindow(db, active),

@@ -45,7 +45,7 @@ export function ProgressAgainstGoal({ a, current }: { a: Plan; current?: Pace })
     <div className={css.tip}>
       <b>از زمان پذیرش تعهد</b>
       <p>{compareGoal(start, current ?? null)}</p>
-      {line && (
+      {line && !a.bundle && (
         <p>
           برنامه هنگام پذیرش · {faInt(line.count)} {a.unit} ·{' '}
           {line.trial
@@ -124,6 +124,14 @@ export function DailyTarget({
           )}
           <p className={css.tip}>{day.why}</p>
           {!live && <small>نمای آزمایشی مربوط به تاریخ تحلیل است. ثبت مستقیم تعهد امروز غیرفعال است.</small>}
+          {lines.length > 0 && (
+            <p>
+              جمع برآورد اجرای برنامه · فروش مرتبط {money(lines.reduce((n, v) => n + v.sales, 0))} و سود پس از
+              هزینه مستقیم {money(lines.reduce((n, v) => n + v.profit, 0))} در{' '}
+              {faInt(lines.reduce((n, v) => n + v.minutes, 0))} دقیقه با هزینه{' '}
+              {money(lines.reduce((n, v) => n + v.cost, 0))}. این ارقام فروش قطعی نیستند.
+            </p>
+          )}
           {lines.map((l, i) => {
             const item = work[l.key];
             return (
@@ -159,6 +167,15 @@ export function DailyTarget({
                     <form action={saveGrowth} className={css.form}>
                       <Hidden op="dayAction" store={store} revision={j.revision} />
                       <input type="hidden" name="counter" value={l.key} />
+                      {lines.length === 2 && i === 0 && (
+                        <label>
+                          دامنه تعهد
+                          <select name="bundle" defaultValue="yes">
+                            <option value="yes">ترکیب هر دو اقدام با شمارش جداگانه</option>
+                            <option value="no">فقط همین اقدام</option>
+                          </select>
+                        </label>
+                      )}
                       <input type="hidden" name="stamp" value={stamp(day, l)} />
                       <label>
                         چه نشانه‌ای در فروشگاه این انتخاب را تأیید می‌کند؟
@@ -169,9 +186,11 @@ export function DailyTarget({
                         <input
                           name="expect"
                           defaultValue={
-                            l.trial
-                              ? 'ثبت تعداد پاسخ‌ها و خریدهای همان روز'
-                              : 'بررسی تغییر فروش و سود بعد از ' + faInt(l.count) + ' ' + item.unit
+                            lines.length === 2 && i === 0
+                              ? 'بررسی تغییر فروش و سود بعد از اجرای تعهد انتخابی'
+                              : l.trial
+                                ? 'ثبت تعداد پاسخ‌ها و خریدهای همان روز'
+                                : 'بررسی تغییر فروش و سود بعد از ' + faInt(l.count) + ' ' + item.unit
                           }
                           required
                           minLength={3}

@@ -1,3 +1,9 @@
+import { arm } from '@/lib/growth-impact';
+import { investigate, type Cause } from '@/lib/growth-causes';
+import type { Experiment, Impact } from '@/lib/growth-impact';
+import { diagnosticWeeks } from './diagnostic-data';
+import { measureImpact } from './impact-data';
+import { linkedOrders, type Linked } from './target-data';
 import { activity, channels } from './target-data';
 import {
   guardFor,
@@ -64,6 +70,10 @@ export type Snapshot = {
 };
 export type Plan = {
   assignment?: Allocation;
+  bundle?: Allocation[];
+  progress?: number[];
+  origin?: Cause;
+  experiment?: Experiment;
   action: string;
   focus: string;
   target: number;
@@ -104,6 +114,11 @@ export type Plan = {
 };
 export type Past = Plan & {
   review: {
+    adhered?: boolean;
+    impact?: Impact;
+    linked?: Linked[];
+    progress?: number[];
+    revisedCause?: Cause;
     finalDay?: ReturnType<typeof closeDay>;
     campaign?: CampaignSignal;
     observation?: Observation;
@@ -136,7 +151,11 @@ export async function readJournal(db: PoolClient, brief = false): Promise<Journa
   const data = (await db.query('SELECT public.growth_read($1) data', [brief ? 'brief' : 'full'])).rows[0].data;
   if (data.active?.since && Object.hasOwn(counters, data.active.counter)) {
     const a = data.active;
-    a.events = await countEvents(db, a);
+    if (a.bundle?.length === 2) {
+      a.progress = [];
+      for (const row of a.bundle) a.progress.push(await countEvents(db, { ...a, counter: row.key }));
+      a.events = a.bundle.reduce((n: number, v: Allocation, i: number) => n + Math.min(v.count, a.progress[i]), 0);
+    } else a.events = await countEvents(db, a);
     a.done = Math.min(a.target, a.events);
   }
   if (!brief) {
@@ -188,6 +207,21 @@ export async function evidence(db: PoolClient) {
   return { snapshot, diagnosis: diagnose(w, stock), w, g, daily };
 }
 
+export async function evidenceOfAction(
+  db: PoolClient,
+  a: Plan,
+  cost?: number,
+  disrupted = false,
+  adhered = false,
+) {
+  const end = plusDays([businessToday(), analyticsAsOf()].sort()[0], -1);
+  const impact = await measureImpact(db, a, end, cost, disrupted, adhered);
+  const linked =
+    a.since && ['contacts', 'addons'].includes(a.counter ?? '')
+      ? (await linkedOrders(db, a.since, a.due)).filter((v) => a.bundle || a.counter === v.key)
+      : undefined;
+  return { impact, linked };
+}
 export async function dayResult(db: PoolClient, a: Plan) {
   const p = a.baseline.pace;
   if (!p || !a.assignment || p.date !== a.due || a.due >= businessToday() || a.due >= analyticsAsOf())
@@ -233,6 +267,21 @@ export async function growthContext(db: PoolClient, j: Journal) {
     { w, proposal: g.proposal, recording, execution, costs, customers, signals, campaigns },
     j,
   );
+  const roots = investigate(
+    await diagnosticWeeks(db, date),
+    !g.proposal.new_store && recording?.complete !== false,
+  );
+  const proof = j.active ? await evidenceOfAction(db, j.active) : undefined;
+  const lead = roots[0];
+  if (
+    lead?.strength >= 2 &&
+    guide.plan.choice !== 'records' &&
+    !(costs && costs.source !== 'none' && costs.after < 0) &&
+    j.history[0]?.review.decision !== 'stop'
+  ) {
+    guide.plan.choice = lead.focus;
+    guide.reason = lead.title + ' · ' + lead.support + ' ' + lead.test;
+  }
   const pace = snapshot.pace;
   const limits = resources(j.profile);
   const guard = daily
@@ -249,11 +298,13 @@ export async function growthContext(db: PoolClient, j: Journal) {
       : [];
   for (const item of options) if (item.key === 'contacts') item.available = signals.calls;
   const blocked = (Object.keys(work) as Work[]).filter((key) => {
-    const last = j.history.find((v) => v.counter === key);
+    const last = j.history.find((v) => v.counter === key || v.bundle?.some((item) => item.key === key));
     if (!last) return false;
     const r = reviewAdvice(last, last.review);
     return (
       last.review.decision === 'stop' ||
+      last.review.impact?.status === 'loss' ||
+      (last.bundle && last.review.decision === 'adapt') ||
       last.review.finalDay?.hold ||
       (last.assignment && last.review.outcome === 'miss') ||
       r.caution ||
@@ -263,19 +314,29 @@ export async function growthContext(db: PoolClient, j: Journal) {
   });
   const primary = guide.plan.choice;
   const protectedFocus = primary === 'records';
+  const scheduled = j.active?.experiment;
+  const trialGuard =
+    scheduled && date >= scheduled.start && date <= plusDays(scheduled.start, 27)
+      ? 'روز مقایسه · ' +
+        arm(scheduled, date) +
+        ' · برای جلوگیری از تداخل، پیشنهاد اضافه متوقف است. فقط تقویم توافق‌شده را دنبال کن.'
+      : '';
   const day = pace
     ? planDay(
         pace,
         options,
         limits,
-        guard || (protectedFocus ? 'ابتدا این مورد را بررسی کن. ' + guide.reason : ''),
+        guard || trialGuard || (protectedFocus ? 'ابتدا این مورد را بررسی کن. ' + guide.reason : ''),
         primary,
         blocked,
       )
     : null;
   if (day?.lines.length) {
     guide.plan.choice = day.focus;
-    guide.reason = day.why + ' ' + guide.findings[0].value;
+    guide.reason =
+      day.why + ' ' + (lead?.strength >= 2 ? lead.title + ' · ' + lead.support : guide.findings[0].value);
+    if (lead?.strength >= 2 && lead.focus !== day.focus)
+      day.notes.unshift('قبل از اجرا، ' + lead.title + ' را بررسی کن. ' + lead.test);
   }
   let alternatives = null;
   if (day && !day.guard && pace?.sales && pace.sales.gap > 0 && date === businessToday()) {
@@ -323,6 +384,8 @@ export async function growthContext(db: PoolClient, j: Journal) {
   }
   return {
     finalDay,
+    roots,
+    proof,
     campaignsInPlan,
     assessment,
     day,

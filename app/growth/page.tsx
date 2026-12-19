@@ -1,3 +1,4 @@
+import { Reasons, Evidence } from './evidence';
 import { DailyTarget, ProgressAgainstGoal, ResourceFields } from './target';
 import { PathCard, Practice, CampaignCard, Result } from './review';
 import { Debrief } from './debrief';
@@ -174,6 +175,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           </small>
         </details>
       </section>
+      <Reasons roots={data.roots} date={s.asOf} />
       <DailyTarget data={data} today={today} store={fields.store} />
       <section className={'card card-body ' + css.group}>
         <h2>{a ? 'نشانه‌های تازه فروشگاه' : 'چرا این پیشنهاد؟'}</h2>
@@ -301,6 +303,14 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           {last && (
             <div className={css.tip}>
               درس جلسه قبل · {last.review.lesson}
+              {last.review.impact && (
+                <p>
+                  {last.review.impact.message}
+                  {last.review.impact.kind === 'history'
+                    ? ' این تغییر فروشگاه را نمی‌توان به تنهایی به اقدام نسبت داد.'
+                    : ''}
+                </p>
+              )}
               <br />
               {decisions[last.review.decision]}
               {data.reconsider && (
@@ -318,6 +328,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             {...fields}
             {...plan}
             allocation={data.day?.pace.date === today ? data.day.lines[0] : undefined}
+            roots={data.roots}
             suggestions={steps}
             findings={findings}
             snapshot={s}
@@ -342,7 +353,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             </strong>
           </div>
           <progress aria-label="اجرای تعهد" value={a.done} max={a.target} />
-          {a.events != null && (
+          {a.events != null && !a.bundle && (
             <p>
               شمارش خودکار · {faInt(a.events)} رکورد بین شروع و موعد برنامه تا این لحظه. نوار پیشرفت در حد تعهد
               متوقف می‌شود.
@@ -363,6 +374,12 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           </div>
           <p>نتیجه مورد انتظار · {a.expect}</p>
           {data.finalDay && <p className={css.tip}>{data.finalDay.text}</p>}
+          <Evidence
+            a={a}
+            result={data.proof}
+            today={today}
+            updated={data.roots.find((v) => v.id === a.origin?.id)}
+          />
           <ProgressAgainstGoal a={a} current={s.pace} />
           <Study a={a} s={s} />
           {a.baseline.target !== s.target || a.baseline.end !== s.end ? (
@@ -434,6 +451,29 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                     ))}
                   </details>
                 </>
+              )}
+              {a.experiment && (
+                <label>
+                  آیا روش تازه فقط در روزهای تعیین‌شده اجرا شد، هزینه هر بار ثابت بود و اثر به روز بعد منتقل نشد؟
+                  <select name="adhered" defaultValue="unknown">
+                    <option value="unknown">خیر یا مطمئن نیستم</option>
+                    <option value="yes">بله، شرایط را بررسی و تأیید کردم</option>
+                  </select>
+                  <small>
+                    بدون این تأیید، نتیجه نامشخص می‌ماند. تغییر قیمت، تعطیلی و رویدادهای خاص را در عوامل هم‌زمان
+                    بنویس.
+                  </small>
+                </label>
+              )}
+              {!a.experiment && (
+                <label>
+                  هزینه اضافه کل اقدام تا آخرین روز کامل (تومان)
+                  <input name="periodCost" inputMode="numeric" placeholder="اگر بدون هزینه بود صفر بنویس" />
+                  <small>
+                    این مبلغ فقط برای مقایسه کل دوره است. هزینه هفته پایانی جداگانه بررسی می‌شود و دو هزینه جمع
+                    نمی‌شوند.
+                  </small>
+                </label>
               )}
               <Debrief plan={assessmentBasis(a)} end={data.assessment} campaigns={data.campaignsInPlan} />
               <label>
@@ -585,6 +625,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             </p>
             <p className={css.tip}>{x.review.lesson}</p>
             {x.review.finalDay && <p>{x.review.finalDay.text}</p>}
+            <Evidence a={x} result={x.review} updated={x.review.revisedCause} />
             <ProgressAgainstGoal a={x} current={x.review.result.pace} />
             <Study a={x} s={x.review.result} />
             <Result a={x} end={x.review.observation} />
@@ -593,7 +634,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             {x.review.disrupted && <p>عامل هم‌زمان · {x.review.disrupted}</p>}
             {x.review.campaign && <CampaignCard c={x.review.campaign} />}
             {x.review.reflection && <p>بازنگری فرض · {x.review.reflection}</p>}
-            {x.review.events != null && <p>تعداد رکوردها در زمان مرور · {faInt(x.review.events)}</p>}
+            {x.review.events != null && !x.bundle && <p>تعداد رکوردها در زمان مرور · {faInt(x.review.events)}</p>}
             <Comparison start={x.baseline} end={x.review.result} />
             {x.checks.map((v, k) => (
               <p key={k}>

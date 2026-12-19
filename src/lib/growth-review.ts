@@ -119,6 +119,7 @@ export function assess(
 }
 
 export type ReviewFacts = {
+  impact?: import('./growth-impact').Impact;
   observation?: Observation;
   campaign?: CampaignSignal;
   disrupted?: string;
@@ -143,7 +144,11 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
   const conflict =
     final && ((r.met && ['miss', 'partial'].includes(review.outcome)) || (!r.met && review.outcome === 'met'));
   const signal = review.campaign && campaignResult(review.campaign);
-  const caution = r.profitDown || (change != null && change < 0) || !!(signal && !signal.positive);
+  const caution =
+    review.impact?.status === 'loss' ||
+    r.profitDown ||
+    (change != null && change < 0) ||
+    !!(signal && !signal.positive);
   const feedback = (kind: string, question: string) => ({
     kind,
     question,
@@ -153,6 +158,7 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
     final,
     study: r,
   });
+  if (review.impact?.kind === 'paired') return feedback('paired', review.impact.message);
   if (!a.metric) return feedback('manual', 'چه نشانه‌ای از تغییر دیدی؟ برای آزمون بعدی کدام عدد را ثبت می‌کنی؟');
   if (!r.eligible) return feedback('unavailable', r.reason + ' چه مدرکی برای قضاوت کم است؟');
   if (!final) return feedback('pending', 'این مقایسه موقت است. تا پایان موعد چه چیزی را زیر نظر می‌گیری؟');
@@ -217,6 +223,10 @@ export function learn(history: Past[], focus: string, metric: string) {
   const exclusions = new Map<string, number>();
   const exclude = (why: string) => exclusions.set(why, (exclusions.get(why) ?? 0) + 1);
   for (const a of rows) {
+    if (a.experiment || a.bundle) {
+      exclude('برنامه ترکیبی یا روزهای تصادفی، گزارش مستقل دارد');
+      continue;
+    }
     const technique = (a.counter ? (a.tactic ?? '') : a.action).trim().replace(/\s+/g, ' ');
     const key = JSON.stringify([a.counter ?? '', technique, a.unit]);
     const advice = reviewAdvice(a, a.review);

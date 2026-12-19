@@ -1,4 +1,4 @@
-import { assess, learn, schedule, type Observation } from './growth-review.ts';
+import { assess, reviewAdvice, learn, schedule, type Observation } from './growth-review.ts';
 import { tracks, diagnose, coachingPlan, plusDays, barriers, nextStep, reflection } from './coaching.mjs';
 import { goalSteps, basisText } from './goal.mjs';
 import { splitChange } from './whyweek.mjs';
@@ -212,7 +212,23 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
     );
   findings.sort((a, b) => b.priority - a.priority);
   const lead = findings[0];
-  const plan = coachingPlan({ key: lead.focus }, j.profile, j.history);
+  const last = j.history[0];
+  const repeat =
+    last?.review.decision === 'repeat' && last.metric
+      ? learn(j.history, last.focus, last.metric).preferred
+      : undefined;
+  const reconsider =
+    last?.review.decision === 'repeat' &&
+    (!repeat ||
+      repeat.action !== last.action ||
+      repeat.tactic !== last.tactic ||
+      repeat.counter !== last.counter ||
+      repeat.unit !== last.unit ||
+      lead.focus === 'records');
+  const history = reconsider
+    ? [{ ...last, review: { ...last.review, decision: 'adapt' } }, ...j.history.slice(1)]
+    : j.history;
+  const plan = coachingPlan({ key: lead.focus }, j.profile, history);
   if (lead.focus !== 'records' && j.history[0]?.review.decision === 'stop' && j.history[0].focus === lead.focus) {
     plan.choice = findings.find((f) => f.focus !== lead.focus && f.priority > 0)?.focus ?? plan.choice;
   }
@@ -240,7 +256,7 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
           : 'در مرور قبل توقف روش را انتخاب کردی. این مسیر جایگزین را بررسی کن.') +
         ' نشانه اصلی فعلی · ' +
         lead.value;
-  return { findings, steps, plan, reason };
+  return { findings, steps, plan, reason, reconsider };
 }
 
 export const metrics: Record<string, string> = {
@@ -347,7 +363,11 @@ export function coachResponse(
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
   if (obstacle) {
     const before = j.history.find(
-      (v) => v.checks.some((c) => c.barrier === obstacle) && v.review.outcome === 'met',
+      (v) =>
+        v.checks.some((c) => c.barrier === obstacle) &&
+        v.review.outcome === 'met' &&
+        v.review.decision === 'repeat' &&
+        (!v.metric || reviewAdvice(v, v.review).kind === 'promising'),
     );
     return (
       prefix +
@@ -359,6 +379,8 @@ export function coachResponse(
   if (/کدام روش|تکرار کنم/.test(message)) {
     const plan = a ?? latest;
     if (!plan?.metric) return prefix + 'برای مقایسه روش‌ها یک معیار عددی در مرحله هدف انتخاب کن.';
+    if (g.plan?.choice === 'records' && plan.focus !== 'records')
+      return prefix + 'اول کامل بودن ثبت فروش را بررسی کن. ' + g.reason;
     const m = learn(j.history, plan.focus, plan.metric);
     return (
       prefix +
@@ -366,9 +388,9 @@ export function coachResponse(
       ' · ' +
       m.summary +
       (m.preferred
-        ? ' روش پیشنهادی «' + m.preferred.action + '».'
+        ? ' روش پیشنهادی «' + (m.preferred.tactic || m.preferred.action) + '».'
         : m.avoid.length
-          ? ' روش نیازمند بازبینی «' + m.avoid[0].action + '».'
+          ? ' روش نیازمند بازبینی «' + (m.avoid[0].tactic || m.avoid[0].action) + '».'
           : '')
     );
   }
@@ -376,12 +398,14 @@ export function coachResponse(
     const plan = a ?? latest;
     if (!plan?.metric) return prefix + 'برای مقایسه به برنامه با هدف عددی نیاز داریم.';
     const r = assess(plan, a ? g.assessment : latest.review.observation);
+    const advice = a ? undefined : reviewAdvice(latest, latest.review);
     return (
       prefix +
       metrics[plan.metric] +
       ' · ' +
       r.reason +
-      (r.eligible ? ' تغییر ' + fa(r.delta!) + ' است. چه عامل دیگری هم تغییر کرده؟' : '')
+      (r.eligible ? ' تغییر ' + fa(r.delta!) + ' است. ' : '') +
+      (advice && r.eligible ? advice.question : a && r.eligible ? 'چه عامل دیگری هم تغییر کرده؟' : '')
     );
   }
   if (a && /قرار بعدی|مرور هفتگی|مرور ماهانه/.test(message)) {
@@ -389,9 +413,9 @@ export function coachResponse(
     const when = schedule(a, today);
     return (
       prefix +
-      when.label +
+      (session?.due ? 'موعد قرار من' : when.label) +
       ' · ' +
-      new Date(when.date).toLocaleDateString('fa-IR', { timeZone: 'UTC' }) +
+      new Date(session?.due ?? when.date).toLocaleDateString('fa-IR', { timeZone: 'UTC' }) +
       ' · ' +
       (session
         ? 'قرار تو «' + session.next + '» با اطمینان ' + fa(session.confidence) + ' از ۱۰ بود. چه کمکی لازم داری؟'

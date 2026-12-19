@@ -1,3 +1,4 @@
+import {businessToday} from '@/lib/as-of';
 import { Followup } from '../growth/followup';
 import { GrowthBrief } from '../growth/brief';
 import { readJournal } from '@/modules/coaching';
@@ -28,7 +29,7 @@ export default async function AssistantPage({searchParams}: {searchParams: Promi
       </header>
       <p className="muted">{llmEnabled() ? 'گزارش فروشگاه در کیمیا محاسبه می‌شود. برای پیشنهاد عمومی، فقط عنوان موضوع از فهرست مشخص به مدل بیرونی می‌رسد.' : 'پاسخ متنی در سامانه کیمیا و با داده همین فروشگاه تهیه می‌شود.'}</p>
       <GrowthBrief journal={journal}/>
-      {journal?.active&&<Followup key={journal.revision} store={claims.seller_id} revision={journal.revision} prior={journal.active.checks.find(v=>v.session)?.session} seen={journal.active.checks.map(v=>v.barrier)} due={false}/>}
+      {journal?.active&&<Followup today={businessToday()} deadline={journal.active.due} key={journal.revision} store={claims.seller_id} revision={journal.revision} prior={journal.active.checks.find(v=>v.session)?.session} seen={journal.active.checks.map(v=>v.barrier)} due={false}/>}
       <AssistantChat owner={claims.seller_role==='owner'} initialQuestion={initialQuestion} />
     </main>
   );

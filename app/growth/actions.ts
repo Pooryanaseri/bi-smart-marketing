@@ -8,7 +8,8 @@ import { counters, metrics } from '@/lib/growth-guidance';
 import { randomUUID } from 'node:crypto';
 import { planCampaigns } from '@/modules/coaching/events';
 import { analyticsAsOf } from '@/lib/as-of';
-import { evidence, readJournal, growthContext, observation } from '@/modules/coaching';
+import { checkDays, followupDate, followupOutcomes } from '@/lib/growth-review';
+import { evidence, readJournal, growthContext, observation, reviewWindow } from '@/modules/coaching';
 import { claimsFor } from '@/modules/support';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -131,6 +132,7 @@ export async function saveGrowth(form: FormData) {
               hypothesis: text('hypothesis', 200),
               disproof: text('disproof', 200),
               counter,
+              tactic: counter ? text('tactic', 180) : undefined,
               since,
               action: counter ? counters[counter][1] : text('action', 180, 3),
               target: integer('target', 1, 10000),
@@ -153,6 +155,10 @@ export async function saveGrowth(form: FormData) {
               note: text('next', 240, 3),
               session: {
                 date: businessToday(),
+                previous: active.checks.some((c) => c.session) ? key('previous', followupOutcomes) : undefined,
+                due: text('checkDate')
+                  ? followupDate(businessToday(), active.due, key('checkDate', checkDays))
+                  : undefined,
                 obstacle: key('barrier', barriers),
                 exception: text('exception', 240, 3),
                 next: text('next', 240, 3),
@@ -182,8 +188,8 @@ export async function saveGrowth(form: FormData) {
             }
             data = {
               campaign,
-              observation:
-                active.metric && active.initial ? await observation(db, active.metric, active.due) : undefined,
+              observation: await reviewWindow(db, active),
+              extraCost: text('extraCost') ? integer('extraCost', 0, 1e14) : undefined,
               disrupted: text('disrupted', 200),
               reflection: text('reflection', 300),
               events: active?.events,

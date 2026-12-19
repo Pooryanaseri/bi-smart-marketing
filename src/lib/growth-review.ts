@@ -5,6 +5,8 @@ import type { Plan, Past } from '../modules/coaching';
 const fa = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
 export function campaignResult(e: CampaignSignal) {
   const unknown = (reason: string) => ({ valid: false, reason, positive: false });
+  if (![e.treated, e.control, e.minimum].every((n) => n == null || (Number.isSafeInteger(n) && n >= 0)))
+    return unknown('تعداد افراد گزارش معتبر نیست.');
   if (!e.status || e.status === 'pending') return unknown('زمان سنجش کامل نشده یا گزارش آماده نیست.');
   if (
     e.status === 'insufficient_sample' ||
@@ -21,6 +23,8 @@ export function campaignResult(e: CampaignSignal) {
     e.high == null ||
     e.profit == null ||
     e.low > e.high ||
+    e.profit < e.low ||
+    e.profit > e.high ||
     ![e.low, e.high, e.profit].every(Number.isFinite)
   )
     return unknown('گزارش مقایسه کامل نیست.');
@@ -46,6 +50,8 @@ export type PathGoal = {
   initial: number | null;
 };
 export type ReflectionLog = {
+  previous?: string;
+  due?: string;
   obstacle: string;
   exception: string;
   next: string;
@@ -58,21 +64,50 @@ export type Observation = {
   profit: number | null;
   reliable: boolean;
   reason: string;
+  revisedStart?: { amount: number | null; profit: number | null };
 };
-export function assess(a: Plan, end: Observation | undefined) {
+export function assess(
+  a: Pick<Plan, 'started' | 'due' | 'initial' | 'metric' | 'threshold' | 'done' | 'target'>,
+  end: Observation | undefined,
+) {
   const start = a.initial;
   const base = { eligible: false, met: false, improved: false, profitDown: false, delta: null as number | null };
   if (!start || !end || !a.metric || a.threshold == null || start.amount == null || end.amount == null)
     return { ...base, reason: 'برای مقایسه دو هفته کامل، عدد شروع یا پایان در دسترس نیست.' };
+  if (end.revisedStart)
+    return {
+      ...base,
+      reason:
+        'ارقام هفته شروع بعداً تغییر کرده‌اند. ثبت دیرهنگام یا برگشت فاکتور را بررسی کن. این دوره مبنای پیشنهاد تکرار قرار نمی‌گیرد.',
+    };
   if (!start.reliable || !end.reliable || start.profit == null || end.profit == null)
     return { ...base, reason: start.reason || end.reason || 'کیفیت داده کافی نیست.' };
-  if (start.asOf !== plusDays(a.started, -1) || end.asOf > a.due || end.asOf < plusDays(start.asOf, 7))
+  if (
+    ![start.amount, end.amount, a.threshold, start.profit, end.profit, a.target, a.done].every(Number.isFinite) ||
+    a.threshold <= 0 ||
+    a.target <= 0 ||
+    a.done < 0 ||
+    a.done > a.target
+  )
+    return { ...base, reason: 'عدد معتبر برای مقایسه نداریم.' };
+  if (
+    [a.started, a.due, start.asOf, end.asOf].some(
+      (d) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(Date.parse(d)) || plusDays(d, 0) !== d,
+    )
+  )
+    return { ...base, reason: 'تاریخ برنامه معتبر نیست.' };
+  if (start.asOf !== plusDays(a.started, -1))
+    return { ...base, reason: 'داده شروع با روز پیش از برنامه هم‌تراز نیست.' };
+  if (a.due < plusDays(a.started, 6))
+    return { ...base, reason: 'برنامه کوتاه‌تر از هفت روز است. فقط اجرای تعهد را بررسی کن.' };
+  if (end.asOf > a.due || end.asOf < plusDays(start.asOf, 7))
     return { ...base, reason: 'هنوز دو هفته مستقل و هم‌تراز در بازه برنامه نداریم.' };
   const delta = end.amount - start.amount;
   const improved = delta > 0,
     met = end.amount >= a.threshold;
   const profitDown = end.profit != null && start.profit != null && end.profit < start.profit;
   const reason =
+    (end.asOf < a.due ? 'نمای میانی تا آخرین روز کامل. ' : '') +
     (met ? 'عدد مطلوب حاصل شد. ' : improved ? 'بهتر شد، ولی هنوز به عدد مطلوب نرسید. ' : 'عدد مطلوب حاصل نشد. ') +
     (profitDown ? 'هم‌زمان سود هفته افت کرد. هزینه و تخفیف را بررسی کن. ' : '') +
     (a.done >= a.target && !met
@@ -83,6 +118,81 @@ export function assess(a: Plan, end: Observation | undefined) {
   return { eligible: true, met, improved, delta, profitDown, reason };
 }
 
+export type ReviewFacts = {
+  observation?: Observation;
+  campaign?: CampaignSignal;
+  disrupted?: string;
+  outcome: string;
+  extraCost?: number;
+};
+
+export function assessmentBasis(
+  a: Plan,
+): Pick<Plan, 'started' | 'due' | 'metric' | 'threshold' | 'initial' | 'done' | 'target' | 'counter' | 'tactic'> {
+  const { started, due, metric, threshold, initial, done, target, counter, tactic } = a;
+  return { started, due, metric, threshold, initial, done, target, counter, tactic };
+}
+export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: ReviewFacts) {
+  const r = assess(a, review.observation);
+  const cost = review.extraCost;
+  const final = r.eligible && review.observation?.asOf === a.due;
+  const change =
+    final && cost != null && Number.isSafeInteger(cost) && cost >= 0
+      ? review.observation!.profit! - a.initial!.profit! - cost
+      : null;
+  const conflict =
+    final && ((r.met && ['miss', 'partial'].includes(review.outcome)) || (!r.met && review.outcome === 'met'));
+  const signal = review.campaign && campaignResult(review.campaign);
+  const caution = r.profitDown || (change != null && change < 0) || !!(signal && !signal.positive);
+  const feedback = (kind: string, question: string) => ({
+    kind,
+    question,
+    conflict,
+    change,
+    caution,
+    final,
+    study: r,
+  });
+  if (!a.metric) return feedback('manual', 'چه نشانه‌ای از تغییر دیدی؟ برای آزمون بعدی کدام عدد را ثبت می‌کنی؟');
+  if (!r.eligible) return feedback('unavailable', r.reason + ' چه مدرکی برای قضاوت کم است؟');
+  if (!final) return feedback('pending', 'این مقایسه موقت است. تا پایان موعد چه چیزی را زیر نظر می‌گیری؟');
+  if ((change != null && change < 0) || r.profitDown)
+    return feedback(
+      'loss',
+      'سود هفته پس از در نظر گرفتن هزینه‌های مشخص‌شده کمتر است. کدام هزینه یا تخفیف را پیش از تکرار بازبینی می‌کنی؟',
+    );
+  if (signal && !signal.positive)
+    return feedback('campaign', signal.reason + ' برای سنجش بهتر چه چیزی را تغییر می‌دهی؟');
+  if (review.disrupted?.trim())
+    return feedback(
+      'disrupted',
+      'چه سهمی از تغییر ممکن است به اتفاق هم‌زمان مربوط باشد؟ در نوبت بعد چگونه آن را جدا می‌کنی؟',
+    );
+  if (a.done < a.target)
+    return feedback('partial', 'بخشی از کار انجام نشده است. چه مانعی را می‌توانی با یک تغییر کوچک برطرف کنی؟');
+  if (conflict)
+    return feedback('conflict', 'برداشت تو و عدد ثبت‌شده متفاوت‌اند. کدام بخش نتیجه در این عدد دیده نمی‌شود؟');
+  if (change === null)
+    return feedback(
+      'cost',
+      'چه هزینه‌ای بیرون از فاکتورها داشتی؟ تا روشن شدن هزینه، درباره تکرار روش پیشنهاد نمی‌دهم.',
+    );
+  if (!r.met)
+    return feedback(
+      'miss',
+      'تعهد انجام شده ولی عدد به هدف نرسیده است. اگر تنها یک چیز را عوض کنی، چه چیزی را می‌آزمایی؟',
+    );
+  if (!r.improved) return feedback('flat', 'حد مطلوب از ابتدا برقرار بود. قصدت حفظ وضعیت بود یا رشد؟');
+  if (change === 0)
+    return feedback('unchanged', 'سود پس از هزینه تغییری نکرده است. این کار با وقتی که گذاشتی چه ارزشی داشت؟');
+  if (a.counter && !a.tactic?.trim())
+    return feedback('unspecified', 'چه روشی را به کار بردی؟ تعداد ثبت‌ها به‌تنهایی روش اجرا را مشخص نمی‌کند.');
+  return feedback(
+    'promising',
+    'هم‌زمان با اجرای برنامه، عدد بهتر شد و به هدف رسید. چه توضیح دیگری برای این تغییر وجود دارد؟',
+  );
+}
+
 export function learn(history: Past[], focus: string, metric: string) {
   const rows = history.filter((a) => a.focus === focus && a.metric === metric).slice(0, 12);
   const groups = new Map<
@@ -91,60 +201,128 @@ export function learn(history: Past[], focus: string, metric: string) {
       action: string;
       unit: string;
       counter?: string;
+      tactic?: string;
+      period: string;
+      target: number;
+      threshold?: number;
       wins: number;
       trials: number;
       risks: number;
       blocked: boolean;
+      reason: string;
     }
   >();
-  let excluded = 0;
+  const seen: { started: string; due: string }[] = [];
+  const campaigns = new Set<string>();
+  const exclusions = new Map<string, number>();
+  const exclude = (why: string) => exclusions.set(why, (exclusions.get(why) ?? 0) + 1);
   for (const a of rows) {
-    const key = a.counter ? 'event:' + a.counter : 'manual:' + a.action.trim().replace(/\s+/g, ' ') + ':' + a.unit;
-    const g = groups.get(key) ?? {
-      action: a.action,
-      unit: a.unit,
-      counter: a.counter,
-      wins: 0,
-      trials: 0,
-      risks: 0,
-      blocked: a.review.decision !== 'repeat',
-    };
-    groups.set(key, g);
-    const study = assess(a, a.review.observation);
-    if (!study.eligible || a.done < a.target || a.review.disrupted || a.review.observation?.asOf !== a.due) {
-      excluded++;
+    const technique = (a.counter ? (a.tactic ?? '') : a.action).trim().replace(/\s+/g, ' ');
+    const key = JSON.stringify([a.counter ?? '', technique, a.unit]);
+    const advice = reviewAdvice(a, a.review);
+    let g = groups.get(key);
+    if (!g) {
+      const blocked = a.review.decision !== 'repeat' || advice.kind !== 'promising';
+      g = {
+        action: a.action,
+        unit: a.unit,
+        counter: a.counter,
+        tactic: a.tactic,
+        period: a.period,
+        target: a.target,
+        threshold: a.threshold,
+        wins: 0,
+        trials: 0,
+        risks: 0,
+        blocked,
+        reason:
+          a.review.decision !== 'repeat'
+            ? 'در آخرین مرور، ادامه این روش را انتخاب نکردی.'
+            : blocked
+              ? advice.question
+              : '',
+      };
+      groups.set(key, g);
+    }
+    if (a.counter && !technique) {
+      exclude('روش اجرا مشخص نیست');
       continue;
     }
+    if (!advice.final || a.done < a.target || a.review.disrupted?.trim()) {
+      exclude(!advice.final ? 'داده نهایی کافی نیست' : a.done < a.target ? 'اجرای ناقص' : 'تغییر هم‌زمان شرایط');
+      continue;
+    }
+    if (a.period !== g.period || a.target !== g.target || a.threshold !== g.threshold) {
+      exclude('مدت، تعداد یا حد مطلوب متفاوت');
+      continue;
+    }
+    if (
+      seen.some((v) => a.started <= v.due && a.due >= v.started) ||
+      (a.review.campaign && campaigns.has(a.review.campaign.id))
+    ) {
+      exclude('دوره یا کمپین تکراری');
+      continue;
+    }
+    if (advice.change == null && !advice.caution) {
+      exclude('هزینه نامشخص');
+      continue;
+    }
+    seen.push(a);
+    if (a.review.campaign) campaigns.add(a.review.campaign.id);
     g.trials++;
-    if (study.profitDown || (a.review.campaign && !campaignResult(a.review.campaign).positive)) g.risks++;
-    else if (study.met && study.improved) g.wins++;
+    if (advice.caution || advice.conflict) {
+      g.risks++;
+      g.reason ||= advice.question;
+    } else if (advice.kind === 'promising') g.wins++;
   }
   const methods = [...groups.values()]
     .filter((g) => g.trials > 0)
-    .sort((a, b) => b.wins - a.wins || a.risks - b.risks);
+    .sort((a, b) => b.wins / b.trials - a.wins / a.trials || b.trials - a.trials);
   const preferred = methods.find((g) => !g.blocked && g.trials >= 2 && g.risks === 0 && g.wins > g.trials / 2);
   const avoid = methods.filter((g) => g.risks > 0 || (g.trials >= 2 && g.wins === 0));
-  return {
-    methods,
-    preferred,
-    avoid,
-    excluded,
-    summary: preferred
-      ? 'در ' +
-        fa(preferred.wins) +
-        ' دوره از ' +
-        fa(preferred.trials) +
-        ' اجرای قابل مقایسه، عدد بهتر شد و به حد مطلوب رسید. تکرار محدود را بررسی کن.'
-      : avoid.length
-        ? 'افت سود، ابهام در نتیجه کمپین یا نرسیدن مکرر به هدف دیده شده است. این بار یک جزء را تغییر بده.'
-        : 'هنوز تجربه تکرارشده کافی برای ترجیح یک روش نداریم.',
-  };
+  const excluded = rows.length - methods.reduce((n, m) => n + m.trials, 0);
+  const reasons = [...exclusions].map(([label, n]) => label + ' · ' + fa(n));
+  const summary = preferred
+    ? 'در ' +
+      fa(preferred.wins) +
+      ' دوره از ' +
+      fa(preferred.trials) +
+      ' اجرای قابل مقایسه، عدد بهتر شد و به حد مطلوب رسید. این همراهی علت را ثابت نمی‌کند. تکرار محدود را بررسی کن.'
+    : avoid[0]?.reason ||
+      [...groups.values()].find((m) => m.blocked)?.reason ||
+      'هنوز تجربه تکرارشده کافی برای ترجیح یک روش نداریم.';
+  return { methods, preferred, avoid, excluded, reasons, summary };
 }
 
+export const followupOutcomes: Record<string, string> = {
+  done: 'انجام شد',
+  part: 'بخشی انجام شد',
+  blocked: 'شروع نشد',
+  waiting: 'هنوز موعد نرسیده',
+};
+export const checkDays: Record<string, string> = {
+  '0': 'امروز',
+  '1': 'فردا',
+  '3': 'سه روز دیگر',
+  '7': 'یک هفته دیگر',
+};
+export function followupDate(today: string, due: string, offset: string) {
+  if (!Object.hasOwn(checkDays, offset)) throw new Error('موعد پیگیری معتبر نیست.');
+  const date = plusDays(today, Number(offset));
+  if (date > due) throw new Error('موعد پیگیری بعد از پایان برنامه است.');
+  return date;
+}
 export function schedule(a: Plan, today: string) {
   if (today >= a.due) return { kind: 'final', date: a.due, label: 'مرور نهایی و تصمیم درباره ادامه' };
   const elapsed = Math.floor((Date.parse(today) - Date.parse(a.started)) / 86400000);
   const last = a.checks.find((c) => c.session && !c.automatic);
+  const appointment = last?.session?.due;
+  if (appointment && appointment <= today)
+    return {
+      kind: 'appointment',
+      date: appointment,
+      label: appointment < today ? 'قرار قبلی گذشته است · چه اتفاقی افتاد؟' : 'زمان بررسی قرار امروز',
+    };
   const monthly = elapsed >= 30 ? plusDays(a.started, Math.floor(elapsed / 30) * 30) : null;
   if (monthly && (!last || last.day < monthly))
     return { kind: 'monthly', date: monthly, label: 'مرور ماهانه · کدام فرض را تغییر می‌دهی؟' };
@@ -153,6 +331,8 @@ export function schedule(a: Plan, today: string) {
     return { kind: 'weekly', date: weekly, label: 'مرور هفتگی · چه چیزی بهتر از انتظار پیش رفت؟' };
   const next = Math.min(7 - (elapsed % 7), 30 - (elapsed % 30));
   const date = plusDays(today, next);
+  if (appointment && appointment <= date && appointment < a.due)
+    return { kind: 'next', date: appointment, label: 'قرار بعدی من' };
   return { kind: 'next', date: date < a.due ? date : a.due, label: 'مرور بعدی' };
 }
 
@@ -173,8 +353,12 @@ export function habitEvidence(history: Past[]) {
   });
 }
 
-export function sessionPrompt(seen: string[], obstacle: string, confidence: number) {
+export function sessionPrompt(seen: string[], obstacle: string, confidence: number, previous?: string) {
   if (confidence < 7) return 'چه تغییری اقدام را کوچک‌تر می‌کند تا اطمینانت یک پله بیشتر شود؟';
+  if (previous === 'blocked' && obstacle === 'none')
+    return 'کدام بخش شروع را سخت کرد؟ کوچک‌ترین قدمی که خودت انتخاب می‌کنی چیست؟';
+  if (previous === 'part' && obstacle === 'none') return 'کدام بخش انجام شد و چطور می‌توانی یک قدم دیگر برداری؟';
+  if (previous === 'waiting') return 'پیش از رسیدن موعد، چه چیزی را می‌توانی آماده کنی؟';
   if (obstacle !== 'none' && seen.includes(obstacle))
     return 'این مانع تکرار شده. کدام قاعده کاری را می‌توانی عوض کنی؟';
   if (obstacle !== 'none') return barriers[obstacle][1] + ' از این پیشنهاد چه بخشی را انتخاب می‌کنی؟';

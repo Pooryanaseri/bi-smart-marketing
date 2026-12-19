@@ -1,3 +1,4 @@
+import { dayBrief, compareGoal, type TargetPlan } from './growth-target.ts';
 import { assess, reviewAdvice, learn, schedule, type Observation } from './growth-review.ts';
 import { tracks, diagnose, coachingPlan, plusDays, barriers, nextStep, reflection } from './coaching.mjs';
 import { goalSteps, basisText } from './goal.mjs';
@@ -323,7 +324,8 @@ export function managerPractice(h: Past[], focus: string) {
   return { level, checks, tested, cycles: plans.length, advice };
 }
 
-const topic = /مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
+const topic =
+  /اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
 const obstacles: Record<string, RegExp> = {
   time: /وقت ندار|کمبود وقت|وقتم کم|زمان ندار|نرسیدم/,
   money: /بودجه ندار|پول ندار|هزینه زیاد/,
@@ -339,7 +341,7 @@ export function growthIntent(message: string, history: { role: string; text: str
   return (
     previous?.role === 'assistant' &&
     previous.text.startsWith('مربی رشد · ') &&
-    (/چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|بعدی|ادامه|پیشرفت|فرضیه|نتیجه برنامه|کدام روش|قرار بعدی|مرور هفتگی|چقدر مانده/.test(
+    (/چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|فردا چه|تعهد دیروز|بعدی|ادامه|پیشرفت|فرضیه|فاصله تا هدف|سهم هر اقدام|نتیجه برنامه|کدام روش|قرار بعدی|مرور هفتگی|چقدر مانده/.test(
       message,
     ) ||
       Object.values(obstacles).some((re) => re.test(message)))
@@ -348,7 +350,11 @@ export function growthIntent(message: string, history: { role: string; text: str
 export function coachResponse(
   message: string,
   j: Journal,
-  g: ReturnType<typeof guidance> & { assessment?: Observation },
+  g: ReturnType<typeof guidance> & {
+    assessment?: Observation;
+    day?: TargetPlan | null;
+    finalDay?: { text: string };
+  },
   today: string,
 ) {
   const a = j.active;
@@ -361,6 +367,38 @@ export function coachResponse(
       ? latest.focus
       : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  if (/اگر امروز جواب نداد|فردا چه|تعهد دیروز/.test(message)) {
+    const end = a ? g.finalDay : latest?.review?.finalDay;
+    if (end) return prefix + end.text + ' تغییر فروش کل فروشگاه اثر این کار را به‌تنهایی مشخص نمی‌کند.';
+    if (a?.assignment)
+      return (
+        prefix +
+        'اگر به تعداد تعهد نرسیدی، اول مانع اجرا را بررسی کن. اگر انجام شد ولی سهم هدف باقی ماند، نتیجه هر ارتباط یا پیشنهاد و سود را بررسی کن. فردا پیش از بستن برنامه، نتیجه روز کامل را ببین.'
+      );
+  }
+  if (/برنامه جبران امروز|فاصله تا هدف|برای هدف امروز|چقدر فروش اضافه|سهم هر اقدام/.test(message)) {
+    if (!g.day) return prefix + 'هدف درآمد یا سود فروشگاه را تعیین کن تا برنامه امروز را با فاصله واقعی بسنجیم.';
+    const current = g.day;
+    const second = current.lines[1];
+    return (
+      prefix +
+      (current.pace.date !== today ? 'نمای تاریخ تحلیل، ثبت مستقیم امروز غیرفعال است. ' : '') +
+      dayBrief(current) +
+      (g.finalDay ? ' ' + g.finalDay.text : '') +
+      (second
+        ? ' سپس ' +
+          fa(second.count) +
+          ' ' +
+          (second.key === 'contacts' ? 'ارتباط' : 'پیشنهاد مکمل') +
+          ' با سهم ' +
+          toman(second.assigned) +
+          ' از فروش اضافه.'
+        : '') +
+      (a?.baseline?.pace
+        ? ' ' + compareGoal(a.baseline.pace, current.pace) + ' تعهد قبلی بدون انتخاب تو تغییر نمی‌کند.'
+        : '')
+    );
+  }
   if (obstacle) {
     const before = j.history.find(
       (v) =>

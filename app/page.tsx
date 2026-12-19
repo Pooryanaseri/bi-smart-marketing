@@ -1,3 +1,5 @@
+import { dailyPace } from '@/lib/growth-target';
+import { activity } from '@/modules/coaching/target-data';
 import { GrowthBrief } from './growth/brief';
 import { readJournal } from '@/modules/coaching';
 import Link from 'next/link';
@@ -70,7 +72,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const goalPeriod = withTenant(claims, async (db) => {
       const history = owner ? await getGoalHistory(db, asOf) : null;
       // the goal set (3, 6 or 12 months), else the horizon the store's history can carry (never a single month)
-      return { history, active: await getActiveGoal(db, asOf, history ? horizonFacts(history).recommended : 3) };
+      const active = await getActiveGoal(db, asOf, history ? horizonFacts(history).recommended : 3);
+      const pace = owner && (active.revenue.target || active.goal) ? dailyPace(active, await activity(db, asOf)) : null;
+      return { history, active, pace };
   });
   const goalCard = (async () => {
     const g = await goalPeriod;

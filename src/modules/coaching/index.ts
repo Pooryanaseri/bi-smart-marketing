@@ -1,3 +1,19 @@
+import { activity, channels } from './target-data';
+import {
+  guardFor,
+  closeDay,
+  dailyPace,
+  planDay,
+  resources,
+  work,
+  type Work,
+  type Pace,
+  type Allocation,
+} from '@/lib/growth-target';
+import { reviewAdvice } from '@/lib/growth-review';
+import { getGoalRestock } from '@/modules/goals/restock';
+import { getDecisionInputs } from '@/modules/goals/decision-review';
+import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import type { Observation, PathGoal, ReflectionLog } from '@/lib/growth-review';
 import { plusDays } from '@/lib/coaching.mjs';
 import { countEvents, windowFacts, planCampaigns, type CampaignSignal } from './events';
@@ -12,6 +28,13 @@ import { revenuePath } from '@/lib/revenue-path.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
 
 export type Profile = {
+  dailyCash?: number;
+  minMargin?: number;
+  contactMinutes?: number;
+  addonMinutes?: number;
+  contactCost?: number;
+  addonCost?: number;
+  purchaseCash?: number;
   path?: PathGoal;
   previousPaths?: (PathGoal & { closed: string; lesson: string; final: number | null })[];
   sector?: string;
@@ -23,6 +46,7 @@ export type Profile = {
   skills?: Record<string, number>;
 };
 export type Snapshot = {
+  pace?: Pace;
   asOf: string;
   end: string;
   target: number | null;
@@ -39,6 +63,7 @@ export type Snapshot = {
   name: string;
 };
 export type Plan = {
+  assignment?: Allocation;
   action: string;
   focus: string;
   target: number;
@@ -79,6 +104,7 @@ export type Plan = {
 };
 export type Past = Plan & {
   review: {
+    finalDay?: ReturnType<typeof closeDay>;
     campaign?: CampaignSignal;
     observation?: Observation;
     disrupted?: string;
@@ -140,7 +166,9 @@ export async function evidence(db: PoolClient) {
       [asOf],
     )
   ).rows[0].amount;
+  const daily = g.revenue.target || g.goal ? await activity(db, asOf) : null;
   const snapshot: Snapshot = {
+    pace: daily ? (dailyPace(g, daily) ?? undefined) : undefined,
     goods,
     asOf,
     end: g.month_end,
@@ -157,11 +185,17 @@ export async function evidence(db: PoolClient) {
     shortfall: revenuePath(g.revenue, g.days_elapsed, g.days_total)?.shortfall ?? null,
   };
   const stock = Math.max(0, ...g.proposal.levers.map((l) => l.out_now ?? 0));
-  return { snapshot, diagnosis: diagnose(w, stock), w, g };
+  return { snapshot, diagnosis: diagnose(w, stock), w, g, daily };
 }
 
+export async function dayResult(db: PoolClient, a: Plan) {
+  const p = a.baseline.pace;
+  if (!p || !a.assignment || p.date !== a.due || a.due >= businessToday() || a.due >= analyticsAsOf())
+    return undefined;
+  return closeDay(p, await activity(db, a.due), a.done, a.target);
+}
 export async function growthContext(db: PoolClient, j: Journal) {
-  const { snapshot, diagnosis, w, g } = await evidence(db);
+  const { snapshot, diagnosis, w, g, daily } = await evidence(db);
   const date = snapshot.asOf;
   const recording = await getGoalRecording(db, date);
   const execution = await getGoalExecution(db, date);
@@ -191,19 +225,114 @@ export async function growthContext(db: PoolClient, j: Journal) {
       [date],
     )
   ).rows[0];
+  const finalDay = j.active ? await dayResult(db, j.active) : undefined;
   const campaignsInPlan = j.active ? await planCampaigns(db, j.active, date) : [];
   const assessment = j.active ? await reviewWindow(db, j.active) : undefined;
+  const guide = guidance(
+    snapshot,
+    { w, proposal: g.proposal, recording, execution, costs, customers, signals, campaigns },
+    j,
+  );
+  const pace = snapshot.pace;
+  const limits = resources(j.profile);
+  const guard = daily
+    ? guardFor(
+        daily,
+        recording?.complete !== false,
+        !!costs && costs.source !== 'none' && costs.after < 0,
+        !!g.proposal.new_store,
+      )
+    : '';
+  const options =
+    pace && !guard && ((pace.sales?.extra ?? 0) > 0 || (pace.profit?.extra ?? 0) > 0)
+      ? await channels(db, date)
+      : [];
+  for (const item of options) if (item.key === 'contacts') item.available = signals.calls;
+  const blocked = (Object.keys(work) as Work[]).filter((key) => {
+    const last = j.history.find((v) => v.counter === key);
+    if (!last) return false;
+    const r = reviewAdvice(last, last.review);
+    return (
+      last.review.decision === 'stop' ||
+      last.review.finalDay?.hold ||
+      (last.assignment && last.review.outcome === 'miss') ||
+      r.caution ||
+      r.conflict ||
+      (last.tactic === work[key].tactic && last.review.decision === 'adapt')
+    );
+  });
+  const primary = guide.plan.choice;
+  const protectedFocus = primary === 'records';
+  const day = pace
+    ? planDay(
+        pace,
+        options,
+        limits,
+        guard || (protectedFocus ? 'ابتدا این مورد را بررسی کن. ' + guide.reason : ''),
+        primary,
+        blocked,
+      )
+    : null;
+  if (day?.lines.length) {
+    guide.plan.choice = day.focus;
+    guide.reason = day.why + ' ' + guide.findings[0].value;
+  }
+  let alternatives = null;
+  if (day && !day.guard && pace?.sales && pace.sales.gap > 0 && date === businessToday()) {
+    const budget = Math.max(0, limits.budget - day.spent);
+    const minutes = Math.max(0, limits.minutes - day.used);
+    const gap = pace.sales.gap;
+    const inputs = await getDecisionInputs(db, gap, budget, limits.minMargin);
+    const selection =
+      pace.days >= 7 && gap > 0 && minutes >= 2
+        ? choosePortfolio(inputs.offers, {
+            gap,
+            capacity: Math.floor(minutes / 2),
+            budget: inputs.budget,
+            minMargin: limits.minMargin,
+          })
+        : null;
+    const purchase = j.profile.purchaseCash ?? 0;
+    const stock = purchase > 0 ? await getGoalRestock(db, date, purchase, gap, pace.days - 1) : null;
+    alternatives = {
+      minutes,
+      budget,
+      purchase,
+      enabled: inputs.messagingEnabled,
+      messages: selection?.ids.length
+        ? {
+            count: selection.ids.length,
+            profit: selection.profit,
+            cost: selection.cost,
+            revenue: selection.revenue,
+          }
+        : null,
+      stock: stock?.basket ?? null,
+      href:
+        '/goal/decisions?h=' +
+        pace.horizon +
+        '&minutes=' +
+        minutes +
+        '&cash=' +
+        budget +
+        '&margin=' +
+        limits.minMargin +
+        '&purchase=' +
+        purchase,
+    };
+  }
   return {
+    finalDay,
     campaignsInPlan,
     assessment,
+    day,
+    alternatives,
+    options,
+    blocked,
     pathCurrent: j.profile.path ? await observation(db, j.profile.path.metric, j.profile.path.due) : undefined,
     snapshot,
     diagnosis,
-    ...guidance(
-      snapshot,
-      { w, proposal: g.proposal, recording, execution, costs, customers, signals, campaigns },
-      j,
-    ),
+    ...guide,
   };
 }
 

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { tracks, barriers, periods, plusDays } from '@/lib/coaching.mjs';
 import { faDate, faInt } from '@/lib/format';
 import { metrics, observed, counters, type Finding } from '@/lib/growth-guidance';
+import type { PathGoal, learn } from '@/lib/growth-review';
 import type { Snapshot } from '@/modules/coaching';
 import { saveGrowth } from './actions';
 import css from './growth.module.css';
@@ -37,6 +38,17 @@ const alternatives: Record<string, string> = {
   team: 'یک تمرین پاسخ به اعتراض مشتری را با همکارم اجرا می‌کنم',
   strategy: 'درباره یک نیاز تازه با مشتری بالقوه گفت‌وگو می‌کنم',
 };
+const experiments: Record<string, string> = {
+  records: 'پنج فاکتور را در دو شیفت با رسید صندوق تطبیق بده. اختلاف مربوط به کدام مرحله است؟',
+  orders:
+    'مشتریان مشابه را با قرعه به دو گروه تقسیم کن. فقط به یک گروه زنگ بزن و خرید هر دو را در بازه یکسان بسنج.',
+  basket: 'پیشنهاد مکمل را برای فاکتورهای یک‌درمیان امتحان کن. مبلغ و سود هر دو گروه را مقایسه کن.',
+  margin: 'در یک گروه کالا، سود هر فاکتور را با و بدون تخفیف در روزهای مشابه بسنج.',
+  stock: 'برای یک قلم موجودی را اصلاح کن. چند درخواست بی‌پاسخ می‌ماند؟ تغییر تقاضا را هم بررسی کن.',
+  market: 'دو متن را با بودجه و مخاطبان مشابه بسنج. هزینه هر خرید اول چقدر شد؟',
+  team: 'یک شیفت را قبل و بعد تمرین بررسی کن. آیا تعداد پیشنهاد به ازای هر فاکتور عوض شد؟',
+  strategy: 'قیمت رقبا را فقط برای کالاهای همسان ثبت کن. آیا بدون اختلاف قیمت هم فروش کم است؟',
+};
 type Props = {
   store: string;
   revision: number;
@@ -49,7 +61,8 @@ type Props = {
   tip: string;
   why: string;
   minutes?: number;
-  prior?: { action: string; unit: string; target: number; focus: string };
+  path?: PathGoal;
+  memory: Record<string, ReturnType<typeof learn>>;
 };
 export function Session(p: Props) {
   const [step, set] = useState(0);
@@ -64,7 +77,13 @@ export function Session(p: Props) {
   const options = Object.entries(counters).filter(([, v]) => v[0] === focus);
   const related = p.findings.filter((f) => f.focus === focus);
   const track = tracks[focus];
-  const same = p.prior?.focus === focus ? p.prior : null;
+  const memory = p.memory[focus + '-' + metric];
+  const [picked, pick] = useState('');
+  const same =
+    memory?.preferred && picked === focus + '-' + metric && !memory.preferred.counter ? memory.preferred : null;
+  const [limit, setLimit] = useState('');
+  const gap = Number(toLatinDigits(limit.replace(/[٬,]/g, ''))) - (p.snapshot.goods ?? 0);
+  const average = p.snapshot.orders ? (p.snapshot.goods ?? 0) / p.snapshot.orders : 0;
   const defaultAction =
     focus === 'stock' && related[0]?.href === '/pricing'
       ? 'دلیل فروش نرفتن یک کالای راکد را با بررسی تقاضا و قیمت می‌سنجم'
@@ -72,7 +91,7 @@ export function Session(p: Props) {
   const due = plusDays(p.today, periods[period][1] - 1);
   const days = periods[period][1];
   const suggestion = Math.min(10000, pace * days);
-  const [raw, setRaw] = useState(String(same?.target ?? suggestion));
+  const [raw, setRaw] = useState(String(suggestion));
   const goal = Number(toLatinDigits(raw));
   const updateGoal = (n: number) => setRaw(String(n));
   const valid = /^\d+$/.test(toLatinDigits(raw)) && goal >= 1 && goal <= 10000;
@@ -102,6 +121,7 @@ export function Session(p: Props) {
               name="focus"
               value={focus}
               onChange={(e) => {
+                pick('');
                 choose(e.target.value);
                 trackWith('');
                 updateGoal(suggestion);
@@ -127,7 +147,15 @@ export function Session(p: Props) {
           </label>
           <label>
             سنجش نتیجه با داده‌های ۷ روز اخیر
-            <select name="metric" value={metric} onChange={(e) => measure(e.target.value)}>
+            <select
+              name="metric"
+              value={metric}
+              onChange={(e) => {
+                pick('');
+                measure(e.target.value);
+                setLimit('');
+              }}
+            >
               <option value="">ارزیابی خودم</option>
               {Object.entries(metrics).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -148,6 +176,7 @@ export function Session(p: Props) {
                 pattern="[0-9۰-۹٠-٩٬,]+"
                 onInput={(e) => {
                   const f = e.currentTarget;
+                  setLimit(f.value);
                   const v = Number(toLatinDigits(f.value.replace(/[٬,]/g, '')));
                   f.setCustomValidity(
                     Number.isInteger(v) && v > 0 && v <= 1e14
@@ -162,6 +191,28 @@ export function Session(p: Props) {
               </small>
             </label>
           )}
+          {metric === 'goods' && gap > 0 && average > 0 && Number.isSafeInteger(gap) && (
+            <p className={css.tip}>
+              اگر ترکیب فروش ثابت بماند، برای پر کردن فاصله هفته حدود {faInt(Math.ceil(gap / average))} فاکتور دیگر
+              لازم است. با همین تعداد فاکتور، سهم کالا در هر فاکتور باید به طور میانگین{' '}
+              {faInt(Math.ceil(gap / p.snapshot.orders))} تومان بیشتر شود. این محاسبه سود را پیش‌بینی نمی‌کند.
+            </p>
+          )}
+          {p.path &&
+            (p.path.due >= due ? (
+              <label>
+                پیوند به مسیر «{p.path.title}» تا {faDate(p.path.due)}
+                <select name="linkPath">
+                  <option value="no">برنامه مستقل</option>
+                  <option value="yes">بخشی از مسیر ۹۰ روزه</option>
+                </select>
+                <small>
+                  {metrics[p.path.metric]} · هدف {faInt(p.path.threshold)}
+                </small>
+              </label>
+            ) : (
+              <small>برای اتصال به مسیر، دوره‌ای کوتاه‌تر انتخاب کن.</small>
+            ))}
           <label>
             زمان مرور نتیجه
             <select
@@ -240,6 +291,15 @@ export function Session(p: Props) {
                   placeholder="مثلاً پیشنهادها ثبت می‌شوند ولی مشتری نمی‌پذیرد"
                 />
               </label>
+              <small>یک راه بررسی · {experiments[focus]}</small>
+              <label>
+                چطور این فرض را می‌آزمایی؟
+                <input name="test" maxLength={220} />
+              </label>
+              <label>
+                چه توضیح دیگری برای تغییر عدد وجود دارد؟
+                <input name="risk" maxLength={180} />
+              </label>
             </div>
           </details>
           <p className={css.tip}>{p.tip}</p>
@@ -247,6 +307,32 @@ export function Session(p: Props) {
       </div>
       <div hidden={step !== 2}>
         <div className={css.group}>
+          {memory && (
+            <div className={css.tile}>
+              <strong>تجربه همین فروشگاه · {metrics[metric]}</strong>
+              <p>{memory.summary}</p>
+              {memory.excluded > 0 && (
+                <small>
+                  {faInt(memory.excluded)} دوره به دلیل کمبود شواهد، اجرای ناقص یا تغییر شرایط کنار گذاشته شد.
+                </small>
+              )}
+              {memory.avoid.map((m, i) => (
+                <p key={i}>نیاز به بازنگری · {m.action}</p>
+              ))}
+              {memory.preferred && (
+                <button
+                  type="button"
+                  className={'btn ' + css.option}
+                  onClick={() => {
+                    trackWith(memory.preferred?.counter ?? '');
+                    pick(focus + '-' + metric);
+                  }}
+                >
+                  انتخاب برای آزمون دوباره · {memory.preferred.action}
+                </button>
+              )}
+            </div>
+          )}
           {options.length > 0 && (
             <label>
               روش پیگیری
@@ -319,7 +405,7 @@ export function Session(p: Props) {
               <label>
                 اقدام انتخابی
                 <input
-                  key={focus}
+                  key={focus + picked}
                   name="action"
                   defaultValue={same?.action ?? defaultAction}
                   required
@@ -345,7 +431,7 @@ export function Session(p: Props) {
             <label>
               واحد
               <input
-                key={focus + counter}
+                key={focus + counter + picked}
                 name="unit"
                 required
                 readOnly={!!event}

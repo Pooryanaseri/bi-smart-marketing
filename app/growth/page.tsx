@@ -1,3 +1,6 @@
+import { PathCard, Practice, CampaignCard, Result } from './review';
+import { learn, schedule } from '@/lib/growth-review';
+import { Followup } from './followup';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -44,6 +47,9 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
   const start = k ? observed(a.baseline, k) : null;
   return (
     <div className={css.group}>
+      {a.path && <p>مسیر ۹۰ روزه · {a.path.title}</p>}
+      {a.test && <p>روش آزمون · {a.test}</p>}
+      {a.risk && <p>توضیح دیگر · {a.risk}</p>}
       {a.evidence && <p>شاهد شروع · {a.evidence}</p>}
       {a.causes?.length ? (
         <details>
@@ -59,7 +65,7 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
       {a.disproof && <p>شاهدی که فرض را رد می‌کند · {a.disproof}</p>}
       {k && a.threshold != null && (
         <div className={css.tip}>
-          <b>{metrics[k]} در ۷ روز اخیر</b>
+          <b>نمای اولیه · {metrics[k]} در ۷ روز اخیر</b>
           <p>
             شروع {faInt(start)} · مشاهده {faInt(now)} · حد مطلوب {faInt(a.threshold)}
           </p>
@@ -75,6 +81,9 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
   );
 }
 const messages: Record<string, string> = {
+  path: 'مسیر ۹۰ روزه آغاز شد.',
+  finishPath: 'مسیر بسته شد.',
+  session: 'قرار بعدی در دفتر رشد ثبت شد.',
   profile: 'شرایط فروشگاه ذخیره شد.',
   start: 'برنامه شروع شد. پیشرفت را از همین‌جا ثبت کن.',
   check: 'پیشرفت ثبت شد.',
@@ -106,10 +115,10 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
   const msg = (await searchParams).done ?? '';
   const total = h.filter((x) => x.done === x.target).length;
   const focus = Object.keys(tracks).filter((k) => p.skills?.[k] === 1);
-  const prior =
-    last?.review.decision === 'repeat' && !last.counter
-      ? { focus: last.focus, unit: last.unit, action: last.action, target: last.target }
-      : undefined;
+  const reminder = a ? schedule(a, today) : null;
+  const memory = Object.fromEntries(
+    h.filter((x) => x.metric).map((x) => [x.focus + '-' + x.metric, learn(h, x.focus, x.metric!)]),
+  );
   return (
     <main className={'shell ' + css.root}>
       <header className="topbar">
@@ -265,6 +274,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           <Submit label="ذخیره شرایط و تنظیم برنامه" />
         </form>
       </details>
+      <PathCard key={'path' + j.revision} j={j} current={data.pathCurrent} store={fields.store} />
       {!a ? (
         <section className={'card card-body ' + css.group}>
           <h2>جلسه با مربی رشد</h2>
@@ -298,7 +308,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             suggestions={steps}
             findings={findings}
             snapshot={s}
-            prior={prior}
+            path={p.path}
+            memory={memory}
             today={today}
             why={d.why}
             minutes={p.minutes}
@@ -353,6 +364,17 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             برنامه جایگزین · {a.fallback}
           </p>
           <Link href={(a.counter && counters[a.counter]?.[3]) || tracks[a.focus][3]}>رفتن به ابزار اجرا ←</Link>
+          {reminder && (
+            <p>
+              <b>{reminder.label}</b> · {faDate(reminder.date)}
+            </p>
+          )}
+          <Followup
+            {...fields}
+            seen={a.checks.map((v) => v.barrier)}
+            prior={a.checks.find((v) => v.session)?.session}
+            due={reminder?.kind === 'monthly' || reminder?.kind === 'weekly'}
+          />
           <Check
             automatic={a.events != null}
             prompt={reflection(a, today)}
@@ -365,7 +387,13 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               <summary>پیگیری‌های اخیر</summary>
               {a.checks.map((v, i) => (
                 <p key={i}>
-                  {faDate(v.day)} · {faInt(v.done)} {a.unit} · {barriers[v.barrier][0]} {v.note}
+                  {faDate(v.day)} · {faInt(v.done)} {a.unit} · {barriers[v.barrier][0]} {v.note}{' '}
+                  {v.session && (
+                    <span>
+                      {' '}
+                      · تجربه {v.session.exception} · اطمینان {faInt(v.session.confidence)} از ۱۰
+                    </span>
+                  )}
                 </p>
               ))}
             </details>
@@ -374,9 +402,43 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             <summary>مرور نتیجه و بستن برنامه</summary>
             <p>برداشت اولیه · {a.reality}</p>
             <p>انتظار من · {a.expect}</p>
+            <Result a={a} end={data.assessment} />
             <Comparison start={a.baseline} end={s} />
             <form className={css.form} action={saveGrowth}>
               <Hidden {...fields} op="review" />
+              {data.campaignsInPlan.length > 0 && (
+                <>
+                  <details>
+                    <summary>نتایج کمپین‌های شروع‌شده در برنامه</summary>
+                    {data.campaignsInPlan.map((c) => (
+                      <CampaignCard key={c.id} c={c} />
+                    ))}
+                  </details>
+                  <label>
+                    اگر اقدام تو همین کمپین بوده، نتیجه‌اش را به مرور وصل کن
+                    <select name="campaign">
+                      <option value="">بدون اتصال</option>
+                      {data.campaignsInPlan.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} · {faDate(c.started)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <small>
+                    آخرین گزارش موجود ذخیره می‌شود. در صورت ناتمام بودن سنجش، برای ثبت نتیجه نهایی صبر کن.
+                  </small>
+                </>
+              )}
+              <label>
+                چه اتفاق دیگری ممکن است نتیجه را عوض کرده باشد؟
+                <input
+                  name="disrupted"
+                  maxLength={200}
+                  placeholder="فقط اگر اتفاق افتاده، مانند تعطیلی یا جهش قیمت"
+                />
+                <small>با ثبت این مورد، دوره در پیشنهاد تکرار روش لحاظ نمی‌شود.</small>
+              </label>
               <label>
                 نتیجه مورد انتظار تا چه حد محقق شد؟
                 <select name="outcome" defaultValue="unknown">
@@ -508,6 +570,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           })}
         </div>
       </details>
+      <Practice history={h} />
       <details className="card card-body">
         <summary>
           سوابق رشد · {faInt(total)} تعهد کامل از {faInt(h.length)} دوره اخیر
@@ -534,12 +597,21 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             </p>
             <p className={css.tip}>{x.review.lesson}</p>
             <Study a={x} s={x.review.result} />
+            <Result a={x} end={x.review.observation} />
+            {x.review.disrupted && <p>عامل هم‌زمان · {x.review.disrupted}</p>}
+            {x.review.campaign && <CampaignCard c={x.review.campaign} />}
             {x.review.reflection && <p>بازنگری فرض · {x.review.reflection}</p>}
             {x.review.events != null && <p>تعداد رکوردها در زمان مرور · {faInt(x.review.events)}</p>}
             <Comparison start={x.baseline} end={x.review.result} />
             {x.checks.map((v, k) => (
               <p key={k}>
-                {faDate(v.day)} · {barriers[v.barrier][0]} {v.note}
+                {faDate(v.day)} · {barriers[v.barrier][0]} {v.note}{' '}
+                {v.session && (
+                  <span>
+                    {' '}
+                    · تجربه {v.session.exception} · اطمینان {faInt(v.session.confidence)} از ۱۰
+                  </span>
+                )}
               </p>
             ))}
           </details>

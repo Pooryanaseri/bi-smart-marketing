@@ -1,4 +1,6 @@
-import { countEvents } from './events';
+import type { Observation, PathGoal, ReflectionLog } from '@/lib/growth-review';
+import { plusDays } from '@/lib/coaching.mjs';
+import { countEvents, windowFacts, planCampaigns, type CampaignSignal } from './events';
 import type { PoolClient } from 'pg';
 import type { WeekDrivers } from '@/lib/whyweek.mjs';
 import { getCustomerOverview } from '@/modules/customer-intelligence';
@@ -7,9 +9,11 @@ import { guidance, counters } from '@/lib/growth-guidance';
 import { getActiveGoal, getGoalCosts, getGoalExecution, getGoalRecording } from '@/modules/goals';
 import { diagnose } from '@/lib/coaching.mjs';
 import { revenuePath } from '@/lib/revenue-path.mjs';
-import { analyticsAsOf } from '@/lib/as-of';
+import { analyticsAsOf, businessToday } from '@/lib/as-of';
 
 export type Profile = {
+  path?: PathGoal;
+  previousPaths?: (PathGoal & { closed: string; lesson: string; final: number | null })[];
   sector?: string;
   minutes?: number;
   budget?: number;
@@ -50,6 +54,10 @@ export type Plan = {
   reality: string;
   expect: string;
   baseline: Snapshot;
+  path?: PathGoal;
+  initial?: Observation;
+  test?: string;
+  risk?: string;
   hypothesis?: string;
   disproof?: string;
   causes?: string[];
@@ -59,10 +67,20 @@ export type Plan = {
   since?: string;
   evidence?: string;
   events?: number;
-  checks: { automatic?: boolean; day: string; done: number; barrier: string; note: string }[];
+  checks: {
+    session?: ReflectionLog;
+    automatic?: boolean;
+    day: string;
+    done: number;
+    barrier: string;
+    note: string;
+  }[];
 };
 export type Past = Plan & {
   review: {
+    campaign?: CampaignSignal;
+    observation?: Observation;
+    disrupted?: string;
     outcome: string;
     lesson: string;
     reflection?: string;
@@ -171,7 +189,13 @@ export async function growthContext(db: PoolClient, j: Journal) {
       [date],
     )
   ).rows[0];
+  const campaignsInPlan = j.active ? await planCampaigns(db, j.active, date) : [];
+  const assessment =
+    j.active?.initial && j.active.metric ? await observation(db, j.active.metric, j.active.due) : undefined;
   return {
+    campaignsInPlan,
+    assessment,
+    pathCurrent: j.profile.path ? await observation(db, j.profile.path.metric, j.profile.path.due) : undefined,
     snapshot,
     diagnosis,
     ...guidance(
@@ -179,5 +203,30 @@ export async function growthContext(db: PoolClient, j: Journal) {
       { w, proposal: g.proposal, recording, execution, costs, customers, signals, campaigns },
       j,
     ),
+  };
+}
+
+export async function observation(db: PoolClient, metric: string, cutoff: string): Promise<Observation> {
+  const asOf = [cutoff, analyticsAsOf(), plusDays(businessToday(), -1)].sort()[0];
+  const facts = await windowFacts(db, asOf);
+  const value = facts[metric as keyof typeof facts];
+  const amount = typeof value === 'number' ? Math.round(value) : null;
+  const reason = !facts.orders
+    ? 'در این هفته فاکتور معتبر نداریم.'
+    : !facts.history
+      ? 'سابقه قبل از هفته برای مقایسه کم است.'
+      : !facts.recorded
+        ? 'ثبت فروش یا صندوق نیاز به بررسی دارد.'
+        : !facts.completeCosts
+          ? 'بهای خرید کامل نیست و نمی‌توان تغییر سود را سنجید.'
+          : (metric === 'returning' || metric === 'newBuyers') && !facts.identified
+            ? 'بخشی از فاکتورها بدون مشتری مشخص هستند.'
+            : '';
+  return {
+    asOf,
+    amount,
+    profit: facts.completeCosts ? facts.weeklyProfit : null,
+    reliable: !reason && amount != null,
+    reason,
   };
 }

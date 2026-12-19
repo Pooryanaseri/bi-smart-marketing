@@ -1,3 +1,4 @@
+import { Followup } from '../growth/followup';
 import { GrowthBrief } from '../growth/brief';
 import { readJournal } from '@/modules/coaching';
 import { withTenant } from '@/lib/db';
@@ -16,6 +17,7 @@ export default async function AssistantPage({searchParams}: {searchParams: Promi
   if (!claims) redirect('/');
   const h = Number((await searchParams).h);
   const initialQuestion = [3,6,12].includes(h) ? 'کدام اقدام برای هدف '+HORIZON_FA[h]+' مناسب است؟' : '';
+  const journal=claims.seller_role==='owner'?await withTenant(claims,db=>readJournal(db,true)):null;
   return (
     <main className="shell">
       <header className="topbar">
@@ -25,7 +27,8 @@ export default async function AssistantPage({searchParams}: {searchParams: Promi
         </div>
       </header>
       <p className="muted">{llmEnabled() ? 'گزارش فروشگاه در کیمیا محاسبه می‌شود. برای پیشنهاد عمومی، فقط عنوان موضوع از فهرست مشخص به مدل بیرونی می‌رسد.' : 'پاسخ متنی در سامانه کیمیا و با داده همین فروشگاه تهیه می‌شود.'}</p>
-      {claims.seller_role==='owner' && <GrowthBrief journal={await withTenant(claims,db=>readJournal(db,true))}/>}
+      <GrowthBrief journal={journal}/>
+      {journal?.active&&<Followup key={journal.revision} store={claims.seller_id} revision={journal.revision} prior={journal.active.checks.find(v=>v.session)?.session} seen={journal.active.checks.map(v=>v.barrier)} due={false}/>}
       <AssistantChat owner={claims.seller_role==='owner'} initialQuestion={initialQuestion} />
     </main>
   );

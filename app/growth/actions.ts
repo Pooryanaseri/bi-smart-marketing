@@ -5,7 +5,10 @@ import { guarded } from '@/lib/flash';
 import { businessToday } from '@/lib/as-of';
 import { tracks, barriers, sectors, periods, decisions, plusDays, readFields } from '@/lib/coaching.mjs';
 import { counters, metrics } from '@/lib/growth-guidance';
-import { evidence, readJournal, growthContext } from '@/modules/coaching';
+import { randomUUID } from 'node:crypto';
+import { planCampaigns } from '@/modules/coaching/events';
+import { analyticsAsOf } from '@/lib/as-of';
+import { evidence, readJournal, growthContext, observation } from '@/modules/coaching';
 import { claimsFor } from '@/modules/support';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -15,6 +18,9 @@ export async function saveGrowth(form: FormData) {
     const { text, integer, key } = readFields(form);
     const op = key('op', {
       profile: 1,
+      path: 1,
+      finishPath: 1,
+      session: 1,
       start: 1,
       check: 1,
       review: 1,
@@ -42,12 +48,48 @@ export async function saveGrowth(form: FormData) {
       await withTenant(op === 'reply' ? claimsFor(c, store) : c, async (db) => {
         let data: object;
         let revision = op === 'reply' ? 0 : integer('revision', 0, 2147483647);
-        const j = ['start', 'check', 'review'].includes(op) ? await readJournal(db) : null;
+        const j = !['ask', 'revoke', 'reply'].includes(op) ? await readJournal(db, true) : null;
         const active = j?.active;
         if (j && j.revision !== revision) throw new Error('برنامه تغییر کرده است. صفحه را تازه کن.');
         switch (op) {
+          case 'path': {
+            if (!j || j.profile.path || active) throw new Error('ابتدا برنامه باز را مرور کن.');
+            const metric = key('metric', metrics);
+            const start = businessToday();
+            const t = await observation(db, metric, plusDays(start, -1));
+            data = {
+              ...j.profile,
+              path: {
+                id: randomUUID(),
+                title: text('title', 160, 3),
+                start,
+                due: plusDays(start, 89),
+                metric,
+                threshold: integer('threshold', 1, 1e14),
+                initial: t.reliable && t.asOf === plusDays(start, -1) ? t.amount : null,
+              },
+            };
+            break;
+          }
+          case 'finishPath': {
+            if (!j?.profile.path || active?.path?.id === j.profile.path.id)
+              throw new Error('ابتدا اقدام متصل به مسیر را مرور کن.');
+            const { path, ...rest } = j.profile;
+            const observed = await observation(db, path.metric, path.due);
+            const final = observed.reliable && observed.asOf >= plusDays(path.start, 6) ? observed.amount : null;
+            data = {
+              ...rest,
+              previousPaths: [
+                { ...path, closed: businessToday(), lesson: text('lesson', 300, 3), final },
+                ...(rest.previousPaths ?? []),
+              ].slice(0, 12),
+            };
+            break;
+          }
           case 'profile':
             data = {
+              path: j?.profile.path,
+              previousPaths: j?.profile.previousPaths,
               minutes: integer('minutes', 1, 1440),
               team: integer('team', 1, 100000),
               sector: key('sector', sectors),
@@ -67,12 +109,20 @@ export async function saveGrowth(form: FormData) {
             if (!j) throw new Error('دفتر رشد در دسترس نیست.');
             const context = await growthContext(db, j);
             const causes = Array.from({ length: 5 }, (_, i) => text('why' + i, 150)).filter(Boolean);
-            const since = counter
-              ? (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since
-              : undefined;
+            const start = businessToday(),
+              due = plusDays(start, periods[period][1] - 1);
+            const path = text('linkPath') === 'yes' ? j.profile.path : undefined;
+            if (text('linkPath') === 'yes' && (!path || path.due < due))
+              throw new Error('پایان اقدام باید تا پایان مسیر باشد.');
+            const initial = metric ? await observation(db, metric, plusDays(start, -1)) : undefined;
+            const since = (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since;
             data = {
               period,
-              due: plusDays(businessToday(), periods[period][1] - 1),
+              due,
+              initial,
+              path,
+              test: text('test', 220),
+              risk: text('risk', 180),
               focus,
               metric,
               threshold: metric ? integer('threshold', 1, 1e14) : undefined,
@@ -95,6 +145,21 @@ export async function saveGrowth(form: FormData) {
             };
             break;
           }
+          case 'session':
+            if (!active) throw new Error('برای جلسه پیگیری یک برنامه فعال لازم است.');
+            data = {
+              done: active.done,
+              barrier: key('barrier', barriers),
+              note: text('next', 240, 3),
+              session: {
+                date: businessToday(),
+                obstacle: key('barrier', barriers),
+                exception: text('exception', 240, 3),
+                next: text('next', 240, 3),
+                confidence: integer('confidence', 1, 10),
+              },
+            };
+            break;
           case 'check':
             data = {
               done: active?.events != null ? active.done : integer('done', 0, 10000),
@@ -102,7 +167,12 @@ export async function saveGrowth(form: FormData) {
               note: text('note', 300),
             };
             break;
-          case 'review':
+          case 'review': {
+            if (!active) throw new Error('برنامه فعال نیست.');
+            const campaign = text('campaign')
+              ? (await planCampaigns(db, active, analyticsAsOf(), uuid('campaign')))[0]
+              : undefined;
+            if (text('campaign') && !campaign) throw new Error('کمپین انتخابی در بازه این برنامه نیست.');
             // The stored count can lag live events. Freeze the final observation and close atomically.
             if (active?.events != null && active.checks[0]?.done !== active.done) {
               await db.query("SELECT public.growth_write('check',$1,$2::jsonb)", [
@@ -111,6 +181,10 @@ export async function saveGrowth(form: FormData) {
               ]);
             }
             data = {
+              campaign,
+              observation:
+                active.metric && active.initial ? await observation(db, active.metric, active.due) : undefined,
+              disrupted: text('disrupted', 200),
               reflection: text('reflection', 300),
               events: active?.events,
               outcome: key('outcome', { met: 1, partial: 1, miss: 1, unknown: 1 }),
@@ -119,6 +193,7 @@ export async function saveGrowth(form: FormData) {
               result: (await evidence(db)).snapshot,
             };
             break;
+          }
           case 'ask':
           case 'reply':
             data = { id: uuid('id'), text: text('text', 600, 3) };
@@ -129,7 +204,8 @@ export async function saveGrowth(form: FormData) {
           default:
             throw new Error('عملیات نامعتبر است.');
         }
-        await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [op, revision, data]);
+        const operation = op === 'session' ? 'check' : op === 'path' || op === 'finishPath' ? 'profile' : op;
+        await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [operation, revision, data]);
       });
     }
     for (const p of ['/', '/growth', '/assistant', '/support', '/kimia-team']) revalidatePath(p);

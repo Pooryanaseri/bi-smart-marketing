@@ -3,14 +3,14 @@ import { plusDays } from './coaching.mjs';
 import { reviewAdvice } from './growth-review.ts';
 import { work, type Work } from './growth-target.ts';
 
-type Round = { date: string; attempts: number; wins: number; net: number; late: boolean };
+type Round = { date: string; attempts: number; wins: number; net: number; minutes?: number; late: boolean };
 type RecordOfWork = {
   rounds: Round[];
   pilots?: { date: string; attempts: number; wins: number }[];
   pause?: string;
   last: string;
   lesson: string;
-  comparison?: { date: string; gain: boolean };
+  comparison?: { date: string; gain: boolean; protocol?: 2 };
 };
 export type StoreMemory = Partial<Record<Work, RecordOfWork>>;
 const keys = Object.keys(work) as Work[];
@@ -33,7 +33,7 @@ export function remember(memory: StoreMemory, item: Past): StoreMemory {
     };
     const advice = reviewAdvice(item, r);
     if (r.impact?.kind === 'paired' && ['gain', 'loss'].includes(r.impact.status) && !r.disrupted)
-      m.comparison = { date: item.closed, gain: r.impact.status === 'gain' };
+      m.comparison = { date: item.closed, protocol: r.impact.protocol, gain: r.impact.status === 'gain' };
     const decision = r.decisions?.[key] ?? r.decision;
     if (decision === 'stop') m.pause = 'مدیر این کار را متوقف کرده است.';
     else if (r.impact?.status === 'loss') m.pause = 'مقایسه دوره‌ای به زیان این روش بود.';
@@ -80,6 +80,7 @@ export function remember(memory: StoreMemory, item: Past): StoreMemory {
             date: item.due,
             attempts: link.n,
             wins: link.wins,
+            minutes: line.minutes != null ? Math.ceil((line.minutes * link.n) / line.count) : 0,
             net: Math.floor(link.profit - (line.cost * link.n) / line.count),
             late,
           },
@@ -101,7 +102,51 @@ export function memoryOf(j: Pick<Journal, 'profile' | 'history'>) {
 }
 // Beta(1,1) updating with discounted evidence. This estimates observed
 // conversion, not uplift. A weighted sample shrinks as observations age.
-export function posterior(rounds: Round[], date: string) {
+// Regularized incomplete beta for fractional, recency-weighted counts.
+// Continued fraction on the smaller tail, with log-space normalization.
+function logGamma(x: number) {
+  const c = [
+    676.5203681218851, -1259.1392167224028, 771.3234287776531, -176.6150291621406, 12.507343278686905,
+    -0.13857109526572012, 9.984369578019572e-6, 1.5056327351493116e-7,
+  ];
+  const z = x - 1,
+    t = z + 7.5;
+  return (
+    0.5 * Math.log(2 * Math.PI) +
+    (z + 0.5) * Math.log(t) -
+    t +
+    Math.log(c.reduce((s, n, i) => s + n / (z + i + 1), 0.9999999999998099))
+  );
+}
+export function belowRate(x: number, a: number, b: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const swap = x > (a + 1) / (a + b + 2);
+  if (swap) {
+    x = 1 - x;
+    [a, b] = [b, a];
+  }
+
+  const front = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log1p(-x)) / a;
+  if (!front) return swap ? 1 : 0;
+  const stable = (v: number) => (Math.abs(v) < 1e-280 ? 1e-280 : v);
+  let c = 1,
+    d = 1 / stable(1 - ((a + b) * x) / (a + 1)),
+    f = d;
+  for (let m = 1; m <= 500; m++) {
+    const k = a + 2 * m;
+    let factor = 1;
+    for (const v of [(m * (b - m) * x) / ((k - 1) * k), (-(a + m) * (a + b + m) * x) / (k * (k + 1))]) {
+      d = 1 / stable(1 + v * d);
+      c = stable(1 + v / c);
+      factor = d * c;
+      f *= factor;
+    }
+    if (Math.abs(factor - 1) < 1e-12) return Math.min(1, Math.max(0, swap ? 1 - front * f : front * f));
+  }
+  return 0.5; // No decisive signal on numerical non-convergence.
+}
+export function posterior(rounds: Round[], date: string, floor = 0.05) {
   let alpha = 1,
     beta = 1;
   for (const r of rounds) {
@@ -117,10 +162,15 @@ export function posterior(rounds: Round[], date: string) {
     effective: n - 2,
     mean,
     sd: Math.sqrt((alpha * beta) / (n * n * (n + 1))),
-    belowFive: alpha === 1 ? 1 - 0.95 ** beta : 0,
+    belowFive: belowRate(0.05, alpha, beta),
+    below: belowRate(floor, alpha, beta),
   };
 }
-export function interpret(memory: StoreMemory, date: string) {
+export function interpret(
+  memory: StoreMemory,
+  date: string,
+  policy: { contactFloor?: number; addonFloor?: number; minuteValue?: number } = {},
+) {
   const blocked: Work[] = [],
     preferred: Work[] = [],
     caps: Partial<Record<Work, number>> = {};
@@ -130,11 +180,14 @@ export function interpret(memory: StoreMemory, date: string) {
   for (const key of keys) {
     const m = memory[key];
     if (!m || m.last > date) continue;
-    const rounds = m.rounds.filter((t) => recent(t.date));
+    const floor = Math.min(100, Math.max(0, (key === 'contacts' ? policy.contactFloor : policy.addonFloor) ?? 5));
+    const rounds = m.rounds
+      .filter((t) => recent(t.date))
+      .map((t) => ({ ...t, net: t.net - (t.minutes ?? 0) * (policy.minuteValue ?? 0) }));
     const last = rounds.slice(0, 2);
     const pilots = m.pilots?.filter((r) => recent(r.date)) ?? [];
-    const paired = m.comparison && recent(m.comparison.date) ? m.comparison : undefined;
-    const stats = posterior(rounds, date),
+    const paired = m.comparison?.protocol === 2 && recent(m.comparison.date) ? m.comparison : undefined;
+    const stats = posterior(rounds, date, floor / 100),
       fresh = posterior(rounds.slice(0, 2), date),
       older = posterior(rounds.slice(2), date);
     const drift =
@@ -146,9 +199,21 @@ export function interpret(memory: StoreMemory, date: string) {
     if (m.pause) {
       blocked.push(key);
       advice = m.pause + ' تا بازبینی، پیشنهاد خودکار متوقف است.';
-    } else if (stats.belowFive >= 0.95 && last.length === 2) {
+    } else if (
+      stats.below >= 0.95 &&
+      stats.effective >= 5 &&
+      rounds.filter((t) => !t.late && t.attempts > 0).length >= 2
+    ) {
       blocked.push(key);
-      advice = 'با این حجم اجرا و نبود خرید، احتمال نرخ خرید زیر پنج درصد بالاست. روش را بازبینی کن.';
+      advice =
+        'احتمال نرخ خرید زیر کف ' +
+        fa(floor) +
+        '٪ حدود ' +
+        fa(Math.round(stats.below * 1000) / 10) +
+        '٪ است. تا بازبینی، روش متوقف است.';
+    } else if (stats.effective >= 5 && stats.below >= 0.8) {
+      caps[key] = 1;
+      advice = 'نرخ خرید احتمالاً زیر کف فروشگاه است. فقط یک آزمون محدود انجام بده.';
     } else if (drift) {
       caps[key] = 1;
       advice = 'افت نرخ خرید نسبت به دوره‌های قبل دیده شد. علت را با یک آزمون کوچک بررسی کن.';

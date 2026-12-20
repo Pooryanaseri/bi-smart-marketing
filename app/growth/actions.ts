@@ -1,5 +1,6 @@
 'use server';
-import { habits, practiceResults, managerCycle } from '@/lib/growth-cycle';
+import { initiatives } from '@/lib/growth-board';
+import { habits, practiceResults, managerCycle, substantialProof } from '@/lib/growth-cycle';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
@@ -27,6 +28,8 @@ export async function saveGrowth(form: FormData) {
     const op = key('op', {
       profile: 1,
       todayLimits: 1,
+      scenario: 1,
+      portfolio: 1,
       resetWork: 1,
       verifyMethod: 1,
       path: 1,
@@ -63,7 +66,7 @@ export async function saveGrowth(form: FormData) {
         const j = !['ask', 'revoke', 'reply'].includes(op)
           ? await readJournal(
               db,
-              !['start', 'dayAction', 'review', 'resetWork'].includes(op),
+              !['start', 'portfolio', 'scenario', 'dayAction', 'review', 'resetWork'].includes(op),
               !['review', 'resetWork'].includes(op),
             )
           : null;
@@ -141,6 +144,68 @@ export async function saveGrowth(form: FormData) {
             data = { ...j.profile, todayLimits: text('clear') === 'yes' ? undefined : { date, value } };
             break;
           }
+          case 'scenario': {
+            if (!j || active || text('date') !== businessToday())
+              throw new Error('وضعیت دوره تغییر کرده است. صفحه را تازه کن.');
+            const category = key('category', initiatives) as keyof typeof initiatives;
+            const date = businessToday();
+            const items = { ...(j.profile.scenarios?.date === date ? j.profile.scenarios.items : {}) };
+            if (text('remove') === 'yes') delete items[category];
+            else {
+              const gross = integer('gross', 1, 1e13);
+              items[category] = {
+                title: text('description', 70, 4),
+                minutes: integer('minutes', 1, 1440),
+                cash: integer('cash', 0, 1e13),
+                capital: integer('capital', 0, 1e13),
+                sales: integer('sales', 0, 1e13),
+                gross,
+                down: integer('down', 0, gross),
+                separate: text('separate') === 'yes',
+              };
+            }
+            data = { ...j.profile, scenarios: { date, items } };
+            break;
+          }
+          case 'portfolio': {
+            if (!j || active) throw new Error('اول برنامه فعال را مرور کن.');
+            const context = await growthContext(db, j),
+              board = context.board;
+            if (
+              !board ||
+              board.reason ||
+              !board.best.rows.length ||
+              board.date !== businessToday() ||
+              text('stamp') !== board.stamp
+            )
+              throw new Error('پیشنهاد یا منابع تغییر کرد. دوباره بررسی کن.');
+            const choice = board.best,
+              focus = choice.rows[0].focus;
+            const skill = managerCycle(j, focus, board.date).key;
+            const metric = board.policy.gap ? 'goods' : 'weeklyProfit';
+            const initial = await observation(db, metric, plusDays(board.date, -1));
+            const threshold = (initial.amount ?? 0) + (metric === 'goods' ? choice.sales : choice.net);
+            data = {
+              portfolio: choice,
+              practice: { key: skill, task: habits[skill][1] },
+              period: 'week',
+              due: plusDays(board.date, 6),
+              focus,
+              ...(initial.reliable && threshold > 0 ? { initial, metric, threshold } : {}),
+              since: (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since,
+              baseline: context.snapshot,
+              action: ('اجرای برنامه هفتگی · ' + choice.rows.map((r) => r.title).join('، ')).slice(0, 175),
+              target: choice.rows.length,
+              unit: 'اقدام کامل',
+              responsible: text('responsible', 60, 2),
+              confidence: integer('confidence', 1, 10),
+              reality: text('reality', 300, 3),
+              trigger: text('trigger', 180, 3),
+              fallback: text('fallback', 240, 3),
+              expect: 'بررسی تغییر عملکرد هفتگی با احتساب زمان، هزینه و سرمایه. ثبت برنامه به معنی اجرای آن نیست.',
+            };
+            break;
+          }
           case 'profile': {
             const constraint = text('constraint', 300);
             const parsed = parseLimits(constraint);
@@ -153,6 +218,10 @@ export async function saveGrowth(form: FormData) {
             data = {
               ...j?.profile,
               noteLimits,
+              contactFloor: text('contactFloor')
+                ? integer('contactFloor', 0, 100)
+                : (j?.profile.contactFloor ?? 5),
+              addonFloor: text('addonFloor') ? integer('addonFloor', 0, 100) : (j?.profile.addonFloor ?? 5),
               minGain: text('minGain') ? integer('minGain', 0, 1e13) : 0,
               minuteValue: text('minuteValue') ? integer('minuteValue', 0, 1e9) : 0,
               flex: text('flex') ? integer('flex', 0, 5) : (j?.profile.flex ?? 2),
@@ -321,8 +390,10 @@ export async function saveGrowth(form: FormData) {
             if (!active) throw new Error('برنامه فعال نیست.');
             const practiceResult =
               active.practice && text('practiceResult') ? key('practiceResult', practiceResults) : undefined;
-            if (practiceResult === 'applied' && text('practiceProof', 200).length < 3)
-              throw new Error('یک شاهد مشخص برای انجام تمرین بنویس.');
+            if (practiceResult === 'applied' && !substantialProof(text('practiceProof', 200)))
+              throw new Error(
+                'اقدام و نتیجه قابل مشاهده را در چند کلمه بنویس. اگر اجرا کامل نیست، گزینه بخشی انجام شد را انتخاب کن.',
+              );
             const campaign = text('campaign')
               ? (await planCampaigns(db, active, analyticsAsOf(), uuid('campaign')))[0]
               : undefined;
@@ -383,14 +454,13 @@ export async function saveGrowth(form: FormData) {
           default:
             throw new Error('عملیات نامعتبر است.');
         }
-        const operation =
-          op === 'dayAction'
-            ? 'start'
-            : op === 'session'
-              ? 'check'
-              : ['path', 'finishPath', 'resetWork', 'todayLimits', 'verifyMethod'].includes(op)
-                ? 'profile'
-                : op;
+        const operation = ['dayAction', 'portfolio'].includes(op)
+          ? 'start'
+          : op === 'session'
+            ? 'check'
+            : ['path', 'finishPath', 'resetWork', 'todayLimits', 'verifyMethod', 'scenario'].includes(op)
+              ? 'profile'
+              : op;
         await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [operation, revision, data]);
         if (op === 'review' && j && active) {
           const memory = remember(memoryOf(j), {

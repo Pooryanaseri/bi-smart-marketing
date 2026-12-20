@@ -31,6 +31,14 @@ export function Reasons({ roots, date }: { roots: Cause[]; date: string }) {
             {r.title} · {grades[r.strength]}
           </summary>
           <p>مشاهده · {r.support}</p>
+          {!!r.priority && (
+            <p>
+              اولویت بررسی {faInt(r.priority)} از ۱۰۰ · مقیاس مبلغ درگیر {faInt(r.exposure!)} تومان
+              {r.potential != null && ' · معادل تقریبی سود ' + faInt(r.potential) + ' تومان'} · زمان بررسی حدود{' '}
+              {faInt(r.effort!)} دقیقه. این اعداد تقریبی و هم‌پوشان‌اند. بزرگی تغییر، شواهد، امکان کنترل و زمان
+              بررسی در رتبه اثر دارند. مبلغ قابل بازیابی قطعی نیست.
+            </p>
+          )}
           <p>چه چیزی این برداشت را ضعیف می‌کند؟ {r.against}</p>
           <p>آزمون پیشنهادی · {r.test}</p>
           <Link href={r.href}>بررسی داده‌ها ←</Link>

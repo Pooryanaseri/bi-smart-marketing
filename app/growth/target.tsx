@@ -11,6 +11,8 @@ const money = (n: number) => faInt(n) + ' تومان';
 export function ResourceFields({ profile: p }: { profile: Profile }) {
   const r = resources(p);
   const fields = [
+    ['contactFloor', 'کف نرخ خرید پس از تماس (درصد، صفر برای غیرفعال‌کردن)', p.contactFloor ?? 5],
+    ['addonFloor', 'کف نرخ خرید مکمل (درصد، صفر برای غیرفعال‌کردن)', p.addonFloor ?? 5],
     ['minGain', 'حداقل افزایش سود برای چشم‌پوشی از فروش (تومان)', r.minGain],
     ['minuteValue', 'ارزش یک دقیقه وقت تیم (تومان)', r.minuteValue],
     ['flex', 'انعطاف فروش برای جبران کسری سود (۰ تا ۵ درصد)', r.flex],
@@ -173,8 +175,8 @@ export function DailyTarget({
                 </p>
                 {!l.trial && l.safeProfit != null && (
                   <p>
-                    سناریوی محتاطانه سود پس از ارزش زمان · {money(l.safeProfit)}. نرخ خرید پایین‌تر را برای بررسی
-                    ریسک در نظر گرفته‌ایم.
+                    سود اقتصادی پس از ارزش زمان · {money(l.economic ?? l.profit)}. سناریوی محتاطانه سود پس از ارزش
+                    زمان · {money(l.safeProfit)}. نرخ خرید پایین‌تر را برای بررسی ریسک در نظر گرفته‌ایم.
                   </p>
                 )}
                 <small>

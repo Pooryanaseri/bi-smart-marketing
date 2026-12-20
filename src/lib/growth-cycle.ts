@@ -57,12 +57,86 @@ export const practiceResults = {
   miss: 'انجام نشد',
   unknown: 'هنوز بررسی نکردم',
 };
+export function substantialProof(text?: string) {
+  if (/^(انجام شد|ثبت شد|بله|تمام شد|تایید شد|خوب بود|انجام دادم)$/.test(text?.trim() ?? '')) return false;
+  const words = text?.normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? [];
+  return (
+    new Set(words).size >= 2 &&
+    (words.join('').match(/\p{L}/gu)?.length ?? 0) >= 6 &&
+    new Set(words.join('')).size >= 4
+  );
+}
 export function observedPractice(a: Past) {
   const h = a.practice?.key;
-  if (!h || a.review.practiceResult !== 'applied' || !a.review.practiceProof?.trim()) return false;
+  if (
+    !h ||
+    a.review.practiceResult !== 'applied' ||
+    !substantialProof(a.review.practiceProof) ||
+    !(a.target > 0 && a.done >= a.target)
+  )
+    return false;
+  if (a.bundle?.length && !a.bundle.every((l, i) => (a.review.progress?.[i] ?? a.progress?.[i] ?? 0) >= l.count))
+    return false;
   if (h === 'consistency') return a.checks.some((c) => !c.automatic);
-  if (h === 'evidence' || h === 'fit') return !!a.review.reflection?.trim() && !!(a.hypothesis || a.reality);
-  return a.done > 0;
+  if (h === 'evidence' || h === 'fit')
+    return substantialProof(a.review.reflection) && !!(a.hypothesis || a.reality);
+  return true;
+}
+// Event counts support execution, never a claim that a person has mastered a skill.
+export function practiceEvidence(a: Past) {
+  if (!observedPractice(a) || a.review.disrupted) return false;
+  const checks = a.checks.filter((c) => !c.automatic && c.day >= a.started && c.day <= a.due);
+  const dated = checks.some((c) => c.done >= a.target);
+  const measured =
+    !!a.counter &&
+    (a.review.linked?.some((l) => l.key === a.counter && l.n >= a.target) ||
+      (a.events != null && a.events >= a.target));
+  switch (a.practice!.key) {
+    case 'money':
+      return (
+        !!a.review.finalDay?.costsKnown &&
+        !!measured &&
+        (a.review.extraCost != null || a.review.impact?.cost != null || a.assignment?.cost != null)
+      );
+    case 'fit':
+    case 'evidence':
+      return (
+        !!a.disproof?.trim() &&
+        a.review.observation?.asOf === a.due &&
+        a.review.observation?.reliable &&
+        a.review.observation.amount != null
+      );
+    case 'consistency':
+      return checks.some((c) => c.day < a.due) && !!(dated || measured);
+    case 'staff':
+      return !!a.responsible?.trim() && dated && checks.some((c) => substantialProof(c.note));
+    case 'time':
+      return !!(dated || measured) && a.closed >= a.due;
+    case 'stock':
+      return a.origin?.id === 'stock' && !!a.review.revisedCause && !!(dated || measured);
+    case 'worry':
+      return a.counter === 'contacts' && !!measured;
+    case 'skills':
+      return checks.some((c) => substantialProof(c.note)) && !!(dated || measured);
+  }
+}
+export function skillProgress(items: Past[]) {
+  const proof = new Set<string>(),
+    dates = new Set<string>();
+  const supported = items.filter((a) => {
+    const k = a.review.practiceProof?.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '') ?? '';
+    if (!practiceEvidence(a) || dates.has(a.due) || !k || proof.has(k)) return false;
+    dates.add(a.due);
+    proof.add(k);
+    return true;
+  });
+  const recent = items.slice(0, 3),
+    prior = items.slice(3, 6);
+  const rate = (g: Past[]) => g.filter((x) => supported.includes(x)).length / g.length;
+  return {
+    supported: supported.length,
+    change: prior.length === 3 ? Math.round(100 * (rate(recent) - rate(prior))) : null,
+  };
 }
 export function managerCycle(j: Journal, focus: string, today: string) {
   const past = j.history.filter((h) => h.closed >= plusDays(today, -89) && h.closed <= today);
@@ -103,10 +177,10 @@ export function managerCycle(j: Journal, focus: string, today: string) {
   const history = past.filter(
     (a) => a.practice?.key === key && a.review.practiceResult && a.review.practiceResult !== 'unknown',
   );
-  const successes = history.filter(observedPractice).length;
+  const successes = skillProgress(history).supported;
   const session = current?.checks.find((c) => c.session)?.session;
   const low = (session?.confidence ?? current?.confidence ?? last?.confidence ?? 10) < 7;
-  const exception = session?.exception || history.find(observedPractice)?.review.practiceProof;
+  const exception = session?.exception || history.find(practiceEvidence)?.review.practiceProof;
   const question = low
     ? 'چه تغییری اطمینانت را یک درجه بالاتر می‌برد؟'
     : successes >= 2
@@ -155,6 +229,7 @@ export function managerCycle(j: Journal, focus: string, today: string) {
           label,
           n: entries.length,
           met: entries.filter(observedPractice).length,
+          ...skillProgress(entries),
           latest: entries[0]?.review.practiceProof,
         };
       })
@@ -164,7 +239,7 @@ export function managerCycle(j: Journal, focus: string, today: string) {
 export function cycleStats(history: Past[], today: string) {
   const recent = history.filter((h) => h.closed >= plusDays(today, -89) && h.closed <= today);
   const paired = recent.map((h) => h.review.impact).filter((r) => r?.kind === 'paired');
-  const verified = paired.filter((r) => r?.status === 'gain' || r?.status === 'loss');
+  const verified = paired.filter((r) => r?.protocol === 2 && (r.status === 'gain' || r.status === 'loss'));
   const days = recent.filter(
     (h) =>
       h.review.finalDay?.costsKnown &&

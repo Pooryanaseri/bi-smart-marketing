@@ -9,6 +9,11 @@ export type Cause = {
   test: string;
   href: string;
   strength: number;
+  priority?: number;
+  exposure?: number;
+  potential?: number;
+  control?: number;
+  effort?: number;
 };
 const fa = (v: number) => v.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
 const pair = (a: number, b: number) => 'از ' + fa(a) + ' به ' + fa(b);
@@ -221,7 +226,37 @@ export function investigate([a, b]: Week[], ready = true) {
       r.against += ' ' + reason;
       r.strength = Math.min(1, r.strength);
     }
-  return rows.sort((a, b) => b.strength - a.strength);
+  // Prioritize an investigation, never attribute or add overlapping amounts.
+  const ticket = b.goods / b.orders,
+    drop = Math.max(0, b.goods - a.goods);
+  const margin = complete && !a.missing && !b.missing ? Math.max(0, Math.min(1, b.profit / b.goods)) : null;
+  const inputs: Record<string, [number, number, number]> = {
+    return: [Math.max(0, b.returning - a.returning - unknown) * ticket, 0.85, 10],
+    new: [Math.max(0, b.fresh - a.fresh - unknown) * ticket, 0.55, 15],
+    stock: [a.stockValue ?? Math.min(a.stockDrop, a.lost) * ticket, 0.8, 10],
+    price: [Math.min(drop, Math.max(0, a.matchedPrice - b.matchedPrice) + ticket * a.expensive), 0.65, 15],
+    competitor: [Math.min(drop, ticket * a.cheaper), 0.45, 15],
+    basket: [Math.max(0, ticket * a.orders - a.goods), 0.85, 10],
+    margin: [Math.max(0, a.discount - (b.discount * a.goods) / b.goods), 0.95, 5],
+    team: [a.pending * ticket, 0.9, 5],
+  };
+  for (const r of rows) {
+    const [value, control, effort] = inputs[r.id] ?? [0, 0.5, 10];
+    r.exposure = Math.round(Math.max(0, value));
+    r.potential = r.id === 'margin' ? r.exposure : margin === null ? undefined : Math.round(r.exposure * margin);
+    r.effort = effort;
+    r.control = control;
+    const relative = Math.min(1, (r.exposure + (r.potential ?? 0)) / Math.max(ticket, drop));
+    r.priority = r.strength
+      ? Math.round(100 * ((0.32 * r.strength) / 3 + 0.5 * relative + 0.12 * control + (0.06 * 5) / effort))
+      : 0;
+  }
+  return rows.sort(
+    (a, b) =>
+      Number(b.strength >= 2) - Number(a.strength >= 2) ||
+      (b.priority ?? 0) - (a.priority ?? 0) ||
+      b.strength - a.strength,
+  );
 }
 
 // Symmetric decomposition avoids assigning the interaction to either driver.

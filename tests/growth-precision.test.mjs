@@ -262,3 +262,21 @@ test('fractional posterior agrees with analytic cases and respects a store overr
   const r = interpret({ contacts: { rounds, last: rounds[0].date, lesson: 'x' } }, date, { contactFloor: 0 });
   assert.deepEqual(r.blocked, []);
 });
+test('a short run of favourable weeks does not overrule intermittent outliers or missing sale weeks', () => {
+  const rows = Array.from({ length: 147 }, (_, i) => ({
+    date: plusDays(date, i - 140),
+    sales: i % 7 ? 0 : 10000,
+    profit: i % 7 ? 0 : 1000,
+    orders: +(i % 7 === 0),
+    holiday: false,
+    valid: true,
+  }));
+  for (const x of [
+    rows.map((d, i) => (i === 14 ? { ...d, sales: 90000 } : d)),
+    rows.map((d, i) => (i === 84 || i === 91 ? { ...d, sales: 0, profit: 0, orders: 0 } : d)),
+  ]) {
+    const w = outlook(x, date).weekly;
+    assert.ok(w.irregular && w.weak);
+    assert.equal(w.profit, undefined);
+  }
+});

@@ -130,6 +130,12 @@ export function Cycle({ data: d, today }: { data: Context; today: string }) {
             (f.weekly ? (
               <div className={css.tip}>
                 <b>برنامه هفت روز آینده · {f.weekly.method}</b>
+                {f.weekly.irregular && (
+                  <p>
+                    فروش کم‌تکرار است و هفته‌های بدون فروش یا فاکتورهای بزرگ می‌توانند برآورد را منحرف کنند. برنامه
+                    را با سفارش قطعی بسنج.
+                  </p>
+                )}
                 <p>
                   در {faInt(f.weekly.observed)} روز قابل بررسی، {faInt(f.weekly.sold)} روز فروش داشتیم. فراوانی
                   فروش {pct(f.weekly.probability)} و میانگین مبلغ در روزهای فروش {cash(f.weekly.size)} بود.

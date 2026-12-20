@@ -14,6 +14,7 @@ export type WeeklyScenario = {
   sales: number;
   profit?: number;
   weak: boolean;
+  irregular: boolean;
   wape?: number;
   base?: number;
   low: number;
@@ -86,7 +87,19 @@ export function weeklyScenario(rows: (Datum | undefined)[], start: number): Week
   const wape = actual ? sum(differences.map(Math.abs)) / actual : undefined;
   const bias = actual ? sum(differences) / actual : undefined;
   const base = actual ? sum(test.map((t) => Math.abs(t.base - t.actual))) / actual : undefined;
+  // With fewer than two sale-days per week, a few lucky validation weeks
+  // are not enough. Require repeat demand and an undominated receipt stream.
+  const soldDays = history.filter((d) => d.sales > 0).map((d) => d.sales);
+  const recentWeeks = Array.from({ length: 8 }, (_, i) =>
+    history.slice(history.length - 56 + i * 7, history.length - 49 + i * 7),
+  );
+  const irregular =
+    now.probability < 2 / 7 &&
+    (history.length < 56 ||
+      recentWeeks.filter((w) => w.some((d) => d.sales > 0)).length < 7 ||
+      Math.max(...soldDays) > 4 * median(soldDays));
   const weak =
+    irregular ||
     test.length < 6 ||
     test.filter((t) => t.actual > 0).length < 4 ||
     now.sold < 5 ||
@@ -110,6 +123,7 @@ export function weeklyScenario(rows: (Datum | undefined)[], start: number): Week
     sales,
     profit: !weak && now.margin != null ? Math.round(sales * now.margin) : undefined,
     weak,
+    irregular,
     wape,
     base,
     bias,

@@ -1,5 +1,8 @@
+import { contextEvidence } from './contexts';
+import { managerCycle, type Habit } from '@/lib/growth-cycle';
+import { forecastForGoal } from './forecast-data';
 import { arm } from '@/lib/growth-impact';
-import { investigate, type Cause } from '@/lib/growth-causes';
+import { drivers, investigate, type Cause } from '@/lib/growth-causes';
 import type { Experiment, Impact } from '@/lib/growth-impact';
 import { diagnosticWeeks } from './diagnostic-data';
 import { measureImpact } from './impact-data';
@@ -11,6 +14,7 @@ import {
   dailyPace,
   planDay,
   resources,
+  type Work,
   type Pace,
   type Allocation,
 } from '@/lib/growth-target';
@@ -34,7 +38,10 @@ import { revenuePath } from '@/lib/revenue-path.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
 
 export type Profile = {
+  calendarLog?: { since: string; days: import('../../lib/growth-impact').ProofLog };
   flex?: number;
+  minGain?: number;
+  minuteValue?: number;
   memory?: StoreMemory;
   todayLimits?: { date: string; value: Limits };
   noteLimits?: { date?: string; value: Limits };
@@ -73,6 +80,7 @@ export type Snapshot = {
   name: string;
 };
 export type Plan = {
+  practice?: { key: Habit; task: string };
   assignment?: Allocation;
   bundle?: Allocation[];
   progress?: number[];
@@ -118,6 +126,11 @@ export type Plan = {
 };
 export type Past = Plan & {
   review: {
+    practiceResult?: string;
+    practiceProof?: string;
+    nextPractice?: string;
+    methodDays?: import('../../lib/growth-impact').ProofLog;
+    decisions?: Partial<Record<Work, string>>;
     adhered?: boolean;
     impact?: Impact;
     linked?: Linked[];
@@ -153,6 +166,8 @@ export async function installed(db: PoolClient) {
 export async function readJournal(db: PoolClient, brief = false, preferences = true): Promise<Journal | null> {
   if (!(await installed(db))) return null;
   const data = (await db.query('SELECT public.growth_read($1) data', [brief ? 'brief' : 'full'])).rows[0].data;
+  if (data.active?.experiment && data.active.since && data.profile?.calendarLog?.since === data.active.since)
+    data.active.experiment.log = data.profile.calendarLog.days;
   if (data.active?.since && Object.hasOwn(counters, data.active.counter)) {
     const a = data.active;
     if (a.bundle?.length === 2) {
@@ -191,7 +206,7 @@ export async function evidence(db: PoolClient) {
   ).rows[0].amount;
   const daily = g.revenue.target || g.goal ? await activity(db, asOf) : null;
   const snapshot: Snapshot = {
-    pace: daily ? (dailyPace(g, daily) ?? undefined) : undefined,
+    pace: daily ? (dailyPace(g, daily, await forecastForGoal(db, asOf)) ?? undefined) : undefined,
     goods,
     asOf,
     end: g.month_end,
@@ -271,10 +286,8 @@ export async function growthContext(db: PoolClient, j: Journal) {
     { w, proposal: g.proposal, recording, execution, costs, customers, signals, campaigns },
     j,
   );
-  const roots = investigate(
-    await diagnosticWeeks(db, date),
-    !g.proposal.new_store && recording?.complete !== false,
-  );
+  const weeks = await diagnosticWeeks(db, date);
+  const roots = investigate(weeks, !g.proposal.new_store && recording?.complete !== false);
   const proof = j.active ? await evidenceOfAction(db, j.active) : undefined;
   const lead = roots[0];
   if (
@@ -288,8 +301,8 @@ export async function growthContext(db: PoolClient, j: Journal) {
   }
   const pace = snapshot.pace;
   const learned = interpret(memoryOf(j), date);
-  const { blocked, caps, preferred } = learned;
-  const limits = { ...resources(j.profile, constraints(j.profile, date)), caps, preferred };
+  const { blocked, caps, preferred, caution } = learned;
+  const limits = { ...resources(j.profile, constraints(j.profile, date)), caps, preferred, caution };
   const guard = daily
     ? guardFor(
         daily,
@@ -322,6 +335,16 @@ export async function growthContext(db: PoolClient, j: Journal) {
         blocked,
       )
     : null;
+  // A low-evidence free trial may not displace a diagnosed stock or margin issue.
+  if (day?.lines[0]?.trial && lead?.strength >= 2 && lead.focus !== day.focus) {
+    day.lines = [];
+    day.used = options.reduce(
+      (n, s) => n + s.today * (s.key === 'contacts' ? limits.contactMinutes : limits.addonMinutes),
+      0,
+    );
+    day.focus = primary;
+    day.why = 'اول ' + lead.title + ' را بررسی کن. ' + lead.test;
+  }
   if (day?.lines.length) {
     guide.plan.choice = day.focus;
     guide.reason =
@@ -329,8 +352,24 @@ export async function growthContext(db: PoolClient, j: Journal) {
     if (lead?.strength >= 2 && lead.focus !== day.focus)
       day.notes.unshift('قبل از اجرا، ' + lead.title + ' را بررسی کن. ' + lead.test);
   }
+  const manager = managerCycle(j, j.active?.focus ?? guide.plan.choice, date);
+  if (manager.smaller) guide.plan.limit = 1;
+  guide.steps = guide.steps
+    .filter(
+      (t) =>
+        !(
+          (t.focus === 'orders' && (limits.unavailable?.includes('contacts') || blocked.includes('contacts'))) ||
+          (t.focus === 'basket' && (limits.unavailable?.includes('addons') || blocked.includes('addons')))
+        ),
+    )
+    .map((t) => ({ ...t, fits: t.minutes <= limits.minutes }))
+    .sort(
+      (a, b) =>
+        Number(b.fits) - Number(a.fits) ||
+        Number(b.focus === guide.plan.choice) - Number(a.focus === guide.plan.choice),
+    );
   let alternatives = null;
-  if (day && !day.guard && pace?.sales && pace.sales.gap > 0 && date === businessToday()) {
+  if (day && !day.guard && !pace?.uncertain && pace?.sales && pace.sales.gap > 0 && date === businessToday()) {
     const budget = Math.max(0, limits.budget - day.spent);
     const minutes = Math.max(0, limits.minutes - day.used);
     const gap = pace.sales.gap;
@@ -375,8 +414,11 @@ export async function growthContext(db: PoolClient, j: Journal) {
   }
   return {
     finalDay,
+    manager,
     learned,
     roots,
+    drivers: drivers(weeks),
+    segments: await contextEvidence(db, date),
     proof,
     campaignsInPlan,
     assessment,

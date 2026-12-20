@@ -23,6 +23,7 @@ export function parseLimits(message: string) {
     .trim();
   const value: Limits = {};
   let question = '';
+  if (/\d[,٬٫.]\d/.test(text)) return { value, question: 'عدد را بدون اعشار و با واحد کامل می‌گویی؟' };
   const times = [...text.matchAll(/(\d+|نیم|یک|دو|سه|پنج|ده) *(دقیقه|ساعت)/g)];
   if (times.length) {
     const [, n, unit] = times[0];
@@ -30,6 +31,7 @@ export function parseLimits(message: string) {
     const minutes = (words[n] ?? Number(n)) * (unit === 'ساعت' ? 60 : 1);
     if (
       times.length !== 1 ||
+      /(?:دقیقه|ساعت) (?:هم )?(?:وقت |فرصت )?ندار/.test(text) ||
       /[آ-ی]/.test(text.charAt((times[0].index ?? 0) - 1)) ||
       /(?:دو|سه|پنج|ده|بیست|سی|چهل|پنجاه|شصت) و (?:یک|دو|سه|پنج|ده)/.test(text) ||
       !Number.isInteger(minutes) ||
@@ -43,7 +45,7 @@ export function parseLimits(message: string) {
     question = 'زمان امروز را با عدد و واحد دقیقه می‌گویی؟';
   if (/هیچ (وقت|زمان|فرصتی?) ندار|اصلا[ً]? وقت ندار/.test(text) && value.minutes == null) value.minutes = 0;
   if (
-    /(?:امکان|اجازه|فرصت|وقت) (?:تماس|ارتباط)(?: گرفتن)? (?:رو |را )?ندار|(?:نمی توان|نمیتوان|نمی تون|نمیتون).*تماس|تماس (?:ممنوع|نگیر|نمی گیر|نمی تون|ندار|ممکن نیست|نمیشه|نشه|نزن)|بدون تماس/.test(
+    /(?:امکان|اجازه|فرصت|وقت) (?:تماس|ارتباط)(?: گرفتن)? (?:رو |را )?ندار|(?:نمی توان|نمیتوان|نمی تون|نمیتون)[^،.]{0,40}?(?<!ولی )(?<!اما )(?:تماس بگیر|زنگ بزن)|زنگ نزن|تماس (?:ممنوع|نگیر|نمی گیر|نمی تون|ندار|ممکن نیست|نمیشه|نشه|نزن)|بدون تماس/.test(
       text,
     )
   )
@@ -112,8 +114,17 @@ export function scenario(message: string, history: Turns, today: string) {
   const parsed = parseLimits(message);
   const last = history.at(-1);
   const marker = 'بررسی ' + today + ' · ';
-  const follow = last?.role === 'assistant' && last.text.startsWith('مربی رشد · ') && last.text.includes(marker);
-  const previous = follow ? parseLimits(last.text.split(marker)[1].split('.')[0]).value : {};
+  const coach = (text: string) => text.startsWith('مربی رشد · ');
+  const series = history
+    .slice(-6)
+    .reverse()
+    .filter((t) => t.role === 'assistant');
+  const stop = series.findIndex(
+    (t) => !coach(t.text) || (t.text.includes('بررسی 20') && !t.text.includes(marker)),
+  );
+  const recent = series.slice(0, stop < 0 ? series.length : stop).find((t) => t.text.includes(marker));
+  const follow = last?.role === 'assistant' && !!recent;
+  const previous = follow && recent ? parseLimits(recent.text.split(marker)[1].split('.')[0]).value : {};
   const reset = /از نو|محدودیت قبلی را حذف/.test(message);
   const value = reset ? parsed.value : { ...previous, ...parsed.value };
   return {

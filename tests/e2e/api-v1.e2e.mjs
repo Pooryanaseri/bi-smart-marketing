@@ -811,6 +811,14 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
     await command('/goog/cdp/execute',{cmd:'Network.emulateNetworkConditions',params:{offline:false,latency:100,downloadThroughput:200000,uploadThroughput:95000}});
     for(const [path,selector] of [['/','#revenue-progress-title'],['/sell','.sell-form'],['/assistant','#assistant-q']]){
       await command('/url',{url:origin+path});
+      // The goal card streams separately. Chrome can fire load with the card
+      // still in React's hidden staging container. Require the visible card.
+      if(path==='/'){
+        const deadline=performance.now()+2000;
+        while(performance.now()<deadline && !await script("return !!document.querySelector(arguments[0])?.getClientRects().length",[selector])){
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+      }
       const stats=await script("return {visible:!!document.querySelector(arguments[0])?.getClientRects().length,width:innerWidth,ms:Math.round(performance.getEntriesByType('navigation')[0].loadEventEnd)}",[selector]);
       assert.equal(stats.visible,true,path);
       assert.equal(stats.width,390,path);

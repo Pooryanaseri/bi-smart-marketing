@@ -1,3 +1,5 @@
+import { Cycle, PracticeReview } from './cycle';
+import { habits, practiceResults } from '@/lib/growth-cycle';
 import { TodayLimits } from './personal';
 import { constraints, describe, personalPrompt } from '@/lib/growth-dialog';
 import { work } from '@/lib/growth-target';
@@ -14,7 +16,17 @@ import { withTenant } from '@/lib/db';
 import { businessToday } from '@/lib/as-of';
 import { faDate, faInt } from '@/lib/format';
 import { toman } from '@/lib/explain.mjs';
-import { barriers, decisions, levels, nextStep, reflection, periods, sectors, tracks } from '@/lib/coaching.mjs';
+import {
+  plusDays,
+  barriers,
+  decisions,
+  levels,
+  nextStep,
+  reflection,
+  periods,
+  sectors,
+  tracks,
+} from '@/lib/coaching.mjs';
 import { readJournal, growthContext, type Snapshot, type Plan } from '@/modules/coaching';
 import { saveGrowth } from './actions';
 import { Session, Check, Hidden, Submit, AskCoach } from './session';
@@ -85,6 +97,7 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
   );
 }
 const messages: Record<string, string> = {
+  verifyMethod: 'گزارش اجرای روش امروز ثبت شد.',
   dayAction: 'تعهد امروز با سهم پیشنهادی ثبت شد.',
   path: 'مسیر ۹۰ روزه آغاز شد.',
   finishPath: 'مسیر بسته شد.',
@@ -180,6 +193,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           </small>
         </details>
       </section>
+      <Cycle data={data} today={today} />
       <Reasons roots={data.roots} date={s.asOf} />
       <TodayLimits
         key={j.revision}
@@ -243,7 +257,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           </small>
         </details>
         {steps.length > 0 && (
-          <details>
+          <details id="goal-options">
             <summary>گزینه‌های هدف فروشگاه · {faInt(steps.length)} راه قابل بررسی</summary>
             <p>
               ابتدا راه‌های هم‌راستا با تمرکز پیشنهادی جلسه و وقت روزانه را ببین. قبل از هر اقدامی هزینه و موجودی
@@ -382,6 +396,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             </div>
           )}
           {plan.repeated && <p>مانع تکراری در جلسات اخیر · {barriers[plan.repeated][0]}</p>}
+          <div id="commit" />
           <Session
             key={j.revision}
             {...fields}
@@ -395,7 +410,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             memory={memory}
             today={today}
             why={d.why}
-            minutes={p.minutes}
+            minutes={data.day?.limits.minutes ?? p.minutes}
             tip={
               plan.tip +
               (p.budget === 0 ? ' این بار بدون خرید و تبلیغ پولی آزمایش کن.' : '') +
@@ -404,7 +419,28 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           />
         </section>
       ) : (
-        <section className={'card card-body ' + css.group} key={j.revision}>
+        <section id="commit" className={'card card-body ' + css.group} key={j.revision}>
+          {a.experiment?.design &&
+            today >= a.experiment.start &&
+            today <= plusDays(a.experiment.start, 27) &&
+            (a.experiment.log?.[today] ? (
+              <p>ثبت روش امروز · {a.experiment.log[today] === 'yes' ? 'طبق تقویم' : 'تفاوت با تقویم'}</p>
+            ) : (
+              <form action={saveGrowth} className={css.form}>
+                <Hidden {...fields} op="verifyMethod" />
+                <input type="hidden" name="day" value={today} />
+                <label>
+                  در پایان روز · آیا امروز فقط «{a.experiment.extra.includes(today) ? 'روش تازه' : 'روال معمول'}»
+                  را اجرا کردی؟ ثبت امروز یک بار انجام می‌شود.
+                  <select required name="followed" defaultValue="">
+                    <option value="">انتخاب کن</option>
+                    <option value="yes">بله</option>
+                    <option value="no">خیر، انحراف داشتیم</option>
+                  </select>
+                </label>
+                <Submit label="ثبت اجرای روش امروز" />
+              </form>
+            ))}
           <div className={css.row}>
             <h2>تعهد من · {periods[a.period][0]}</h2>
             <strong>
@@ -534,6 +570,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                   </small>
                 </label>
               )}
+              <PracticeReview a={a} />
               <Debrief plan={assessmentBasis(a)} end={data.assessment} campaigns={data.campaignsInPlan} />
               <label>
                 چه آموختی و دفعه بعد چه می‌کنی؟
@@ -547,6 +584,19 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                   placeholder="مثلاً مانع اصلی زمان ارائه پیشنهاد بود، نه قیمت کالا."
                 />
               </label>
+              {a.bundle?.map((l) => (
+                <label key={l.key}>
+                  تصمیم درباره {work[l.key].title}
+                  <select name={'decision_' + l.key} required defaultValue="">
+                    <option value="">جداگانه انتخاب کن</option>
+                    {Object.entries(decisions).map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
               <label>
                 تصمیم من برای برنامه بعد
                 <select name="decision" required defaultValue="">
@@ -683,6 +733,21 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               )[x.review.outcome] ?? 'ثبت نشده'}
             </p>
             <p className={css.tip}>{x.review.lesson}</p>
+            {x.practice && (
+              <p>
+                تمرین {habits[x.practice.key][0]} ·{' '}
+                {practiceResults[x.review.practiceResult as keyof typeof practiceResults] ?? 'بررسی نشده'}{' '}
+                {x.review.practiceProof} {x.review.nextPractice && ' · قرار بعدی ' + x.review.nextPractice}
+              </p>
+            )}
+            {x.bundle?.map(
+              (l) =>
+                x.review.decisions?.[l.key] && (
+                  <p key={l.key}>
+                    {work[l.key].title} · {decisions[x.review.decisions[l.key]!]}
+                  </p>
+                ),
+            )}
             {x.review.finalDay && <p>{x.review.finalDay.text}</p>}
             <Evidence a={x} result={x.review} updated={x.review.revisedCause} />
             <ProgressAgainstGoal a={x} current={x.review.result.pace} />

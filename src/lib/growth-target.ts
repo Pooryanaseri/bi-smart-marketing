@@ -1,3 +1,4 @@
+import type { Outlook, Estimate } from './growth-forecast';
 import { toman } from './explain.mjs';
 import type { GoalStatus } from '../modules/goals';
 import type { Profile } from '../modules/coaching';
@@ -50,6 +51,9 @@ export type Cycle = Pick<
 export type Limits = { minutes?: number; budget?: number; contacts?: boolean; addons?: boolean };
 export type Resources = {
   flex: number;
+  minGain: number;
+  minuteValue: number;
+  caution?: Partial<Record<Work, number>>;
   unavailable?: Work[];
   preferred?: Work[];
   caps?: Partial<Record<Work, number>>;
@@ -63,6 +67,8 @@ export type Resources = {
 };
 export function resources(profile: Profile, constraints: Limits = {}): Resources {
   return {
+    minGain: profile.minGain ?? 0,
+    minuteValue: profile.minuteValue ?? 0,
     flex: Number.isInteger(profile.flex) && profile.flex! >= 0 && profile.flex! <= 5 ? profile.flex! : 2,
     unavailable: (['contacts', 'addons'] as Work[]).filter((key) => constraints[key]),
     minutes: Math.min(profile.minutes ?? 15, constraints.minutes ?? Infinity),
@@ -83,18 +89,30 @@ function requirement(
   days: number,
   recent: number,
   prior: number,
+  forecast?: Estimate | null,
 ) {
   if (target == null || !Number.isFinite(target) || target <= 0) return null;
   const remaining = pos(target - actual);
   // Begin with the opening balance. Today's receipts reduce today's quota only once.
   const quota = pos((target - actual + today) / days);
   const left = pos(quota - today);
-  const pace = recent / 7;
+  const trusted = forecast && !forecast.weak ? forecast : null;
+  const pace = trusted ? Math.max(0, trusted.point) : recent / 7;
   const extra = pos(left - Math.max(0, pace - today));
   const project = (week: number) => pos(remaining - Math.max(0, week / 7 - today) - ((days - 1) * week) / 7);
-  return { remaining, quota, left, pace: Math.round(pace), extra, gap: project(recent), otherGap: project(prior) };
+  return {
+    remaining,
+    quota,
+    left,
+    pace: Math.round(pace),
+    extra,
+    gap: trusted
+      ? pos(remaining - Math.max(0, pace - today) - (days - 1) * Math.max(0, (trusted.week - trusted.point) / 6))
+      : project(recent),
+    otherGap: project(prior),
+  };
 }
-export function dailyPace(g: Cycle, x: Activity) {
+export function dailyPace(g: Cycle, x: Activity, forecast?: Outlook) {
   const days = g.days_total - g.days_elapsed + 1;
   if (
     !Number.isInteger(days) ||
@@ -104,7 +122,7 @@ export function dailyPace(g: Cycle, x: Activity) {
     g.as_of > g.month_end
   )
     return null;
-  const sales = requirement(g.revenue.target, g.revenue.actual, x.today, days, x.recent, x.prior);
+  const sales = requirement(g.revenue.target, g.revenue.actual, x.today, days, x.recent, x.prior, forecast?.sales);
   const profit = requirement(
     g.goal?.target ?? null,
     g.profit_so_far,
@@ -112,10 +130,18 @@ export function dailyPace(g: Cycle, x: Activity) {
     days,
     x.recentProfit,
     x.priorProfit,
+    forecast?.profit,
   );
   if (!sales && !profit) return null;
   const ticket = x.orders > 0 && x.recent > 0 ? x.recent / x.orders : 0;
   return {
+    forecast,
+    uncertain:
+      !!forecast &&
+      !!(
+        (sales?.left && (!forecast.sales || forecast.sales.weak)) ||
+        (profit?.left && (!forecast.profit || forecast.profit.weak))
+      ),
     date: g.as_of,
     start: g.month_start,
     end: g.month_end,
@@ -140,6 +166,7 @@ export type Allocation = {
   cost: number;
   sales: number;
   profit: number;
+  safeProfit?: number;
   assigned: number;
   sample: number;
   wins: number;
@@ -187,14 +214,22 @@ export function planDay(
     notes: [],
     focus: priority,
   };
+  if (pace.forecast?.holiday && !guard)
+    plan.guard = guard = 'امروز در تقویم فروشگاه تعطیل است. ابتدا تاریخ و ساعت کار را بررسی کن.';
   if (guard) {
     plan.why = guard;
     return plan;
   }
+  if (pace.uncertain) {
+    plan.notes.push(
+      'برآورد نامطمئن است. میانگین هفته فقط برای مقایسه است و برای اقدام، فروش و سود منظور نمی‌شود.',
+    );
+  }
   if (!sales && !profit) {
-    plan.why =
-      (pace.sales?.left ?? 0) + (pace.profit?.left ?? 0) > 0
-        ? 'با آهنگ هفته اخیر، کار اضافه لازم نیست. سهم باقی‌مانده امروز را پیگیری کن.'
+    plan.why = pace.uncertain
+      ? 'تحقق سهم امروز نامطمئن است. قبل از تصمیم، مانده واقعی و سفارش‌های قطعی را بررسی کن.'
+      : (pace.sales?.left ?? 0) + (pace.profit?.left ?? 0) > 0
+        ? 'با برآورد فعلی، کار اضافه لازم نیست. سهم باقی‌مانده امروز را پیگیری کن.'
         : 'سهم امروز تأمین شده است. حاشیه سود و کیفیت تحویل را بررسی کن.';
     return plan;
   }
@@ -225,14 +260,28 @@ export function planDay(
           : 'فرصت مناسب یا موجودی تأییدشده برای پیشنهاد نداریم.',
       );
     const routine = Math.max(0, s.routine - s.today);
+    if (pace.uncertain && routine > 0)
+      return skip('اول کارهای معمول امروز را کامل کن. سپس حداکثر یک آزمون اضافه را بسنج.');
     const room = Math.max(0, s.available - routine);
     if (!room) return skip('تمام ظرفیت برای کار معمول روز لازم است.');
-    const measured = s.attempts >= 10 && s.wins >= 2;
+    if (
+      pace.uncertain &&
+      (cost > 0 ||
+        limits.minuteValue > 0 ||
+        limits.minMargin > 0 ||
+        (s.attempts >= 10 && (s.wins < 2 || s.profit <= 0)))
+    )
+      return skip('برای اقدام هزینه‌دار یا پرریسک، شواهد کافی نداریم.');
+    const measured = !pace.uncertain && s.attempts >= 10 && s.wins >= 2;
     const perSale = measured ? Math.floor(s.goods / s.attempts) : 0;
     const net = measured ? Math.floor(s.profit / s.attempts) - cost : 0;
     if (measured && (net <= 0 || perSale <= 0 || 100 * net < limits.minMargin * perSale))
       return skip('سود پس از هزینه یا حاشیه سود کافی نیست.');
-    if (!measured && (cost > 0 || limits.minMargin > 0 || !sales || profit > 0 || s.attempts >= 10))
+    if (
+      !pace.uncertain &&
+      !measured &&
+      (cost > 0 || limits.minuteValue > 0 || limits.minMargin > 0 || !sales || profit > 0 || s.attempts >= 10)
+    )
       return skip('شواهد کافی برای تکیه بر فروش و سود نداریم.');
     return [{ s, minutes, cost, room, routine, perSale, net, measured }];
   });
@@ -261,29 +310,40 @@ export function planDay(
     const past = Math.max(0, s.today - s.routine);
     const need = measured
       ? Math.max(pos(sales / perSale), profit ? pos((profit + routine * cost) / net) : 0)
-      : Math.min(5, Math.max(1, pace.ordersNeeded ?? 1));
-    // A routine cost may require several surplus attempts before the margin
-    // floor is feasible. Don't prune that minimum when the sales gap is tiny.
-    const overhead = routine * cost;
-    const spread = 100 * net - limits.minMargin * perSale;
-    const minimum =
-      measured && overhead
-        ? Math.max(Math.floor(overhead / net) + 1, spread > 0 ? Math.ceil((100 * overhead) / spread) : Infinity)
-        : 1;
+      : pace.uncertain
+        ? 1
+        : Math.min(5, Math.max(1, pace.ordersNeeded ?? 1));
+    // A small gap may be met before the routine overhead, stress
+    // scenario or opportunity cost becomes viable. Search through the
+    // first viable quantity even if it exceeds the nominal need.
     const max = Math.min(
-      need <= past ? 0 : Math.max(minimum, need - past),
+      need <= past ? 0 : Infinity,
       room,
       (limits.caps?.[s.key] ?? Infinity) - past,
       Math.floor((limits.minutes - plan.used) / minutes) - routine,
       cost ? Math.floor((limits.budget - plan.spent) / cost) - routine : Infinity,
     );
     const rows: Allocation[] = [];
+    // One-sided Wilson lower bound, used only for stress-testing alternatives.
+    const rate = s.wins / Math.max(1, s.attempts),
+      z = 1.28,
+      n0 = Math.max(1, s.attempts);
+    const lower =
+      (rate + (z * z) / (2 * n0) - z * Math.sqrt((rate * (1 - rate)) / n0 + (z * z) / (4 * n0 * n0))) /
+      (1 + (z * z) / n0);
+    const safety = Math.min(rate ? Math.max(0, lower / rate) : 0, limits.caution?.[s.key] ?? 1);
     for (let n = 1; n <= max; n++) {
+      if (rows.length && n > need - past) break;
       const count = n + routine,
         amount = n * perSale,
         margin = n * net - routine * cost;
       if (measured && (margin <= 0 || 100 * margin < limits.minMargin * amount)) continue;
+      const opportunity = count * minutes * limits.minuteValue;
+      if (measured && margin <= opportunity) continue;
+      const stressed = Math.floor(n * (net + cost) * safety - count * cost - opportunity);
+      if (measured && stressed <= 0 && (cost > 0 || opportunity > 0)) continue;
       rows.push({
+        safeProfit: stressed,
         key: s.key,
         count,
         minutes: count * minutes,
@@ -322,7 +382,7 @@ export function planDay(
   // This avoids cumulative drift and doesn't relax a profit-only or sales-only plan.
   const left = [undefined, ...(measured[0] ?? [])],
     right = [undefined, ...(measured[1] ?? [])];
-  const choose = (floor?: number) => {
+  const choose = (reference?: { floor: number; coverage: number; gain: number; safe: number }) => {
     let rank: number[] | undefined;
     let rows: Allocation[] = [];
     for (const a of left)
@@ -332,10 +392,19 @@ export function planDay(
         if (plan.used + time > limits.minutes || plan.spent + cash > limits.budget) continue;
         const revenue = (a?.sales ?? 0) + (b?.sales ?? 0),
           gain = (a?.profit ?? 0) + (b?.profit ?? 0);
-        if (floor != null && revenue < floor) continue;
+        const safe = (a?.safeProfit ?? 0) + (b?.safeProfit ?? 0);
+        if (reference) {
+          if (revenue < reference.floor) continue;
+          const lost = reference.coverage - Math.min(sales, revenue);
+          // Both estimated and stressed economic gains must clear the hurdle.
+          const hurdle = Math.max(1, limits.minGain, Math.ceil(reference.gain * 0.01), Math.ceil(lost * 0.25));
+          if (lost > 0 && (gain - reference.gain < hurdle || safe - reference.safe < hurdle || safe <= 0))
+            continue;
+        }
         const gaps = [pos(sales - revenue), pos(profit - gain)];
         const score = [
-          ...(floor == null ? gaps : gaps.reverse()),
+          ...(reference == null ? gaps : gaps.reverse()),
+          limits.minuteValue * time,
           time,
           cash,
           -gain,
@@ -356,7 +425,12 @@ export function planDay(
   const coverage = Math.min(sales, sum(strict, 'sales'));
   const allowance = Math.floor((coverage * limits.flex) / 100);
   if (profit > sum(strict, 'profit') && allowance > 0) {
-    const option = choose(coverage - allowance);
+    const option = choose({
+      floor: coverage - allowance,
+      coverage,
+      gain: sum(strict, 'profit'),
+      safe: strict.reduce((n, r) => n + (r.safeProfit ?? 0), 0),
+    });
     const extra = sum(option, 'profit') - sum(strict, 'profit');
     if (extra > 0) {
       best = option;
@@ -382,7 +456,7 @@ export function planDay(
   const first = plan.lines[0];
   plan.why = first
     ? first.trial
-      ? 'سابقه کافی نداریم. فقط یک آزمون بدون هزینه مستقیم پیشنهاد می‌شود. هیچ درآمدی برای آن منظور نشده است.'
+      ? 'برای برآورد مالی شواهد کافی نداریم. فقط یک آزمون بدون هزینه مستقیم پیشنهاد می‌شود. هیچ درآمدی برای آن منظور نشده است.'
       : 'ترکیب‌های ممکن تماس و پیشنهاد مکمل با زمان و بودجه باقی‌مانده بررسی شد. اول کمترین کسری درآمد، سپس کمترین کسری سود و در تساوی، زمان و هزینه کمتر ملاک است.'
     : 'با شرایط فعلی، اقدام قابل اتکایی برای پوشش این فاصله پیدا نشد. زمان، موجودی یا راه دیگری را بررسی کن.';
   if (plan.trade)
@@ -395,7 +469,7 @@ export function planDay(
       toman(plan.trade.sales) +
       ' کمتر از فاصله فروش پوشش می‌دهیم و ' +
       toman(plan.trade.profit) +
-      ' سود بیشتر برآورد می‌شود. برای اولویت مطلق درآمد، درصد را صفر کن.';
+      ' سود بیشتر برآورد می‌شود. این انتخاب در برآورد محتاطانه پس از ارزش زمان هم از حد بهبود عبور کرد. برای اولویت مطلق درآمد، درصد را صفر کن.';
   if (first) plan.focus = work[first.key].focus;
   return plan;
 }
@@ -403,15 +477,12 @@ export function dayBrief(d: TargetPlan) {
   const { pace: p, lines, guard } = d;
   const first = lines[0];
   const need = p.sales
-    ? 'مانده از سهم امروز ' +
-      toman(p.sales.left) +
-      '، فروش اضافه نسبت به روال هفته ' +
-      toman(p.sales.extra) +
-      ' · '
+    ? 'مانده از سهم امروز ' + toman(p.sales.left) + '، فروش اضافه نسبت به مبنا ' + toman(p.sales.extra) + ' · '
     : '';
   const profit = p.profit ? 'مانده سود امروز ' + toman(p.profit.left) + ' · ' : '';
   if (guard) return guard;
   return (
+    (p.uncertain ? 'اطمینان به برآورد امروز پایین است. رقم اضافه صرفاً سناریوی هفته قبل است. ' : '') +
     need +
     profit +
     (first
@@ -480,6 +551,9 @@ export function compareGoal(before: Pace, now: Pace | null) {
 export function stamp(d: TargetPlan, line: Allocation) {
   const p = d.pace;
   return JSON.stringify([
+    p.uncertain,
+    line.safeProfit,
+    p.forecast?.holiday,
     d.limits,
     p.start,
     p.end,
@@ -530,6 +604,8 @@ export function closeDay(p: Pace, x: Activity, done: number, target: number) {
         ? 'تعهد اجرا شد اما تحقق هدف روز قابل تأیید نیست. نتیجه هر اقدام را با خریدهای مرتبط و هزینه آن جدا بررسی کن.'
         : 'سهم روز تأمین شده است. پیش از گسترش، همین روش را در روز مشابه و با ثبت هزینه بررسی کن.';
   return {
+    salesGap: sales,
+    profitGap: profit,
     costsKnown: x.costsKnown,
     hold,
     text:

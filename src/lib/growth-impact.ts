@@ -1,6 +1,20 @@
 import { plusDays } from './coaching.mjs';
 import { toman } from './explain.mjs';
-export type Experiment = { start: string; extra: string[]; cost: number };
+export const designs = {
+  volume: 'افزایش تعداد اجرا',
+  quality: 'بهبود کیفیت با حجم مشابه',
+  strategy: 'تغییر سیاست قابل بازگشت در همان روز',
+};
+export type ProofLog = Record<string, 'yes' | 'no'>;
+export type Experiment = {
+  design?: keyof typeof designs;
+  newCost?: number;
+  setup?: number;
+  log?: ProofLog;
+  start: string;
+  extra: string[];
+  cost: number;
+};
 export type SalesDay = {
   date: string;
   sales: number;
@@ -22,6 +36,11 @@ export type Impact = {
   cost?: number;
   n?: number;
   warning?: string;
+  deltaCost?: number;
+  roi?: number;
+  probability?: number;
+  range?: number[];
+  verified?: number[];
 };
 export function schedulePairs(start: string, coin: () => boolean, cost: number): Experiment {
   const first = plusDays(start, 1);
@@ -72,6 +91,17 @@ export function evaluate(
   const by = new Map(days.map((v) => [v.date, v]));
   const changes: number[] = [],
     sales: number[] = [];
+  let ordinary = 0,
+    moreDays = 0,
+    verifiedT = 0,
+    verifiedC = 0,
+    deviation = false,
+    incremental = 0;
+  const design = x.design ?? 'volume',
+    newCost = x.newCost ?? x.cost,
+    setup = x.setup ?? 0;
+  if (![newCost, setup].every((n) => Number.isSafeInteger(n) && n >= 0))
+    return pending('هزینه مقایسه نامعتبر است.');
   let runs = 0,
     normal = 0,
     executed = 0,
@@ -84,7 +114,14 @@ export function evaluate(
       c = by.get(x.extra.includes(a) ? b : a);
     if (!t || !c || !t.valid || !c.valid || !recorded || !Number.isSafeInteger(x.cost) || x.cost < 0)
       return pending('کیفیت ثبت یا بهای خرید برای گزارش نهایی کافی نیست.');
-    changes.push(t.profit - c.profit - (t.events - c.events) * x.cost);
+    const delta = t.events * newCost - c.events * x.cost + setup / 14;
+    incremental += delta;
+    changes.push(t.profit - c.profit - delta);
+    ordinary += Number(c.events > 0);
+    moreDays += Number(t.events > c.events);
+    if (x.log?.[t.date] === 'yes' && t.events > 0) verifiedT++;
+    if (x.log?.[c.date] === 'yes' && c.events > 0) verifiedC++;
+    if (x.log?.[t.date] === 'no' || x.log?.[c.date] === 'no') deviation = true;
     sales.push(t.sales - c.sales);
     runs += t.events;
     normal += c.events;
@@ -97,18 +134,30 @@ export function evaluate(
     ? 'مالک از تغییر شرایط خبر داده است.'
     : promos
       ? 'در همین دوره پیام تبلیغاتی ثبت شده است.'
-      : runs <= normal || executed < 10
-        ? 'اجرای روش تازه به اندازه کافی از روال معمول متمایز نیست.'
-        : !adhered
-          ? 'رعایت تقویم هنوز در مرور پایان دوره تأیید نشده است.'
-          : p >= 0.05
-            ? 'تفاوت سود از نوسان معمول قابل تشخیص نیست.'
-            : '';
+      : deviation
+        ? 'اجرای متفاوت از تقویم گزارش شده است.'
+        : design === 'volume' &&
+            (runs - normal < Math.max(3, Math.ceil(normal * 0.1)) || moreDays < 8 || executed < 10)
+          ? 'برای بررسی افزایش تعداد، حداقل ۳ اجرای بیشتر، رشد ۱۰ درصدی و افزایش در ۸ جفت لازم است. در دست‌کم ۱۰ روز تازه اجرا ثبت کن.'
+          : design !== 'volume' && (ordinary < 10 || executed < 10 || verifiedT < 10 || verifiedC < 10)
+            ? 'در هر گروه دست‌کم ده روز اجرای ثبت‌شده و تأیید روزانه همان روش لازم است.'
+            : design === 'quality' && Math.abs(runs - normal) > 0.1 * normal
+              ? 'اختلاف حجم اجرا بیش از ده درصد است. سهم کیفیت را نمی‌توان جدا کرد.'
+              : !adhered
+                ? 'رعایت تقویم هنوز در مرور پایان دوره تأیید نشده است.'
+                : p >= 0.05
+                  ? 'تفاوت سود از نوسان معمول قابل تشخیص نیست.'
+                  : '';
   const status = warning ? 'unclear' : profit > 0 ? 'gain' : 'loss';
   return {
     kind: 'paired',
     status,
     n: 14,
+    verified: [verifiedT, verifiedC],
+    probability: p,
+    range: [Math.round(Math.min(...changes)), Math.round(Math.max(...changes))],
+    deltaCost: Math.round(incremental),
+    roi: !warning && incremental >= 1 ? Math.round((100 * profit * 14) / incremental) : undefined,
     profit: Math.round(profit),
     sales: Math.round(mean(sales)),
     warning,
@@ -124,12 +173,20 @@ export function evaluate(
       signed(profit) +
       '.',
     more:
-      'تعداد اجرا در روزهای روش تازه ' +
+      designs[design] +
+      ' · تعداد اجرا در روزهای روش تازه ' +
       fa(runs) +
       ' و روال معمول ' +
       fa(normal) +
-      '، هزینه هر اجرا ' +
+      '، هزینه هر اجرا در روش تازه و معمول به ترتیب ' +
+      toman(newCost) +
+      ' و ' +
       toman(x.cost) +
+      '، هزینه راه‌اندازی ' +
+      toman(setup) +
+      '، تفاوت کل هزینه ' +
+      signed(incremental) +
+      (design === 'volume' ? '' : '، روزهای تأییدشده با اجرای ثبت‌شده ' + fa(verifiedT) + ' و ' + fa(verifiedC)) +
       '، احتمال دیدن اختلاف سود به این بزرگی یا بیشتر در فرض نبود اثر ' +
       (p < 0.0001 ? 'کمتر از ۰٫۰۱' : fa(100 * p)) +
       ' درصد. نتیجه به رعایت تقویم و منتقل نشدن اثر به روز بعد وابسته است. برای فروش و سودِ هر فرد نتیجه جدا نمی‌دهد.',

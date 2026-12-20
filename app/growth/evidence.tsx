@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { faInt, faDate } from '@/lib/format';
-import { arm, type Impact } from '@/lib/growth-impact';
+import { arm, designs, type Impact } from '@/lib/growth-impact';
 import type { Cause } from '@/lib/growth-causes';
 import { work } from '@/lib/growth-target';
 import { plusDays } from '@/lib/coaching.mjs';
@@ -89,6 +89,17 @@ export function Evidence({
             {faDate(x.start)} تا {faDate(until)} · در روزهای روش تازه فقط تغییر توافق‌شده را اعمال کن. در روزهای
             دیگر، خدمت عادی را ادامه بده. نوبت‌های الزامی مشتریان را عقب نینداز.
           </p>
+          <p>
+            {designs[x.design ?? 'volume']} · گزارش روزانه مدیر از هر دو روش{' '}
+            {faInt(
+              Object.keys(
+                x.log ??
+                  ('review' in a ? (a as import('@/modules/coaching').Past).review.methodDays : undefined) ??
+                  {},
+              ).length,
+            )}{' '}
+            روز
+          </p>
           <details>
             <summary>تقویم ۲۸ روزه</summary>
             <div className={css.grid}>
@@ -127,6 +138,17 @@ export function Evidence({
           <b>{r.kind === 'paired' ? 'سنجش با روزهای تصادفی' : 'تغییر مشاهده‌شده در کل فروشگاه'}</b>
           <p>{r.message}</p>
           <small>{r.more}</small>
+          {r.range && (
+            <p>
+              بازه تفاوت سود مشاهده‌شده در جفت‌ها · {faInt(r.range[0])} تا {faInt(r.range[1])} تومان
+            </p>
+          )}
+          {r.roi != null && (
+            <p>
+              بازده برآوردی هزینه اضافه طی آزمایش · {faInt(r.roi)}٪ با هزینه اضافه {faInt(r.deltaCost!)} تومان. فقط
+              برای این دوره و هزینه‌های ثبت‌شده.
+            </p>
+          )}
           {r.warning && r.kind === 'history' && <p>محدودیت‌ها · {r.warning}</p>}
           {today && r.kind === 'paired' && r.status !== 'pending' && (
             <p>نتیجه اولیه است. اگر رویداد هم‌زمانی داشته‌ای در مرور ثبت کن تا در جمع‌بندی لحاظ شود.</p>

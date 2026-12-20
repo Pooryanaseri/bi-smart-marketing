@@ -11,6 +11,8 @@ const money = (n: number) => faInt(n) + ' تومان';
 export function ResourceFields({ profile: p }: { profile: Profile }) {
   const r = resources(p);
   const fields = [
+    ['minGain', 'حداقل افزایش سود برای چشم‌پوشی از فروش (تومان)', r.minGain],
+    ['minuteValue', 'ارزش یک دقیقه وقت تیم (تومان)', r.minuteValue],
     ['flex', 'انعطاف فروش برای جبران کسری سود (۰ تا ۵ درصد)', r.flex],
     ['dailyCash', 'سقف هزینه مستقیم امروز', p.dailyCash ?? 0],
     ['purchaseCash', 'بودجه جدا برای خرید کالا', p.purchaseCash ?? 0],
@@ -28,8 +30,10 @@ export function ResourceFields({ profile: p }: { profile: Profile }) {
         را در نظر می‌گیریم. هزینه‌های مستقیم به‌طور پیش‌فرض صفرند. پیش از اتکا به سود، آنها را بررسی کن.
       </p>
       <p>
-        اگر هر دو هدف عقب باشند، حداکثر ۲٪ از فروش اضافه قابل پوشش را برای سود بیشتر جابه‌جا می‌کنیم. این درصد قابل
-        تغییر است. برای اولویت مطلق درآمد صفر بگذار.
+        اگر هر دو هدف عقب باشند، به‌طور پیش‌فرض حداکثر ۲٪ از فروش اضافه قابل پوشش را برای سود بیشتر جابه‌جا
+        می‌کنیم. این درصد قابل تغییر است. برای اولویت مطلق درآمد صفر بگذار. بهبود باید هم در برآورد عادی و هم در
+        حالت محتاطانه دست‌کم برابر بیشترین مقدار بین حد انتخابی، یک درصد سود گزینه درآمدی و یک چهارم فروش
+        ازدست‌رفته باشد. زمان در تصمیم لحاظ می‌شود و از سود فاکتور کسر نمی‌شود.
       </p>
       <div className={css.grid}>
         {fields.map(([name, label, n]) => (
@@ -108,7 +112,13 @@ export function DailyTarget({
                 </small>
                 {!guard && (
                   <>
-                    <p>میانگین روزانه هفته قبل · {money(v.pace)}</p>
+                    <p>
+                      {p.forecast?.[label === 'درآمد' ? 'sales' : 'profit'] &&
+                      !p.forecast?.[label === 'درآمد' ? 'sales' : 'profit']?.weak
+                        ? 'برآورد روز'
+                        : 'میانگین هفته قبل'}{' '}
+                      · {money(v.pace)}
+                    </p>
                     <b>اضافه بر روال · {money(v.extra)}</b>
                   </>
                 )}
@@ -120,7 +130,7 @@ export function DailyTarget({
         <p className="notice">{guard}</p>
       ) : (
         <>
-          {p.ordersNeeded != null && p.ordersNeeded > 0 && (
+          {!p.uncertain && p.ordersNeeded != null && p.ordersNeeded > 0 && (
             <p>
               برای جبران فاصله درآمد، با میانگین فعلی حدود <b>{faInt(p.ordersNeeded)} فاکتور اضافه</b> لازم است. با
               همان تعداد معمول فاکتور، باید فروش کالا در هر فاکتور حدود {money(p.perOrder!)} بیشتر شود. این دو راه
@@ -161,6 +171,12 @@ export function DailyTarget({
                     </>
                   )}
                 </p>
+                {!l.trial && l.safeProfit != null && (
+                  <p>
+                    سناریوی محتاطانه سود پس از ارزش زمان · {money(l.safeProfit)}. نرخ خرید پایین‌تر را برای بررسی
+                    ریسک در نظر گرفته‌ایم.
+                  </p>
+                )}
                 <small>
                   {faInt(l.wins)} خرید مرتبط از {faInt(l.sample)} بار اجرا در ۵۶ روز کامل.{' '}
                   {l.routine > 0 ? faInt(l.routine) + ' مورد از تعداد بالا برای حفظ روال عادی است. ' : ''}
@@ -246,7 +262,7 @@ export function DailyTarget({
                 : ''}
             </p>
           )}
-          {(day.residual > 0 || day.profitResidual > 0) && (
+          {!p.uncertain && (day.residual > 0 || day.profitResidual > 0) && (
             <div className="notice">
               <b>فاصله‌ای که هنوز راهکار کافی ندارد</b>
               {day.residual > 0 && <p>درآمد · {money(day.residual)}</p>}
@@ -281,6 +297,10 @@ export function DailyTarget({
           </details>
           <details>
             <summary>اگر همین روند ادامه یابد، در پایان دوره چقدر کم می‌آوریم؟</summary>
+            <small>
+              این سناریو میانگین شش روز بعد از امروز را برای روزهای باقیمانده ثابت فرض می‌کند. در صورت داده کم یا
+              خطای زیاد، فقط دو هفته گذشته مبنای مقایسه‌اند. برآورد بلندمدت قطعی نیست.
+            </small>
             {(
               [
                 ['درآمد', p.sales],
@@ -290,7 +310,7 @@ export function DailyTarget({
               ([label, v]) =>
                 v && (
                   <p key={label}>
-                    {label} با آهنگ هفته اخیر · {money(v.gap)}، با هفته پیش از آن · {money(v.otherGap)}
+                    {label} با ادامه مبنای فعلی · {money(v.gap)}، با هفته پیش از آن · {money(v.otherGap)}
                   </p>
                 ),
             )}

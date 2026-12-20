@@ -43,7 +43,29 @@ export function investigate([a, b]: Week[], ready = true) {
     fewer = a.orders < b.orders,
     smaller = a.goods / a.orders < b.goods / b.orders;
   const complete = a.priced === a.orders && b.priced === b.orders;
-  const known = a.identified === a.orders && b.identified === b.orders;
+  const unknown = a.orders - a.identified,
+    priorMissing = b.orders - b.identified;
+  const known = unknown === 0 && priorMissing === 0;
+  // Each unidentified invoice can account for at most one more unique buyer.
+  const robust = (k: 'returning' | 'fresh') =>
+    unknown >= 0 &&
+    priorMissing >= 0 &&
+    unknown <= a.orders * 0.2 &&
+    priorMissing <= b.orders * 0.2 &&
+    a[k] + unknown < b[k];
+  const bound = (k: 'returning' | 'fresh') =>
+    'با احتساب تمام خریدهای بی‌نام، بازه این هفته ' +
+    fa(a[k]) +
+    ' تا ' +
+    fa(a[k] + unknown) +
+    ' و هفته قبل ' +
+    fa(b[k]) +
+    ' تا ' +
+    fa(b[k] + priorMissing) +
+    ' نفر است. ' +
+    (robust(k)
+      ? 'حتی در خوش‌بینانه‌ترین حالت افت باقی می‌ماند.'
+      : 'برای اولویت دادن به این علت، پوشش هویت یا جدایی بازه‌ها کافی نیست.');
   const costly = a.expensive > 0 && a.expensive / Math.max(1, a.requests) > b.expensive / Math.max(1, b.requests);
   const dearer = a.common > 0 && a.matchedPrice > b.matchedPrice;
   const reason =
@@ -60,7 +82,7 @@ export function investigate([a, b]: Week[], ready = true) {
       'کاهش بازگشت مشتریان',
       'خریدار برگشتی شناسایی‌شده ' + pair(b.returning, a.returning) + '، فاکتور ' + pair(b.orders, a.orders),
       !known
-        ? 'بعضی خریدها بی‌نام‌اند. کاهش شناسایی می‌تواند افت ظاهری بسازد.'
+        ? bound('returning')
         : !repeat
           ? 'تعداد مشتریان برگشتی کم نشده است.'
           : a.fresh < b.fresh
@@ -68,7 +90,7 @@ export function investigate([a, b]: Week[], ready = true) {
             : 'فاصله طبیعی بین خریدها ممکن است بیش از یک هفته باشد.',
       'مشتریان سررسیدشده را جدا کن. اگر نرخ بازگشت آنها ثابت است، فرضیه را کنار بگذار.',
       '/customers',
-      known && repeat ? (fewer ? 2 : 1) : 0,
+      robust('returning') && repeat ? (fewer ? 2 : 1) : 0,
     );
     add(
       'new',
@@ -76,13 +98,13 @@ export function investigate([a, b]: Week[], ready = true) {
       'کاهش جذب خریدار تازه',
       'خریدار تازه شناسایی‌شده ' + pair(b.fresh, a.fresh),
       !known
-        ? 'فاکتور بی‌نام داریم.'
+        ? bound('fresh')
         : a.fresh >= b.fresh
           ? 'تعداد خریداران تازه کاهش نیافته است.'
           : 'سابقه ناقص ممکن است مشتری قدیمی را تازه نشان دهد.',
       'ورودی و خرید اول را در مسیرهای جذب یکسان بسنج. اگر افت فقط در بازگشتی‌هاست، جذب را تغییر نده.',
       '/acquisition',
-      known && a.fresh < b.fresh ? (fewer ? 2 : 1) : 0,
+      robust('fresh') && a.fresh < b.fresh ? (fewer ? 2 : 1) : 0,
     );
   }
   if (low || a.lost || fewer)
@@ -200,4 +222,20 @@ export function investigate([a, b]: Week[], ready = true) {
       r.strength = Math.min(1, r.strength);
     }
   return rows.sort((a, b) => b.strength - a.strength);
+}
+
+// Symmetric decomposition avoids assigning the interaction to either driver.
+export function drivers([a, b]: Week[]) {
+  if (!a?.recorded || !b?.recorded || Math.min(a.orders, b.orders) < 5 || Math.min(a.active, b.active) < 3)
+    return [];
+  const delta = a.goods - b.goods;
+  const count = Math.round(((a.orders - b.orders) * (a.goods / a.orders + b.goods / b.orders)) / 2);
+  const parts = [
+    { name: 'تعداد فاکتور', amount: count },
+    { name: 'مبلغ متوسط هر فاکتور', amount: delta - count },
+  ];
+  const decline = parts.reduce((s, v) => s + Math.max(0, -v.amount), 0);
+  return parts
+    .sort((u, v) => u.amount - v.amount)
+    .map((r) => ({ ...r, share: decline ? Math.round((100 * Math.max(0, -r.amount)) / decline) : 0 }));
 }

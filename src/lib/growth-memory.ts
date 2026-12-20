@@ -6,6 +6,7 @@ import { work, type Work } from './growth-target.ts';
 type Round = { date: string; attempts: number; wins: number; net: number; late: boolean };
 type RecordOfWork = {
   rounds: Round[];
+  pilots?: { date: string; attempts: number; wins: number }[];
   pause?: string;
   last: string;
   lesson: string;
@@ -33,12 +34,26 @@ export function remember(memory: StoreMemory, item: Past): StoreMemory {
     const advice = reviewAdvice(item, r);
     if (r.impact?.kind === 'paired' && ['gain', 'loss'].includes(r.impact.status) && !r.disrupted)
       m.comparison = { date: item.closed, gain: r.impact.status === 'gain' };
-    if (r.decision === 'stop') m.pause = 'مدیر این کار را متوقف کرده است.';
+    const decision = r.decisions?.[key] ?? r.decision;
+    if (decision === 'stop') m.pause = 'مدیر این کار را متوقف کرده است.';
     else if (r.impact?.status === 'loss') m.pause = 'مقایسه دوره‌ای به زیان این روش بود.';
     else if (advice.caution || advice.conflict) m.pause = 'تغییر سود یا اختلاف شواهد نیاز به بررسی دارد.';
-    else if (r.decision === 'adapt' && (line || item.tactic === work[key].tactic))
+    else if (decision === 'adapt' && (line || item.tactic === work[key].tactic))
       m.pause = 'مدیر خواسته روش اجرا تغییر کند.';
     const link = r.linked?.find((v) => v.key === key);
+    if (
+      line?.trial &&
+      r.finalDay &&
+      item.due < item.closed &&
+      !r.disrupted &&
+      !r.campaign &&
+      link &&
+      link.n > 0 &&
+      link.wins <= link.n &&
+      !m.pilots?.some((t) => t.date === item.due)
+    ) {
+      m.pilots = [{ date: item.due, attempts: link.n, wins: link.wins }, ...(m.pilots ?? [])].slice(0, 12);
+    }
     // Count only mature, completed calendar days. Never turn a missed store
     // quota into evidence against an individual contact or add-on.
     if (
@@ -50,6 +65,7 @@ export function remember(memory: StoreMemory, item: Past): StoreMemory {
       !r.disrupted &&
       !r.campaign &&
       !r.extraCost &&
+      !r.impact?.cost &&
       link &&
       link.n >= 0 &&
       link.wins >= 0 &&
@@ -83,10 +99,32 @@ export function memoryOf(j: Pick<Journal, 'profile' | 'history'>) {
       .reduce(remember, {} as StoreMemory)
   );
 }
+// Beta(1,1) updating with discounted evidence. This estimates observed
+// conversion, not uplift. A weighted sample shrinks as observations age.
+export function posterior(rounds: Round[], date: string) {
+  let alpha = 1,
+    beta = 1;
+  for (const r of rounds) {
+    const age = (Date.parse(date) - Date.parse(r.date)) / 86400000;
+    if (!Number.isFinite(age) || age < 0 || age >= 90 || r.late || r.attempts < r.wins || r.wins < 0) continue;
+    const weight = 2 ** (-age / 30);
+    alpha += r.wins * weight;
+    beta += (r.attempts - r.wins) * weight;
+  }
+  const n = alpha + beta,
+    mean = alpha / n;
+  return {
+    effective: n - 2,
+    mean,
+    sd: Math.sqrt((alpha * beta) / (n * n * (n + 1))),
+    belowFive: alpha === 1 ? 1 - 0.95 ** beta : 0,
+  };
+}
 export function interpret(memory: StoreMemory, date: string) {
   const blocked: Work[] = [],
     preferred: Work[] = [],
     caps: Partial<Record<Work, number>> = {};
+  const caution: Partial<Record<Work, number>> = {};
   const rows: { key: Work; message: string; lesson: string; last: string }[] = [];
   const recent = (d: string) => d <= date && d >= plusDays(date, -89);
   for (const key of keys) {
@@ -94,11 +132,26 @@ export function interpret(memory: StoreMemory, date: string) {
     if (!m || m.last > date) continue;
     const rounds = m.rounds.filter((t) => recent(t.date));
     const last = rounds.slice(0, 2);
+    const pilots = m.pilots?.filter((r) => recent(r.date)) ?? [];
     const paired = m.comparison && recent(m.comparison.date) ? m.comparison : undefined;
+    const stats = posterior(rounds, date),
+      fresh = posterior(rounds.slice(0, 2), date),
+      older = posterior(rounds.slice(2), date);
+    const drift =
+      fresh.effective >= 8 &&
+      older.effective >= 8 &&
+      older.mean - fresh.mean > 2 * Math.sqrt(fresh.sd ** 2 + older.sd ** 2);
+    if (stats.effective >= 5) caution[key] = Math.max(0.15, 1 - stats.sd / stats.mean);
     let advice = 'برای تغییر برنامه شواهد کافی نداریم.';
     if (m.pause) {
       blocked.push(key);
       advice = m.pause + ' تا بازبینی، پیشنهاد خودکار متوقف است.';
+    } else if (stats.belowFive >= 0.95 && last.length === 2) {
+      blocked.push(key);
+      advice = 'با این حجم اجرا و نبود خرید، احتمال نرخ خرید زیر پنج درصد بالاست. روش را بازبینی کن.';
+    } else if (drift) {
+      caps[key] = 1;
+      advice = 'افت نرخ خرید نسبت به دوره‌های قبل دیده شد. علت را با یک آزمون کوچک بررسی کن.';
     } else if (
       last.length === 2 &&
       (last.every((t) => t.late) || last.every((t) => !t.late && (!t.wins || t.net <= 0)))
@@ -126,9 +179,19 @@ export function interpret(memory: StoreMemory, date: string) {
         ' خرید مرتبط از ' +
         fa(total('attempts')) +
         ' اقدام. ' +
+        (pilots.length
+          ? 'آزمون جداگانه بدون برآورد مالی · ' +
+            fa(pilots.reduce((n, r) => n + r.wins, 0)) +
+            ' خرید مرتبط از ' +
+            fa(pilots.reduce((n, r) => n + r.attempts, 0)) +
+            ' تلاش. '
+          : '') +
+        (stats.effective >= 5
+          ? 'نرخ خرید تعدیل‌شده ' + fa(Math.round(100 * stats.mean)) + '٪ با وزن بیشتر برای روزهای تازه. '
+          : 'نمونه مؤثر برای اعلام نرخ کم است. ') +
         (paired ? (paired.gain ? 'مقایسه دوره‌ای مثبت بود. ' : 'مقایسه دوره‌ای منفی بود. ') : '') +
         advice,
     });
   }
-  return { blocked, caps, preferred, rows };
+  return { blocked, caps, preferred, rows, caution };
 }

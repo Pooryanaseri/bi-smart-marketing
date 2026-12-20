@@ -1,3 +1,4 @@
+import { managerCycle } from './growth-cycle.ts';
 import { preview, parseLimits, personalPrompt, type Dialogue, type Turns } from './growth-dialog.ts';
 import { interpret, memoryOf } from './growth-memory.ts';
 import type { Cause } from './growth-causes';
@@ -329,7 +330,7 @@ export function managerPractice(h: Past[], focus: string) {
 }
 
 const topic =
-  /حافظه فروشگاه|حافظهٔ فروشگاه|ریشه افت فروش|اثر واقعی اقدام|اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
+  /تمرین مدیریت|تمرین مدیر|چرخه رشد|حافظه فروشگاه|حافظهٔ فروشگاه|ریشه افت فروش|اثر واقعی اقدام|اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
 const obstacles: Record<string, RegExp> = {
   time: /وقت ندار|کمبود وقت|وقتم کم|زمان ندار|نرسیدم/,
   money: /بودجه ندار|پول ندار|هزینه زیاد/,
@@ -377,6 +378,12 @@ export function coachResponse(
       ? latest.focus
       : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  if (/تمرین مدیر|چرخه رشد|مهارت من/.test(message)) {
+    const m = managerCycle(j, k, today);
+    return (
+      prefix + m.summary + ' ' + (a?.practice ? a.practice.task + ' ' + m.question : m.prompt) + ' ' + m.change
+    );
+  }
   if (/حافظه|از این فروشگاه چه/.test(message)) {
     const rows = interpret(memoryOf(j), today).rows;
     return (

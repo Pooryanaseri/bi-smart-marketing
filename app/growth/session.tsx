@@ -1,4 +1,5 @@
 'use client';
+import { designs } from '@/lib/growth-impact';
 import type { Cause } from '@/lib/growth-causes';
 import { toLatinDigits } from '@/lib/digits.mjs';
 import { work, type Allocation } from '@/lib/growth-target';
@@ -605,14 +606,38 @@ export function Session(p: Props) {
               </p>
               <p>
                 فقط تغییر تکرارپذیر با نتیجه همان روز را انتخاب کن. اگر اثر به روز بعد منتقل می‌شود یا هزینه هر
-                اجرا ثابت نیست، این روش مناسب نیست. نام روش را در گام قبلی بنویس. تمام ثبت‌های این نوع در فروشگاه
-                شمرده می‌شوند. سود پس از هزینه مستقیم معیار اصلی است.
+                اجرا در هر گروه ثابت نیست، این روش مناسب نیست. نام روش را در گام قبلی بنویس. تمام ثبت‌های این نوع
+                در فروشگاه شمرده می‌شوند. سود پس از هزینه مستقیم معیار اصلی است.
               </p>
               <label>
-                هزینه مستقیم هر بار در هر دو حالت (تومان، بدون هزینه صفر)
+                هزینه هر بار روال معمول (تومان، بدون هزینه صفر)
                 <input name="unitExpense" inputMode="numeric" />
               </label>
               <label>
+                نوع تغییر
+                <select name="design" defaultValue="volume">
+                  {Object.entries(designs).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                برای کیفیت یا تغییر سیاست، اجرای مطابق تقویم را همان روز در مسیر رشد ثبت کن. در هر گروه حداقل ده
+                روز با اجرای قابل شمارش و تأیید لازم است. برای کیفیت، اختلاف تعداد کل دو گروه نباید از ۱۰٪ بیشتر
+                شود. تغییر دائمی یا خرید با تأخیر را با این آزمون نسنج.
+              </p>
+              <label>
+                هزینه هر بار روش تازه (تومان، خالی یعنی همان هزینه قبلی)
+                <input name="newCost" inputMode="numeric" />
+              </label>
+              <label>
+                هزینه راه‌اندازی این آزمایش (تومان، پیش‌فرض صفر)
+                <input name="setupCost" inputMode="numeric" />
+              </label>
+              <label>
+                فعال‌سازی سنجش
                 <select name="experiment" defaultValue="no">
                   <option value="no">مقایسه عادی با گذشته</option>
                   <option value="yes">تقویم تصادفی برای روش مشخص‌شده ایجاد شود</option>

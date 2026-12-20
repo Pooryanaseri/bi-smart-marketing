@@ -1,4 +1,5 @@
 'use server';
+import { habits, practiceResults, managerCycle } from '@/lib/growth-cycle';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
@@ -9,7 +10,7 @@ import { remember, memoryOf } from '@/lib/growth-memory';
 import { parseLimits } from '@/lib/growth-dialog';
 import type { Past } from '@/modules/coaching';
 import { stamp, work } from '@/lib/growth-target';
-import { schedulePairs } from '@/lib/growth-impact';
+import { schedulePairs, designs, type ProofLog } from '@/lib/growth-impact';
 import { evidenceOfAction } from '@/modules/coaching';
 import { randomInt, randomUUID } from 'node:crypto';
 import { planCampaigns } from '@/modules/coaching/events';
@@ -27,6 +28,7 @@ export async function saveGrowth(form: FormData) {
       profile: 1,
       todayLimits: 1,
       resetWork: 1,
+      verifyMethod: 1,
       path: 1,
       finishPath: 1,
       session: 1,
@@ -102,6 +104,24 @@ export async function saveGrowth(form: FormData) {
             };
             break;
           }
+          case 'verifyMethod': {
+            const day = businessToday(),
+              x = active?.experiment;
+            if (
+              !j ||
+              !active?.since ||
+              !x ||
+              !x.design ||
+              day !== text('day') ||
+              day < x.start ||
+              day > plusDays(x.start, 27) ||
+              x.log?.[day]
+            )
+              throw new Error('ثبت امروز مجاز نیست یا قبلاً انجام شده است.');
+            const days: ProofLog = { ...x.log, [day]: key('followed', { yes: 1, no: 1 }) as 'yes' | 'no' };
+            data = { ...j.profile, calendarLog: { since: active.since, days } };
+            break;
+          }
           case 'resetWork': {
             if (!j || text('confirm') !== 'yes') throw new Error('بازبینی روش را تأیید کن.');
             const memory = { ...memoryOf(j) };
@@ -133,6 +153,8 @@ export async function saveGrowth(form: FormData) {
             data = {
               ...j?.profile,
               noteLimits,
+              minGain: text('minGain') ? integer('minGain', 0, 1e13) : 0,
+              minuteValue: text('minuteValue') ? integer('minuteValue', 0, 1e9) : 0,
               flex: text('flex') ? integer('flex', 0, 5) : (j?.profile.flex ?? 2),
               dailyCash: text('dailyCash') ? integer('dailyCash', 0, 1e13) : 0,
               purchaseCash: text('purchaseCash') ? integer('purchaseCash', 0, 1e13) : 0,
@@ -166,7 +188,9 @@ export async function saveGrowth(form: FormData) {
             const since = (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since;
             const path = text('linkPath') === 'yes' ? j.profile.path : undefined;
             if (path && path.due < day.pace.date) throw new Error('موعد مسیر گذشته است.');
+            const skill = managerCycle(j, item.focus, businessToday()).key;
             data = {
+              practice: { key: skill, task: habits[skill][1] },
               period: 'day',
               due: day.pace.date,
               focus: item.focus,
@@ -216,6 +240,15 @@ export async function saveGrowth(form: FormData) {
                 integer('unitExpense', 0, 1e9),
               );
             }
+            if (experiment) {
+              const design = text('design') ? (key('design', designs) as keyof typeof designs) : 'volume';
+              experiment = {
+                ...experiment,
+                design,
+                newCost: text('newCost') ? integer('newCost', 0, 1e9) : experiment.cost,
+                setup: text('setupCost') ? integer('setupCost', 0, 1e13) : 0,
+              };
+            }
             const causes = Array.from({ length: 5 }, (_, i) => text('why' + i, 150)).filter(Boolean);
             const start = businessToday(),
               due = plusDays(start, periods[period][1] - 1);
@@ -224,7 +257,9 @@ export async function saveGrowth(form: FormData) {
               throw new Error('پایان اقدام باید تا پایان مسیر باشد.');
             const initial = metric ? await observation(db, metric, plusDays(start, -1)) : undefined;
             const since = (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since;
+            const skill = managerCycle(j, focus, businessToday()).key;
             data = {
+              practice: { key: skill, task: habits[skill][1] },
               period,
               due,
               initial,
@@ -284,6 +319,10 @@ export async function saveGrowth(form: FormData) {
             break;
           case 'review': {
             if (!active) throw new Error('برنامه فعال نیست.');
+            const practiceResult =
+              active.practice && text('practiceResult') ? key('practiceResult', practiceResults) : undefined;
+            if (practiceResult === 'applied' && text('practiceProof', 200).length < 3)
+              throw new Error('یک شاهد مشخص برای انجام تمرین بنویس.');
             const campaign = text('campaign')
               ? (await planCampaigns(db, active, analyticsAsOf(), uuid('campaign')))[0]
               : undefined;
@@ -305,6 +344,18 @@ export async function saveGrowth(form: FormData) {
               )),
               revisedCause: active.origin
                 ? (await growthContext(db, j!)).roots.find((v) => v.id === active.origin?.id)
+                : undefined,
+              practiceResult,
+              practiceProof: text('practiceProof', 200),
+              nextPractice: text('nextPractice', 200),
+              methodDays: active.experiment?.log,
+              decisions: active.bundle
+                ? Object.fromEntries(
+                    active.bundle.map((l) => [
+                      l.key,
+                      text('decision_' + l.key) ? key('decision_' + l.key, decisions) : key('decision', decisions),
+                    ]),
+                  )
                 : undefined,
               adhered: active.experiment ? text('adhered') === 'yes' : undefined,
               progress: active.progress,
@@ -337,7 +388,7 @@ export async function saveGrowth(form: FormData) {
             ? 'start'
             : op === 'session'
               ? 'check'
-              : ['path', 'finishPath', 'resetWork', 'todayLimits'].includes(op)
+              : ['path', 'finishPath', 'resetWork', 'todayLimits', 'verifyMethod'].includes(op)
                 ? 'profile'
                 : op;
         await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [operation, revision, data]);
@@ -349,7 +400,7 @@ export async function saveGrowth(form: FormData) {
           });
           await db.query("SELECT public.growth_write('profile',$1,$2::jsonb)", [
             revision + 1,
-            { ...j.profile, memory },
+            { ...j.profile, memory, calendarLog: undefined },
           ]);
         }
       });

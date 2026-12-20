@@ -1,3 +1,4 @@
+import { weeklyScenario, type WeeklyScenario } from './growth-week.ts';
 import { plusDays } from './coaching.mjs';
 import { weekFlags, type CalendarConfig } from './ml/calendar.mjs';
 
@@ -35,6 +36,7 @@ export type Estimate = {
   week: number;
 };
 export type Outlook = {
+  weekly?: WeeklyScenario | null;
   sales: Estimate | null;
   profit: Estimate | null;
   holiday: boolean;
@@ -238,6 +240,7 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
         ' غیرعادی فروش دیروز نسبت به روزهای هم‌نام. ثبت صندوق، مناسبت و فاکتور بزرگ را جدا بررسی کن.'
       : '';
   return {
+    weekly: weeklyScenario(rows, start),
     sales: metric('sales'),
     profit: metric('profit'),
     holiday: !!rows[140]?.holiday,

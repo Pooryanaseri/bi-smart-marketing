@@ -1,3 +1,5 @@
+import { actionBoard } from './board';
+import type { Scenarios, Choice } from '@/lib/growth-board';
 import { contextEvidence } from './contexts';
 import { managerCycle, type Habit } from '@/lib/growth-cycle';
 import { forecastForGoal } from './forecast-data';
@@ -38,7 +40,10 @@ import { revenuePath } from '@/lib/revenue-path.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
 
 export type Profile = {
+  scenarios?: { date: string; items: Scenarios };
   calendarLog?: { since: string; days: import('../../lib/growth-impact').ProofLog };
+  contactFloor?: number;
+  addonFloor?: number;
   flex?: number;
   minGain?: number;
   minuteValue?: number;
@@ -80,6 +85,7 @@ export type Snapshot = {
   name: string;
 };
 export type Plan = {
+  portfolio?: Choice;
   practice?: { key: Habit; task: string };
   assignment?: Allocation;
   bundle?: Allocation[];
@@ -300,7 +306,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
     guide.reason = lead.title + ' · ' + lead.support + ' ' + lead.test;
   }
   const pace = snapshot.pace;
-  const learned = interpret(memoryOf(j), date);
+  const learned = interpret(memoryOf(j), date, j.profile);
   const { blocked, caps, preferred, caution } = learned;
   const limits = { ...resources(j.profile, constraints(j.profile, date)), caps, preferred, caution };
   const guard = daily
@@ -412,9 +418,17 @@ export async function growthContext(db: PoolClient, j: Journal) {
         purchase,
     };
   }
+  const board = await actionBoard(db, j, day, blocked);
+  const primaryRow = board?.best.rows[0];
+  if (primaryRow && primaryRow.key !== 'daily') {
+    guide.plan.choice = primaryRow.focus;
+    guide.reason = 'اولویت مقایسه هفتگی · ' + primaryRow.title + '، مشروط به کنترل مفروضات و تأیید مدیر.';
+    guide.steps.sort((a, b) => Number(b.focus === primaryRow.focus) - Number(a.focus === primaryRow.focus));
+  }
   return {
+    board,
     finalDay,
-    manager,
+    manager: primaryRow ? managerCycle(j, j.active?.focus ?? guide.plan.choice, date) : manager,
     learned,
     roots,
     drivers: drivers(weeks),

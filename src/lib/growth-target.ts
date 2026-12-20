@@ -166,6 +166,7 @@ export type Allocation = {
   cost: number;
   sales: number;
   profit: number;
+  economic?: number;
   safeProfit?: number;
   assigned: number;
   sample: number;
@@ -308,11 +309,15 @@ export function planDay(
   // routine overhead once. Never book revenue for attempts already made.
   const pools = candidates.map(({ s, minutes, cost, room, routine, perSale, net, measured }) => {
     const past = Math.max(0, s.today - s.routine);
+    const value = minutes * limits.minuteValue;
     const need = measured
-      ? Math.max(pos(sales / perSale), profit ? pos((profit + routine * cost) / net) : 0)
+      ? Math.max(
+          pos(sales / perSale),
+          profit ? pos((profit + routine * (cost + value)) / Math.max(1, net - value)) : 0,
+        )
       : pace.uncertain
         ? 1
-        : Math.min(5, Math.max(1, pace.ordersNeeded ?? 1));
+        : 1;
     // A small gap may be met before the routine overhead, stress
     // scenario or opportunity cost becomes viable. Search through the
     // first viable quantity even if it exceeds the nominal need.
@@ -344,6 +349,7 @@ export function planDay(
       if (measured && stressed <= 0 && (cost > 0 || opportunity > 0)) continue;
       rows.push({
         safeProfit: stressed,
+        economic: margin - opportunity,
         key: s.key,
         count,
         minutes: count * minutes,
@@ -391,7 +397,7 @@ export function planDay(
           cash = (a?.cost ?? 0) + (b?.cost ?? 0);
         if (plan.used + time > limits.minutes || plan.spent + cash > limits.budget) continue;
         const revenue = (a?.sales ?? 0) + (b?.sales ?? 0),
-          gain = (a?.profit ?? 0) + (b?.profit ?? 0);
+          gain = (a?.economic ?? 0) + (b?.economic ?? 0);
         const safe = (a?.safeProfit ?? 0) + (b?.safeProfit ?? 0);
         if (reference) {
           if (revenue < reference.floor) continue;
@@ -404,6 +410,7 @@ export function planDay(
         const gaps = [pos(sales - revenue), pos(profit - gain)];
         const score = [
           ...(reference == null ? gaps : gaps.reverse()),
+          ...(limits.minuteValue > 0 && (gaps[0] || gaps[1]) ? [-Math.min(profit || gain, safe)] : [0]),
           limits.minuteValue * time,
           time,
           cash,
@@ -419,19 +426,19 @@ export function planDay(
       }
     return rows;
   };
-  const sum = (rows: Allocation[], field: 'sales' | 'profit') => rows.reduce((n, r) => n + r[field], 0);
+  const sum = (rows: Allocation[], field: 'sales' | 'economic') => rows.reduce((n, r) => n + (r[field] ?? 0), 0);
   const strict = choose();
   best = strict;
   const coverage = Math.min(sales, sum(strict, 'sales'));
   const allowance = Math.floor((coverage * limits.flex) / 100);
-  if (profit > sum(strict, 'profit') && allowance > 0) {
+  if (profit > sum(strict, 'economic') && allowance > 0) {
     const option = choose({
       floor: coverage - allowance,
       coverage,
-      gain: sum(strict, 'profit'),
+      gain: sum(strict, 'economic'),
       safe: strict.reduce((n, r) => n + (r.safeProfit ?? 0), 0),
     });
-    const extra = sum(option, 'profit') - sum(strict, 'profit');
+    const extra = sum(option, 'economic') - sum(strict, 'economic');
     if (extra > 0) {
       best = option;
       plan.trade = {
@@ -457,7 +464,7 @@ export function planDay(
   plan.why = first
     ? first.trial
       ? 'برای برآورد مالی شواهد کافی نداریم. فقط یک آزمون بدون هزینه مستقیم پیشنهاد می‌شود. هیچ درآمدی برای آن منظور نشده است.'
-      : 'ترکیب‌های ممکن تماس و پیشنهاد مکمل با زمان و بودجه باقی‌مانده بررسی شد. اول کمترین کسری درآمد، سپس کمترین کسری سود و در تساوی، زمان و هزینه کمتر ملاک است.'
+      : 'ترکیب‌های ممکن تماس و پیشنهاد مکمل با زمان و بودجه باقی‌مانده بررسی شد. اول کمترین کسری درآمد، سپس کمترین کسری سود اقتصادی پس از ارزش زمان و در تساوی، ریسک، زمان و هزینه بررسی می‌شود.'
     : 'با شرایط فعلی، اقدام قابل اتکایی برای پوشش این فاصله پیدا نشد. زمان، موجودی یا راه دیگری را بررسی کن.';
   if (plan.trade)
     plan.why =
@@ -469,7 +476,7 @@ export function planDay(
       toman(plan.trade.sales) +
       ' کمتر از فاصله فروش پوشش می‌دهیم و ' +
       toman(plan.trade.profit) +
-      ' سود بیشتر برآورد می‌شود. این انتخاب در برآورد محتاطانه پس از ارزش زمان هم از حد بهبود عبور کرد. برای اولویت مطلق درآمد، درصد را صفر کن.';
+      ' سود اقتصادی بیشتر برآورد می‌شود. این انتخاب در برآورد محتاطانه پس از ارزش زمان هم از حد بهبود عبور کرد. برای اولویت مطلق درآمد، درصد را صفر کن.';
   if (first) plan.focus = work[first.key].focus;
   return plan;
 }

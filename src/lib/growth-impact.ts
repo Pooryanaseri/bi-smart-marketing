@@ -2,7 +2,7 @@ import { plusDays } from './coaching.mjs';
 import { toman } from './explain.mjs';
 export const designs = {
   volume: 'افزایش تعداد اجرا',
-  quality: 'بهبود کیفیت با حجم مشابه',
+  quality: 'بهبود کیفیت با تعداد برابر در هر جفت',
   strategy: 'تغییر سیاست قابل بازگشت در همان روز',
 };
 export type ProofLog = Record<string, 'yes' | 'no'>;
@@ -39,6 +39,10 @@ export type Impact = {
   deltaCost?: number;
   roi?: number;
   probability?: number;
+  protocol?: 2;
+  operatingProfit?: number;
+  pairsMatched?: number;
+  perEvent?: number;
   range?: number[];
   verified?: number[];
 };
@@ -91,7 +95,10 @@ export function evaluate(
   const by = new Map(days.map((v) => [v.date, v]));
   const changes: number[] = [],
     sales: number[] = [];
-  let ordinary = 0,
+  let matched = 0,
+    treatedProfit = 0,
+    baselineProfit = 0,
+    ordinary = 0,
     moreDays = 0,
     verifiedT = 0,
     verifiedC = 0,
@@ -114,7 +121,16 @@ export function evaluate(
       c = by.get(x.extra.includes(a) ? b : a);
     if (!t || !c || !t.valid || !c.valid || !recorded || !Number.isSafeInteger(x.cost) || x.cost < 0)
       return pending('کیفیت ثبت یا بهای خرید برای گزارش نهایی کافی نیست.');
-    const delta = t.events * newCost - c.events * x.cost + setup / 14;
+    if (
+      ![t.events, c.events].every((v) => Number.isSafeInteger(v) && v >= 0) ||
+      ![t.profit, c.profit, t.sales, c.sales].every(Number.isFinite)
+    )
+      return pending('اعداد ثبت‌شده برای مقایسه معتبر نیستند.');
+    if (t.events === c.events) matched++;
+    treatedProfit += t.profit - t.events * newCost;
+    baselineProfit += c.profit - c.events * x.cost;
+    // A one-time outlay does not change sign under reassignment.
+    const delta = t.events * newCost - c.events * x.cost;
     incremental += delta;
     changes.push(t.profit - c.profit - delta);
     ordinary += Number(c.events > 0);
@@ -128,8 +144,11 @@ export function evaluate(
     executed += Number(t.events > 0);
     promos += t.promo + c.promo;
   }
+  incremental += setup;
   const p = probability(changes),
-    profit = mean(changes);
+    operating = mean(changes),
+    profit = operating - setup / 14;
+  const perEvent = runs > 0 && normal > 0 ? Math.round(treatedProfit / runs - baselineProfit / normal) : undefined;
   const warning = disrupted
     ? 'مالک از تغییر شرایط خبر داده است.'
     : promos
@@ -141,21 +160,29 @@ export function evaluate(
           ? 'برای بررسی افزایش تعداد، حداقل ۳ اجرای بیشتر، رشد ۱۰ درصدی و افزایش در ۸ جفت لازم است. در دست‌کم ۱۰ روز تازه اجرا ثبت کن.'
           : design !== 'volume' && (ordinary < 10 || executed < 10 || verifiedT < 10 || verifiedC < 10)
             ? 'در هر گروه دست‌کم ده روز اجرای ثبت‌شده و تأیید روزانه همان روش لازم است.'
-            : design === 'quality' && Math.abs(runs - normal) > 0.1 * normal
-              ? 'اختلاف حجم اجرا بیش از ده درصد است. سهم کیفیت را نمی‌توان جدا کرد.'
+            : design === 'quality' && matched !== 14
+              ? 'تعداد اجرا در همه جفت‌ها یکسان نیست. اثر کیفیت از تعداد جدا نشده است.'
               : !adhered
                 ? 'رعایت تقویم هنوز در مرور پایان دوره تأیید نشده است.'
                 : p >= 0.05
-                  ? 'تفاوت سود از نوسان معمول قابل تشخیص نیست.'
-                  : '';
+                  ? 'تفاوت سود پیش از هزینه ثابت از نوسان معمول قابل تشخیص نیست.'
+                  : operating > 0 && profit <= 0
+                    ? 'بهبود عملیاتی هنوز هزینه راه‌اندازی را جبران نکرده است.'
+                    : Math.round(profit) === 0
+                      ? 'تفاوت اقتصادی کمتر از یک تومان است.'
+                      : '';
   const status = warning ? 'unclear' : profit > 0 ? 'gain' : 'loss';
   return {
     kind: 'paired',
     status,
     n: 14,
     verified: [verifiedT, verifiedC],
+    protocol: 2,
     probability: p,
-    range: [Math.round(Math.min(...changes)), Math.round(Math.max(...changes))],
+    operatingProfit: Math.round(operating),
+    pairsMatched: matched,
+    perEvent,
+    range: [Math.round(Math.min(...changes) - setup / 14), Math.round(Math.max(...changes) - setup / 14)],
     deltaCost: Math.round(incremental),
     roi: !warning && incremental >= 1 ? Math.round((100 * profit * 14) / incremental) : undefined,
     profit: Math.round(profit),
@@ -187,7 +214,11 @@ export function evaluate(
       '، تفاوت کل هزینه ' +
       signed(incremental) +
       (design === 'volume' ? '' : '، روزهای تأییدشده با اجرای ثبت‌شده ' + fa(verifiedT) + ' و ' + fa(verifiedC)) +
-      '، احتمال دیدن اختلاف سود به این بزرگی یا بیشتر در فرض نبود اثر ' +
+      (design === 'quality' ? '، تعداد جفت با حجم برابر ' + fa(matched) : '') +
+      (perEvent == null ? '' : '، تغییر سود کل فروشگاه تقسیم بر تعداد اجرا (توصیفی) ' + signed(perEvent)) +
+      '، تغییر روزانه پیش از هزینه ثابت ' +
+      signed(operating) +
+      '، احتمال دیدن اختلاف عملیاتی به این بزرگی یا بیشتر در فرض نبود اثر و پیش از هزینه ثابت ' +
       (p < 0.0001 ? 'کمتر از ۰٫۰۱' : fa(100 * p)) +
       ' درصد. نتیجه به رعایت تقویم و منتقل نشدن اثر به روز بعد وابسته است. برای فروش و سودِ هر فرد نتیجه جدا نمی‌دهد.',
   };

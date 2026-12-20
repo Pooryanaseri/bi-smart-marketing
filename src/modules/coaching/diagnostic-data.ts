@@ -20,6 +20,7 @@ export type Week = {
   cheaper: number;
   compared: number;
   stockDrop: number;
+  stockValue?: number;
   recorded: boolean;
   active: number;
 };
@@ -34,7 +35,7 @@ export async function diagnosticWeeks(db: PoolClient, day: string) {
  buyers AS (SELECT DISTINCT s.n,s.customer_id,EXISTS(SELECT FROM public.v_valid_invoices old WHERE old.customer_id=s.customer_id AND old.seller_id=s.seller_id AND old.status='completed' AND old.purchased_at<app.day_start(p.lo)) back
  FROM sales s JOIN periods p USING(n) WHERE s.customer_id IS NOT NULL),
  items AS MATERIALIZED(SELECT s.n,it.product_id,sum(it.quantity) qty,sum(it.unit_price*it.quantity)/sum(it.quantity) price,
- count(distinct s.id) bills,bool_or(it.cost_price<=0) incomplete
+ count(distinct s.id) bills,bool_or(coalesce(it.cost_price,0)<=0) incomplete
  FROM sales s JOIN public.invoice_items it ON it.invoice_id=s.id AND it.seller_id=s.seller_id GROUP BY s.n,it.product_id),
  common_items AS (SELECT a.product_id,a.price current_price,b.price old_price,b.qty FROM items a JOIN items b USING(product_id) WHERE a.n=0 AND b.n=1),
  q AS MATERIALIZED(SELECT p.n,i.product_id,i.outcome,i.in_stock,i.followed_up_at,i.status FROM periods p JOIN public.inquiries i ON i.created_at>=app.day_start(p.lo) AND i.created_at<app.day_start(p.hi)),
@@ -53,6 +54,10 @@ export async function diagnosticWeeks(db: PoolClient, day: string) {
  (SELECT count(*)::int FROM q WHERE q.n=p.n AND q.followed_up_at IS NULL AND q.status='open') pending,
  (SELECT count(*)::int FROM q WHERE q.n=p.n AND (q.outcome='out_of_stock' OR q.in_stock=false)) lost,
  (SELECT count(distinct q.product_id)::int FROM q JOIN items old ON old.n=1 AND old.product_id=q.product_id LEFT JOIN items cur ON cur.n=0 AND cur.product_id=q.product_id WHERE q.n=p.n AND (q.outcome='out_of_stock' OR q.in_stock=false) AND coalesce(cur.qty,0)<old.qty) AS "stockDrop",
+ (SELECT coalesce(sum(least(lost.n,greatest(0,old.qty-coalesce(cur.qty,0)))*old.price),0)::float8
+ FROM (SELECT product_id,count(*) n FROM q WHERE q.n=p.n AND (outcome='out_of_stock' OR in_stock=false) GROUP BY product_id) lost
+ JOIN items old ON old.product_id=lost.product_id AND old.n=1
+ LEFT JOIN items cur ON cur.product_id=lost.product_id AND cur.n=0) AS "stockValue",
  (SELECT count(*)::int FROM common_items) AS common,
  (SELECT coalesce(sum(qty*CASE WHEN p.n=0 THEN current_price ELSE old_price END),0)::float8 FROM common_items) AS "matchedPrice",
  (SELECT count(distinct r.product_id)::int FROM rivals r JOIN items i USING(product_id,n) WHERE r.n=p.n AND availability='in_stock' AND r.price<i.price) cheaper,

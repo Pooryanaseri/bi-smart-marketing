@@ -23,9 +23,11 @@ export function Cycle({ data: d, today }: { data: Context; today: string }) {
       ? ['/goal', 'تعیین هدف درآمد یا سود']
       : day?.guard
         ? ['#why', 'بررسی مانع و کیفیت ثبت']
-        : day?.lines.length
-          ? ['#daily', 'بررسی پیشنهاد امروز']
-          : ['#commit', 'طراحی برنامه با مربی'];
+        : d.board?.best.rows.length && d.board.best.rows[0].key !== 'daily'
+          ? ['#action-board', 'بررسی برنامه هفتگی']
+          : day?.lines.length
+            ? ['#daily', 'بررسی پیشنهاد امروز']
+            : ['#commit', 'طراحی برنامه با مربی'];
   const stages = ['هدف', 'تشخیص', 'برآورد', 'انتخاب', 'تعهد', 'اجرا', 'سنجش', 'یادگیری'];
   const index = a
     ? review
@@ -124,6 +126,49 @@ export function Cycle({ data: d, today }: { data: Context; today: string }) {
               </div>
             );
           })}
+          {(!f.sales || f.sales.weak || (f.weekly && f.weekly.probability < 0.5)) &&
+            (f.weekly ? (
+              <div className={css.tip}>
+                <b>برنامه هفت روز آینده · {f.weekly.method}</b>
+                <p>
+                  در {faInt(f.weekly.observed)} روز قابل بررسی، {faInt(f.weekly.sold)} روز فروش داشتیم. فراوانی
+                  فروش {pct(f.weekly.probability)} و میانگین مبلغ در روزهای فروش {cash(f.weekly.size)} بود.
+                </p>
+                <p>
+                  {f.weekly.weak ? (
+                    'سابقه یا دقت هفتگی هم کافی نیست. یکی از درخواست‌های بی‌پاسخ را بدون هزینه بررسی کن و روزهای تعطیل را از روزهای بدون مشتری جدا ثبت کن.'
+                  ) : (
+                    <>
+                      برآورد برای {faInt(f.weekly.open)} روز باز · {cash(f.weekly.sales)}. دامنه بر پایه بیشترین
+                      خطای اخیر {cash(f.weekly.low)} تا {cash(f.weekly.high)}.
+                      {f.weekly.profit != null &&
+                        ' سناریوی سود با حاشیه اخیر ' + cash(f.weekly.profit) + '، بدون اعتبارسنجی مستقل سود.'}
+                      {day &&
+                        day.pace.days >= 7 &&
+                        day.pace.sales &&
+                        ' سهم متناسب هفته از مانده هدف ' +
+                          cash(Math.ceil((day.pace.sales.remaining * 7) / day.pace.days)) +
+                          ' است.'}
+                    </>
+                  )}
+                </p>
+                <small>
+                  {faInt(f.weekly.n)} هفته آزمون مجزا{' '}
+                  {f.weekly.wape != null &&
+                    f.weekly.base != null &&
+                    ' · خطا ' +
+                      pct(f.weekly.wape) +
+                      ' در برابر ' +
+                      pct(f.weekly.base) +
+                      ' با تکرار هفته قبل.'}{' '}
+                  این سناریو مجوز هزینه یا وعده فروش روزانه نیست.
+                </small>
+              </div>
+            ) : (
+              <p>
+                برای مقایسه هفتگی هم سابقه کافی نداریم. اول ثبت فروش، تعطیلی و درخواست‌های بی‌پاسخ را بررسی کن.
+              </p>
+            ))}
           {day?.pace.uncertain && (
             <p>
               برای هدف جاری، به برآورد عددی تکیه نمی‌کنیم. مانده واقعی هدف را ببین و فقط اقدام کم‌ریسک را بررسی کن.
@@ -184,11 +229,17 @@ export function Cycle({ data: d, today }: { data: Context; today: string }) {
         )}
         {m.trend.map((t) => (
           <p key={t.label}>
-            {t.label} · {faInt(t.met)} تمرین دارای شاهد ثبت‌شده از {faInt(t.n)} مرور {t.latest && ' · ' + t.latest}
+            {t.label} · {faInt(t.met)} تمرین با گزارش و تعهد کامل از {faInt(t.n)} مرور، {faInt(t.supported)} مورد
+            با ثبت پشتیبان مستقل از متن مرور
+            {t.change != null &&
+              ' · تغییر سهم شواهد در سه مرور اخیر نسبت به سه مرور قبل ' + faInt(t.change) + ' واحد درصد'}{' '}
+            {t.latest && ' · ' + t.latest}
           </p>
         ))}
         <small>
-          تمرین‌ها خوداظهاری‌اند. اجرای کامل، رسیدن به هدف فروش و اثر مستقل اقدام، جداگانه بررسی می‌شوند.
+          تمرین‌ها خوداظهاری‌اند. برای تأیید اجرا به ثبت مرتبط مثل شمارش رویداد، مشاهده شاخص یا پیگیری تاریخ‌دار
+          نیاز است. متن تکراری یا یک موعد مشترک دو بار حساب نمی‌شود. این شواهد به تنهایی تسلط بر مهارت را ثابت
+          نمی‌کنند. اجرای کامل، رسیدن به هدف فروش و اثر مستقل اقدام، جداگانه بررسی می‌شوند.
         </small>
       </details>
     </section>
@@ -211,7 +262,8 @@ export function PracticeReview({ a }: { a: Plan }) {
         </select>
       </label>
       <label>
-        شاهد رفتاری یا مانع چه بود؟ برای «انجام شد» شاهد بنویس.
+        چه کاری، در چه زمانی و با چه نتیجه‌ای انجام دادی؟ اگر تعهد کامل نشد، گزینه اجرای بخشی را انتخاب کن. نام
+        مشتری را ننویس.
         <input name="practiceProof" maxLength={200} />
       </label>
       <label>

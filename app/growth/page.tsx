@@ -1,3 +1,4 @@
+import { ActionBoard } from './board';
 import { Cycle, PracticeReview } from './cycle';
 import { habits, practiceResults } from '@/lib/growth-cycle';
 import { TodayLimits } from './personal';
@@ -98,6 +99,8 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
 }
 const messages: Record<string, string> = {
   verifyMethod: 'گزارش اجرای روش امروز ثبت شد.',
+  portfolio: 'تعهد هفتگی ثبت شد. اجرا را در ابزار هر اقدام انجام بده.',
+  scenario: 'مقایسه هفتگی به‌روز شد.',
   dayAction: 'تعهد امروز با سهم پیشنهادی ثبت شد.',
   path: 'مسیر ۹۰ روزه آغاز شد.',
   finishPath: 'مسیر بسته شد.',
@@ -194,6 +197,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
         </details>
       </section>
       <Cycle data={data} today={today} />
+      <ActionBoard data={data} {...fields} today={today} />
       <Reasons roots={data.roots} date={s.asOf} />
       <TodayLimits
         key={j.revision}

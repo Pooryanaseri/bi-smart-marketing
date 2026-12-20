@@ -11,6 +11,7 @@ const money = (n: number) => faInt(n) + ' تومان';
 export function ResourceFields({ profile: p }: { profile: Profile }) {
   const r = resources(p);
   const fields = [
+    ['flex', 'انعطاف فروش برای جبران کسری سود (۰ تا ۵ درصد)', r.flex],
     ['dailyCash', 'سقف هزینه مستقیم امروز', p.dailyCash ?? 0],
     ['purchaseCash', 'بودجه جدا برای خرید کالا', p.purchaseCash ?? 0],
     ['minMargin', 'حداقل حاشیه سود اقدام (درصد)', r.minMargin],
@@ -25,6 +26,10 @@ export function ResourceFields({ profile: p }: { profile: Profile }) {
       <p>
         مبلغ‌ها به تومان است. زمان روزانه، مجموع وقت آزاد برای این کارهاست. مبلغ کمتر از سقف روزانه و بودجه آزمایش
         را در نظر می‌گیریم. هزینه‌های مستقیم به‌طور پیش‌فرض صفرند. پیش از اتکا به سود، آنها را بررسی کن.
+      </p>
+      <p>
+        اگر هر دو هدف عقب باشند، حداکثر ۲٪ از فروش اضافه قابل پوشش را برای سود بیشتر جابه‌جا می‌کنیم. این درصد قابل
+        تغییر است. برای اولویت مطلق درآمد صفر بگذار.
       </p>
       <div className={css.grid}>
         {fields.map(([name, label, n]) => (

@@ -11,12 +11,12 @@ import {
   dailyPace,
   planDay,
   resources,
-  work,
-  type Work,
   type Pace,
   type Allocation,
 } from '@/lib/growth-target';
-import { reviewAdvice } from '@/lib/growth-review';
+import { memoryOf, interpret, type StoreMemory } from '@/lib/growth-memory';
+import { constraints } from '@/lib/growth-dialog';
+import type { Limits } from '@/lib/growth-target';
 import { getGoalRestock } from '@/modules/goals/restock';
 import { getDecisionInputs } from '@/modules/goals/decision-review';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
@@ -34,6 +34,10 @@ import { revenuePath } from '@/lib/revenue-path.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
 
 export type Profile = {
+  flex?: number;
+  memory?: StoreMemory;
+  todayLimits?: { date: string; value: Limits };
+  noteLimits?: { date?: string; value: Limits };
   dailyCash?: number;
   minMargin?: number;
   contactMinutes?: number;
@@ -146,7 +150,7 @@ export type Journal = {
 export async function installed(db: PoolClient) {
   return (await db.query("SELECT to_regprocedure('public.growth_read(text)') IS NOT NULL AS ready")).rows[0].ready;
 }
-export async function readJournal(db: PoolClient, brief = false): Promise<Journal | null> {
+export async function readJournal(db: PoolClient, brief = false, preferences = true): Promise<Journal | null> {
   if (!(await installed(db))) return null;
   const data = (await db.query('SELECT public.growth_read($1) data', [brief ? 'brief' : 'full'])).rows[0].data;
   if (data.active?.since && Object.hasOwn(counters, data.active.counter)) {
@@ -158,7 +162,7 @@ export async function readJournal(db: PoolClient, brief = false): Promise<Journa
     } else a.events = await countEvents(db, a);
     a.done = Math.min(a.target, a.events);
   }
-  if (!brief) {
+  if (!brief && preferences) {
     const prefs = (
       await db.query(`SELECT (SELECT industry_key FROM public.business_profiles LIMIT 1) sector,
       (SELECT owner_minutes_per_day FROM public.analytics_settings LIMIT 1) minutes`)
@@ -283,7 +287,9 @@ export async function growthContext(db: PoolClient, j: Journal) {
     guide.reason = lead.title + ' · ' + lead.support + ' ' + lead.test;
   }
   const pace = snapshot.pace;
-  const limits = resources(j.profile);
+  const learned = interpret(memoryOf(j), date);
+  const { blocked, caps, preferred } = learned;
+  const limits = { ...resources(j.profile, constraints(j.profile, date)), caps, preferred };
   const guard = daily
     ? guardFor(
         daily,
@@ -297,21 +303,6 @@ export async function growthContext(db: PoolClient, j: Journal) {
       ? await channels(db, date)
       : [];
   for (const item of options) if (item.key === 'contacts') item.available = signals.calls;
-  const blocked = (Object.keys(work) as Work[]).filter((key) => {
-    const last = j.history.find((v) => v.counter === key || v.bundle?.some((item) => item.key === key));
-    if (!last) return false;
-    const r = reviewAdvice(last, last.review);
-    return (
-      last.review.decision === 'stop' ||
-      last.review.impact?.status === 'loss' ||
-      (last.bundle && last.review.decision === 'adapt') ||
-      last.review.finalDay?.hold ||
-      (last.assignment && last.review.outcome === 'miss') ||
-      r.caution ||
-      r.conflict ||
-      (last.tactic === work[key].tactic && last.review.decision === 'adapt')
-    );
-  });
   const primary = guide.plan.choice;
   const protectedFocus = primary === 'records';
   const scheduled = j.active?.experiment;
@@ -345,7 +336,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
     const gap = pace.sales.gap;
     const inputs = await getDecisionInputs(db, gap, budget, limits.minMargin);
     const selection =
-      pace.days >= 7 && gap > 0 && minutes >= 2
+      !limits.unavailable?.includes('contacts') && pace.days >= 7 && gap > 0 && minutes >= 2
         ? choosePortfolio(inputs.offers, {
             gap,
             capacity: Math.floor(minutes / 2),
@@ -384,6 +375,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
   }
   return {
     finalDay,
+    learned,
     roots,
     proof,
     campaignsInPlan,

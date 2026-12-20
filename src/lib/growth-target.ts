@@ -47,7 +47,12 @@ export type Cycle = Pick<
   revenue: { target: number | null; actual: number };
   goal: { target: number } | null;
 };
+export type Limits = { minutes?: number; budget?: number; contacts?: boolean; addons?: boolean };
 export type Resources = {
+  flex: number;
+  unavailable?: Work[];
+  preferred?: Work[];
+  caps?: Partial<Record<Work, number>>;
   minutes: number;
   budget: number;
   minMargin: number;
@@ -56,10 +61,12 @@ export type Resources = {
   contactCost: number;
   addonCost: number;
 };
-export function resources(profile: Profile): Resources {
+export function resources(profile: Profile, constraints: Limits = {}): Resources {
   return {
-    minutes: profile.minutes ?? 15,
-    budget: Math.min(profile.dailyCash ?? 0, profile.budget ?? Infinity),
+    flex: Number.isInteger(profile.flex) && profile.flex! >= 0 && profile.flex! <= 5 ? profile.flex! : 2,
+    unavailable: (['contacts', 'addons'] as Work[]).filter((key) => constraints[key]),
+    minutes: Math.min(profile.minutes ?? 15, constraints.minutes ?? Infinity),
+    budget: Math.min(constraints.budget ?? Infinity, profile.dailyCash ?? 0, profile.budget ?? Infinity),
     minMargin: profile.minMargin ?? 0,
     contactMinutes: profile.contactMinutes ?? 2,
     addonMinutes: profile.addonMinutes ?? 1,
@@ -142,6 +149,7 @@ export type Allocation = {
   perSale: number;
 };
 export type TargetPlan = {
+  trade?: { sales: number; profit: number; alternative: string };
   pace: Pace;
   limits: Resources;
   lines: Allocation[];
@@ -196,7 +204,9 @@ export function planDay(
       plan.notes.push(label + ' · ' + reason);
       return [];
     };
+    if (limits.unavailable?.includes(s.key)) return skip('طبق محدودیت مدیر کنار گذاشته شد.');
     if (blocked.includes(s.key)) return skip('تصمیم توقف یا شواهد نامطلوب در مرور قبلی. ابتدا روش را بازبینی کن.');
+    if (limits.caps?.[s.key]) plan.notes.push(label + ' · با توجه به دو مرور اخیر، فقط یک اجرای اضافه مجاز است.');
     const minutes = s.key === 'contacts' ? limits.contactMinutes : limits.addonMinutes;
     const cost = s.key === 'contacts' ? limits.contactCost : limits.addonCost;
     if (
@@ -263,6 +273,7 @@ export function planDay(
     const max = Math.min(
       need <= past ? 0 : Math.max(minimum, need - past),
       room,
+      (limits.caps?.[s.key] ?? Infinity) - past,
       Math.floor((limits.minutes - plan.used) / minutes) - routine,
       cost ? Math.floor((limits.budget - plan.spent) / cost) - routine : Infinity,
     );
@@ -302,24 +313,58 @@ export function planDay(
   });
   const measured = pools.filter((r) => r.length && !r[0].trial);
   let best: Allocation[] = [];
-  let rank: number[] | undefined;
+
   const better = (a: number[], b: number[]) => {
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
     return false;
   };
-  // There are exactly two disjoint pools: contacts and add-ons.
-  for (const a of [undefined, ...(measured[0] ?? [])]) {
-    for (const b of [undefined, ...(measured[1] ?? [])]) {
-      const time = (a?.minutes ?? 0) + (b?.minutes ?? 0),
-        cash = (a?.cost ?? 0) + (b?.cost ?? 0);
-      if (plan.used + time > limits.minutes || plan.spent + cash > limits.budget) continue;
-      const revenue = (a?.sales ?? 0) + (b?.sales ?? 0),
-        gain = (a?.profit ?? 0) + (b?.profit ?? 0);
-      const score = [pos(sales - revenue), pos(profit - gain), time, cash, -gain, -revenue, a ? 0 : 1];
-      if (!rank || better(score, rank)) {
-        rank = score;
-        best = [a, b].filter((v): v is Allocation => !!v);
+  // Anchor the band to the best feasible coverage, never to the last candidate.
+  // This avoids cumulative drift and doesn't relax a profit-only or sales-only plan.
+  const left = [undefined, ...(measured[0] ?? [])],
+    right = [undefined, ...(measured[1] ?? [])];
+  const choose = (floor?: number) => {
+    let rank: number[] | undefined;
+    let rows: Allocation[] = [];
+    for (const a of left)
+      for (const b of right) {
+        const time = (a?.minutes ?? 0) + (b?.minutes ?? 0),
+          cash = (a?.cost ?? 0) + (b?.cost ?? 0);
+        if (plan.used + time > limits.minutes || plan.spent + cash > limits.budget) continue;
+        const revenue = (a?.sales ?? 0) + (b?.sales ?? 0),
+          gain = (a?.profit ?? 0) + (b?.profit ?? 0);
+        if (floor != null && revenue < floor) continue;
+        const gaps = [pos(sales - revenue), pos(profit - gain)];
+        const score = [
+          ...(floor == null ? gaps : gaps.reverse()),
+          time,
+          cash,
+          -gain,
+          -revenue,
+          -Number(!!a && limits.preferred?.includes(a.key)) - Number(!!b && limits.preferred?.includes(b.key)),
+          a ? 0 : 1,
+        ];
+        if (!rank || better(score, rank)) {
+          rank = score;
+          rows = [a, b].filter((v): v is Allocation => !!v);
+        }
       }
+    return rows;
+  };
+  const sum = (rows: Allocation[], field: 'sales' | 'profit') => rows.reduce((n, r) => n + r[field], 0);
+  const strict = choose();
+  best = strict;
+  const coverage = Math.min(sales, sum(strict, 'sales'));
+  const allowance = Math.floor((coverage * limits.flex) / 100);
+  if (profit > sum(strict, 'profit') && allowance > 0) {
+    const option = choose(coverage - allowance);
+    const extra = sum(option, 'profit') - sum(strict, 'profit');
+    if (extra > 0) {
+      best = option;
+      plan.trade = {
+        sales: coverage - Math.min(sales, sum(best, 'sales')),
+        profit: extra,
+        alternative: strict.map((l) => fa(l.count) + ' ' + work[l.key].unit).join(' و '),
+      };
     }
   }
   if (!best.length) {
@@ -340,6 +385,17 @@ export function planDay(
       ? 'سابقه کافی نداریم. فقط یک آزمون بدون هزینه مستقیم پیشنهاد می‌شود. هیچ درآمدی برای آن منظور نشده است.'
       : 'ترکیب‌های ممکن تماس و پیشنهاد مکمل با زمان و بودجه باقی‌مانده بررسی شد. اول کمترین کسری درآمد، سپس کمترین کسری سود و در تساوی، زمان و هزینه کمتر ملاک است.'
     : 'با شرایط فعلی، اقدام قابل اتکایی برای پوشش این فاصله پیدا نشد. زمان، موجودی یا راه دیگری را بررسی کن.';
+  if (plan.trade)
+    plan.why =
+      'با اجازه جابه‌جایی تا ' +
+      fa(limits.flex) +
+      '٪ از فروش اضافه قابل پوشش، در مقایسه با ' +
+      plan.trade.alternative +
+      '، ' +
+      toman(plan.trade.sales) +
+      ' کمتر از فاصله فروش پوشش می‌دهیم و ' +
+      toman(plan.trade.profit) +
+      ' سود بیشتر برآورد می‌شود. برای اولویت مطلق درآمد، درصد را صفر کن.';
   if (first) plan.focus = work[first.key].focus;
   return plan;
 }
@@ -424,6 +480,7 @@ export function compareGoal(before: Pace, now: Pace | null) {
 export function stamp(d: TargetPlan, line: Allocation) {
   const p = d.pace;
   return JSON.stringify([
+    d.limits,
     p.start,
     p.end,
     p.horizon,
@@ -470,9 +527,10 @@ export function closeDay(p: Pace, x: Activity, done: number, target: number) {
     done < target
       ? 'قبل از تغییر روش، مانع اجرا را پیدا کن و تعداد یا زمان را با مسئول اجرا هماهنگ کن.'
       : hold
-        ? 'تعهد اجرا شد اما تحقق هدف روز قابل تأیید نیست. تعداد را زیاد نکن. پاسخ مشتری، قیمت و سود را مرور کن و یک عامل را تغییر بده.'
+        ? 'تعهد اجرا شد اما تحقق هدف روز قابل تأیید نیست. نتیجه هر اقدام را با خریدهای مرتبط و هزینه آن جدا بررسی کن.'
         : 'سهم روز تأمین شده است. پیش از گسترش، همین روش را در روز مشابه و با ثبت هزینه بررسی کن.';
   return {
+    costsKnown: x.costsKnown,
     hold,
     text:
       'پایان روز تعهد با هدف زمان پذیرش · ' +

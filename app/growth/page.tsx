@@ -1,3 +1,6 @@
+import { TodayLimits } from './personal';
+import { constraints, describe, personalPrompt } from '@/lib/growth-dialog';
+import { work } from '@/lib/growth-target';
 import { Reasons, Evidence } from './evidence';
 import { DailyTarget, ProgressAgainstGoal, ResourceFields } from './target';
 import { PathCard, Practice, CampaignCard, Result } from './review';
@@ -87,6 +90,8 @@ const messages: Record<string, string> = {
   finishPath: 'مسیر بسته شد.',
   session: 'قرار بعدی در دفتر رشد ثبت شد.',
   profile: 'شرایط فروشگاه ذخیره شد.',
+  todayLimits: 'محدودیت‌های امروز به‌روز شد.',
+  resetWork: 'یادگیری این روش از نو شروع می‌شود. سوابق مرور حفظ شد.',
   start: 'برنامه شروع شد. پیشرفت را از همین‌جا ثبت کن.',
   check: 'پیشرفت ثبت شد.',
   review: 'نتیجه در سوابق ذخیره شد.',
@@ -176,7 +181,47 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
         </details>
       </section>
       <Reasons roots={data.roots} date={s.asOf} />
+      <TodayLimits
+        key={j.revision}
+        {...fields}
+        today={today}
+        current={p.todayLimits?.date === today ? p.todayLimits.value : {}}
+        summary={describe(constraints(p, today))}
+      />
       <DailyTarget data={data} today={today} store={fields.store} />
+      <details className="card card-body" id="store-memory">
+        <summary>مربی از این فروشگاه چه یاد گرفته است؟</summary>
+        <p>
+          برای هر روش تا ۱۲ روز از ۹۰ روز اخیر را بررسی می‌کنیم. خرید مرتبط به‌تنهایی اثر اقدام را ثابت نمی‌کند.
+          تصمیم توقف تا بازبینی تو می‌ماند.
+        </p>
+        {!data.learned.rows.length && <p>با بستن اولین برنامه تماس یا فروش مکمل، درس آن اینجا می‌آید.</p>}
+        {data.learned.rows.map((r) => (
+          <div key={r.key} className={css.tile}>
+            <b>
+              {work[r.key].title} · {faDate(r.last)}
+            </b>
+            <p>{r.message}</p>
+            <p>یادداشت مدیر · {r.lesson}</p>
+            <details>
+              <summary>بازبینی و شروع دوباره این روش</summary>
+              <form className={css.form} action={saveGrowth}>
+                <Hidden {...fields} op="resetWork" />
+                <input type="hidden" name="channel" value={r.key} />
+                <label>
+                  خلاصه و توقف خودکار این روش پاک می‌شود. سوابق و مرورهای هفتگی باقی می‌مانند.
+                  <select name="confirm" required defaultValue="">
+                    <option value="">انتخاب کن</option>
+                    <option value="yes">روش را بررسی کردم</option>
+                  </select>
+                </label>
+                <Submit label="شروع یادگیری دوباره" />
+              </form>
+            </details>
+          </div>
+        ))}
+        <p className={css.tip}>{personalPrompt(p, a?.focus ?? plan.choice)}</p>
+      </details>
       <section className={'card card-body ' + css.group}>
         <h2>{a ? 'نشانه‌های تازه فروشگاه' : 'چرا این پیشنهاد؟'}</h2>
         <p>{a ? findings[0].value : reason}</p>
@@ -257,6 +302,20 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           <label>
             محدودیت اصلی من
             <input name="constraint" defaultValue={p.constraint} maxLength={300} />
+            <small>
+              مثلاً «امکان تماس ندارم». محدودیت روشن تا ویرایش این متن باقی می‌ماند. برای محدودیت فقط یک روز از بخش
+              محدودیت امروز استفاده کن.
+            </small>
+            {p.constraint && (
+              <small>
+                اثر یادداشت ذخیره‌شده بر برنامه ·{' '}
+                {p.noteLimits?.date && p.noteLimits.date !== today
+                  ? 'پایان یافته'
+                  : p.noteLimits
+                    ? describe(p.noteLimits.value)
+                    : 'فقط یادداشت است. برای اعمال، زمان و هزینه را عددی وارد کن.'}
+              </small>
+            )}
           </label>
           <details>
             <summary>خودارزیابی مهارت‌ها</summary>

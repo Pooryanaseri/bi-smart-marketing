@@ -272,3 +272,21 @@ test('calendar, tenant-specific cohorts, sparse data and delayed purchases', asy
   assert.equal(r[0].wins, 6);
   assert.equal(segmentEvidence(sample.slice(0, 1), date).length, 0);
 });
+test('a small gap does not prune the first viable dose after time and routine costs', () => {
+  const p = { sales: { extra: 127740 }, profit: { extra: 11135 } };
+  const s = { ...contact, attempts: 20, wins: 4, goods: 3066660, profit: 739040, routine: 1, available: 11 };
+  const l = resources({
+    minutes: 24,
+    minuteValue: 2933,
+    dailyCash: 13754,
+    contactCost: 2539,
+    contactMinutes: 3,
+    minMargin: 5,
+  });
+  const chosen = planDay(p, [s], l);
+  assert.deepEqual(
+    [chosen.lines[0].count, chosen.used, chosen.spent, chosen.lines[0].safeProfit],
+    [3, 9, 7617, 6754],
+  );
+  assert.equal(planDay(p, [s], { ...l, minutes: 8 }).lines.length, 0);
+});

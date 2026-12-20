@@ -313,16 +313,11 @@ export function planDay(
       : pace.uncertain
         ? 1
         : Math.min(5, Math.max(1, pace.ordersNeeded ?? 1));
-    // A routine cost may require several surplus attempts before the margin
-    // floor is feasible. Don't prune that minimum when the sales gap is tiny.
-    const overhead = routine * cost;
-    const spread = 100 * net - limits.minMargin * perSale;
-    const minimum =
-      measured && overhead
-        ? Math.max(Math.floor(overhead / net) + 1, spread > 0 ? Math.ceil((100 * overhead) / spread) : Infinity)
-        : 1;
+    // A small gap may be met before the routine overhead, stress
+    // scenario or opportunity cost becomes viable. Search through the
+    // first viable quantity even if it exceeds the nominal need.
     const max = Math.min(
-      need <= past ? 0 : Math.max(minimum, need - past),
+      need <= past ? 0 : Infinity,
       room,
       (limits.caps?.[s.key] ?? Infinity) - past,
       Math.floor((limits.minutes - plan.used) / minutes) - routine,
@@ -338,6 +333,7 @@ export function planDay(
       (1 + (z * z) / n0);
     const safety = Math.min(rate ? Math.max(0, lower / rate) : 0, limits.caution?.[s.key] ?? 1);
     for (let n = 1; n <= max; n++) {
+      if (rows.length && n > need - past) break;
       const count = n + routine,
         amount = n * perSale,
         margin = n * net - routine * cost;

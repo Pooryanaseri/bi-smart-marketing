@@ -62,6 +62,28 @@ test('rolling origin holds out 28 days, ignores future amounts and recognises we
   assert.equal(missing.profit, null);
   assert.ok(missing.sales);
 });
+test('a sustained level change adapts the estimate but suspends trust until fresh validation', () => {
+  const recent = (n, factor, holiday = false) =>
+    outlook(
+      rows.map((r, i) =>
+        i >= 140 - n && i < 140 ? { ...r, sales: r.sales * factor, profit: r.profit * factor, holiday } : r,
+      ),
+      date,
+    );
+  assert.equal(recent(2, 0.3).sales.shift, null);
+  assert.equal(recent(3, 0.3, true).sales.shift, null);
+  for (const factor of [0.3, 2]) {
+    const r = recent(3, factor);
+    assert.equal(r.sales.shift, factor < 1 ? 'down' : 'up');
+    assert.equal(r.sales.point, 1000 * factor);
+    assert.equal(r.sales.weak, true);
+    assert.equal(r.profit.weak, true);
+    assert.equal(recent(9, factor).sales.weak, true);
+    assert.equal(recent(11, factor).sales.weak, false);
+    for (const n of [16, 28, 34, 41]) assert.equal(recent(n, factor).sales.point, 1000 * factor);
+  }
+  assert.equal(recent(3, 0).sales.weak, true);
+});
 test('no uncertain revenue promise, no paid escalation or advice on closed days', () => {
   const poor = outlook(
     rows.map((r, i) => (i >= 112 && i % 3 === 0 ? { ...r, sales: 500000 } : r)),

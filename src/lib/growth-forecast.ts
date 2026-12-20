@@ -31,6 +31,7 @@ export type Estimate = {
   bias: number;
   n: number;
   weak: boolean;
+  shift: 'up' | 'down' | null;
   week: number;
 };
 export type Outlook = {
@@ -55,6 +56,42 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
     const values = rows.map((r, i) =>
       i < 140 && i >= start && r && (key === 'sales' || r.valid) && Number.isFinite(r[key]) ? r[key] : NaN,
     );
+    // At each historical origin, compare the last open days to a disjoint
+    // same-weekday reference. Never use later readings to locate a break.
+    const level = (end: number) => {
+      const typical = (day: number) => {
+        const refs = Array.from({ length: 7 }, (_, i) => day - 7 * (i + 2))
+          .filter((i) => i >= start && !rows[i]?.holiday && Number.isFinite(values[i]))
+          .map((i) => values[i]);
+        if (refs.length < 5) return null;
+        const center = q(refs, 0.5);
+        if (
+          center <= 0 ||
+          q(
+            refs.map((v) => Math.abs(v - center)),
+            0.5,
+          ) >
+            0.3 * center
+        )
+          return null;
+        return center;
+      };
+      const ratios = Array.from({ length: 7 }, (_, i) => end - 1 - i).map((i) => {
+        const ref = typical(i);
+        return ref && !rows[i]?.holiday && Number.isFinite(values[i]) ? values[i] / ref : NaN;
+      });
+      for (const shift of ['down', 'up'] as const) {
+        const extreme = (x: number) => (shift === 'down' ? x <= 0.6 : x >= 1.5);
+        const matches = ratios.filter(extreme);
+        if (!ratios.slice(0, 3).every(extreme) && matches.length < 5) continue;
+        const scale = q(matches, 0.5);
+        return { shift, scale, typical };
+      }
+      return null;
+    };
+    // Keep an old level from resurfacing as the reference window moves
+    // across a break. Require the change to persist over two full weeks.
+    const shifts = Array.from({ length: 141 }, (_, t) => (t < start + 42 ? null : level(t)));
     const fit = (t: number) => {
       const end = Math.min(t, 140),
         past = values.slice(Math.max(start, end - 56), end);
@@ -78,7 +115,28 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
         weight += w;
         sum += w * Math.max(low, Math.min(high, values[i]));
       }
-      return [
+      const change = shifts[end];
+      const ref = change?.typical(t);
+      let adjusted = change && ref && change.scale > 0 && change.scale <= 4 ? ref * change.scale : null;
+      let shift = change?.shift ?? null;
+      for (let j = end; j >= Math.max(14, end - 35); j--) {
+        const signal = shifts[j];
+        if (
+          !signal ||
+          (change && change.shift !== signal.shift) ||
+          !shifts.slice(j - 13, j + 1).every((s) => s?.shift === signal.shift)
+        )
+          continue;
+        const matches = [t - 7, t - 14, t - 21]
+          .filter((i) => !rows[i]?.holiday && Number.isFinite(values[i]))
+          .map((i) => values[i]);
+        if (matches.length === 3) {
+          adjusted = q(matches, 0.5);
+          shift = signal.shift;
+        }
+        break;
+      }
+      const candidates = [
         base,
         weekday,
         Math.max(low, Math.min(high, (med + weekday) / 2 + trend / 2)),
@@ -87,12 +145,28 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
         (avg(prior) + weekday) / 2,
         avg(valid),
       ].map((v) => (key === 'sales' ? Math.max(0, v) : v));
+      return {
+        predictions: adjusted === null ? candidates : candidates.map(() => adjusted),
+        base,
+        shift,
+        adjusted,
+      };
     };
     const errors = (from: number) =>
       Array.from({ length: 28 }, (_, i) => i + from).flatMap((t) => {
         const guesses = fit(t),
           actual = values[t];
-        return guesses && Number.isFinite(actual) ? [{ actual, err: guesses.map((g) => g - actual) }] : [];
+        return guesses && Number.isFinite(actual)
+          ? [
+              {
+                t,
+                actual,
+                base: guesses.base - actual,
+                shift: guesses.shift,
+                err: guesses.predictions.map((g) => g - actual),
+              },
+            ]
+          : [];
       });
     const train = errors(84),
       test = errors(112);
@@ -111,16 +185,28 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
     const selected = names.map((_, i) => i).sort((a, b) => loss(a) - loss(b))[0];
     const err = test.map((x) => x.err[selected]),
       wape = avg(err.map(Math.abs)) / denom,
-      base = avg(test.map((x) => Math.abs(x.err[0]))) / denom;
+      base = avg(test.map((x) => Math.abs(x.base))) / denom;
     const bias = avg(err) / denom;
-    const weak = wape > 0.6 || Math.abs(bias) > 0.25 || wape > base + 0.05;
-    const point = Math.round(pred[selected]);
+    // A long good history cannot authorize spending after a sudden change.
+    const recent = test.filter((x) => x.t >= 133);
+    const amount = avg(recent.map((x) => Math.abs(x.actual)));
+    const unverifiedShift =
+      !!pred.shift &&
+      (pred.adjusted === null ||
+        recent.length !== 7 ||
+        recent.some((x) => x.shift !== pred.shift) ||
+        !amount ||
+        avg(recent.map((x) => Math.abs(x.err[selected]))) > 0.6 * amount ||
+        Math.abs(avg(recent.map((x) => x.err[selected]))) > 0.25 * amount);
+    const weak = unverifiedShift || wape > 0.6 || Math.abs(bias) > 0.25 || wape > base + 0.05;
+    const point = Math.round(pred.predictions[selected]);
     const radius = Math.ceil(q(err.map(Math.abs), 0.8));
     const week = Array.from({ length: 7 }, (_, i) =>
-      rows[140 + i]?.holiday ? 0 : Math.round(fit(140 + i)?.[selected] ?? point),
+      rows[140 + i]?.holiday ? 0 : Math.round(fit(140 + i)?.predictions[selected] ?? point),
     ).reduce((a, b) => a + b, 0);
     return {
-      name: names[selected],
+      name: pred.adjusted !== null ? 'روز مشابه با تعدیل تغییر اخیر' : names[selected],
+      shift: pred.shift,
       point,
       lo: key === 'sales' ? Math.max(0, point - radius) : point - radius,
       hi: point + radius,

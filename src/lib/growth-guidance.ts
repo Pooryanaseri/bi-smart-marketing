@@ -1,3 +1,5 @@
+import { preview, parseLimits, personalPrompt, type Dialogue, type Turns } from './growth-dialog.ts';
+import { interpret, memoryOf } from './growth-memory.ts';
 import type { Cause } from './growth-causes';
 import { arm, type Impact } from './growth-impact.ts';
 import { dayBrief, compareGoal, type TargetPlan } from './growth-target.ts';
@@ -327,7 +329,7 @@ export function managerPractice(h: Past[], focus: string) {
 }
 
 const topic =
-  /ریشه افت فروش|اثر واقعی اقدام|اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
+  /حافظه فروشگاه|حافظهٔ فروشگاه|ریشه افت فروش|اثر واقعی اقدام|اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
 const obstacles: Record<string, RegExp> = {
   time: /وقت ندار|کمبود وقت|وقتم کم|زمان ندار|نرسیدم/,
   money: /بودجه ندار|پول ندار|هزینه زیاد/,
@@ -346,20 +348,24 @@ export function growthIntent(message: string, history: { role: string; text: str
     (/چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|فردا چه|تعهد دیروز|بعدی|ادامه|پیشرفت|فرضیه|فاصله تا هدف|سهم هر اقدام|نتیجه برنامه|کدام روش|قرار بعدی|مرور هفتگی|چقدر مانده/.test(
       message,
     ) ||
-      Object.values(obstacles).some((re) => re.test(message)))
+      Object.values(obstacles).some((re) => re.test(message)) ||
+      Object.keys(parseLimits(message).value).length > 0 ||
+      !!parseLimits(message).question)
   );
 }
 export function coachResponse(
   message: string,
   j: Journal,
-  g: ReturnType<typeof guidance> & {
-    assessment?: Observation;
-    day?: TargetPlan | null;
-    roots?: Cause[];
-    proof?: { impact?: Impact };
-    finalDay?: { text: string };
-  },
+  g: ReturnType<typeof guidance> &
+    Dialogue & {
+      assessment?: Observation;
+      day?: TargetPlan | null;
+      roots?: Cause[];
+      proof?: { impact?: Impact };
+      finalDay?: { text: string };
+    },
   today: string,
+  history: Turns = [],
 ) {
   const a = j.active;
   const k = a?.focus ?? g.plan.choice;
@@ -371,6 +377,18 @@ export function coachResponse(
       ? latest.focus
       : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  if (/حافظه|از این فروشگاه چه/.test(message)) {
+    const rows = interpret(memoryOf(j), today).rows;
+    return (
+      prefix +
+      (rows.length
+        ? rows.map((r) => r.message + ' درس تو «' + r.lesson + '»').join('\n') +
+          ' خرید مرتبط به تنهایی اثر اقدام را ثابت نمی‌کند.'
+        : 'هنوز روش قابل بررسی ثبت نشده است. در پایان برنامه، مانع اجرا و نتیجه را ثبت کن.')
+    );
+  }
+  const proposed = preview(message, j, g, today, history);
+  if (proposed) return prefix + proposed;
   if (/علت افت|ریشه افت|ریشه‌یابی|چرا فروش.*کم|چرا فروش.*افت/.test(message)) {
     const row = g.roots?.[0];
     return (
@@ -451,7 +469,11 @@ export function coachResponse(
     );
     return (
       prefix +
-      barriers[obstacle][1] +
+      (obstacle === 'time'
+        ? 'چند دقیقه فرصت داری؟ مثلاً پنج دقیقه یا کمتر؟'
+        : obstacle === 'staff' && (j.profile?.team ?? 1) === 1
+          ? 'یک بخش کوچک را خودت انتخاب کن.'
+          : barriers[obstacle][1]) +
       (before ? ' قبلاً با همین مانع نوشته بودی که به نتیجه رسیدی. درس تو «' + before.review.lesson + '».' : '') +
       ' کدام بخش را می‌توانی امروز امتحان کنی؟'
     );
@@ -548,6 +570,8 @@ export function coachResponse(
     g.reason +
     ' ' +
     (g.findings.find((f) => f.focus === k)?.question ?? tracks[k][4]) +
-    ' می‌توانی بگویی «وقت ندارم» یا بپرسی «دفعه قبل چه آموختم؟».'
+    ' ' +
+    personalPrompt(j.profile ?? {}, k) +
+    ' می‌توانی بگویی «فقط ۲ دقیقه وقت دارم» یا بپرسی «حافظه فروشگاه چه می‌گوید؟».'
   );
 }

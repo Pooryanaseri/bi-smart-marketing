@@ -5,6 +5,9 @@ import { guarded } from '@/lib/flash';
 import { businessToday } from '@/lib/as-of';
 import { tracks, barriers, sectors, periods, decisions, plusDays, readFields } from '@/lib/coaching.mjs';
 import { counters, metrics } from '@/lib/growth-guidance';
+import { remember, memoryOf } from '@/lib/growth-memory';
+import { parseLimits } from '@/lib/growth-dialog';
+import type { Past } from '@/modules/coaching';
 import { stamp, work } from '@/lib/growth-target';
 import { schedulePairs } from '@/lib/growth-impact';
 import { evidenceOfAction } from '@/modules/coaching';
@@ -22,6 +25,8 @@ export async function saveGrowth(form: FormData) {
     const { text, integer, key } = readFields(form);
     const op = key('op', {
       profile: 1,
+      todayLimits: 1,
+      resetWork: 1,
       path: 1,
       finishPath: 1,
       session: 1,
@@ -54,7 +59,11 @@ export async function saveGrowth(form: FormData) {
         let data: object;
         let revision = op === 'reply' ? 0 : integer('revision', 0, 2147483647);
         const j = !['ask', 'revoke', 'reply'].includes(op)
-          ? await readJournal(db, !['start', 'dayAction'].includes(op))
+          ? await readJournal(
+              db,
+              !['start', 'dayAction', 'review', 'resetWork'].includes(op),
+              !['review', 'resetWork'].includes(op),
+            )
           : null;
         const active = j?.active;
         if (j && j.revision !== revision) throw new Error('برنامه تغییر کرده است. صفحه را تازه کن.');
@@ -93,10 +102,38 @@ export async function saveGrowth(form: FormData) {
             };
             break;
           }
-          case 'profile':
+          case 'resetWork': {
+            if (!j || text('confirm') !== 'yes') throw new Error('بازبینی روش را تأیید کن.');
+            const memory = { ...memoryOf(j) };
+            delete memory[key('channel', work) as keyof typeof work];
+            data = { ...j.profile, memory };
+            break;
+          }
+          case 'todayLimits': {
+            const date = businessToday();
+            if (!j || text('date') !== date) throw new Error('روز تغییر کرد. صفحه را تازه کن.');
+            const value = {
+              minutes: text('availableTime') ? integer('availableTime', 0, 1440) : undefined,
+              budget: text('availableMoney') ? integer('availableMoney', 0, 1e13) : undefined,
+              contacts: text('noCalls') === 'yes',
+              addons: text('noAddons') === 'yes',
+            };
+            data = { ...j.profile, todayLimits: text('clear') === 'yes' ? undefined : { date, value } };
+            break;
+          }
+          case 'profile': {
+            const constraint = text('constraint', 300);
+            const parsed = parseLimits(constraint);
+            const noteLimits =
+              constraint === j?.profile.constraint && j.profile.noteLimits
+                ? j.profile.noteLimits
+                : parsed.question || !Object.keys(parsed.value).length
+                  ? undefined
+                  : { date: /امروز/.test(constraint) ? businessToday() : undefined, value: parsed.value };
             data = {
-              path: j?.profile.path,
-              previousPaths: j?.profile.previousPaths,
+              ...j?.profile,
+              noteLimits,
+              flex: text('flex') ? integer('flex', 0, 5) : (j?.profile.flex ?? 2),
               dailyCash: text('dailyCash') ? integer('dailyCash', 0, 1e13) : 0,
               purchaseCash: text('purchaseCash') ? integer('purchaseCash', 0, 1e13) : 0,
               minMargin: text('minMargin') ? integer('minMargin', 0, 100) : 0,
@@ -109,10 +146,11 @@ export async function saveGrowth(form: FormData) {
               sector: key('sector', sectors),
               budget: text('budget') ? integer('budget', 0, 1e14) : null,
               vision: text('vision', 300),
-              constraint: text('constraint', 300),
+              constraint,
               skills: Object.fromEntries(Object.keys(tracks).map((k) => [k, integer('skill_' + k, 0, 3)])),
             };
             break;
+          }
           case 'dayAction': {
             if (!j || active) throw new Error('اول برنامه فعال را مرور کن.');
             const context = await growthContext(db, j);
@@ -299,10 +337,21 @@ export async function saveGrowth(form: FormData) {
             ? 'start'
             : op === 'session'
               ? 'check'
-              : op === 'path' || op === 'finishPath'
+              : ['path', 'finishPath', 'resetWork', 'todayLimits'].includes(op)
                 ? 'profile'
                 : op;
         await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [operation, revision, data]);
+        if (op === 'review' && j && active) {
+          const memory = remember(memoryOf(j), {
+            ...active,
+            closed: businessToday(),
+            review: data as Past['review'],
+          });
+          await db.query("SELECT public.growth_write('profile',$1,$2::jsonb)", [
+            revision + 1,
+            { ...j.profile, memory },
+          ]);
+        }
       });
     }
     for (const p of ['/', '/growth', '/assistant', '/support', '/kimia-team']) revalidatePath(p);

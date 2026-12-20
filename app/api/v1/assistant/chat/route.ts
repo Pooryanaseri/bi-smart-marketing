@@ -1,3 +1,4 @@
+import { draftLink, scenario } from '@/lib/growth-dialog';
 import { readJournal,growthContext } from '@/modules/coaching';
 import { growthIntent, coachResponse } from '@/lib/growth-guidance';
 import { businessToday } from '@/lib/as-of';
@@ -41,13 +42,17 @@ export const POST = apiQuery(async ({ body, run, claims }) => {
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
   }
   if (claims.seller_role === 'owner' && growthIntent(message, history)) {
-    const reply = await run(async db => {
+    const today=businessToday();
+    const {reply,href} = await run(async db => {
       const journal = await readJournal(db);
-      if (!journal) return 'برای فعال شدن مربی، پایگاه داده باید به‌روز شود.';
-      return coachResponse(message, journal, await growthContext(db, journal), businessToday());
+      if (!journal) return {reply:'برای فعال شدن مربی، پایگاه داده باید به‌روز شود.',href:'/growth'};
+      const context=await growthContext(db,journal);
+      const reply=coachResponse(message,journal,context,today,history);
+      const href=context.day?.pace.date===today && reply.includes('بررسی '+today+' · ') ? draftLink(scenario(message,history,today).value,today,journal.revision) : '/growth';
+      return {reply,href};
     });
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: ['growth'],
-      actions: [{ label: 'مسیر رشد من', href: '/growth' }], input_mode: mode };
+      actions: href!=='/growth' ? [{label:'تنظیم محدودیت امروز',href}] : [{ label: 'مسیر رشد من', href: '/growth' }], input_mode: mode };
   }
   const started = Date.now();
   try {

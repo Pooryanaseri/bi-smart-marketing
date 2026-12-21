@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Journal } from './index';
+import { weekNeed } from '../../lib/growth-target.ts';
 import type { TargetPlan, Work } from '../../lib/growth-target';
 import { compareActions, ownerOptions, dailyOption } from '../../lib/growth-board.ts';
 import { getDecisionInputs } from '@/modules/goals/decision-review';
@@ -33,16 +34,8 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
   const capital = j.profile.purchaseCash ?? 0;
   // Compare incremental coverage over seven days. Only today's extra work
   // is charged. Do not multiply a day action or a monthly lever by seven.
-  const need = (q: typeof p.sales, amount?: number) =>
-    q
-      ? Math.max(
-          0,
-          Math.ceil((q.remaining * 7) / p.days) -
-            Math.max(0, (amount ?? 0) - (q === p.sales ? p.today : p.todayProfit)),
-        )
-      : 0;
-  const gap = need(p.sales, p.forecast?.sales?.week),
-    profitGap = need(p.profit, p.forecast?.profit?.week);
+  const gap = p.sales ? weekNeed(p.sales, p.today, p.days, p.forecast?.sales).gap : 0,
+    profitGap = p.profit ? weekNeed(p.profit, p.todayProfit, p.days, p.forecast?.profit).gap : 0;
   const daily = dailyOption(day);
   if (daily) options.push(daily);
   const excluded: string[] = [];
@@ -102,9 +95,17 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
       }
     }
   }
-  for (const prev of j.history.filter((h) => h.portfolio && h.closed >= plusDays(date, -89) && h.closed <= date)) {
-    for (const row of prev.portfolio!.rows)
-      if (prev.review.decision === 'stop' && !excluded.includes(row.key)) excluded.push(row.key);
+  for (const prev of j.history.filter(
+    (h) => h.portfolio && h.closed >= plusDays(date, -89) && h.closed <= date,
+  )) {
+    for (const row of prev.portfolio!.rows) {
+      const result = prev.review.components?.find((r) => r.key === row.key);
+      if (
+        ((result?.decision ?? prev.review.decision) === 'stop' || (result?.net != null && result.net <= 0)) &&
+        !excluded.includes(row.key)
+      )
+        excluded.push(row.key);
+    }
   }
   const reason = locked || (!gap && !profitGap ? 'با روند فعلی کسری هفتگی برآورد نمی‌شود.' : '');
   const result = compareActions(options, {

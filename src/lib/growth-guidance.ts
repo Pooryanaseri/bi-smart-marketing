@@ -1,3 +1,4 @@
+import { componentSummary } from './growth-components.ts';
 import { managerCycle } from './growth-cycle.ts';
 import { preview, parseLimits, personalPrompt, type Dialogue, type Turns } from './growth-dialog.ts';
 import { interpret, memoryOf } from './growth-memory.ts';
@@ -56,7 +57,14 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
   const stock = Math.max(0, ...proposal.levers.map((l) => l.out_now ?? 0));
   const base = diagnose(w, stock);
   const findings: Finding[] = [];
-  const add = (focus: string, source: string, value: string, question: string, href: string, priority = 0) => {
+  const add = (
+    focus: string,
+    source: string,
+    value: string,
+    question: string,
+    href: string,
+    priority = 0,
+  ) => {
     findings.push({ focus, source, value, question, href, priority });
   };
   const gap = (s.shortfall ?? 0) > 0;
@@ -235,7 +243,11 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
     ? [{ ...last, review: { ...last.review, decision: 'adapt' } }, ...j.history.slice(1)]
     : j.history;
   const plan = coachingPlan({ key: lead.focus }, j.profile, history);
-  if (lead.focus !== 'records' && j.history[0]?.review.decision === 'stop' && j.history[0].focus === lead.focus) {
+  if (
+    lead.focus !== 'records' &&
+    j.history[0]?.review.decision === 'stop' &&
+    j.history[0].focus === lead.focus
+  ) {
     plan.choice = findings.find((f) => f.focus !== lead.focus && f.priority > 0)?.focus ?? plan.choice;
   }
   const steps = goalSteps(proposal, { callsToday: f.calls })
@@ -307,7 +319,13 @@ export function milestones(a: Plan, today: string) {
         target,
         left: Math.max(0, target - a.done),
         label:
-          k === duration ? 'پایان دوره' : k === 1 ? 'امروز' : k === 7 ? 'پایان هفته برنامه' : 'پایان ماه برنامه',
+          k === duration
+            ? 'پایان دوره'
+            : k === 1
+              ? 'امروز'
+              : k === 7
+                ? 'پایان هفته برنامه'
+                : 'پایان ماه برنامه',
       };
     })
     .filter((m, i, items) => items.findLastIndex((v) => v.end === m.end) === i);
@@ -317,7 +335,10 @@ export function managerPractice(h: Past[], focus: string) {
   const checks = plans.filter((a) => a.checks.some((c) => !c.automatic)).length;
   const tested = plans.filter(
     (a) =>
-      a.checks.some((c) => !c.automatic) && a.review.outcome !== 'unknown' && a.hypothesis && a.review.reflection,
+      a.checks.some((c) => !c.automatic) &&
+      a.review.outcome !== 'unknown' &&
+      a.hypothesis &&
+      a.review.reflection,
   ).length;
   const level = tested >= 2 ? 3 : checks >= 2 ? 2 : plans.length ? 1 : 0;
   const advice = [
@@ -342,6 +363,10 @@ const obstacles: Record<string, RegExp> = {
 };
 export function growthIntent(message: string, history: { role: string; text: string }[]) {
   if (topic.test(message)) return true;
+  if (/بودجه|سقف هزینه/.test(message) && !/کمپین|اشتراک|خرید کالا/.test(message)) {
+    const limit = parseLimits(message);
+    if (limit.value.budget != null || limit.question) return true;
+  }
   const previous = history.at(-1);
   return (
     previous?.role === 'assistant' &&
@@ -381,11 +406,16 @@ export function coachResponse(
   if (/تمرین مدیر|چرخه رشد|مهارت من/.test(message)) {
     const m = managerCycle(j, k, today);
     return (
-      prefix + m.summary + ' ' + (a?.practice ? a.practice.task + ' ' + m.question : m.prompt) + ' ' + m.change
+      prefix +
+      m.summary +
+      ' ' +
+      (a?.practice ? a.practice.task + ' ' + m.question : m.prompt) +
+      ' ' +
+      m.change
     );
   }
   if (/حافظه|از این فروشگاه چه/.test(message)) {
-    const rows = interpret(memoryOf(j), today).rows;
+    const rows = interpret(memoryOf(j), today, j.profile).rows;
     return (
       prefix +
       (rows.length
@@ -408,7 +438,7 @@ export function coachResponse(
           ' ' +
           row.against +
           ' ' +
-          row.test
+          (row.path?.join(' ') ?? row.test)
         : 'با داده موجود علت مشخصی را نمی‌توان ترجیح داد.')
     );
   }
@@ -442,8 +472,15 @@ export function coachResponse(
         'اگر به تعداد تعهد نرسیدی، اول مانع اجرا را بررسی کن. اگر انجام شد ولی سهم هدف باقی ماند، نتیجه هر ارتباط یا پیشنهاد و سود را بررسی کن. فردا پیش از بستن برنامه، نتیجه روز کامل را ببین.'
       );
   }
+  if (/سهم هر اقدام/.test(message) && !a && latest?.review.components?.length)
+    return (
+      prefix +
+      componentSummary(latest) +
+      '\nاثر مستقل بدون گروه مقایسه معلوم نیست. برآوردهای گزارش‌شده را با هم جمع نکن.'
+    );
   if (/برنامه جبران امروز|فاصله تا هدف|برای هدف امروز|چقدر فروش اضافه|سهم هر اقدام/.test(message)) {
-    if (!g.day) return prefix + 'هدف درآمد یا سود فروشگاه را تعیین کن تا برنامه امروز را با فاصله واقعی بسنجیم.';
+    if (!g.day)
+      return prefix + 'هدف درآمد یا سود فروشگاه را تعیین کن تا برنامه امروز را با فاصله واقعی بسنجیم.';
     const current = g.day;
     const second = current.lines[1];
     return (
@@ -481,7 +518,9 @@ export function coachResponse(
         : obstacle === 'staff' && (j.profile?.team ?? 1) === 1
           ? 'یک بخش کوچک را خودت انتخاب کن.'
           : barriers[obstacle][1]) +
-      (before ? ' قبلاً با همین مانع نوشته بودی که به نتیجه رسیدی. درس تو «' + before.review.lesson + '».' : '') +
+      (before
+        ? ' قبلاً با همین مانع نوشته بودی که به نتیجه رسیدی. درس تو «' + before.review.lesson + '».'
+        : '') +
       ' کدام بخش را می‌توانی امروز امتحان کنی؟'
     );
   }
@@ -527,7 +566,11 @@ export function coachResponse(
       new Date(session?.due ?? when.date).toLocaleDateString('fa-IR', { timeZone: 'UTC' }) +
       ' · ' +
       (session
-        ? 'قرار تو «' + session.next + '» با اطمینان ' + fa(session.confidence) + ' از ۱۰ بود. چه کمکی لازم داری؟'
+        ? 'قرار تو «' +
+          session.next +
+          '» با اطمینان ' +
+          fa(session.confidence) +
+          ' از ۱۰ بود. چه کمکی لازم داری؟'
         : reflection(a, today))
     );
   }
@@ -559,7 +602,9 @@ export function coachResponse(
   if (/مانع|راه دیگر|ساده‌تر|کوچک‌تر|تغییر/.test(message)) {
     const b = a?.checks.find((v) => v.barrier !== 'none')?.barrier ?? g.plan.repeated;
     return (
-      prefix + (b ? barriers[b][1] : g.plan.tip) + ' اگر فقط پنج دقیقه فرصت داشته باشی کدام بخش را انجام می‌دهی؟'
+      prefix +
+      (b ? barriers[b][1] : g.plan.tip) +
+      ' اگر فقط پنج دقیقه فرصت داشته باشی کدام بخش را انجام می‌دهی؟'
     );
   }
   if (a) {

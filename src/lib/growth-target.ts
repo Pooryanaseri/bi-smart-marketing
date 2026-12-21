@@ -4,7 +4,10 @@ import type { GoalStatus } from '../modules/goals';
 import type { Profile } from '../modules/coaching';
 
 export type Work = 'contacts' | 'addons';
-export const work: Record<Work, { title: string; focus: string; unit: string; href: string; tactic: string }> = {
+export const work: Record<
+  Work,
+  { title: string; focus: string; unit: string; href: string; tactic: string }
+> = {
   contacts: {
     title: 'بازگشت مشتری',
     focus: 'orders',
@@ -82,6 +85,15 @@ export function resources(profile: Profile, constraints: Limits = {}): Resources
 }
 const pos = (n: number) => Math.max(0, Math.ceil(n));
 const fa = (n: number) => n.toLocaleString('fa-IR');
+// Start from the balance before today's receipts. A receipt replaces only the
+// unfulfilled part of today's estimate, never tomorrow's expected sales.
+export function weekNeed(q: { remaining: number }, today: number, days: number, forecast?: Estimate | null) {
+  if (!q.remaining || days < 7) return { quota: 0, gap: 0 };
+  const quota = Math.min(q.remaining, pos(((q.remaining + today) * 7) / days - today));
+  const expected =
+    forecast && !forecast.weak ? Math.max(0, forecast.point - today) + (forecast.week - forecast.point) : 0;
+  return { quota, gap: pos(quota - expected) };
+}
 function requirement(
   target: number | null,
   actual: number,
@@ -107,7 +119,11 @@ function requirement(
     pace: Math.round(pace),
     extra,
     gap: trusted
-      ? pos(remaining - Math.max(0, pace - today) - (days - 1) * Math.max(0, (trusted.week - trusted.point) / 6))
+      ? pos(
+          remaining -
+            Math.max(0, pace - today) -
+            (days - 1) * Math.max(0, (trusted.week - trusted.point) / 6),
+        )
       : project(recent),
     otherGap: project(prior),
   };
@@ -122,7 +138,15 @@ export function dailyPace(g: Cycle, x: Activity, forecast?: Outlook) {
     g.as_of > g.month_end
   )
     return null;
-  const sales = requirement(g.revenue.target, g.revenue.actual, x.today, days, x.recent, x.prior, forecast?.sales);
+  const sales = requirement(
+    g.revenue.target,
+    g.revenue.actual,
+    x.today,
+    days,
+    x.recent,
+    x.prior,
+    forecast?.sales,
+  );
   const profit = requirement(
     g.goal?.target ?? null,
     g.profit_so_far,
@@ -215,6 +239,18 @@ export function planDay(
     notes: [],
     focus: priority,
   };
+  // Debits are actuals, even if the daily quota is already covered.
+  for (const s of signals) {
+    const mins = s.key === 'contacts' ? limits.contactMinutes : limits.addonMinutes;
+    const cost = s.key === 'contacts' ? limits.contactCost : limits.addonCost;
+    if (!Number.isSafeInteger(s.today) || s.today < 0) {
+      plan.guard = plan.why = 'مصرف امروز مشخص نیست.';
+      return plan;
+    }
+    plan.used += s.today * mins;
+    plan.spent += s.today * cost;
+  }
+  if (pace.forecast?.weekly?.interruption) plan.guard = guard = pace.forecast.alarm || 'توقف غیرعادی فروش';
   if (pace.forecast?.holiday && !guard)
     plan.guard = guard = 'امروز در تقویم فروشگاه تعطیل است. ابتدا تاریخ و ساعت کار را بررسی کن.';
   if (guard) {
@@ -241,14 +277,24 @@ export function planDay(
       return [];
     };
     if (limits.unavailable?.includes(s.key)) return skip('طبق محدودیت مدیر کنار گذاشته شد.');
-    if (blocked.includes(s.key)) return skip('تصمیم توقف یا شواهد نامطلوب در مرور قبلی. ابتدا روش را بازبینی کن.');
-    if (limits.caps?.[s.key]) plan.notes.push(label + ' · با توجه به دو مرور اخیر، فقط یک اجرای اضافه مجاز است.');
+    if (blocked.includes(s.key))
+      return skip('تصمیم توقف یا شواهد نامطلوب در مرور قبلی. ابتدا روش را بازبینی کن.');
+    if (limits.caps?.[s.key])
+      plan.notes.push(label + ' · با توجه به دو مرور اخیر، فقط یک اجرای اضافه مجاز است.');
     const minutes = s.key === 'contacts' ? limits.contactMinutes : limits.addonMinutes;
     const cost = s.key === 'contacts' ? limits.contactCost : limits.addonCost;
     if (
-      ![minutes, cost, s.attempts, s.wins, s.today, s.routine, s.available, limits.budget, limits.minutes].every(
-        (n) => Number.isSafeInteger(n) && n >= 0,
-      ) ||
+      ![
+        minutes,
+        cost,
+        s.attempts,
+        s.wins,
+        s.today,
+        s.routine,
+        s.available,
+        limits.budget,
+        limits.minutes,
+      ].every((n) => Number.isSafeInteger(n) && n >= 0) ||
       !minutes ||
       s.wins > s.attempts ||
       ![s.goods, s.profit, limits.minMargin].every(Number.isFinite)
@@ -295,16 +341,6 @@ export function planDay(
       Number(work[b.s.key].focus === priority) - Number(work[a.s.key].focus === priority) ||
       b.net - a.net,
   );
-  const usedToday = signals.reduce(
-    (n, s) => n + s.today * (s.key === 'contacts' ? limits.contactMinutes : limits.addonMinutes),
-    0,
-  );
-  const paidToday = signals.reduce(
-    (n, s) => n + s.today * (s.key === 'contacts' ? limits.contactCost : limits.addonCost),
-    0,
-  );
-  plan.used = Number.isFinite(usedToday) ? Math.max(0, usedToday) : limits.minutes;
-  plan.spent = Number.isFinite(paidToday) ? Math.max(0, paidToday) : limits.budget;
   // Enumerate each feasible dose (including zero). Each active channel pays its
   // routine overhead once. Never book revenue for attempts already made.
   const pools = candidates.map(({ s, minutes, cost, room, routine, perSale, net, measured }) => {
@@ -344,7 +380,8 @@ export function planDay(
         margin = n * net - routine * cost;
       if (measured && (margin <= 0 || 100 * margin < limits.minMargin * amount)) continue;
       const opportunity = count * minutes * limits.minuteValue;
-      if (measured && margin <= opportunity) continue;
+      if (measured && (margin <= opportunity || 100 * (margin - opportunity) < limits.minMargin * amount))
+        continue;
       const stressed = Math.floor(n * (net + cost) * safety - count * cost - opportunity);
       if (measured && stressed <= 0 && (cost > 0 || opportunity > 0)) continue;
       rows.push({
@@ -403,7 +440,12 @@ export function planDay(
           if (revenue < reference.floor) continue;
           const lost = reference.coverage - Math.min(sales, revenue);
           // Both estimated and stressed economic gains must clear the hurdle.
-          const hurdle = Math.max(1, limits.minGain, Math.ceil(reference.gain * 0.01), Math.ceil(lost * 0.25));
+          const hurdle = Math.max(
+            1,
+            limits.minGain,
+            Math.ceil(reference.gain * 0.01),
+            Math.ceil(lost * 0.25),
+          );
           if (lost > 0 && (gain - reference.gain < hurdle || safe - reference.safe < hurdle || safe <= 0))
             continue;
         }
@@ -416,7 +458,8 @@ export function planDay(
           cash,
           -gain,
           -revenue,
-          -Number(!!a && limits.preferred?.includes(a.key)) - Number(!!b && limits.preferred?.includes(b.key)),
+          -Number(!!a && limits.preferred?.includes(a.key)) -
+            Number(!!b && limits.preferred?.includes(b.key)),
           a ? 0 : 1,
         ];
         if (!rank || better(score, rank)) {
@@ -426,7 +469,8 @@ export function planDay(
       }
     return rows;
   };
-  const sum = (rows: Allocation[], field: 'sales' | 'economic') => rows.reduce((n, r) => n + (r[field] ?? 0), 0);
+  const sum = (rows: Allocation[], field: 'sales' | 'economic') =>
+    rows.reduce((n, r) => n + (r[field] ?? 0), 0);
   const strict = choose();
   best = strict;
   const coverage = Math.min(sales, sum(strict, 'sales'));
@@ -458,7 +502,7 @@ export function planDay(
     plan.used += line.minutes;
     plan.spent += line.cost;
     plan.residual -= line.assigned;
-    plan.profitResidual = Math.max(0, plan.profitResidual - line.profit);
+    plan.profitResidual = Math.max(0, plan.profitResidual - (line.economic ?? line.profit));
   }
   const first = plan.lines[0];
   plan.why = first
@@ -484,7 +528,11 @@ export function dayBrief(d: TargetPlan) {
   const { pace: p, lines, guard } = d;
   const first = lines[0];
   const need = p.sales
-    ? 'مانده از سهم امروز ' + toman(p.sales.left) + '، فروش اضافه نسبت به مبنا ' + toman(p.sales.extra) + ' · '
+    ? 'مانده از سهم امروز ' +
+      toman(p.sales.left) +
+      '، فروش اضافه نسبت به مبنا ' +
+      toman(p.sales.extra) +
+      ' · '
     : '';
   const profit = p.profit ? 'مانده سود امروز ' + toman(p.profit.left) + ' · ' : '';
   if (guard) return guard;
@@ -504,7 +552,11 @@ export function dayBrief(d: TargetPlan) {
         ' دقیقه. ' +
         (first.trial
           ? 'آزمون بدون برآورد فروش. '
-          : 'سهم پیشنهادی از فاصله فروش ' + toman(first.assigned) + '، سود احتمالی ' + toman(first.profit) + '. ')
+          : 'سهم پیشنهادی از فاصله فروش ' +
+            toman(first.assigned) +
+            '، سود اقتصادی احتمالی ' +
+            toman(first.economic ?? first.profit) +
+            '. ')
       : '') +
     d.why +
     (d.residual ? ' هنوز ' + toman(d.residual) + ' از فاصله فروش بدون برنامه است.' : '') +
@@ -513,7 +565,8 @@ export function dayBrief(d: TargetPlan) {
 }
 
 export function guardFor(x: Activity, recorded: boolean, loss: boolean, young: boolean) {
-  if (!recorded) return 'روزهای بدون ثبت یا اختلاف صندوق را بررسی کن. تا تطبیق ارقام، برآورد اقدام متوقف است.';
+  if (!recorded)
+    return 'روزهای بدون ثبت یا اختلاف صندوق را بررسی کن. تا تطبیق ارقام، برآورد اقدام متوقف است.';
   if (x.activeDays < 4 || x.recent <= 0 || x.prior <= 0 || young)
     return 'سابقه دو هفته یا سابقه فروشگاه برای برآورد کافی نیست. اول یک دوره ثبت منظم را کامل کن.';
   if (!x.costsKnown) return 'بهای خرید بخشی از فروش معلوم نیست. ابتدا بهای اقلام را کامل کن.';
@@ -618,7 +671,11 @@ export function closeDay(p: Pace, x: Activity, done: number, target: number) {
     text:
       'پایان روز تعهد با هدف زمان پذیرش · ' +
       (sales === null ? '' : 'کسری درآمد ' + toman(sales) + ' · ') +
-      (p.profit ? (profit === null ? 'بهای خرید ناقص است. ' : 'کسری سود فاکتورها ' + toman(profit) + ' · ') : '') +
+      (p.profit
+        ? profit === null
+          ? 'بهای خرید ناقص است. '
+          : 'کسری سود فاکتورها ' + toman(profit) + ' · '
+        : '') +
       next,
   };
 }

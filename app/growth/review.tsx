@@ -67,8 +67,8 @@ export function PathCard({ j, store, current }: { j: Journal; store: string; cur
         <form action={saveGrowth} className={css.form}>
           <Hidden {...fields} op="path" />
           <p>
-            یک هدف برای هفته پایانی مسیر انتخاب کن. هر بار می‌توانی یک برنامه کوتاه به این هدف وصل کنی. هدف اصلی
-            فروشگاه دست‌نخورده می‌ماند.
+            یک هدف برای هفته پایانی مسیر انتخاب کن. هر بار می‌توانی یک برنامه کوتاه به این هدف وصل کنی. هدف
+            اصلی فروشگاه دست‌نخورده می‌ماند.
           </p>
           <label>
             تا سه ماه دیگر چه تغییری می‌خواهم؟
@@ -114,12 +114,13 @@ export function Result({ a, end }: { a: Plan; end?: Observation }) {
     <div className={css.tile}>
       <b>سنجش با هفته‌های کامل · {metrics[a.metric]}</b>
       <p>
-        هفته تا {faDate(a.initial.asOf)} · {num(a.initial.amount)} | هفته تا {faDate(end.asOf)} · {num(end.amount)}
+        هفته تا {faDate(a.initial.asOf)} · {num(a.initial.amount)} | هفته تا {faDate(end.asOf)} ·{' '}
+        {num(end.amount)}
       </p>
       {end.revisedStart && (
         <p>
-          مقدار بازخوانی‌شده برای هفته شروع · {num(end.revisedStart.amount)} · سود {num(end.revisedStart.profit)}{' '}
-          تومان
+          مقدار بازخوانی‌شده برای هفته شروع · {num(end.revisedStart.amount)} · سود{' '}
+          {num(end.revisedStart.profit)} تومان
         </p>
       )}
       {r.eligible && (
@@ -127,7 +128,11 @@ export function Result({ a, end }: { a: Plan; end?: Observation }) {
           تغییر · {num(r.delta)} · سود هفته از {num(a.initial.profit)} به {num(end.profit)} تومان
         </p>
       )}
-      <p>{r.reason}</p>
+      <p>
+        {r.eligible && a.metric === 'weeklyProfit' && a.minuteValue != null
+          ? 'این ارقام سود فاکتورها هستند. ارزیابی نهایی سود به ثبت هزینه و زمان اجرا وابسته است.'
+          : r.reason}
+      </p>
       <small>
         {a.period !== 'day' && end.asOf < a.due
           ? 'برای ثبت نتیجه کامل تا روز بعد از موعد صبر کن. بستن زودتر در پیشنهاد تکرار روش لحاظ نمی‌شود. '
@@ -173,7 +178,9 @@ export function Practice({ history }: { history: Past[] }) {
   return (
     <details className="card card-body">
       <summary>روند عادت‌ها از روی سوابق</summary>
-      <p>شش دوره اخیر در کنار شش دوره قبل. عددها تعداد دوره‌هایی را نشان می‌دهند که رفتار در آن ثبت شده است.</p>
+      <p>
+        شش دوره اخیر در کنار شش دوره قبل. عددها تعداد دوره‌هایی را نشان می‌دهند که رفتار در آن ثبت شده است.
+      </p>
       {habitEvidence(history).map((v) => (
         <p key={v.name}>
           <b>{v.name}</b> · اخیر {faInt(v.hits)} از {faInt(v.total)}{' '}

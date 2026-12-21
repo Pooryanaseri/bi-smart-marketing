@@ -1,3 +1,4 @@
+import { budgetOf } from './growth-money.ts';
 import { toLatinDigits } from './digits.mjs';
 import { sectors } from './coaching.mjs';
 import {
@@ -52,24 +53,11 @@ export function parseLimits(message: string) {
     value.contacts = true;
   if (/موجودی ندار|کالای? مکمل ندار|بدون (?:فروش|پیشنهاد) مکمل|مکمل (?:ندار|ممنوع|نمی فرو)/.test(text))
     value.addons = true;
-  if (/بودجه ندار|پول ندار|بدون هزینه|بدون بودجه|بودجه (?:امروز )?صفر/.test(text)) value.budget = 0;
-  const money = [...text.matchAll(/(\d+) *(هزار|میلیون)? *(تومان|تومن|ریال)/g)];
-  if (/بودجه|سقف هزینه|پول دار|برای هزینه/.test(text)) {
-    if (
-      money.length === 1 &&
-      value.budget == null &&
-      !/[-٫.\/] *\d|\d+ *(?:تا|یا) *\d|\d+ *(?:میلیون|هزار) و (?:\d|[آ-ی]+ هزار)/.test(text)
-    ) {
-      const [, n, scale, unit] = money[0];
-      const budget = Math.floor(
-        (Number(n) * (scale === 'هزار' ? 1000 : scale === 'میلیون' ? 1000000 : 1)) / (unit === 'ریال' ? 10 : 1),
-      );
-      if (Number.isSafeInteger(budget) && budget <= 1e13) value.budget = budget;
-    }
-    if ((value.budget == null && /\d/.test(text)) || (value.budget === 0 && money.some((m) => Number(m[1]) > 9)))
-      question = 'سقف هزینه مستقیم امروز را با یک عدد و واحد تومان یا ریال می‌گویی؟';
-  }
-  if (/فردا|دیروز|هفته بعد/.test(text) && Object.keys(value).length) question = 'برای خود امروز چه محدودیتی داری؟';
+  const money = budgetOf(text);
+  if (money.question) question = money.question;
+  else if (money.budget != null) value.budget = money.budget;
+  if (/فردا|دیروز|هفته بعد/.test(text) && Object.keys(value).length)
+    question = 'برای خود امروز چه محدودیتی داری؟';
   return { value, question };
 }
 export function combine(a: Limits, b: Limits): Limits {
@@ -152,7 +140,10 @@ export function preview(message: string, j: Journal, g: Dialogue, today: string,
     minutes: Math.min(d.limits.minutes, value.minutes ?? Infinity),
     budget: Math.min(d.limits.budget, value.budget ?? Infinity),
     unavailable: [
-      ...new Set([...(d.limits.unavailable ?? []), ...(['contacts', 'addons'] as Work[]).filter((k) => value[k])]),
+      ...new Set([
+        ...(d.limits.unavailable ?? []),
+        ...(['contacts', 'addons'] as Work[]).filter((k) => value[k]),
+      ]),
     ],
   };
   const next = planDay(d.pace, g.options ?? [], limits, '', d.focus, g.blocked);
@@ -182,6 +173,7 @@ export function preview(message: string, j: Journal, g: Dialogue, today: string,
 
 export function draftLink(value: Limits, today: string, revision: number) {
   const params = new URLSearchParams({ day: today, rev: String(revision) });
-  for (const [key, n] of Object.entries(value)) if (n !== undefined && n !== false) params.set(key, String(n));
+  for (const [key, n] of Object.entries(value))
+    if (n !== undefined && n !== false) params.set(key, String(n));
   return '/growth#today-limits?' + params;
 }

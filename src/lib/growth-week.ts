@@ -15,6 +15,7 @@ export type WeeklyScenario = {
   profit?: number;
   weak: boolean;
   irregular: boolean;
+  interruption: boolean;
   wape?: number;
   base?: number;
   low: number;
@@ -98,7 +99,19 @@ export function weeklyScenario(rows: (Datum | undefined)[], start: number): Week
     (history.length < 56 ||
       recentWeeks.filter((w) => w.some((d) => d.sales > 0)).length < 7 ||
       Math.max(...soldDays) > 4 * median(soldDays));
+  // Compare only like open weekdays. A regular weekly seller is not a
+  // daily seller with six missed days. Ignore known closures.
+  const openDays = history.map((d, i) => ({ d, i })).filter(({ d }) => !d.holiday);
+  const missed = openDays.slice(-7).filter(({ d, i }) => {
+    if (d.sales > 0) return false;
+    const refs = Array.from({ length: 6 }, (_, k) => history[i - (k + 1) * 7]).filter((v) => v && !v.holiday);
+    return refs.length >= 4 && refs.filter((v) => v.sales > 0).length >= refs.length * 0.8;
+  });
+  const interruption =
+    (missed.length >= 3 && openDays.slice(-3).every(({ d }) => d.sales === 0)) ||
+    (missed.length > 0 && history.slice(-7).every((d) => d.sales === 0));
   const weak =
+    interruption ||
     irregular ||
     test.length < 6 ||
     test.filter((t) => t.actual > 0).length < 4 ||
@@ -124,6 +137,7 @@ export function weeklyScenario(rows: (Datum | undefined)[], start: number): Week
     profit: !weak && now.margin != null ? Math.round(sales * now.margin) : undefined,
     weak,
     irregular,
+    interruption,
     wape,
     base,
     bias,

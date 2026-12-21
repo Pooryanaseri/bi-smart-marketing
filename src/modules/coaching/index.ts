@@ -85,6 +85,7 @@ export type Snapshot = {
   name: string;
 };
 export type Plan = {
+  minuteValue?: number;
   portfolio?: Choice;
   practice?: { key: Habit; task: string };
   assignment?: Allocation;
@@ -146,6 +147,8 @@ export type Past = Plan & {
     campaign?: CampaignSignal;
     observation?: Observation;
     disrupted?: string;
+    components?: import('../../lib/growth-components').Component[];
+    actualMinutes?: number;
     extraCost?: number;
     outcome: string;
     lesson: string;
@@ -167,11 +170,17 @@ export type Journal = {
 };
 
 export async function installed(db: PoolClient) {
-  return (await db.query("SELECT to_regprocedure('public.growth_read(text)') IS NOT NULL AS ready")).rows[0].ready;
+  return (await db.query("SELECT to_regprocedure('public.growth_read(text)') IS NOT NULL AS ready")).rows[0]
+    .ready;
 }
-export async function readJournal(db: PoolClient, brief = false, preferences = true): Promise<Journal | null> {
+export async function readJournal(
+  db: PoolClient,
+  brief = false,
+  preferences = true,
+): Promise<Journal | null> {
   if (!(await installed(db))) return null;
-  const data = (await db.query('SELECT public.growth_read($1) data', [brief ? 'brief' : 'full'])).rows[0].data;
+  const data = (await db.query('SELECT public.growth_read($1) data', [brief ? 'brief' : 'full'])).rows[0]
+    .data;
   if (data.active?.experiment && data.active.since && data.profile?.calendarLog?.since === data.active.since)
     data.active.experiment.log = data.profile.calendarLog.days;
   if (data.active?.since && Object.hasOwn(counters, data.active.counter)) {
@@ -179,7 +188,10 @@ export async function readJournal(db: PoolClient, brief = false, preferences = t
     if (a.bundle?.length === 2) {
       a.progress = [];
       for (const row of a.bundle) a.progress.push(await countEvents(db, { ...a, counter: row.key }));
-      a.events = a.bundle.reduce((n: number, v: Allocation, i: number) => n + Math.min(v.count, a.progress[i]), 0);
+      a.events = a.bundle.reduce(
+        (n: number, v: Allocation, i: number) => n + Math.min(v.count, a.progress[i]),
+        0,
+      );
     } else a.events = await countEvents(db, a);
     a.done = Math.min(a.target, a.events);
   }
@@ -188,7 +200,11 @@ export async function readJournal(db: PoolClient, brief = false, preferences = t
       await db.query(`SELECT (SELECT industry_key FROM public.business_profiles LIMIT 1) sector,
       (SELECT owner_minutes_per_day FROM public.analytics_settings LIMIT 1) minutes`)
     ).rows[0];
-    data.profile = { sector: prefs.sector ?? 'general', minutes: prefs.minutes ?? undefined, ...data.profile };
+    data.profile = {
+      sector: prefs.sector ?? 'general',
+      minutes: prefs.minutes ?? undefined,
+      ...data.profile,
+    };
   }
   return { active: null, history: [], requests: [], coaches: [], ...data };
 }
@@ -317,10 +333,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
         !!g.proposal.new_store,
       )
     : '';
-  const options =
-    pace && !guard && ((pace.sales?.extra ?? 0) > 0 || (pace.profit?.extra ?? 0) > 0)
-      ? await channels(db, date)
-      : [];
+  const options = pace && !guard ? await channels(db, date) : [];
   for (const item of options) if (item.key === 'contacts') item.available = signals.calls;
   const primary = guide.plan.choice;
   const protectedFocus = primary === 'records';
@@ -364,7 +377,8 @@ export async function growthContext(db: PoolClient, j: Journal) {
     .filter(
       (t) =>
         !(
-          (t.focus === 'orders' && (limits.unavailable?.includes('contacts') || blocked.includes('contacts'))) ||
+          (t.focus === 'orders' &&
+            (limits.unavailable?.includes('contacts') || blocked.includes('contacts'))) ||
           (t.focus === 'basket' && (limits.unavailable?.includes('addons') || blocked.includes('addons')))
         ),
     )
@@ -375,7 +389,14 @@ export async function growthContext(db: PoolClient, j: Journal) {
         Number(b.focus === guide.plan.choice) - Number(a.focus === guide.plan.choice),
     );
   let alternatives = null;
-  if (day && !day.guard && !pace?.uncertain && pace?.sales && pace.sales.gap > 0 && date === businessToday()) {
+  if (
+    day &&
+    !day.guard &&
+    !pace?.uncertain &&
+    pace?.sales &&
+    pace.sales.gap > 0 &&
+    date === businessToday()
+  ) {
     const budget = Math.max(0, limits.budget - day.spent);
     const minutes = Math.max(0, limits.minutes - day.used);
     const gap = pace.sales.gap;
@@ -440,7 +461,9 @@ export async function growthContext(db: PoolClient, j: Journal) {
     alternatives,
     options,
     blocked,
-    pathCurrent: j.profile.path ? await observation(db, j.profile.path.metric, j.profile.path.due) : undefined,
+    pathCurrent: j.profile.path
+      ? await observation(db, j.profile.path.metric, j.profile.path.due)
+      : undefined,
     snapshot,
     diagnosis,
     ...guide,
@@ -478,7 +501,8 @@ export async function reviewWindow(db: PoolClient, plan: Plan): Promise<Observat
   const { metric, initial } = plan;
   if (!metric || !initial) return;
   const end = await observation(db, metric, plan.due);
-  if (!initial.reliable || initial.asOf !== plusDays(plan.started, -1) || end.asOf <= initial.asOf) return end;
+  if (!initial.reliable || initial.asOf !== plusDays(plan.started, -1) || end.asOf <= initial.asOf)
+    return end;
   const verified = await observation(db, metric, initial.asOf);
   if (
     verified.amount !== initial.amount ||

@@ -75,7 +75,10 @@ export function observedPractice(a: Past) {
     !(a.target > 0 && a.done >= a.target)
   )
     return false;
-  if (a.bundle?.length && !a.bundle.every((l, i) => (a.review.progress?.[i] ?? a.progress?.[i] ?? 0) >= l.count))
+  if (
+    a.bundle?.length &&
+    !a.bundle.every((l, i) => (a.review.progress?.[i] ?? a.progress?.[i] ?? 0) >= l.count)
+  )
     return false;
   if (h === 'consistency') return a.checks.some((c) => !c.automatic);
   if (h === 'evidence' || h === 'fit')
@@ -130,19 +133,103 @@ export function skillProgress(items: Past[]) {
     proof.add(k);
     return true;
   });
+  // A reused proof must not be assigned to whichever assessment happens
+  // to come first. Do not compare overlapping or duplicate windows.
+  const window = items.slice(0, 6);
+  const claims = window.filter(practiceEvidence).map((a) =>
+    a.review
+      .practiceProof!.normalize('NFKC')
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/[^\p{L}]/gu, ''),
+  );
+  const comparable =
+    window.length === 6 &&
+    new Set(claims).size === claims.length &&
+    window.every((a, i) => a.started <= a.due && a.due <= a.closed && (!i || a.due < window[i - 1].started));
   const recent = items.slice(0, 3),
     prior = items.slice(3, 6);
   const rate = (g: Past[]) => g.filter((x) => supported.includes(x)).length / g.length;
   return {
     supported: supported.length,
-    change: prior.length === 3 ? Math.round(100 * (rate(recent) - rate(prior))) : null,
+    change: comparable ? Math.round(100 * (rate(recent) - rate(prior))) : null,
   };
+}
+export function patterns(history: Past[], today: string) {
+  const seen = new Set<string>();
+  const recent = history
+    .filter((p) => {
+      if (
+        !p.started ||
+        !p.due ||
+        p.closed > today ||
+        p.closed < plusDays(today, -89) ||
+        p.review.disrupted ||
+        seen.has(p.due)
+      )
+        return false;
+      seen.add(p.due);
+      return true;
+    })
+    .slice(0, 8);
+  const signals: { habit: Habit; reason: string; exercise: string; n: number }[] = [];
+  const add = (habit: Habit, reason: string, exercise: string, predicate: (p: Past) => boolean) => {
+    const matches = recent.filter(predicate);
+    if (matches.length >= 2 && recent.slice(0, 3).some(predicate))
+      signals.push({ habit, reason, exercise, n: matches.length });
+  };
+  add(
+    'time',
+    'اطمینان بالا همراه با اجرای ناقص',
+    'برای نوبت بعد تعداد را نصف کن، زمان شروع را ثبت کن و در موعد، تعداد واقعی را بسنج.',
+    (p) => p.confidence >= 8 && p.done < p.target,
+  );
+  add(
+    'consistency',
+    'عبور از موعد با تعهد ناقص',
+    'یک پیگیری در نیمه راه تنظیم کن و اختلاف تعداد واقعی با برنامه را ثبت کن.',
+    (p) => p.closed > p.due && p.done < p.target,
+  );
+  add(
+    'money',
+    'افت سود در مرورهای تخفیف',
+    'برای سه فاکتور، سود قبل و بعد از تخفیف و دلیل هر تخفیف را بنویس.',
+    (p) => p.focus === 'margin' && p.origin?.id === 'margin' && reviewAdvice(p, p.review).caution,
+  );
+  add(
+    'worry',
+    'نگرانی ثبت‌شده در پیگیری مشتری',
+    'با اجازه یک مشتری گفتگو کن و نتیجه را بدون اطلاعات شخصی ثبت کن.',
+    (p) => p.counter === 'contacts' && p.checks.some((c) => !c.automatic && c.barrier === 'worry'),
+  );
+  add(
+    'staff',
+    'مانع تکراری در اجرای تیم',
+    'یک مسئول و موعد تحویل تعیین کن و نتیجه را در همان روز با او مرور کن.',
+    (p) =>
+      p.focus === 'team' && p.done < p.target && p.checks.some((c) => !c.automatic && c.barrier === 'staff'),
+  );
+  const same = recent[0];
+  if (same && (same.tactic || same.action))
+    add(
+      'fit',
+      'تکرار یک روش پس از نتیجه نامطلوب',
+      'پیش از تکرار، یک فرض جایگزین و شرط توقف بنویس. فقط یک عامل را تغییر بده.',
+      (p) =>
+        p.focus === same.focus &&
+        (p.tactic || p.action) === (same.tactic || same.action) &&
+        p.review.decision === 'repeat' &&
+        p.done >= p.target &&
+        ['loss', 'miss'].includes(reviewAdvice(p, p.review).kind),
+    );
+  return signals.sort((a, b) => b.n - a.n);
 }
 export function managerCycle(j: Journal, focus: string, today: string) {
   const past = j.history.filter((h) => h.closed >= plusDays(today, -89) && h.closed <= today);
   const recent = past.slice(0, 6),
     current = j.active;
   const same = past.filter((x) => x.focus === focus);
+  const observations = patterns(past, today);
   const done = recent.filter((a) => a.done >= a.target).length;
   const confident = recent.filter((a) => a.confidence >= 8 && a.done < a.target).length;
   const barriersSeen = recent.flatMap((a) => [
@@ -156,23 +243,25 @@ export function managerCycle(j: Journal, focus: string, today: string) {
   let key: Habit =
     obstacle && Object.hasOwn(habits, obstacle)
       ? (obstacle as Habit)
-      : confident >= 2
-        ? 'time'
-        : stuck
-          ? last.practice!.key
-          : previous?.review.decision === 'adapt' || previous?.review.impact?.status === 'loss'
-            ? 'fit'
-            : previous && !previous.checks.some((c) => !c.automatic)
-              ? 'consistency'
-              : focus === 'team'
-                ? 'staff'
-                : focus === 'margin'
-                  ? 'money'
-                  : focus === 'stock'
-                    ? 'stock'
-                    : (j.profile.skills?.[focus] ?? 0) < 2
-                      ? 'skills'
-                      : 'evidence';
+      : observations.length
+        ? observations[0].habit
+        : confident >= 2
+          ? 'time'
+          : stuck
+            ? last.practice!.key
+            : previous?.review.decision === 'adapt' || previous?.review.impact?.status === 'loss'
+              ? 'fit'
+              : previous && !previous.checks.some((c) => !c.automatic)
+                ? 'consistency'
+                : focus === 'team'
+                  ? 'staff'
+                  : focus === 'margin'
+                    ? 'money'
+                    : focus === 'stock'
+                      ? 'stock'
+                      : (j.profile.skills?.[focus] ?? 0) < 2
+                        ? 'skills'
+                        : 'evidence';
   if (key === 'staff' && (j.profile.team ?? 1) < 2) key = 'time';
   const history = past.filter(
     (a) => a.practice?.key === key && a.review.practiceResult && a.review.practiceResult !== 'unknown',
@@ -195,13 +284,15 @@ export function managerCycle(j: Journal, focus: string, today: string) {
           ? 'تمرین قبلی هنوز کامل نشده است.'
           : 'تمرکز روی ' + tracks[focus][0];
   const next = last?.review.nextPractice;
-  const smaller = low || confident >= 2 || !!repeated || !!stuck;
+  const matched = observations.find((o) => o.habit === key);
+  const smaller = !!matched || low || confident >= 2 || !!repeated || !!stuck;
   const latestResult = last ? reviewAdvice(last, last.review) : null;
-  const rethink = last && (latestResult?.conflict || latestResult?.caution || last.review.decision !== 'repeat');
+  const rethink =
+    last && (latestResult?.conflict || latestResult?.caution || last.review.decision !== 'repeat');
   const prompt = [
     why,
     smaller ? 'با یک گام کوچک شروع کن.' : '',
-    habits[key][1],
+    matched ? matched.reason + ' · ' + matched.exercise : habits[key][1],
     exception ? 'تجربه قبلی خودت «' + exception + '».' : '',
     next ? 'قرار قبلی تو «' + next + '».' : '',
     question,
@@ -210,6 +301,8 @@ export function managerCycle(j: Journal, focus: string, today: string) {
     .join(' ');
   return {
     key,
+    observations,
+    task: matched?.exercise ?? habits[key][1],
     why,
     smaller,
     question,

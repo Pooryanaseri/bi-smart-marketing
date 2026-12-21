@@ -71,7 +71,13 @@ export function assess(
   end: Observation | undefined,
 ) {
   const start = a.initial;
-  const base = { eligible: false, met: false, improved: false, profitDown: false, delta: null as number | null };
+  const base = {
+    eligible: false,
+    met: false,
+    improved: false,
+    profitDown: false,
+    delta: null as number | null,
+  };
   if (!start || !end || !a.metric || a.threshold == null || start.amount == null || end.amount == null)
     return { ...base, reason: 'برای مقایسه دو هفته کامل، عدد شروع یا پایان در دسترس نیست.' };
   if (end.revisedStart)
@@ -83,7 +89,9 @@ export function assess(
   if (!start.reliable || !end.reliable || start.profit == null || end.profit == null)
     return { ...base, reason: start.reason || end.reason || 'کیفیت داده کافی نیست.' };
   if (
-    ![start.amount, end.amount, a.threshold, start.profit, end.profit, a.target, a.done].every(Number.isFinite) ||
+    ![start.amount, end.amount, a.threshold, start.profit, end.profit, a.target, a.done].every(
+      Number.isFinite,
+    ) ||
     a.threshold <= 0 ||
     a.target <= 0 ||
     a.done < 0 ||
@@ -108,7 +116,11 @@ export function assess(
   const profitDown = end.profit != null && start.profit != null && end.profit < start.profit;
   const reason =
     (end.asOf < a.due ? 'نمای میانی تا آخرین روز کامل. ' : '') +
-    (met ? 'عدد مطلوب حاصل شد. ' : improved ? 'بهتر شد، ولی هنوز به عدد مطلوب نرسید. ' : 'عدد مطلوب حاصل نشد. ') +
+    (met
+      ? 'عدد مطلوب حاصل شد. '
+      : improved
+        ? 'بهتر شد، ولی هنوز به عدد مطلوب نرسید. '
+        : 'عدد مطلوب حاصل نشد. ') +
     (profitDown ? 'هم‌زمان سود هفته افت کرد. هزینه و تخفیف را بررسی کن. ' : '') +
     (a.done >= a.target && !met
       ? 'کار کامل است. فرض پشت اقدام را بازبینی کن.'
@@ -124,27 +136,59 @@ export type ReviewFacts = {
   campaign?: CampaignSignal;
   disrupted?: string;
   outcome: string;
+  components?: import('./growth-components').Component[];
+  actualMinutes?: number;
   extraCost?: number;
 };
 
 export function assessmentBasis(
   a: Plan,
-): Pick<Plan, 'started' | 'due' | 'metric' | 'threshold' | 'initial' | 'done' | 'target' | 'counter' | 'tactic'> {
-  const { started, due, metric, threshold, initial, done, target, counter, tactic } = a;
-  return { started, due, metric, threshold, initial, done, target, counter, tactic };
+): Pick<
+  Plan,
+  | 'started'
+  | 'due'
+  | 'metric'
+  | 'threshold'
+  | 'initial'
+  | 'done'
+  | 'target'
+  | 'counter'
+  | 'tactic'
+  | 'minuteValue'
+  | 'portfolio'
+> {
+  const { started, due, metric, threshold, initial, done, target, counter, tactic, minuteValue, portfolio } =
+    a;
+  return { started, due, metric, threshold, initial, done, target, counter, tactic, minuteValue, portfolio };
 }
 export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: ReviewFacts) {
   const r = assess(a, review.observation);
-  const cost = review.extraCost;
+  const rate = a.minuteValue ?? 0;
+  const time =
+    rate === 0
+      ? 0
+      : review.actualMinutes != null &&
+          Number.isSafeInteger(review.actualMinutes) &&
+          review.actualMinutes >= 0
+        ? review.actualMinutes * rate
+        : null;
+  const cost =
+    review.extraCost != null && review.extraCost >= 0 && time != null ? review.extraCost + time : null;
   const final = r.eligible && review.observation?.asOf === a.due;
   const change =
     final && cost != null && Number.isSafeInteger(cost) && cost >= 0
       ? review.observation!.profit! - a.initial!.profit! - cost
       : null;
+  const economicTarget = a.metric === 'weeklyProfit' && a.minuteValue != null;
+  const achieved = economicTarget ? change != null && change >= a.threshold! - a.initial!.amount! : r.met;
   const conflict =
-    final && ((r.met && ['miss', 'partial'].includes(review.outcome)) || (!r.met && review.outcome === 'met'));
+    final &&
+    (!economicTarget || change != null) &&
+    ((achieved && ['miss', 'partial'].includes(review.outcome)) || (!achieved && review.outcome === 'met'));
   const signal = review.campaign && campaignResult(review.campaign);
+  const adverse = review.components?.some((c) => c.net != null && c.net <= 0);
   const caution =
+    !!adverse ||
     review.impact?.status === 'loss' ||
     r.profitDown ||
     (change != null && change < 0) ||
@@ -156,10 +200,25 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
     change,
     caution,
     final,
-    study: r,
+    study:
+      economicTarget && final
+        ? {
+            ...r,
+            met: achieved,
+            improved: change != null && change > 0,
+            delta: change,
+            reason:
+              change == null
+                ? 'اطلاعات هزینه و زمان ناقص است.'
+                : achieved
+                  ? 'هدف سود اقتصادی محقق شد.'
+                  : 'هدف سود اقتصادی محقق نشد.',
+          }
+        : r,
   });
   if (review.impact?.kind === 'paired') return feedback('paired', review.impact.message);
-  if (!a.metric) return feedback('manual', 'چه نشانه‌ای از تغییر دیدی؟ برای آزمون بعدی کدام عدد را ثبت می‌کنی؟');
+  if (!a.metric)
+    return feedback('manual', 'چه نشانه‌ای از تغییر دیدی؟ برای آزمون بعدی کدام عدد را ثبت می‌کنی؟');
   if (!r.eligible) return feedback('unavailable', r.reason + ' چه مدرکی برای قضاوت کم است؟');
   if (!final) return feedback('pending', 'این مقایسه موقت است. تا پایان موعد چه چیزی را زیر نظر می‌گیری؟');
   if ((change != null && change < 0) || r.profitDown)
@@ -167,6 +226,8 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
       'loss',
       'سود هفته پس از در نظر گرفتن هزینه‌های مشخص‌شده کمتر است. کدام هزینه یا تخفیف را پیش از تکرار بازبینی می‌کنی؟',
     );
+  if (adverse)
+    return feedback('component', 'دست‌کم یک اقدام پس از مقایسه سود مثبت نداشت. آن را جداگانه مرور کن.');
   if (signal && !signal.positive)
     return feedback('campaign', signal.reason + ' برای سنجش بهتر چه چیزی را تغییر می‌دهی؟');
   if (review.disrupted?.trim())
@@ -175,14 +236,24 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
       'چه سهمی از تغییر ممکن است به اتفاق هم‌زمان مربوط باشد؟ در نوبت بعد چگونه آن را جدا می‌کنی؟',
     );
   if (a.done < a.target)
-    return feedback('partial', 'بخشی از کار انجام نشده است. چه مانعی را می‌توانی با یک تغییر کوچک برطرف کنی؟');
+    return feedback(
+      'partial',
+      'بخشی از کار انجام نشده است. چه مانعی را می‌توانی با یک تغییر کوچک برطرف کنی؟',
+    );
   if (conflict)
-    return feedback('conflict', 'برداشت تو و عدد ثبت‌شده متفاوت‌اند. کدام بخش نتیجه در این عدد دیده نمی‌شود؟');
+    return feedback(
+      'conflict',
+      'برداشت تو و عدد ثبت‌شده متفاوت‌اند. کدام بخش نتیجه در این عدد دیده نمی‌شود؟',
+    );
+  if (time === null)
+    return feedback('time', 'زمان واقعی اجرای کار را ثبت کن. بدون آن سود اقتصادی قابل ارزیابی نیست.');
   if (change === null)
     return feedback(
       'cost',
       'چه هزینه‌ای بیرون از فاکتورها داشتی؟ تا روشن شدن هزینه، درباره تکرار روش پیشنهاد نمی‌دهم.',
     );
+  if (economicTarget && !achieved)
+    return feedback('miss', 'سود پس از کسر هزینه و ارزش زمان به هدف نرسید. چه تغییری لازم است؟');
   if (!r.met)
     return feedback(
       'miss',
@@ -190,9 +261,20 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
     );
   if (!r.improved) return feedback('flat', 'حد مطلوب از ابتدا برقرار بود. قصدت حفظ وضعیت بود یا رشد؟');
   if (change === 0)
-    return feedback('unchanged', 'سود پس از هزینه تغییری نکرده است. این کار با وقتی که گذاشتی چه ارزشی داشت؟');
+    return feedback(
+      'unchanged',
+      'سود پس از هزینه تغییری نکرده است. این کار با وقتی که گذاشتی چه ارزشی داشت؟',
+    );
   if (a.counter && !a.tactic?.trim())
-    return feedback('unspecified', 'چه روشی را به کار بردی؟ تعداد ثبت‌ها به‌تنهایی روش اجرا را مشخص نمی‌کند.');
+    return feedback(
+      'unspecified',
+      'چه روشی را به کار بردی؟ تعداد ثبت‌ها به‌تنهایی روش اجرا را مشخص نمی‌کند.',
+    );
+  if (a.portfolio && a.portfolio.rows.length > 1)
+    return feedback(
+      'combined',
+      'نتیجه مربوط به کل هفته است. هر اقدام را با گروه مقایسه خودش یا در دوره جدا بسنج.',
+    );
   return feedback(
     'promising',
     'هم‌زمان با اجرای برنامه، عدد بهتر شد و به هدف رسید. چه توضیح دیگری برای این تغییر وجود دارد؟',
@@ -223,7 +305,7 @@ export function learn(history: Past[], focus: string, metric: string) {
   const exclusions = new Map<string, number>();
   const exclude = (why: string) => exclusions.set(why, (exclusions.get(why) ?? 0) + 1);
   for (const a of rows) {
-    if (a.experiment || a.bundle) {
+    if (a.experiment || a.bundle || a.portfolio) {
       exclude('برنامه ترکیبی یا روزهای تصادفی، گزارش مستقل دارد');
       continue;
     }
@@ -259,7 +341,9 @@ export function learn(history: Past[], focus: string, metric: string) {
       continue;
     }
     if (!advice.final || a.done < a.target || a.review.disrupted?.trim()) {
-      exclude(!advice.final ? 'داده نهایی کافی نیست' : a.done < a.target ? 'اجرای ناقص' : 'تغییر هم‌زمان شرایط');
+      exclude(
+        !advice.final ? 'داده نهایی کافی نیست' : a.done < a.target ? 'اجرای ناقص' : 'تغییر هم‌زمان شرایط',
+      );
       continue;
     }
     if (a.period !== g.period || a.target !== g.target || a.threshold !== g.threshold) {
@@ -288,7 +372,9 @@ export function learn(history: Past[], focus: string, metric: string) {
   const methods = [...groups.values()]
     .filter((g) => g.trials > 0)
     .sort((a, b) => b.wins / b.trials - a.wins / a.trials || b.trials - a.trials);
-  const preferred = methods.find((g) => !g.blocked && g.trials >= 2 && g.risks === 0 && g.wins > g.trials / 2);
+  const preferred = methods.find(
+    (g) => !g.blocked && g.trials >= 2 && g.risks === 0 && g.wins > g.trials / 2,
+  );
   const avoid = methods.filter((g) => g.risks > 0 || (g.trials >= 2 && g.wins === 0));
   const excluded = rows.length - methods.reduce((n, m) => n + m.trials, 0);
   const reasons = [...exclusions].map(([label, n]) => label + ' · ' + fa(n));
@@ -367,7 +453,8 @@ export function sessionPrompt(seen: string[], obstacle: string, confidence: numb
   if (confidence < 7) return 'چه تغییری اقدام را کوچک‌تر می‌کند تا اطمینانت یک پله بیشتر شود؟';
   if (previous === 'blocked' && obstacle === 'none')
     return 'کدام بخش شروع را سخت کرد؟ کوچک‌ترین قدمی که خودت انتخاب می‌کنی چیست؟';
-  if (previous === 'part' && obstacle === 'none') return 'کدام بخش انجام شد و چطور می‌توانی یک قدم دیگر برداری؟';
+  if (previous === 'part' && obstacle === 'none')
+    return 'کدام بخش انجام شد و چطور می‌توانی یک قدم دیگر برداری؟';
   if (previous === 'waiting') return 'پیش از رسیدن موعد، چه چیزی را می‌توانی آماده کنی؟';
   if (obstacle !== 'none' && seen.includes(obstacle))
     return 'این مانع تکرار شده. کدام قاعده کاری را می‌توانی عوض کنی؟';

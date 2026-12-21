@@ -148,29 +148,40 @@ export function evaluate(
   const p = probability(changes),
     operating = mean(changes),
     profit = operating - setup / 14;
-  const perEvent = runs > 0 && normal > 0 ? Math.round(treatedProfit / runs - baselineProfit / normal) : undefined;
+  const perEvent =
+    runs > 0 && normal > 0 ? Math.round(treatedProfit / runs - baselineProfit / normal) : undefined;
+  const rates = (treated: boolean) => {
+    const selected = days.filter(
+      (d) => d.date >= x.start && d.date <= plusDays(x.start, 27) && x.extra.includes(d.date) === treated,
+    );
+    const total = (key: 'sales' | 'discount') => selected.reduce((sum, d) => sum + (d[key] ?? 0), 0);
+    return total('discount') / Math.max(1, total('discount') + total('sales'));
+  };
+  const discountShift = design === 'quality' && Math.abs(rates(true) - rates(false)) >= 0.05;
   const warning = disrupted
     ? 'مالک از تغییر شرایط خبر داده است.'
     : promos
       ? 'در همین دوره پیام تبلیغاتی ثبت شده است.'
-      : deviation
-        ? 'اجرای متفاوت از تقویم گزارش شده است.'
-        : design === 'volume' &&
-            (runs - normal < Math.max(3, Math.ceil(normal * 0.1)) || moreDays < 8 || executed < 10)
-          ? 'برای بررسی افزایش تعداد، حداقل ۳ اجرای بیشتر، رشد ۱۰ درصدی و افزایش در ۸ جفت لازم است. در دست‌کم ۱۰ روز تازه اجرا ثبت کن.'
-          : design !== 'volume' && (ordinary < 10 || executed < 10 || verifiedT < 10 || verifiedC < 10)
-            ? 'در هر گروه دست‌کم ده روز اجرای ثبت‌شده و تأیید روزانه همان روش لازم است.'
-            : design === 'quality' && matched !== 14
-              ? 'تعداد اجرا در همه جفت‌ها یکسان نیست. اثر کیفیت از تعداد جدا نشده است.'
-              : !adhered
-                ? 'رعایت تقویم هنوز در مرور پایان دوره تأیید نشده است.'
-                : p >= 0.05
-                  ? 'تفاوت سود پیش از هزینه ثابت از نوسان معمول قابل تشخیص نیست.'
-                  : operating > 0 && profit <= 0
-                    ? 'بهبود عملیاتی هنوز هزینه راه‌اندازی را جبران نکرده است.'
-                    : Math.round(profit) === 0
-                      ? 'تفاوت اقتصادی کمتر از یک تومان است.'
-                      : '';
+      : discountShift
+        ? 'سهم تخفیف دو گروه دست‌کم پنج واحد درصد فرق دارد. کیفیت اجرا از تخفیف جدا نشده است.'
+        : deviation
+          ? 'اجرای متفاوت از تقویم گزارش شده است.'
+          : design === 'volume' &&
+              (runs - normal < Math.max(3, Math.ceil(normal * 0.1)) || moreDays < 8 || executed < 10)
+            ? 'برای بررسی افزایش تعداد، حداقل ۳ اجرای بیشتر، رشد ۱۰ درصدی و افزایش در ۸ جفت لازم است. در دست‌کم ۱۰ روز تازه اجرا ثبت کن.'
+            : design !== 'volume' && (ordinary < 10 || executed < 10 || verifiedT < 10 || verifiedC < 10)
+              ? 'در هر گروه دست‌کم ده روز اجرای ثبت‌شده و تأیید روزانه همان روش لازم است.'
+              : design === 'quality' && matched !== 14
+                ? 'تعداد اجرا در همه جفت‌ها یکسان نیست. اثر کیفیت از تعداد جدا نشده است.'
+                : !adhered
+                  ? 'رعایت تقویم هنوز در مرور پایان دوره تأیید نشده است.'
+                  : p >= 0.05
+                    ? 'تفاوت سود پیش از هزینه ثابت از نوسان معمول قابل تشخیص نیست.'
+                    : operating > 0 && profit <= 0
+                      ? 'بهبود عملیاتی هنوز هزینه راه‌اندازی را جبران نکرده است.'
+                      : Math.round(profit) === 0
+                        ? 'تفاوت اقتصادی کمتر از یک تومان است.'
+                        : '';
   const status = warning ? 'unclear' : profit > 0 ? 'gain' : 'loss';
   return {
     kind: 'paired',
@@ -196,7 +207,7 @@ export function evaluate(
           : 'سود در روزهای روش تازه کمتر است. پیش از تکرار روش را بازبینی کن.') +
       ' تفاوت میانگین هر روز در ۱۴ جفت · درآمد ' +
       signed(mean(sales)) +
-      '، سود پس از هزینه مستقیم ' +
+      '، سود پس از هزینه ثبت‌شده و ارزش زمان منظورشده ' +
       signed(profit) +
       '.',
     more:
@@ -213,7 +224,9 @@ export function evaluate(
       toman(setup) +
       '، تفاوت کل هزینه ' +
       signed(incremental) +
-      (design === 'volume' ? '' : '، روزهای تأییدشده با اجرای ثبت‌شده ' + fa(verifiedT) + ' و ' + fa(verifiedC)) +
+      (design === 'volume'
+        ? ''
+        : '، روزهای تأییدشده با اجرای ثبت‌شده ' + fa(verifiedT) + ' و ' + fa(verifiedC)) +
       (design === 'quality' ? '، تعداد جفت با حجم برابر ' + fa(matched) : '') +
       (perEvent == null ? '' : '، تغییر سود کل فروشگاه تقسیم بر تعداد اجرا (توصیفی) ' + signed(perEvent)) +
       '، تغییر روزانه پیش از هزینه ثابت ' +
@@ -275,7 +288,7 @@ export function historical(
       signed(sales) +
       '، سود فاکتورها ' +
       signed(profit) +
-      (known ? '، تغییر سود پس از هزینه اعلامی ' + signed(profit - extraCost) : '') +
+      (known ? '، تغییر سود پس از هزینه و ارزش زمان ثبت‌شده ' + signed(profit - extraCost) : '') +
       '.',
     more:
       'تغییر تعداد فاکتور ' +

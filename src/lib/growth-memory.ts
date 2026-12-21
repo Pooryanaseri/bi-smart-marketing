@@ -35,9 +35,17 @@ export function remember(memory: StoreMemory, item: Past): StoreMemory {
     if (r.impact?.kind === 'paired' && ['gain', 'loss'].includes(r.impact.status) && !r.disrupted)
       m.comparison = { date: item.closed, protocol: r.impact.protocol, gain: r.impact.status === 'gain' };
     const decision = r.decisions?.[key] ?? r.decision;
-    if (decision === 'stop') m.pause = 'مدیر این کار را متوقف کرده است.';
+    const component = r.components?.find((c) => c.key === key);
+    if (component?.net != null && component.net <= 0)
+      m.pause = 'برآورد گروه مقایسه پس از هزینه و زمان مثبت نبود.';
+    else if (decision === 'stop') m.pause = 'مدیر این کار را متوقف کرده است.';
     else if (r.impact?.status === 'loss') m.pause = 'مقایسه دوره‌ای به زیان این روش بود.';
-    else if (advice.caution || advice.conflict) m.pause = 'تغییر سود یا اختلاف شواهد نیاز به بررسی دارد.';
+    else if (
+      (!item.bundle && advice.caution) ||
+      advice.conflict ||
+      (item.bundle && advice.change != null && advice.change < 0 && !component?.net)
+    )
+      m.pause = 'تغییر سود یا اختلاف شواهد نیاز به بررسی دارد.';
     else if (decision === 'adapt' && (line || item.tactic === work[key].tactic))
       m.pause = 'مدیر خواسته روش اجرا تغییر کند.';
     const link = r.linked?.find((v) => v.key === key);
@@ -127,7 +135,8 @@ export function belowRate(x: number, a: number, b: number): number {
     [a, b] = [b, a];
   }
 
-  const front = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log1p(-x)) / a;
+  const front =
+    Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log1p(-x)) / a;
   if (!front) return swap ? 1 : 0;
   const stable = (v: number) => (Math.abs(v) < 1e-280 ? 1e-280 : v);
   let c = 1,
@@ -151,7 +160,8 @@ export function posterior(rounds: Round[], date: string, floor = 0.05) {
     beta = 1;
   for (const r of rounds) {
     const age = (Date.parse(date) - Date.parse(r.date)) / 86400000;
-    if (!Number.isFinite(age) || age < 0 || age >= 90 || r.late || r.attempts < r.wins || r.wins < 0) continue;
+    if (!Number.isFinite(age) || age < 0 || age >= 90 || r.late || r.attempts < r.wins || r.wins < 0)
+      continue;
     const weight = 2 ** (-age / 30);
     alpha += r.wins * weight;
     beta += (r.attempts - r.wins) * weight;
@@ -180,7 +190,10 @@ export function interpret(
   for (const key of keys) {
     const m = memory[key];
     if (!m || m.last > date) continue;
-    const floor = Math.min(100, Math.max(0, (key === 'contacts' ? policy.contactFloor : policy.addonFloor) ?? 5));
+    const floor = Math.min(
+      100,
+      Math.max(0, (key === 'contacts' ? policy.contactFloor : policy.addonFloor) ?? 5),
+    );
     const rounds = m.rounds
       .filter((t) => recent(t.date))
       .map((t) => ({ ...t, net: t.net - (t.minutes ?? 0) * (policy.minuteValue ?? 0) }));
@@ -223,9 +236,16 @@ export function interpret(
     ) {
       caps[key] = 1;
       advice =
-        (last[0].late ? 'دو بار کمبود وقت مانع اجرا شد.' : 'در دو اجرای کامل اخیر خرید مرتبط سودآور ثبت نشد.') +
-        ' فعلاً حداکثر یک مورد اضافه را امتحان کن.';
-    } else if (paired?.gain || (last.length === 2 && last.every((t) => !t.late && t.wins > 0 && t.net > 0))) {
+        (last[0].late
+          ? 'دو بار کمبود وقت مانع اجرا شد.'
+          : 'در دو اجرای کامل اخیر خرید مرتبط سودآور ثبت نشد.') + ' فعلاً حداکثر یک مورد اضافه را امتحان کن.';
+    } else if (
+      paired?.gain ||
+      (stats.effective >= 3 &&
+        stats.below < 0.2 &&
+        last.length === 2 &&
+        last.every((t) => !t.late && t.wins > 0 && t.net > 0))
+    ) {
       preferred.push(key);
       advice = 'در تساوی فروش، سود، زمان و هزینه، این اقدام اولویت دارد.';
     }

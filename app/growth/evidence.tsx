@@ -15,8 +15,8 @@ export function Reasons({ roots, date }: { roots: Cause[]; date: string }) {
     <section className={'card card-body ' + css.group} id="why">
       <h2>علت‌های احتمالی افت فروش و سود</h2>
       <small>
-        هفت روز کامل تا {faDate(plusDays(date, -1))} در مقایسه با هفت روز قبل از آن. ترتیب فرضیه‌ها برای بررسی است
-        و احتمال آماری نیست.
+        هفت روز کامل تا {faDate(plusDays(date, -1))} در مقایسه با هفت روز قبل از آن. ترتیب فرضیه‌ها برای بررسی
+        است و احتمال آماری نیست.
       </small>
       {top?.strength ? (
         <p className={css.tip}>
@@ -34,13 +34,21 @@ export function Reasons({ roots, date }: { roots: Cause[]; date: string }) {
           {!!r.priority && (
             <p>
               اولویت بررسی {faInt(r.priority)} از ۱۰۰ · مقیاس مبلغ درگیر {faInt(r.exposure!)} تومان
-              {r.potential != null && ' · معادل تقریبی سود ' + faInt(r.potential) + ' تومان'} · زمان بررسی حدود{' '}
-              {faInt(r.effort!)} دقیقه. این اعداد تقریبی و هم‌پوشان‌اند. بزرگی تغییر، شواهد، امکان کنترل و زمان
-              بررسی در رتبه اثر دارند. مبلغ قابل بازیابی قطعی نیست.
+              {r.potential != null && ' · معادل تقریبی سود ' + faInt(r.potential) + ' تومان'} · زمان بررسی
+              حدود {faInt(r.effort!)} دقیقه. این اعداد تقریبی و هم‌پوشان‌اند. بزرگی تغییر، شواهد، امکان کنترل
+              و زمان بررسی در رتبه اثر دارند. مبلغ قابل بازیابی قطعی نیست.
             </p>
           )}
           <p>چه چیزی این برداشت را ضعیف می‌کند؟ {r.against}</p>
-          <p>آزمون پیشنهادی · {r.test}</p>
+          {r.path ? (
+            <ol>
+              {r.path.map((v, i) => (
+                <li key={i}>{v}</li>
+              ))}
+            </ol>
+          ) : (
+            <p>آزمون پیشنهادی · {r.test}</p>
+          )}
           <Link href={r.href}>بررسی داده‌ها ←</Link>
         </details>
       ))}
@@ -71,7 +79,8 @@ export function Evidence({
             {work[row.key].unit}
           </b>
           <p>
-            سهم برنامه از درآمد لازم {faInt(row.assigned)} و سود احتمالی {faInt(row.profit)} تومان
+            سهم برنامه از درآمد لازم {faInt(row.assigned)} و سود احتمالی {faInt(row.economic ?? row.profit)}{' '}
+            تومان
           </p>
           <Link href={work[row.key].href}>اجرای این بخش ←</Link>
         </div>
@@ -94,8 +103,8 @@ export function Evidence({
         <div className={css.tip}>
           <b>{today ? 'برنامه امروز · ' + arm(x, today) : 'تقویم مقایسه'}</b>
           <p>
-            {faDate(x.start)} تا {faDate(until)} · در روزهای روش تازه فقط تغییر توافق‌شده را اعمال کن. در روزهای
-            دیگر، خدمت عادی را ادامه بده. نوبت‌های الزامی مشتریان را عقب نینداز.
+            {faDate(x.start)} تا {faDate(until)} · در روزهای روش تازه فقط تغییر توافق‌شده را اعمال کن. در
+            روزهای دیگر، خدمت عادی را ادامه بده. نوبت‌های الزامی مشتریان را عقب نینداز.
           </p>
           <p>
             {designs[x.design ?? 'volume']} · گزارش روزانه مدیر از هر دو روش{' '}
@@ -123,7 +132,8 @@ export function Evidence({
           </details>
           {today && today <= until && (
             <p>
-              بستن زودهنگام، سنجش را ناتمام می‌گذارد. برای مشاهده نتیجه از {faDate(plusDays(until, 1))} مرور کن.
+              بستن زودهنگام، سنجش را ناتمام می‌گذارد. برای مشاهده نتیجه از {faDate(plusDays(until, 1))} مرور
+              کن.
             </p>
           )}
         </div>
@@ -135,8 +145,8 @@ export function Evidence({
             {l.key === 'contacts' ? 'خرید مرتبط' : 'قلم مکمل پذیرفته‌شده'}
           </b>
           <p>
-            از پذیرش تا اکنون یا موعد · درآمد مرتبط {faInt(l.sales)} و سود فاکتورهای مرتبط {faInt(l.profit)} تومان،
-            پیش از هزینه اقدام
+            از پذیرش تا اکنون یا موعد · درآمد مرتبط {faInt(l.sales)} و سود فاکتورهای مرتبط {faInt(l.profit)}{' '}
+            تومان، پیش از هزینه اقدام
           </p>
           <small>خرید همان روز ممکن است بدون این کار هم رخ دهد. این مبالغ را با نتیجه مقایسه جمع نکن.</small>
         </div>
@@ -153,8 +163,8 @@ export function Evidence({
           )}
           {r.roi != null && (
             <p>
-              بازده برآوردی هزینه اضافه طی آزمایش · {faInt(r.roi)}٪ با هزینه اضافه {faInt(r.deltaCost!)} تومان. فقط
-              برای این دوره و هزینه‌های ثبت‌شده.
+              بازده برآوردی هزینه اضافه طی آزمایش · {faInt(r.roi)}٪ با هزینه اضافه {faInt(r.deltaCost!)}{' '}
+              تومان. فقط برای این دوره و هزینه‌های ثبت‌شده.
             </p>
           )}
           {r.warning && r.kind === 'history' && <p>محدودیت‌ها · {r.warning}</p>}

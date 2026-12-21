@@ -1,3 +1,4 @@
+import { costConflict, outcome } from './growth-outcome.ts';
 import { plusDays, barriers } from './coaching.mjs';
 import type { CampaignSignal } from '../modules/coaching/events';
 import type { Plan, Past } from '../modules/coaching';
@@ -59,6 +60,7 @@ export type ReflectionLog = {
   date: string;
 };
 export type Observation = {
+  sales?: number;
   asOf: string;
   amount: number | null;
   profit: number | null;
@@ -131,6 +133,7 @@ export function assess(
 }
 
 export type ReviewFacts = {
+  result?: Past['review']['result'];
   impact?: import('./growth-impact').Impact;
   observation?: Observation;
   campaign?: CampaignSignal;
@@ -156,10 +159,36 @@ export function assessmentBasis(
   | 'tactic'
   | 'minuteValue'
   | 'portfolio'
+  | 'forecastRecord'
 > {
-  const { started, due, metric, threshold, initial, done, target, counter, tactic, minuteValue, portfolio } =
-    a;
-  return { started, due, metric, threshold, initial, done, target, counter, tactic, minuteValue, portfolio };
+  const {
+    started,
+    due,
+    metric,
+    threshold,
+    initial,
+    done,
+    target,
+    counter,
+    tactic,
+    minuteValue,
+    portfolio,
+    forecastRecord,
+  } = a;
+  return {
+    started,
+    due,
+    metric,
+    threshold,
+    initial,
+    done,
+    target,
+    counter,
+    tactic,
+    minuteValue,
+    portfolio,
+    forecastRecord,
+  };
 }
 export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: ReviewFacts) {
   const r = assess(a, review.observation);
@@ -175,12 +204,27 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
   const cost =
     review.extraCost != null && review.extraCost >= 0 && time != null ? review.extraCost + time : null;
   const final = r.eligible && review.observation?.asOf === a.due;
+  const invalid = costConflict(review);
+  const score = a.forecastRecord ? outcome(a, review) : undefined;
   const change =
-    final && cost != null && Number.isSafeInteger(cost) && cost >= 0
-      ? review.observation!.profit! - a.initial!.profit! - cost
+    final && !invalid && cost != null && Number.isSafeInteger(cost) && cost >= 0
+      ? review.observation!.profit! - (a.forecastRecord?.baseProfit ?? a.initial!.profit!) - cost
       : null;
   const economicTarget = a.metric === 'weeklyProfit' && a.minuteValue != null;
-  const achieved = economicTarget ? change != null && change >= a.threshold! - a.initial!.amount! : r.met;
+  const saleDelta =
+    (review.observation?.sales ?? (a.metric === 'goods' ? review.observation?.amount : null) ?? NaN) -
+    (a.initial?.sales ?? (a.metric === 'goods' ? a.initial?.amount : null) ?? NaN);
+  const dual = score
+    ? score.win
+    : !!a.portfolio &&
+      change != null &&
+      change >= a.portfolio.net &&
+      (!a.portfolio.sales || saleDelta >= a.portfolio.sales);
+  const achieved = a.portfolio
+    ? dual
+    : economicTarget
+      ? change != null && change >= a.threshold! - a.initial!.amount!
+      : r.met;
   const conflict =
     final &&
     (!economicTarget || change != null) &&
@@ -188,6 +232,7 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
   const signal = review.campaign && campaignResult(review.campaign);
   const adverse = review.components?.some((c) => c.net != null && c.net <= 0);
   const caution =
+    invalid ||
     !!adverse ||
     review.impact?.status === 'loss' ||
     r.profitDown ||
@@ -201,22 +246,42 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
     caution,
     final,
     study:
-      economicTarget && final
+      a.portfolio && final
         ? {
             ...r,
             met: achieved,
-            improved: change != null && change > 0,
-            delta: change,
-            reason:
-              change == null
-                ? 'اطلاعات هزینه و زمان ناقص است.'
-                : achieved
-                  ? 'هدف سود اقتصادی محقق شد.'
-                  : 'هدف سود اقتصادی محقق نشد.',
+            improved: achieved,
+            reason: achieved ? 'برآورد درآمد و سود تأمین شد.' : 'تحقق هم‌زمان درآمد و سود تأیید نشد.',
           }
-        : r,
+        : economicTarget && final
+          ? {
+              ...r,
+              met: achieved,
+              improved: change != null && change > 0,
+              delta: change,
+              reason:
+                change == null
+                  ? 'اطلاعات هزینه و زمان ناقص است.'
+                  : achieved
+                    ? 'هدف سود اقتصادی محقق شد.'
+                    : 'هدف سود اقتصادی محقق نشد.',
+            }
+          : r,
   });
+  if (invalid)
+    return feedback(
+      'cost',
+      'مجموع هزینه یا زمان اقدام‌ها بیشتر از کل گزارش است. پیش از تصمیم، ارقام را تطبیق بده.',
+    );
   if (review.impact?.kind === 'paired') return feedback('paired', review.impact.message);
+  if (a.forecastRecord && !a.portfolio && score)
+    return feedback(
+      'daily',
+      score.reason ||
+        (score.win
+          ? 'درآمد و سود اقتصادی به برآورد رسیدند. چه عامل دیگری ممکن است اثر گذاشته باشد؟'
+          : 'به برآورد هم‌زمان درآمد، سود یا منابع نرسیدی. کدام فرض را بازبینی می‌کنی؟'),
+    );
   if (!a.metric)
     return feedback('manual', 'چه نشانه‌ای از تغییر دیدی؟ برای آزمون بعدی کدام عدد را ثبت می‌کنی؟');
   if (!r.eligible) return feedback('unavailable', r.reason + ' چه مدرکی برای قضاوت کم است؟');
@@ -240,6 +305,14 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
       'partial',
       'بخشی از کار انجام نشده است. چه مانعی را می‌توانی با یک تغییر کوچک برطرف کنی؟',
     );
+  if (a.portfolio && !achieved)
+    return feedback(
+      'miss',
+      score?.reason ||
+        (score && 'over' in score && score.over
+          ? 'هزینه یا زمان از برنامه فراتر رفت. سقف اجرا را بازبینی کن.'
+          : 'درآمد و سود اقتصادی با هم به برآورد نرسیدند یا شواهد کامل نیست. پیش از تکرار، اختلاف هر دو را بررسی کن.'),
+    );
   if (conflict)
     return feedback(
       'conflict',
@@ -254,12 +327,13 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
     );
   if (economicTarget && !achieved)
     return feedback('miss', 'سود پس از کسر هزینه و ارزش زمان به هدف نرسید. چه تغییری لازم است؟');
-  if (!r.met)
+  if (!a.portfolio && !r.met)
     return feedback(
       'miss',
       'تعهد انجام شده ولی عدد به هدف نرسیده است. اگر تنها یک چیز را عوض کنی، چه چیزی را می‌آزمایی؟',
     );
-  if (!r.improved) return feedback('flat', 'حد مطلوب از ابتدا برقرار بود. قصدت حفظ وضعیت بود یا رشد؟');
+  if (!a.portfolio && !r.improved)
+    return feedback('flat', 'حد مطلوب از ابتدا برقرار بود. قصدت حفظ وضعیت بود یا رشد؟');
   if (change === 0)
     return feedback(
       'unchanged',
@@ -270,6 +344,8 @@ export function reviewAdvice(a: ReturnType<typeof assessmentBasis>, review: Revi
       'unspecified',
       'چه روشی را به کار بردی؟ تعداد ثبت‌ها به‌تنهایی روش اجرا را مشخص نمی‌کند.',
     );
+  if (a.portfolio && a.forecastRecord && !review.result)
+    return feedback('pending', 'پس از ثبت نهایی، هدف فعلی و هزینه اجزا نیز بررسی می‌شوند.');
   if (a.portfolio && a.portfolio.rows.length > 1)
     return feedback(
       'combined',

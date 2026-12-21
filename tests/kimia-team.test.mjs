@@ -24,18 +24,15 @@ test('Kimia team: tenant-free sign in, separation, multiple assignments, immedia
         await db.query('delete from public.platform_operators');
         return (await one("select app.kimia_first_admin('09120111221',null,'admin-team@example.test') id")).id;
       });
+      const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
+      await asRole(db,'none',()=>db.query('INSERT INTO app.password_credentials(user_id,verifier) VALUES($1,$2)',[admin,verifier]));
       await asRole(db, 'app_public_actions', async () => {
         for (const [i, identifier] of ['+989120111221', 'admin-team@example.test'].entries()) {
           const digest = String(i + 1).repeat(64);
-          assert.equal(
-            (await one('select public.local_auth_request_code($1,$2,$1,null) s', [digest, identifier])).s,
-            'send',
-          );
-          const session = (await one('select public.local_auth_verify_code($1,$2,$2,7) s', [identifier, digest]))
-            .s;
+          const lookup=(await one('SELECT public.local_password_lookup($1,$2,NULL) AS r',[identifier,digest])).r;
+          const session=(await one('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[lookup.user_id,verifier,digest])).r;
           assert.equal(session.user_id, admin);
           assert.equal(session.claims.kimia_team, true);
-          assert.equal(session.new_store, false);
         }
       });
       await expectSqlError(db, "select public.team_invite('09120111221','staff')", [], '42501');

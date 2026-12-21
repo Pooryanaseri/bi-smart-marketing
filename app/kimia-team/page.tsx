@@ -1,3 +1,4 @@
+import { resetManagedPassword } from '../password-reset-actions';
 import { saveGrowth } from '../growth/actions';
 import { installed } from '@/modules/coaching';
 import Link from 'next/link';
@@ -163,6 +164,7 @@ function MemberCard({
           </form>
         </details>
       )}
+      {authProvider()==='local'&&p.enabled&&<details className={css.manage}><summary>تعیین رمز اولیه جدید</summary><form action={resetManagedPassword} className={css.store}><input type="hidden" name="person" value={p.id}/><input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr" aria-label="رمز اولیه جدید"/><p className="muted">نشست‌های قبلی لغو می‌شوند. رمز را خصوصی به عضو بدهید.</p><button className="btn">بازنشانی رمز</button></form></details>}
       <details className={css.manage}>
         <summary>{p.enabled ? 'تعلیق حساب' : 'فعال‌سازی دوباره'}</summary>
         <form action={changeMember}>
@@ -254,7 +256,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       {done && (
         <p role="status" className="notice">
           {done} انجام شد.
-          {done === labels['team.create'] && ' عضو جدید از صفحهٔ ورود کیمیا ابتدا رمز عبور خودش را تعیین می‌کند.'}
+          {done === labels['team.create'] && ' رمز اولیه را خصوصی به عضو جدید تحویل دهید. در اولین ورود او رمز شخصی خود را تعیین می‌کند.'}
         </p>
       )}
       <section className="card card-body">
@@ -304,6 +306,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
               autoComplete="off"
             />
           </label>
+          {authProvider() === 'local' && <label>رمز اولیه (حداقل ۱۵ نویسه)<input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr"/></label>}
           {authProvider() === 'supabase' && (
             <label>
               شناسهٔ کاربر Supabase با اطلاعات تماس تأییدشده

@@ -3,6 +3,7 @@ import { toman } from './explain.mjs';
 import type { GoalStatus } from '../modules/goals';
 import type { Profile } from '../modules/coaching';
 
+import { debits, type reserve } from './growth-outcome.ts';
 export type Work = 'contacts' | 'addons';
 export const work: Record<
   Work,
@@ -34,6 +35,7 @@ export type Channel = {
   available: number;
 };
 export type Activity = {
+  recorded?: boolean;
   recent: number;
   prior: number;
   recentProfit: number;
@@ -53,6 +55,8 @@ export type Cycle = Pick<
 };
 export type Limits = { minutes?: number; budget?: number; contacts?: boolean; addons?: boolean };
 export type Resources = {
+  noBundle?: boolean;
+  reserved?: ReturnType<typeof reserve>;
   flex: number;
   minGain: number;
   minuteValue: number;
@@ -250,7 +254,13 @@ export function planDay(
     plan.used += s.today * mins;
     plan.spent += s.today * cost;
   }
-  if (pace.forecast?.weekly?.interruption) plan.guard = guard = pace.forecast.alarm || 'توقف غیرعادی فروش';
+  const consumed = debits(limits.reserved, plan.spent, plan.used);
+  if (consumed.cash > plan.spent || consumed.minutes > plan.used)
+    plan.notes.push('منابع برنامه هفتگی امروز از ظرفیت آزاد کم شده است.');
+  plan.spent = consumed.cash;
+  plan.used = consumed.minutes;
+  if (pace.forecast?.weekly?.interruption || pace.forecast?.weekly?.collapse)
+    plan.guard = guard = pace.forecast.alarm || 'توقف غیرعادی فروش';
   if (pace.forecast?.holiday && !guard)
     plan.guard = guard = 'امروز در تقویم فروشگاه تعطیل است. ابتدا تاریخ و ساعت کار را بررسی کن.';
   if (guard) {
@@ -430,6 +440,7 @@ export function planDay(
     let rows: Allocation[] = [];
     for (const a of left)
       for (const b of right) {
+        if (a && b && limits.noBundle) continue;
         const time = (a?.minutes ?? 0) + (b?.minutes ?? 0),
           cash = (a?.cost ?? 0) + (b?.cost ?? 0);
         if (plan.used + time > limits.minutes || plan.spent + cash > limits.budget) continue;
@@ -614,6 +625,10 @@ export function stamp(d: TargetPlan, line: Allocation) {
     p.uncertain,
     line.safeProfit,
     p.forecast?.holiday,
+    p.today,
+    p.todayProfit,
+    p.forecast?.sales?.point,
+    p.forecast?.profit?.point,
     d.limits,
     p.start,
     p.end,
@@ -664,6 +679,9 @@ export function closeDay(p: Pace, x: Activity, done: number, target: number) {
         ? 'تعهد اجرا شد اما تحقق هدف روز قابل تأیید نیست. نتیجه هر اقدام را با خریدهای مرتبط و هزینه آن جدا بررسی کن.'
         : 'سهم روز تأمین شده است. پیش از گسترش، همین روش را در روز مشابه و با ثبت هزینه بررسی کن.';
   return {
+    sales: x.today,
+    profit: x.todayProfit,
+    recorded: x.recorded,
     salesGap: sales,
     profitGap: profit,
     costsKnown: x.costsKnown,

@@ -125,7 +125,7 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     'local_password_request(text,text,text,text)', 'local_password_set(text,text,text,text)',
     'local_password_lookup(text,text,text)', 'local_password_start(uuid,text,text,text,text,text,text)',
     'local_password_confirm(text,text,text)', 'local_password_session_live(uuid,uuid)',
-    'app.password_revoke_on_user_change()',
+    'app.password_revoke_on_user_change()', 'app.password_provision(uuid,text)', 'local_password_change(uuid,text,text)', 'local_password_signup(text,text,text,text,text,text,text)', 'team_invite_password(text,text,text)', 'operator_set_support_password(uuid,text,text)', 'reset_managed_password(uuid,text)',
     // the owner's team (0115): the claimed owner of the claimed store only; reads local_users, which no app role may
     'team_members()', 'team_invite(text,text)', 'team_set_status(uuid,text)',
     // signup (0116): before any claim, app_public_actions only, the same limits as the login
@@ -209,7 +209,8 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // a verified identity and an authenticated-only grant. Exercise actual scope in
     // growth-coaching-db and support-portfolio-db, including revocation and forged stores.
     if (['growth_read(text)','growth_write(text,integer,jsonb)','growth_team(uuid,boolean)',
-         'support_portfolio(date)','support_followup_change(text,date,text,uuid)'].includes(r.fn)) {
+         'support_portfolio(date)','support_followup_change(text,date,text,uuid)',
+         'kimia_store_visit(text,uuid)','kimia_store_visit_history()','app.kimia_monitor_scope()','kimia_monitor_service()'].includes(r.fn)) {
       const {rows:[guard]}=await db.query(`SELECT p.proowner=(SELECT relowner FROM pg_class WHERE oid='app.kimia_team'::regclass)
         AND p.proconfig @> ARRAY['search_path=""']
         AND has_function_privilege('authenticated',p.oid,'EXECUTE')

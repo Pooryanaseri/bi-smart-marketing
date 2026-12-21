@@ -17,8 +17,10 @@ async function as(role, claims, fn) {
 }
 const pub = (sql, params) => as('app_public_actions', null, () => q1(sql, params));
 async function signUp(email, store) {
-  await pub('SELECT public.local_signup_request($1, $2, $3, $4, $5)', [H(`e:${email}`), email, store, H('123456'), H(`ip:${email}`)]);
-  const v = (await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', [email, H('123456'), H(`r:${email}`)])).r;
+  const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
+  assert.equal((await pub('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(email+'ip')])).s,'ok');
+  const lookup=(await pub('SELECT public.local_password_lookup($1,$2,NULL) AS r',[email,H(email)])).r;
+  const v=(await pub('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[lookup.user_id,verifier,H(email+'refresh')])).r;
   return { sub: v.user_id, role: 'authenticated', seller_id: v.claims.seller_id, seller_role: 'owner' };
 }
 

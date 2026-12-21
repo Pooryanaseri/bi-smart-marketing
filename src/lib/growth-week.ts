@@ -16,6 +16,7 @@ export type WeeklyScenario = {
   weak: boolean;
   irregular: boolean;
   interruption: boolean;
+  collapse: boolean;
   wape?: number;
   base?: number;
   low: number;
@@ -110,7 +111,23 @@ export function weeklyScenario(rows: (Datum | undefined)[], start: number): Week
   const interruption =
     (missed.length >= 3 && openDays.slice(-3).every(({ d }) => d.sales === 0)) ||
     (missed.length > 0 && history.slice(-7).every((d) => d.sales === 0));
+  const comparable = openDays
+    .filter(({ i }) => i >= history.length - 7)
+    .flatMap(({ d, i }) => {
+      const refs = Array.from({ length: 6 }, (_, k) => history[i - (k + 1) * 7]).filter(
+        (v) => v && !v.holiday,
+      );
+      const usual = median(refs.map((v) => v.sales));
+      return usual > 0 && refs.length >= 4 && refs.filter((v) => v.sales > 0).length >= refs.length * 0.8
+        ? [{ usual, value: d.sales }]
+        : [];
+    });
+  const collapse =
+    comparable.length >= 3 &&
+    comparable.filter((v) => v.value <= v.usual * 0.25).length >= Math.ceil(comparable.length * 0.7) &&
+    sum(comparable.map((v) => v.value)) <= 0.25 * sum(comparable.map((v) => v.usual));
   const weak =
+    collapse ||
     interruption ||
     irregular ||
     test.length < 6 ||
@@ -138,6 +155,7 @@ export function weeklyScenario(rows: (Datum | undefined)[], start: number): Week
     weak,
     irregular,
     interruption,
+    collapse,
     wape,
     base,
     bias,

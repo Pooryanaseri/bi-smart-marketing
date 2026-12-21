@@ -1,10 +1,12 @@
 import { ComponentFields } from './components';
 import { componentSummary } from '@/lib/growth-components';
+import { Scorecard, Forecast } from './quality';
+import { forecastText } from '@/lib/growth-quality';
 import { ActionBoard } from './board';
 import { Cycle, PracticeReview } from './cycle';
 import { habits, practiceResults } from '@/lib/growth-cycle';
 import { TodayLimits } from './personal';
-import { constraints, describe, personalPrompt } from '@/lib/growth-dialog';
+import { constraints, describe, personalPrompt, parseLimits } from '@/lib/growth-dialog';
 import { work } from '@/lib/growth-target';
 import { Reasons, Evidence } from './evidence';
 import { DailyTarget, ProgressAgainstGoal, ResourceFields } from './target';
@@ -200,6 +202,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
       </section>
       <Cycle data={data} today={today} />
       <ActionBoard data={data} {...fields} today={today} />
+      <Scorecard j={j} today={today} />
       <Reasons roots={data.roots} date={s.asOf} />
       <TodayLimits
         key={j.revision}
@@ -326,15 +329,21 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               مثلاً «امکان تماس ندارم». محدودیت روشن تا ویرایش این متن باقی می‌ماند. برای محدودیت فقط یک روز از
               بخش محدودیت امروز استفاده کن.
             </small>
-            {p.constraint && (
+            {p.constraint && parseLimits(p.constraint).question ? (
               <small>
-                اثر یادداشت ذخیره‌شده بر برنامه ·{' '}
-                {p.noteLimits?.date && p.noteLimits.date !== today
-                  ? 'پایان یافته'
-                  : p.noteLimits
-                    ? describe(p.noteLimits.value)
-                    : 'فقط یادداشت است. برای اعمال، زمان و هزینه را عددی وارد کن.'}
+                {parseLimits(p.constraint).question} تا اصلاح یادداشت از مبلغ مبهم استفاده نمی‌شود.
               </small>
+            ) : (
+              p.constraint && (
+                <small>
+                  اثر یادداشت ذخیره‌شده بر برنامه ·{' '}
+                  {p.noteLimits?.date && p.noteLimits.date !== today
+                    ? 'پایان یافته'
+                    : p.noteLimits
+                      ? describe(p.noteLimits.value)
+                      : 'فقط یادداشت است. برای اعمال، زمان و هزینه را عددی وارد کن.'}
+                </small>
+              )
             )}
           </label>
           <details>
@@ -455,6 +464,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               {faInt(a.done)} از {faInt(a.target)} {a.unit}
             </strong>
           </div>
+          <Forecast a={a} />
           <progress aria-label="اجرای تعهد" value={a.done} max={a.target} />
           {a.events != null && !a.bundle && (
             <p>
@@ -576,22 +586,31 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                   </small>
                 </label>
               )}
-              {!a.experiment && (
+              {!a.experiment && !a.portfolio && (
                 <label>
                   هزینه مستقیم اضافه کل اقدام تا آخرین روز کامل (تومان)
                   <input name="periodCost" inputMode="numeric" placeholder="اگر بدون هزینه بود صفر بنویس" />
-                  <small>
-                    این مبلغ فقط برای مقایسه کل دوره است. هزینه هفته پایانی جداگانه بررسی می‌شود و دو هزینه
-                    جمع نمی‌شوند.
-                  </small>
+                  <small>کل مبلغ شامل هزینه اجزاست. هزینه و زمان را دوباره به ارقام جزء اضافه نکن.</small>
                 </label>
               )}
-              {!a.experiment && !!a.minuteValue && (
+              {!a.experiment && !a.portfolio && (!!a.minuteValue || !!a.assignment) && (
                 <label>
                   زمان اضافه کل دوره تا آخرین روز کامل (دقیقه)
                   <input name="periodMinutes" inputMode="numeric" />
                   <small>اگر هزینه یا زمان مشخص نیست، سود اقتصادی دوره محاسبه نمی‌شود.</small>
                 </label>
+              )}
+              {a.portfolio && (
+                <details>
+                  <summary>تفکیک هزینه و زمان واقعی به تاریخ مصرف</summary>
+                  <small>برای هر روز مصرف، هر دو مقدار را وارد کن (صفر مجاز است). جمع باید برابر کل مرور باشد. اگر تاریخ‌ها معلوم نیست، خالی بگذار؛ ظرفیت به‌صورت محافظه‌کارانه رزرو می‌شود.</small>
+                  {[...new Set([...Array.from({ length: 7 }, (_, i) => plusDays(a.started, i)), today])].filter(day => day <= today).map(day => (
+                    <div key={day} className={css.grid}>
+                      <label>{faDate(day)} · هزینه (تومان)<input name={'cash_' + day} inputMode="numeric" /></label>
+                      <label>{faDate(day)} · زمان (دقیقه)<input name={'minutes_' + day} inputMode="numeric" /></label>
+                    </div>
+                  ))}
+                </details>
               )}
               <PracticeReview a={a} />
               <ComponentFields plan={a} />
@@ -794,9 +813,15 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             <Evidence a={x} result={x.review} updated={x.review.revisedCause} />
             <ProgressAgainstGoal a={x} current={x.review.result.pace} />
             <Study a={x} s={x.review.result} />
+            {x.forecastRecord && (
+              <>
+                <Forecast a={x} />
+                <p>{forecastText(x)}</p>
+              </>
+            )}
             <Result a={x} end={x.review.observation} />
             {x.review.observation && reviewAdvice(x, x.review).change != null && (
-              <p>تغییر سود اقتصادی هفته · {faInt(reviewAdvice(x, x.review).change!)} تومان</p>
+              <p>اختلاف سود اقتصادی با مبنای مقایسه · {faInt(reviewAdvice(x, x.review).change!)} تومان</p>
             )}
             {x.review.extraCost != null && <p>هزینه اضافه اعلام‌شده · {faInt(x.review.extraCost)} تومان</p>}
             {x.review.observation && <p className={css.tip}>{reviewAdvice(x, x.review).question}</p>}

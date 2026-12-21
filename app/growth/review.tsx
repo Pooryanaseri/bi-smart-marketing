@@ -129,9 +129,11 @@ export function Result({ a, end }: { a: Plan; end?: Observation }) {
         </p>
       )}
       <p>
-        {r.eligible && a.metric === 'weeklyProfit' && a.minuteValue != null
-          ? 'این ارقام سود فاکتورها هستند. ارزیابی نهایی سود به ثبت هزینه و زمان اجرا وابسته است.'
-          : r.reason}
+        {a.portfolio
+          ? 'امتیاز نهایی برنامه به درآمد و سود اقتصادی پس از هزینه و زمان، در مقایسه با مبنای پذیرش بستگی دارد.'
+          : r.eligible && a.metric === 'weeklyProfit' && a.minuteValue != null
+            ? 'این ارقام سود فاکتورها هستند. ارزیابی نهایی سود به ثبت هزینه و زمان اجرا وابسته است.'
+            : r.reason}
       </p>
       <small>
         {a.period !== 'day' && end.asOf < a.due

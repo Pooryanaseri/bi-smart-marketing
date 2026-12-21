@@ -1,3 +1,4 @@
+import { resetManagedPassword } from '../password-reset-actions';
 import { SupportAccess } from './support-access';
 import { PosAccess } from './pos-access';
 import Link from 'next/link';
@@ -58,7 +59,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
             <div className="section-head"><h2 id="add-h">افزودن عضو</h2></div>
             <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
               <p className="muted" style={{ margin: 0 }}>
-                شماره همراه یا ایمیل را وارد کنید. آن شخص در صفحه ورود همان را می‌زند و با کدی که پیامک یا ایمیل می‌شود وارد می‌شود. رمز عبوری در کار نیست.
+                شماره همراه یا ایمیل و برای حساب تازه، رمز اولیه را وارد کنید. رمز را خصوصی به عضو بدهید تا در اولین ورود رمز شخصی خود را تعیین کند. برای حساب موجود، رمز اولیه را خالی بگذارید.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
                 مجوزهای کاری پشتیبان جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی پشتیبان‌ها تنظیم کنید.
               </p>
@@ -69,7 +70,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
                   <option value="owner">مالک</option>
                   <option value="support">پشتیبان</option>
                 </select>
-                <button type="submit" className="btn btn-primary">افزودن</button>
+                <input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} dir="ltr" placeholder="رمز اولیه حساب تازه" aria-label="رمز اولیه حساب تازه"/><button type="submit" className="btn btn-primary">افزودن</button>
               </form>
             </div></div>
           </section>
@@ -87,7 +88,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
                   </td>
                   <td>{m.status === 'active' ? 'فعال' : 'بدون دسترسی'}</td>
                   <td>{faDate(m.created_at)}</td>
-                  <td>{!m.is_me && (
+                  <td>{!m.is_me && m.role==='staff'&&m.status==='active'&&<details><summary>بازنشانی رمز</summary><form action={resetManagedPassword} className="inline-form"><input type="hidden" name="route" value="team"/><input type="hidden" name="person" value={m.user_id}/><input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr" aria-label="رمز اولیه جدید"/><button className="btn">تعیین رمز اولیه جدید</button></form></details>}{!m.is_me && (
                     <form action={memberStatusAction} className="inline-form">
                       <input type="hidden" name="userId" value={m.user_id} />
                       <input type="hidden" name="status" value={m.status === 'active' ? 'revoked' : 'active'} />

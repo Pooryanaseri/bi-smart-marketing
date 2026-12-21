@@ -1,4 +1,5 @@
 'use client';
+import {returnSupportDeskAction} from './support/actions';
 import { permitted } from '@/lib/support-policy';
 // The signed-in frame of every page: a side navigation on wide screens, a top bar with a slide-in menu on phones.
 // Public pages (an opt-out link /u/..., sign-in) render bare.
@@ -155,7 +156,7 @@ function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, ind
         );
       })}
       {permitted(blocked,ASK.href) && <NavLink i={ASK} path={current} />}
-      <div className="nav-group">{mine(FOOT).map((i) => <NavLink key={i.href} i={i} path={current} />)}</div>
+      <div className="nav-group">{mine(FOOT).map((i) => i.href==='/support'?<form key={i.href} action={returnSupportDeskAction}><button className="nav-link"><Icon name="status"/><span>میز پشتیبان</span></button></form>:<NavLink key={i.href} i={i} path={current} />)}</div>
       {monitor && <Link href="/kimia-team" className="nav-link"><Icon name="status"/><span>مدیریت تیم کیمیا</span></Link>}
       {monitor && <Link href="/oversight"  className="nav-link"><Icon name="status"/><span>پایش تیم پشتیبانی</span></Link>}
       {isOperator && (
@@ -412,7 +413,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
       {navigating && <div className="nav-progress" role="progressbar" aria-label="در حال آماده کردن صفحه" />}
       <div ref={content} id="app-content" tabIndex={-1} className="app-main">
         {notice}
-        {supportPicker}
+        {path!=='/support'&&supportPicker}
         {workerStopped != null && path !== '/status' && (
           <p className="notice danger-notice" role="alert">
             کارهای خودکار {workerStopped >= 120 ? `${faNum(Math.floor(workerStopped / 60))} ساعت` : `${faNum(workerStopped)} دقیقه`} است متوقف‌اند:

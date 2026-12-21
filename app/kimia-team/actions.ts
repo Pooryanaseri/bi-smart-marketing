@@ -4,6 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
+import { hashPassword, validPassword } from '@/lib/password-auth.mjs';
 import { revalidatePath } from 'next/cache';
 
 export async function changeMember(form: FormData) {
@@ -31,6 +32,11 @@ export async function changeMember(form: FormData) {
       const position = field('kind');
       payload.kind = position.startsWith('agent:') ? 'agent' : position;
       if (position.startsWith('agent:')) payload.supervisor = position.slice(6);
+      if (authProvider() === 'local') {
+        const password=String(form.get('initial_password')??'');
+        if(!validPassword(password)) throw new Error('رمز اولیه باید حداقل ۱۵ نویسه باشد.');
+        payload.password_verifier=await hashPassword(password);
+      }
       if (authProvider() === 'supabase') {
         if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(field('external')))
           throw new Error('شناسهٔ حساب تأییدشده را وارد کنید.');

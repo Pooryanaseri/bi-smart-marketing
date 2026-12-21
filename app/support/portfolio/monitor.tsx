@@ -1,3 +1,4 @@
+import {openStoreMonitor} from '../../oversight/store/actions';
 import Link from 'next/link';
 import { faInt } from '@/lib/format';
 import { comparePortfolio } from '@/lib/support-priority.mjs';
@@ -34,6 +35,6 @@ export function MonitorPortfolio({stores,role,uid,people,leads}:{stores:Portfoli
  })}</div></section>}
  <p className="muted">اولویت‌ها بر اساس هشدارهای قابل مشاهده محاسبه می‌شوند؛ رتبه، اثر قطعی پشتیبان بر فروش را نشان نمی‌دهد. در فروشگاه مشترک، آمار کل فقط یک بار محاسبه می‌شود؛ آمار گروه‌ها ممکن است هم‌پوشانی داشته باشد.</p>
  <Link className="btn" href="/kimia-team">تخصیص کسب‌وکار و مدیریت اعضا</Link>
- <PortfolioFilter entries={ranked.map(s=>({id:s.id,name:s.name,search:[s.name,...s.agents.flatMap(a=>[a.name,a.supervisorName])].join(' '),priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:s.agents.length===0,supervisors:s.agents.length?[...new Set(s.agents.map(a=>a.supervisor??'direct'))]:['unassigned'],card:<StoreCard s={s} monitor><Link className="btn" href="/kimia-team">مدیریت تخصیص و تیم</Link>{Number(s.openCases)>0&&<a className="btn" href="#support-cases">پرونده‌های رسیدگی</a>}</StoreCard>}))} supervisors={teams} initialScope={role==='lead'?uid:'all'}/>
+ <PortfolioFilter entries={ranked.map(s=>({id:s.id,name:s.name,search:[s.name,...s.agents.flatMap(a=>[a.name,a.supervisorName])].join(' '),priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:s.agents.length===0,supervisors:s.agents.length?[...new Set(s.agents.map(a=>a.supervisor??'direct'))]:['unassigned'],card:<StoreCard s={s} monitor><form action={openStoreMonitor}><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار (مشاهده)</button></form><Link className="btn" href="/kimia-team">مدیریت تخصیص و تیم</Link>{Number(s.openCases)>0&&<a className="btn" href="#support-cases">پرونده‌های رسیدگی</a>}</StoreCard>}))} supervisors={teams} initialScope={role==='lead'?uid:'all'}/>
  </section>;
 }

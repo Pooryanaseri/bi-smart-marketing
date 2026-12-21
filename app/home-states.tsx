@@ -61,7 +61,7 @@ function SetupChecklist() {
           <li key={name}>{ok ? '✅' : '❌'} <bdi dir="ltr">{name}</bdi>: {what}</li>
         ))}
       </ul>
-      <span>راه‌های دیگر ورود: <bdi dir="ltr">AUTH_PROVIDER=local</bdi> (کد پیامک یا ایمیل) یا Supabase؛ راهنما: docs/deploy.md</span>
+      <span>راه‌های دیگر ورود: <bdi dir="ltr">AUTH_PROVIDER=local</bdi> (موبایل یا ایمیل و رمز عبور) یا Supabase؛ راهنما: docs/deploy.md</span>
     </div>
   );
 }
@@ -104,7 +104,7 @@ export function SignedOut({ demo, why }: { demo?: string; why?: string } = {}) {
           <DemoLogin state={demo} why={why} />
           {(local || supabase) && (
             <>
-              <p className="muted" style={{ margin: 0 }}>با کدی که به {local ? 'شماره همراه یا ایمیل' : 'ایمیل'} شما فرستاده می‌شود وارد شوید؛ رمز لازم نیست.</p>
+              <p className="muted" style={{ margin: 0 }}>{local ? 'با شماره همراه یا ایمیل و رمز عبور وارد شوید.' : 'ورود قدیمی Supabase با کد تأیید.'}</p>
               <Link href="/login" className="btn btn-primary">ورود</Link>
             </>
           )}

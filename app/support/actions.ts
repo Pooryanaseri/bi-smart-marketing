@@ -9,6 +9,7 @@ import { guarded } from '@/lib/flash';
 import { toLatinDigits } from '@/lib/digits.mjs';
 import { authProvider } from '@/lib/local-auth.mjs';
 import { refreshLocal } from '@/lib/local-session';
+import { visitChange } from '@/modules/monitor/visits';
 import { permitted } from '@/lib/support-policy';
 import { claimsFor, mySupportStores, supportTaskDone, switchStore } from '@/modules/support';
 
@@ -42,6 +43,7 @@ async function switchStoreAction_(formData: FormData) {
   await withTenant(claims, async db => {
     if (!(await mySupportStores(db)).some(s=>s.seller_id===seller)) throw new Error('این فروشگاه به شما تخصیص نیافته است.');
     await switchStore(db,seller);
+    if (claims.session_family) await visitChange(db,'enter',seller);
   });
   const blocked:string[]=await withTenant(claimsFor(claims,seller),async db=>(await db.query("SELECT support_blocks FROM public.seller_members WHERE seller_id=$1 AND user_id=$2 AND role='support' AND status='active'",[seller,claims.sub])).rows[0]?.support_blocks??[]);
   const jar = await cookies();
@@ -83,5 +85,15 @@ export async function followupAction(form: FormData) {
     await withTenant(claimsFor(claims,seller),db=>db.query('SELECT public.support_followup_change($1,$2::date,$3,$4::uuid)',[op,op==='add'?due:null,note,op==='complete'?id:null]));
     revalidatePath('/support');revalidatePath('/oversight');
     redirect('/support?done=1#s-'+seller);
+  });
+}
+
+/** Explicit return closes the recorded store context, not the underlying login. */
+export async function returnSupportDeskAction() {
+  return guarded(async()=>{
+    const claims=await getSessionClaims('/support');
+    if (claims?.seller_role==='support' && claims.session_family)
+      await withTenant(claims,db=>visitChange(db,'return'));
+    redirect('/support');
   });
 }

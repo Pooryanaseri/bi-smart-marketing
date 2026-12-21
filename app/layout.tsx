@@ -8,9 +8,8 @@ import { activeAnalysisSummary } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
 import { mySupportStores } from '@/modules/support';
-import { switchStoreAction } from './support/actions';
+import { switchStoreAction, returnSupportDeskAction } from './support/actions';
 import { authProvider } from '@/lib/local-auth.mjs';
-import Link from 'next/link';
 import { AppShell, type Billing, type SetupStep } from './app-shell';
 import { FlashNotice } from './flash-notice';
 import { SwRegister } from './sw-register';
@@ -92,7 +91,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell monitor={f.monitor} blocked={f.blocked} goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} supportPicker={f.supportStores.length>0?<div className="shell-top"><form action={switchStoreAction} className="portfolio-switch"><label htmlFor="portfolio-store">کسب‌وکار در حال راهبری</label><select id="portfolio-store" name="seller" key={f.supportStores.find(s=>s.current)?.seller_id} defaultValue={f.supportStores.find(s=>s.current)?.seller_id} required>{f.supportStores.map(s=><option key={s.seller_id} value={s.seller_id}>{s.name}</option>)}</select><button className="btn" type="submit">ورود</button><Link href="/support" className="btn">میز پشتیبان</Link></form></div>:null} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell monitor={f.monitor} blocked={f.blocked} goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} supportPicker={f.supportStores.length>0?<div className="shell-top kimia-context support-context"><div><strong>{f.storeName}</strong><small> · شما در جایگاه پشتیبان هستید؛ محدودیت‌های مالک اعمال می‌شود.</small></div><form action={switchStoreAction} className="portfolio-switch"><label htmlFor="portfolio-store">تغییر کسب‌وکار</label><select id="portfolio-store" name="seller" key={f.supportStores.find(s=>s.current)?.seller_id} defaultValue={f.supportStores.find(s=>s.current)?.seller_id} required>{f.supportStores.map(s=><option key={s.seller_id} value={s.seller_id}>{s.name}</option>)}</select><button className="btn" type="submit">ورود</button></form><form action={returnSupportDeskAction}><button className="btn">بازگشت به میز کار</button></form></div>:null} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

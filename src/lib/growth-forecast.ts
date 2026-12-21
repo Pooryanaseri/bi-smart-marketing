@@ -242,7 +242,7 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
   const weekly = weeklyScenario(rows, start),
     sales = metric('sales'),
     profit = metric('profit');
-  if (weekly?.interruption) {
+  if (weekly?.interruption || weekly?.collapse) {
     if (sales) sales.weak = true;
     if (profit) profit.weak = true;
   }
@@ -253,7 +253,9 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
     holiday: !!rows[140]?.holiday,
     alarm: weekly?.interruption
       ? 'توقف غیرعادی فروش در روزهای معمول فروش. ثبت صندوق، تعطیلی و موجودی را بررسی کن. تا بازگشت فروش، برآورد هفتگی متوقف است.'
-      : alarm,
+      : weekly?.collapse
+        ? 'افت شدید فروش نسبت به روزهای باز هم‌نام. تا بررسی صندوق، تعطیلی و موجودی پیشنهاد اجرایی متوقف است.'
+        : alarm,
     days: start < 0 ? 0 : 140 - start,
   };
 }

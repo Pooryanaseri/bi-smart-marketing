@@ -1,5 +1,6 @@
 'use server';
 
+import { hashPassword, validPassword } from '@/lib/password-auth.mjs';
 import { approveDayOnce } from '@/modules/dayplan/approval';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
@@ -1268,6 +1269,13 @@ async function operatorLinesAction_(formData: FormData) {
 
 /** 0190: the months a missed committed goal gives (0 = off). */
 /** 0198: the operator makes a store (the database checks everything; the same form twice makes one store). */
+// A blank initial secret is only appropriate for an already provisioned account.
+async function provisionalVerifier(form:FormData,key:string):Promise<string|undefined> {
+  const pw=String(form.get(key)??'');
+  if(!pw)return undefined;
+  if(!validPassword(pw))throw new Error('رمز اولیه باید حداقل ۱۵ نویسه باشد.');
+  return hashPassword(pw);
+}
 async function operatorCreateStoreAction_(formData: FormData) {
   const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
@@ -1277,10 +1285,12 @@ async function operatorCreateStoreAction_(formData: FormData) {
   const billing = t('billing') === 'managed' ? 'managed' as const : 'trial' as const;
   const days = money(formData.get('trial_days'));
   const key = t('idempotency_key');
+  const ownerVerifier=await provisionalVerifier(formData,'owner_password');
+  const supportVerifier=await provisionalVerifier(formData,'support_password');
   const r = await withTenant(claims, (db) => operatorCreateStore(db, {
     idempotency_key: key, name: t('name'), industry, city: t('city') || undefined, owner_phone: t('owner_phone') || undefined,
     owner_email: t('owner_email').toLowerCase() || undefined, billing, trial_days: billing === 'trial' && days !== null ? days : undefined,
-    support_phone: t('support_phone') || undefined,
+    support_phone: t('support_phone') || undefined, owner_password_verifier:ownerVerifier, support_password_verifier:supportVerifier, password_only:'true',
   }));
   revalidatePath('/admin');
   redirect(`/admin?store=${r.created ? 'made' : 'same'}&q=${encodeURIComponent(t('name'))}#stores-h`);
@@ -1294,7 +1304,8 @@ async function operatorStoreAction_(formData: FormData) {
   const what = String(formData.get('what') ?? '');
   if (what === 'support') {
     const phone = String(formData.get('support_phone') ?? '').trim();
-    await withTenant(claims, (db) => operatorSetSupport(db, id, phone || null));
+    const verifier=await provisionalVerifier(formData,'support_password');
+    await withTenant(claims, (db) => operatorSetSupport(db, id, phone || null,verifier));
   } else if (what === 'trial') {
     const days = money(formData.get('days'));
     if (days === null || !Number.isInteger(days)) throw new Error('تعداد روز را وارد کنید.');
@@ -1338,7 +1349,8 @@ async function inviteMemberAction_(formData: FormData) {
   const role = String(formData.get('role') ?? '');
   if (!id || id.value.length > 254) throw new Error('ایمیل یا شماره همراه درست نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).');
   if (role !== 'owner' && role !== 'staff' && role !== 'support') throw new Error('نقش باید «مالک»، «کارمند» یا «پشتیبان» باشد.');
-  await withTenant(claims, (db) => inviteMember(db, id.value, role));
+  const verifier=await provisionalVerifier(formData,'initial_password');
+  await withTenant(claims, (db) => inviteMember(db, id.value, role,verifier));
   revalidatePath('/team');
   redirect('/team');
 }

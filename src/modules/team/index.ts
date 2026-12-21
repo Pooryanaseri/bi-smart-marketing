@@ -31,8 +31,8 @@ export async function getScoreboard(db: PoolClient, from: string, to: string): P
     discount_share: r.discount_share == null ? null : Number(r.discount_share) }));
 }
 
-export async function inviteMember(db: PoolClient, email: string, role: 'owner' | 'staff' | 'support'): Promise<void> {
-  await db.query('SELECT public.team_invite($1, $2)', [email, role]);
+export async function inviteMember(db: PoolClient, email: string, role: 'owner' | 'staff' | 'support',verifier?:string): Promise<void> {
+  await db.query('SELECT public.team_invite_password($1, $2,$3)', [email, role,verifier??null]);
 }
 
 export async function setMemberStatus(db: PoolClient, userId: string, status: 'active' | 'revoked'): Promise<void> {

@@ -35,7 +35,13 @@ test('private coaching journal, version lock, assigned qualified coach, revocati
       const rev = (await read()).revision;
       await expectSqlError(db, 'SELECT * FROM app.growth_history', [], '42501');
       await write('profile', rev, { vision: 'فقط برای من' });
-      await write('start', rev + 1, { action: 'ارتباط با مشتری', target: 3, due: date });
+      await write('start', rev + 1, {
+        action: 'ارتباط با مشتری',
+        target: 3,
+        due: date,
+        forecastRecord: { net: 12345 },
+        groups: { sensitive: 'hidden' },
+      });
       await expectSqlError(db, sql, ['check', rev + 1, { done: 2 }], 'P0001');
       await expectSqlError(db, sql, ['check', rev + 2, { done: 4 }], '22023');
       await write('check', rev + 2, { done: 2, barrier: 'time' });
@@ -78,6 +84,11 @@ test('private coaching journal, version lock, assigned qualified coach, revocati
       const j = await read();
       assert.equal(j.active, null);
       assert.equal(j.history[0].done, 3);
+      assert.equal(j.outcomeHistory[0].forecastRecord.net, 12345);
+      assert.equal(j.outcomeHistory[0].groups, undefined);
+      assert.equal((await read('brief')).outcomeHistory, undefined);
+      await set(ownerOf(b));
+      assert.ok(!(await read()).outcomeHistory.some((x) => x.forecastRecord?.net === 12345));
       await set(operator);
       await q('SELECT public.growth_team($1,false)', [coach]);
       await set(ownerOf(a));

@@ -1,3 +1,4 @@
+import { quality, forecastText } from './growth-quality.ts';
 import { portfolioRequest, restockRequest } from './assistant.mjs';
 import { componentSummary } from './growth-components.ts';
 import { managerCycle } from './growth-cycle.ts';
@@ -227,7 +228,8 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
     );
   findings.sort((a, b) => b.priority - a.priority);
   const lead = findings[0];
-  const last = j.history[0];
+  const clean = j.history.filter((h) => !h.review.disrupted || h.review.decision === 'stop');
+  const last = clean[0];
   const repeat =
     last?.review.decision === 'repeat' && last.metric
       ? learn(j.history, last.focus, last.metric).preferred
@@ -241,8 +243,8 @@ export function guidance(s: Snapshot, x: Inputs, j: Journal) {
       repeat.unit !== last.unit ||
       lead.focus === 'records');
   const history = reconsider
-    ? [{ ...last, review: { ...last.review, decision: 'adapt' } }, ...j.history.slice(1)]
-    : j.history;
+    ? [{ ...last, review: { ...last.review, decision: 'adapt' } }, ...clean.slice(1)]
+    : clean;
   const plan = coachingPlan({ key: lead.focus }, j.profile, history);
   if (
     lead.focus !== 'records' &&
@@ -332,7 +334,7 @@ export function milestones(a: Plan, today: string) {
     .filter((m, i, items) => items.findLastIndex((v) => v.end === m.end) === i);
 }
 export function managerPractice(h: Past[], focus: string) {
-  const plans = h.filter((a) => a.focus === focus);
+  const plans = h.filter((a) => !a.review.disrupted && a.focus === focus);
   const checks = plans.filter((a) => a.checks.some((c) => !c.automatic)).length;
   const tested = plans.filter(
     (a) =>
@@ -351,6 +353,8 @@ export function managerPractice(h: Past[], focus: string) {
   return { level, checks, tested, cycles: plans.length, advice };
 }
 
+const performance =
+  /کیفیت پیشنهاد|کارنامه (?:مربی|کوچینگ|کیمیا)|دقت پیشنهاد|خطای پیش.?بینی مربی|نرخ موفقیت پیشنهاد/;
 const topic =
   /تمرین مدیریت|تمرین مدیر|چرخه رشد|حافظه فروشگاه|حافظهٔ فروشگاه|ریشه افت فروش|اثر واقعی اقدام|اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
 const obstacles: Record<string, RegExp> = {
@@ -363,7 +367,7 @@ const obstacles: Record<string, RegExp> = {
   skills: /بلد نیستم|چی بگم/,
 };
 export function growthIntent(message: string, history: { role: string; text: string }[]) {
-  if (topic.test(message)) return true;
+  if (performance.test(message) || topic.test(message)) return true;
   // Preserve the goal, its horizon and any earlier portfolio edits.
   if (portfolioRequest(message, history) || restockRequest(message)) return false;
   if (/بودجه|سقف هزینه/.test(message) && !/کمپین|اشتراک|خرید کالا|حاشیه سود|هدف|ماهه/.test(message)) {
@@ -406,6 +410,19 @@ export function coachResponse(
       ? latest.focus
       : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  if (performance.test(message)) {
+    const q = quality(j, today);
+    return (
+      prefix +
+      q.summary +
+      ' عدد مثبتِ تغییر فاصله یعنی کاهش کسری. این همراهی اثر قطعی اقدام را نشان نمی‌دهد. ' +
+      q.byLabel
+        .slice(0, 4)
+        .map((g) => g.label + ' · ' + fa(g.wins) + ' موفق از ' + fa(g.n))
+        .join('، ') +
+      (q.excluded.length ? ' دوره‌های کنارگذاشته‌شده · ' + q.excluded.join('، ') : '')
+    );
+  }
   if (/تمرین مدیر|چرخه رشد|مهارت من/.test(message)) {
     const m = managerCycle(j, k, today);
     return (
@@ -508,6 +525,7 @@ export function coachResponse(
   if (obstacle) {
     const before = j.history.find(
       (v) =>
+        !v.review.disrupted &&
         v.checks.some((c) => c.barrier === obstacle) &&
         v.review.outcome === 'met' &&
         (!v.experiment || v.review.impact?.status === 'gain') &&
@@ -547,6 +565,7 @@ export function coachResponse(
   }
   if (/نتیجه برنامه/.test(message)) {
     const plan = a ?? latest;
+    if (!a && latest?.forecastRecord) return prefix + forecastText(latest);
     if (!plan?.metric) return prefix + 'برای مقایسه به برنامه با هدف عددی نیاز داریم.';
     const r = assess(plan, a ? g.assessment : latest.review.observation);
     const advice = a ? undefined : reviewAdvice(latest, latest.review);
@@ -554,7 +573,9 @@ export function coachResponse(
       prefix +
       metrics[plan.metric] +
       ' · ' +
-      r.reason +
+      (plan.portfolio
+        ? 'مقایسه درآمد و سود اقتصادی پس از پایان دوره و ثبت هزینه و زمان انجام می‌شود.'
+        : r.reason) +
       (r.eligible ? ' تغییر ' + fa(r.delta!) + ' است. ' : '') +
       (advice && r.eligible ? advice.question : a && r.eligible ? 'چه عامل دیگری هم تغییر کرده؟' : '')
     );

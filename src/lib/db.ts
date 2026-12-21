@@ -116,6 +116,30 @@ export async function withTenant<T>(claims: TenantClaims, fn: (db: PoolClient) =
 }
 
 /**
+ * Supervisory read view. Only the authenticated server route calls this.
+ * No modified token leaves this transaction, and no existing owner/support
+ * server action receives these claims. The DB checks the visit and live role.
+ */
+export async function withMonitorRead<T>(claims: TenantClaims, seller: string, visit: string, fn: (db: PoolClient) => Promise<T>): Promise<T | null> {
+  if (!claims.kimia_team || !claims.session_family) return null;
+  const client = await connect();
+  try {
+    await client.query('BEGIN READ ONLY');
+    await client.query('SET LOCAL ROLE authenticated');
+    const context = { ...claims, seller_id: seller, seller_role: undefined, monitor_visit: visit };
+    await client.query(`${TX_LIMITS}, set_config('request.jwt.claims', $3, true)`, [...txLimits(), JSON.stringify(context)]);
+    const { rows } = await client.query('SELECT app.current_seller_id()::text AS seller');
+    if (rows[0]?.seller !== seller) { await client.query('ROLLBACK'); return null; }
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally { client.release(); }
+}
+
+/**
  * Auth-server side only (dev login stand-in): run Supabase's custom access
  * token hook for a user and return the claims it produced. Executes as
  * supabase_auth_admin — the only role allowed to call the hook.

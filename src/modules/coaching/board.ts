@@ -1,3 +1,5 @@
+import { reserve, debits } from '../../lib/growth-outcome.ts';
+import { quality, refusal } from '../../lib/growth-quality.ts';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Journal } from './index';
@@ -8,7 +10,6 @@ import { getDecisionInputs } from '@/modules/goals/decision-review';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import { getGoalRestock } from '@/modules/goals/restock';
 import { businessToday } from '@/lib/as-of';
-import { plusDays } from '@/lib/coaching.mjs';
 
 export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | null, blocked: Work[]) {
   if (!day) return null;
@@ -29,9 +30,15 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
             : '');
   const manual = j.profile.scenarios?.date === date ? j.profile.scenarios.items : {};
   const options = ownerOptions(manual);
-  const cash = Math.max(0, l.budget - day.spent + day.lines.reduce((a, x) => a + x.cost, 0));
-  const minutes = Math.max(0, l.minutes - day.used + day.lines.reduce((a, x) => a + x.minutes, 0));
-  const capital = j.profile.purchaseCash ?? 0;
+  const usage = reserve(j, date);
+  const charged = debits(
+    l.reserved ? undefined : usage,
+    day.spent - day.lines.reduce((a, x) => a + x.cost, 0),
+    day.used - day.lines.reduce((a, x) => a + x.minutes, 0),
+  );
+  const cash = Math.max(0, l.budget - charged.cash),
+    minutes = Math.max(0, l.minutes - charged.minutes),
+    capital = Math.max(0, (j.profile.purchaseCash ?? 0) - usage.capital);
   // Compare incremental coverage over seven days. Only today's extra work
   // is charged. Do not multiply a day action or a monthly lever by seven.
   const gap = p.sales ? weekNeed(p.sales, p.today, p.days, p.forecast?.sales).gap : 0,
@@ -95,18 +102,8 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
       }
     }
   }
-  for (const prev of j.history.filter(
-    (h) => h.portfolio && h.closed >= plusDays(date, -89) && h.closed <= date,
-  )) {
-    for (const row of prev.portfolio!.rows) {
-      const result = prev.review.components?.find((r) => r.key === row.key);
-      if (
-        ((result?.decision ?? prev.review.decision) === 'stop' || (result?.net != null && result.net <= 0)) &&
-        !excluded.includes(row.key)
-      )
-        excluded.push(row.key);
-    }
-  }
+  const report = quality(j, date);
+  for (const o of options) o.refusal = refusal(report, o);
   const reason = locked || (!gap && !profitGap ? 'با روند فعلی کسری هفتگی برآورد نمی‌شود.' : '');
   const result = compareActions(options, {
     cash,
@@ -118,10 +115,11 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
     profitGap,
     flex: l.flex,
     floor: l.minGain,
+    forbidden: [...report.combos],
     blocked: reason ? options.map((o) => o.key) : excluded,
   });
   const stamp = createHash('sha256')
-    .update(JSON.stringify([date, j.revision, p.start, p.end, p.target, p.profitGoal, sourceIds, result]))
+    .update(JSON.stringify([date, j.revision, p, sourceIds, result]))
     .digest('hex');
   return { ...result, reason, stamp, manual, date };
 }

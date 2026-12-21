@@ -50,12 +50,13 @@ async function main() {
     let user = a.phone ? (await c.query('SELECT id FROM public.local_users WHERE phone = $1', [a.phone])).rows[0]?.id
                        : (await c.query('SELECT id FROM public.local_users WHERE email = $1', [a.email])).rows[0]?.id;
     if (!user) user = (await c.query('INSERT INTO public.local_users (email, phone) VALUES ($1, $2) RETURNING id', [a.phone && a.email && (await c.query('SELECT 1 FROM public.local_users WHERE email = $1', [a.email])).rowCount ? null : a.email ?? null, a.phone ?? null])).rows[0].id;
+    if ((await c.query('SELECT 1 FROM public.local_users WHERE id=$1 AND self_registered_unverified',[user])).rowCount) throw new Error('Self-registered identity cannot be linked by unverified contact.');
     await c.query(`INSERT INTO public.seller_members (seller_id, user_id, role, status, is_default)
       VALUES ($1, $2, $3, 'active', NOT EXISTS (SELECT 1 FROM public.seller_members x WHERE x.user_id = $2 AND x.status = 'active' AND x.is_default))
       ON CONFLICT (seller_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active'`, [seller, user, a.role]);
     await c.query('COMMIT');
     console.log(`✓ ${a.phone ?? a.email} (${a.role}) → store ${seller}`);
-    console.log(`  log in at /login with ${a.phone ? 'this number; the code arrives by SMS (SMS_PROVIDER)' : 'this email; the code arrives by email (SMTP_URL)'}`);
+    console.log('  If no password exists, use npm run password:set -- --user '+user+' in a private terminal; then log in at /login.');
   } catch (e) {
     await c.query('ROLLBACK').catch(() => {});
     throw e;

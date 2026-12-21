@@ -72,6 +72,11 @@ export function remember(memory: StoreMemory, item: Past): StoreMemory {
       item.due < item.closed &&
       !r.disrupted &&
       !r.campaign &&
+      (!item.forecastRecord ||
+        (r.extraCost != null &&
+          r.actualMinutes != null &&
+          r.finalDay.recorded &&
+          r.actualMinutes <= item.forecastRecord.minutes)) &&
       !r.extraCost &&
       !r.impact?.cost &&
       link &&

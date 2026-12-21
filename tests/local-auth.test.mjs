@@ -114,7 +114,7 @@ test('users:add arguments and deploy-check for the local login', () => {
   const texts = (env) => envChecks(env, { worker: false }).filter((c) => !c.ok).map((c) => c.text.split(' ')[0]);
   const base = { APP_BASE_URL: 'https://app.shop.ir', OPT_OUT_SECRET: 'o'.repeat(32), RUNTIME_DATABASE_URL: 'postgres://app_runtime@h/db' };
   const req = (env) => envChecks(env, { worker: false }).filter((c) => !c.ok && c.required).map((c) => c.text.split(' ')[0]);
-  assert.deepEqual(req({ ...base, AUTH_PROVIDER: 'local' }), ['JWT_SECRET', 'راهی']);
+  assert.deepEqual(req({ ...base, AUTH_PROVIDER: 'local' }), ['JWT_SECRET']);
   assert.deepEqual(req({ ...base, AUTH_PROVIDER: 'local', JWT_SECRET: 'j'.repeat(32), SMTP_URL: 'smtps://u:p@mail.shop.ir', MAIL_FROM: 'no-reply@shop.ir' }), []);
   assert.deepEqual(req({ ...base, AUTH_PROVIDER: 'local', JWT_SECRET: 'j'.repeat(32), SMS_PROVIDER: 'kavenegar' }), []);
   assert.deepEqual(texts(base), ['SUPABASE_URL']);
@@ -136,61 +136,39 @@ const pub = async (sql, params) => {
 };
 const H = (s) => tokenHash(s);   // any 64-hex value stands in for an HMAC here
 
-test('login codes: unknown emails are quiet, limits per email and IP, 5 wrong tries end the code', async () => {
-  await asPublic(async () => {
-    const user = await localUser('kasra@test.ir');
-    const req = (email, code, ip = 'ip1') => pub('SELECT public.local_auth_request_code($1, $2, $3, $4) AS s', [H(`e:${email.trim().toLowerCase()}`), email, H(code), H(ip)]);
-    const verify = (email, code, refresh = newRefreshToken()) => pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', [email, H(code), H(refresh)]);
-    assert.equal((await req('nobody@test.ir', 'c0')).s, 'quiet');
-    assert.equal((await req('kasra@test.ir', 'c1')).s, 'send');
-    assert.equal((await req('Kasra@Test.ir ', 'c2')).s, 'send');          // case and spaces do not matter
-    assert.equal((await verify('kasra@test.ir', 'c1')).r.ok, false);      // the newer code replaced it
-    for (let i = 0; i < 4; i++) assert.equal((await req('kasra@test.ir', `c${3 + i}`)).s, i < 3 ? 'send' : 'rate');   // 5 an hour
-    // 5 wrong tries, then even the right code is refused
-    for (let i = 0; i < 5; i++) assert.equal((await verify('kasra@test.ir', 'wrong')).r.ok, false);
-    assert.equal((await verify('kasra@test.ir', 'c5')).r.ok, false);
-    // IP limit: 30 an hour from one address, any email
-    for (let i = 0; i < 30; i++) await req(`p${i}@test.ir`, 'x', 'ip2');
-    assert.equal((await req('other@test.ir', 'x', 'ip2')).s, 'rate');
-    // the app role reads none of the tables
-    await db.query('SET LOCAL ROLE app_public_actions');
-    await expectSqlError(db, 'SELECT * FROM public.local_login_codes', [], '42501');
-    await db.query('RESET ROLE');
-    assert.ok(user);
-  });
+const fixtureVerifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
+test('password lookup: aliases share account and attempts are rate limited; old OTP functions denied',async()=>{
+ await asPublic(async()=>{
+  const user=await localUser('kasra@test.ir');
+  await db.query('INSERT INTO app.password_credentials(user_id,verifier) VALUES($1,$2)',[user,fixtureVerifier]);
+  const lookup=(i)=>pub('SELECT public.local_password_lookup($1,$2,$3) AS r',[i,H(i),H('ip')]);
+  assert.equal((await lookup('nobody@test.ir')).r.user_id,null);
+  for(let i=0;i<8;i++)assert.equal((await lookup('kasra@test.ir')).r.user_id,user);
+  assert.equal((await lookup('kasra@test.ir')).r.rate,true);
+  await db.query('SET LOCAL ROLE app_public_actions');
+  await expectSqlError(db,'SELECT public.local_auth_request_code($1,$2,$3,NULL)',[H('e'),'kasra@test.ir',H('c')],'42501');
+  await expectSqlError(db,'SELECT * FROM app.password_credentials',[],'42501');
+  await db.query('RESET ROLE');
+ });
 });
-
-test('a right code gives a session with the store claims; refresh rotates; a reused token ends the session', async () => {
-  await asPublic(async () => {
-    const user = await localUser('shirin@test.ir', 'owner');
-    await pub('SELECT public.local_auth_request_code($1, $2, $3, NULL)', [H('e:shirin'), 'shirin@test.ir', H('111111')]);
-    const t1 = newRefreshToken();
-    const v = (await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['shirin@test.ir', H('111111'), H(t1)])).r;
-    assert.equal(v.ok, true);
-    assert.equal(v.user_id, user);
-    assert.equal(v.claims.seller_id, A);
-    assert.equal(v.claims.seller_role, 'owner');
-    // the code is single use
-    assert.equal((await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['shirin@test.ir', H('111111'), H(newRefreshToken())])).r.ok, false);
-    const refresh = (old, next) => pub('SELECT public.local_auth_refresh($1, $2) AS r', [H(old), H(next)]);
-    const t2 = newRefreshToken();
-    assert.equal((await refresh(t1, t2)).r.ok, true);
-    // a parallel request with the old token right after: told to wait, the session lives on
-    assert.equal((await refresh(t1, newRefreshToken())).r.busy, true);
-    const t3 = newRefreshToken();
-    assert.equal((await refresh(t2, t3)).r.ok, true);
-    // later, the old token again: a copy exists somewhere; the whole family ends
-    await db.query("UPDATE public.local_sessions SET revoked_at = revoked_at - interval '1 minute' WHERE revoked_at IS NOT NULL");
-    assert.equal((await refresh(t1, newRefreshToken())).r.reused, true);
-    assert.equal((await refresh(t3, newRefreshToken())).r.ok, false);
-    // logout ends a fresh session
-    await pub('SELECT public.local_auth_request_code($1, $2, $3, NULL)', [H('e:shirin2'), 'shirin@test.ir', H('222222')]);
-    const t4 = newRefreshToken();
-    assert.equal((await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['shirin@test.ir', H('222222'), H(t4)])).r.ok, true);
-    await pub('SELECT public.local_auth_logout($1)', [H(t4)]);
-    const r = (await refresh(t4, newRefreshToken())).r;
-    assert.equal(r.ok, false);
-  });
+test('password session refresh rotates; reuse ends the session; logout revokes',async()=>{
+ await asPublic(async()=>{
+  const user=await localUser('shirin@test.ir','owner');
+  await db.query('INSERT INTO app.password_credentials(user_id,verifier) VALUES($1,$2)',[user,fixtureVerifier]);
+  const start=(t)=>pub('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[user,fixtureVerifier,H(t)]);
+  const refresh=(old,next)=>pub('SELECT public.local_auth_refresh($1,$2) AS r',[H(old),H(next)]);
+  const t1=newRefreshToken(),v=(await start(t1)).r;
+  assert.equal(v.user_id,user);assert.equal(v.claims.seller_id,A);assert.equal(v.claims.seller_role,'owner');
+  const t2=newRefreshToken();assert.equal((await refresh(t1,t2)).r.ok,true);
+  assert.equal((await refresh(t1,newRefreshToken())).r.busy,true);
+  const t3=newRefreshToken();assert.equal((await refresh(t2,t3)).r.ok,true);
+  await db.query("UPDATE public.local_sessions SET revoked_at=revoked_at-interval '1 minute' WHERE revoked_at IS NOT NULL");
+  assert.equal((await refresh(t1,newRefreshToken())).r.reused,true);
+  assert.equal((await refresh(t3,newRefreshToken())).r.ok,false);
+  const t4=newRefreshToken();assert.equal((await start(t4)).r.ok,true);
+  await pub('SELECT public.local_auth_logout($1)',[H(t4)]);
+  assert.equal((await refresh(t4,newRefreshToken())).r.ok,false);
+ });
 });
 
 test('team: owner only, cannot remove or demote themself, a removed member is logged out at once', async () => {
@@ -243,26 +221,16 @@ test('phone login (0120): identifiers, the SMS code, and the database by number'
   assert.equal((await sendLoginCode('+989121234567', '1', { NODE_ENV: 'production', SMS_PROVIDER: 'sandbox' })).ok, false);
 
   await asPublic(async () => {
-    // signup by phone and email: one account with both; the code is for the phone
-    const s1 = await pub('SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL) AS s', [H('k:p1'), '09125550001', 'both@test.ir', 'لوازم خانگی', H('c1')]);
-    assert.equal(s1.s, 'send');
-    const u = await q1("SELECT id, email, phone FROM public.local_users WHERE phone = '+989125550001'");
-    assert.equal(u.email, 'both@test.ir');
-    const v = (await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['+989125550001', H('c1'), H('r1')])).r;
-    assert.equal(v.ok, true);
-    assert.equal(v.new_store, true);
-    // later: log in by the email or by the number, same person
-    await pub('SELECT public.local_auth_request_code($1, $2, $3, NULL)', [H('k:e1'), 'BOTH@test.ir', H('c2')]);
-    assert.equal((await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['both@test.ir', H('c2'), H('r2')])).r.user_id, u.id);
-    await pub('SELECT public.local_auth_request_code($1, $2, $3, NULL)', [H('k:p2'), '0912 555 0001', H('c3')]);
-    assert.equal((await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['09125550001', H('c3'), H('r3')])).r.user_id, u.id);
-    // an email someone else has is not taken over by a phone signup
-    await pub('SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL)', [H('k:p3'), '09125550002', 'both@test.ir', 'فروشگاه دوم', H('c4')]);
-    assert.equal((await q1("SELECT email FROM public.local_users WHERE phone = '+989125550002'")).email, null);
-    await db.query('SET LOCAL ROLE app_public_actions');
-    await expectSqlError(db, 'SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL)', [H('k:x'), '', '', 'ف ف', H('c')], '22023');
-    await expectSqlError(db, 'SELECT public.local_signup_request_v2($1, $2, $3, $4, $5, NULL)', [H('k:x'), '0912', '', 'ف ف', H('c')], '22023');
-    await db.query('RESET ROLE');
+    const signup=(phone,mail)=>pub('SELECT public.local_password_signup($1,$2,$3,$4,$5,$6,NULL) AS s',[phone,mail,'لوازم خانگی','other',fixtureVerifier,H(phone??mail)]);
+    assert.equal((await signup('09125550001','both@test.ir')).s,'ok');
+    const u=await q1("SELECT id,email,phone FROM public.local_users WHERE phone='+989125550001'");
+    assert.equal(u.email,'both@test.ir');
+    for(const ident of ['both@test.ir','+989125550001']){
+      const r=(await pub('SELECT public.local_password_lookup($1,$2,NULL) AS r',[ident,H(ident)])).r;
+      assert.equal(r.user_id,u.id);
+    }
+    assert.equal((await signup('09125550002','both@test.ir')).s,'conflict');
+    assert.equal((await signup('0912',null)).s,'invalid');
   });
 });
 

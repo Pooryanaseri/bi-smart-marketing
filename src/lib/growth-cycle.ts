@@ -57,7 +57,23 @@ export const practiceResults = {
   miss: 'انجام نشد',
   unknown: 'هنوز بررسی نکردم',
 };
+function normalize(s = '') {
+  return s
+    .normalize('NFKC')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\p{M}ـ]/gu, '')
+    .replace(/[^\p{L}]+/gu, ' ')
+    .trim();
+}
 export function substantialProof(text?: string) {
+  text = normalize(text);
+  if (
+    /انجام\s*ن(?:داد|شد)|هیچ کاری|کاری نکرد|نکردم|نشد|نتوانستم|نتونستم|پیگیری نکرد|نرسیدم|اجرا نشد|فراموش کردم|تماس نگرفت|ثبت نکرد/.test(
+      text,
+    )
+  )
+    return false;
   if (/^(انجام شد|ثبت شد|بله|تمام شد|تایید شد|خوب بود|انجام دادم)$/.test(text?.trim() ?? '')) return false;
   const words = text?.normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? [];
   return (
@@ -70,6 +86,7 @@ export function observedPractice(a: Past) {
   const h = a.practice?.key;
   if (
     !h ||
+    !!a.review.disrupted ||
     a.review.practiceResult !== 'applied' ||
     !substantialProof(a.review.practiceProof) ||
     !(a.target > 0 && a.done >= a.target)
@@ -127,7 +144,7 @@ export function skillProgress(items: Past[]) {
   const proof = new Set<string>(),
     dates = new Set<string>();
   const supported = items.filter((a) => {
-    const k = a.review.practiceProof?.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '') ?? '';
+    const k = normalize(a.review.practiceProof).replace(/ /g, '');
     if (!practiceEvidence(a) || dates.has(a.due) || !k || proof.has(k)) return false;
     dates.add(a.due);
     proof.add(k);
@@ -136,15 +153,12 @@ export function skillProgress(items: Past[]) {
   // A reused proof must not be assigned to whichever assessment happens
   // to come first. Do not compare overlapping or duplicate windows.
   const window = items.slice(0, 6);
-  const claims = window.filter(practiceEvidence).map((a) =>
-    a.review
-      .practiceProof!.normalize('NFKC')
-      .replace(/ي/g, 'ی')
-      .replace(/ك/g, 'ک')
-      .replace(/[^\p{L}]/gu, ''),
-  );
+  const claims = window
+    .filter(practiceEvidence)
+    .map((a) => normalize(a.review.practiceProof).replace(/ /g, ''));
   const comparable =
     window.length === 6 &&
+    !window.some((a) => a.review.disrupted) &&
     new Set(claims).size === claims.length &&
     window.every((a, i) => a.started <= a.due && a.due <= a.closed && (!i || a.due < window[i - 1].started));
   const recent = items.slice(0, 3),
@@ -225,7 +239,15 @@ export function patterns(history: Past[], today: string) {
   return signals.sort((a, b) => b.n - a.n);
 }
 export function managerCycle(j: Journal, focus: string, today: string) {
-  const past = j.history.filter((h) => h.closed >= plusDays(today, -89) && h.closed <= today);
+  const past = j.history.filter(
+    (h, i, list) =>
+      !h.review.disrupted &&
+      !list
+        .slice(0, i)
+        .some((other) => !other.review.disrupted && h.started <= other.due && h.due >= other.started) &&
+      h.closed >= plusDays(today, -89) &&
+      h.closed <= today,
+  );
   const recent = past.slice(0, 6),
     current = j.active;
   const same = past.filter((x) => x.focus === focus);

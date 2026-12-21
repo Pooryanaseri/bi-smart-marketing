@@ -7,7 +7,7 @@ import { withTenant } from '@/lib/db';
 import { registerOnly, cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
-import { requestLocalCode, requestSignup, signupEnabled, setLocalPassword, startPasswordLogin, confirmPasswordLogin, logoutLocal, type LocalSession } from '@/lib/local-session';
+import { registerPasswordOwner, signupEnabled, changeLocalPassword, startPasswordLogin, logoutLocal, type LocalSession } from '@/lib/local-session';
 import { validPassword } from '@/lib/password-auth.mjs';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 import { starterProfile } from '@/lib/industry-kits.mjs';
@@ -17,7 +17,6 @@ const INDUSTRY_COOKIE = 'bi_industry';
 const MFA_COOKIE = 'bi_password_challenge';
 const PENDING_DEVICE_COOKIE = 'bi_pending_device';
 const DEVICE_COOKIE = 'bi_trusted_device';
-const isOpaque = (v: string | undefined): v is string => Boolean(v && /^[A-Za-z0-9_-]{43}$/.test(v));
 const clientIP = async () => (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
 
 const CODE_RE = /^\d{6,10}$/;
@@ -42,30 +41,19 @@ async function signupAction_(formData: FormData) {
   const industry = String(formData.get('industry') ?? '');
   if (!starterProfile(industry)) redirect('/signup?error=industry');
   if (formData.get('terms') !== 'yes') redirect('/signup?error=terms');
-  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
-  const { r, to } = await requestSignup(phone?.value ?? null, email?.value ?? null, store, ip);
-  if (r === 'rate') redirect('/signup?error=rate');
-  if (r === 'unavailable') redirect('/signup?error=unavailable');
-  const jar = await cookies();
-  jar.set(LOGIN_EMAIL_COOKIE, to, cookieOptions(15 * 60));
-  jar.set(INDUSTRY_COOKIE, industry, cookieOptions(15 * 60));   // applied once the code makes the store (verifyCodeAction_)
-  redirect('/login?step=code');
+  const password=String(formData.get('password')??'');
+  if (!validPassword(password) || password!==String(formData.get('confirm_password')??'')) redirect('/signup?error=password_length');
+  const r=await registerPasswordOwner(phone?.value??null,email?.value??null,store,industry,password,await clientIP());
+  if (r==='rate') redirect('/signup?error=rate');
+  if (r!=='ok') redirect('/signup?error=conflict');
+  redirect('/login?step=ready');
+
 }
 
 /** Step 1: email or mobile (local login, 0120) -> one-time code. The same answer for known and unknown ones. */
 async function requestCodeAction_(formData: FormData) {
   const raw = String(formData.get('email') ?? '');
-  if (authProvider() === 'local') {
-    const id = loginIdentifier(raw);
-    if (!id) redirect('/login?step=setup&error=identifier');
-    // the first address in x-forwarded-for is the client's (the host's proxy adds it); only for the rate limit, hashed
-    const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
-    const r = await requestLocalCode(id.value, ip);
-    if (r === 'rate') redirect('/login?step=setup&error=rate');
-    if (r === 'unavailable') redirect('/login?step=setup&error=unavailable');
-    (await cookies()).set(LOGIN_EMAIL_COOKIE, id.value, cookieOptions(15 * 60));
-    redirect('/login?step=code');
-  }
+  if (authProvider() === 'local') redirect('/login');
   const id = loginIdentifier(raw);
   if (!id) redirect('/login?error=identifier');
   const email = id.value;
@@ -97,18 +85,7 @@ async function verifyCodeAction_(formData: FormData) {
   const code = toLatinDigits(String(formData.get('code') ?? '').trim());
   if (!CODE_RE.test(code)) redirect('/login?step=code&error=code');
 
-  if (authProvider() === 'local') {
-    const password = String(formData.get('password') ?? '');
-    if (!validPassword(password) || password !== String(formData.get('confirm_password') ?? '')) redirect('/login?step=code&error=password_length');
-    const result = await setLocalPassword(email,code,password,await clientIP());
-    if (result === 'rate') redirect('/login?step=code&error=rate');
-    if (result !== 'ok') redirect('/login?step=code&error=code');
-    const previous = jar.get(REFRESH_COOKIE)?.value;
-    if (previous) await logoutLocal(previous).catch(() => null);
-    jar.delete(SESSION_COOKIE); jar.delete(REFRESH_COOKIE); jar.delete(LOGIN_EMAIL_COOKIE);
-    jar.delete(DEVICE_COOKIE); jar.delete(MFA_COOKIE); jar.delete(PENDING_DEVICE_COOKIE);
-    redirect('/login?step=ready');
-  }
+  if (authProvider() === 'local') redirect('/login');
   const cfg = config();
   const s = await verifyCode(cfg, email, code);
   if (!s.ok) redirect(`/login?step=code&error=${s.status === 429 ? 'rate' : 'code'}`);
@@ -159,35 +136,33 @@ async function passwordLoginAction_(formData: FormData) {
   if (!password || Buffer.byteLength(password,'utf8') > 512) redirect('/login?error=credentials');
   const jar = await cookies();
   jar.delete(MFA_COOKIE); jar.delete(PENDING_DEVICE_COOKIE); jar.delete(LOGIN_EMAIL_COOKIE);
-  const device = jar.get(DEVICE_COOKIE)?.value;
-  const remember = formData.get('remember') === 'yes';
-  if (!remember) jar.delete(DEVICE_COOKIE);
-  const result = await startPasswordLogin(id.value,password,await clientIP(),remember && isOpaque(device) ? device : null,remember);
+  jar.delete(DEVICE_COOKIE);
+  const result = await startPasswordLogin(id.value,password,await clientIP());
   if (result.kind === 'rate') redirect('/login?error=rate');
-  if (result.kind === 'unavailable') redirect('/login?error=unavailable');
   if (result.kind === 'invalid') redirect('/login?error=credentials');
-  if (result.kind === 'mfa') {
-    jar.set(MFA_COOKIE,result.challenge,cookieOptions(600));
-    if (result.pendingDevice) jar.set(PENDING_DEVICE_COOKIE,result.pendingDevice,cookieOptions(600));
-    redirect('/login?step=mfa');
+  if (result.kind === 'change') {
+    jar.set(LOGIN_EMAIL_COOKIE,id.value,cookieOptions(600));
+    redirect('/login?step=change');
   }
   if (result.kind === 'session') await completePasswordLogin(result.session);
 }
-async function confirmPasswordAction_(formData: FormData) {
-  if (authProvider() !== 'local') redirect('/login');
-  const jar = await cookies();
-  const challenge = jar.get(MFA_COOKIE)?.value;
-  if (!isOpaque(challenge)) redirect('/login?error=expired');
-  const code = toLatinDigits(String(formData.get('code') ?? '').trim());
-  if (!/^\d{6}$/.test(code)) redirect('/login?step=mfa&error=code');
-  const result = await confirmPasswordLogin(challenge,code);
-  if (!result) redirect('/login?step=mfa&error=code');
-  const pending = jar.get(PENDING_DEVICE_COOKIE)?.value;
-  if (result.remember && isOpaque(pending)) jar.set(DEVICE_COOKIE,pending,cookieOptions(30*24*3600));
-  await completePasswordLogin(result.session);
+async function changePasswordAction_(formData:FormData) {
+  if (authProvider()!=='local') redirect('/login');
+  const id=loginIdentifier(String(formData.get('email')??''));
+  const current=String(formData.get('current_password')??'');
+  const next=String(formData.get('password')??'');
+  if (!id) redirect('/login?step=change&error=identifier');
+  if (!validPassword(next)||next===current||next!==String(formData.get('confirm_password')??'')) redirect('/login?step=change&error=password_length');
+  if (!current||Buffer.byteLength(current,'utf8')>512) redirect('/login?step=change&error=credentials');
+  const r=await changeLocalPassword(id.value,current,next,await clientIP());
+  if (r==='rate') redirect('/login?step=change&error=rate');
+  if (r!=='ok') redirect('/login?step=change&error=credentials');
+  const jar=await cookies();
+  for(const key of [SESSION_COOKIE,REFRESH_COOKIE,LOGIN_EMAIL_COOKIE,MFA_COOKIE,PENDING_DEVICE_COOKIE,DEVICE_COOKIE]) jar.delete(key);
+  redirect('/login?step=ready');
 }
 export async function passwordLoginAction(formData: FormData) { return guarded(() => passwordLoginAction_(formData)); }
-export async function confirmPasswordAction(formData: FormData) { return guarded(() => confirmPasswordAction_(formData)); }
+export async function changePasswordAction(formData: FormData) { return guarded(() => changePasswordAction_(formData)); }
 
 async function restartLoginAction_() {
   const jar = await cookies();

@@ -14,7 +14,7 @@ export async function activity(db: PoolClient, day: string) {
  AND NOT EXISTS(SELECT FROM public.invoice_items it WHERE it.seller_id=i.seller_id AND it.invoice_id=i.id AND coalesce(it.cost_price,0)<=0) AS costed
  FROM public.v_valid_invoices i WHERE i.status='completed'
  AND i.purchased_at>=app.day_start($1::date-14) AND i.purchased_at<app.day_start($1::date+1))
- SELECT coalesce(sum(goods) FILTER(WHERE d BETWEEN -7 AND -1),0)::float8 recent,
+ SELECT (app.recording_check($1::date,$1::date)->>'complete')::boolean recorded,coalesce(sum(goods) FILTER(WHERE d BETWEEN -7 AND -1),0)::float8 recent,
  coalesce(sum(goods) FILTER(WHERE d<-7),0)::float8 prior,
  coalesce(sum(profit) FILTER(WHERE d BETWEEN -7 AND -1),0)::float8 "recentProfit",
  coalesce(sum(profit) FILTER(WHERE d<-7),0)::float8 "priorProfit",

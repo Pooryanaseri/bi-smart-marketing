@@ -1,5 +1,7 @@
 'use server';
+import { registerGroups, checkGroups } from '@/modules/coaching/cohorts';
 import { componentReview } from '@/lib/growth-components';
+import { promiseFor, costConflict, totals, resourceLedger } from '@/lib/growth-outcome';
 import { initiatives } from '@/lib/growth-board';
 import { practiceResults, managerCycle, substantialProof } from '@/lib/growth-cycle';
 import { getSessionClaims } from '@/lib/auth';
@@ -197,15 +199,33 @@ export async function saveGrowth(form: FormData) {
             const skill = managerCycle(j, focus, board.date);
             const metric = board.policy.gap ? 'goods' : 'weeklyProfit';
             const initial = await observation(db, metric, plusDays(board.date, -1));
-            const threshold = (initial.amount ?? 0) + (metric === 'goods' ? choice.sales : choice.net);
+            const forecastRecord = promiseFor(
+              context.day!.pace,
+              choice,
+              board.policy.gap,
+              board.policy.profitGap,
+            );
+            const threshold =
+              (metric === 'goods' ? forecastRecord.baseSales : forecastRecord.baseProfit) ?? initial.amount;
+            if (!initial.reliable || threshold == null)
+              throw new Error('مبنای هفته شروع قابل تأیید نیست. ثبت فروش و بهای خرید را بررسی کن.');
             data = {
               portfolio: choice,
+              forecastRecord,
+              groups: await registerGroups(
+                db,
+                form,
+                choice.rows.filter((r) => r.source === 'owner').map((r) => r.key),
+                board.date,
+              ),
               minuteValue: board.policy.value,
               practice: { key: skill.key, task: skill.task },
               period: 'week',
               due: plusDays(board.date, 6),
               focus,
-              ...(initial.reliable && threshold > 0 ? { initial, metric, threshold } : {}),
+              initial,
+              metric,
+              threshold: threshold + (metric === 'goods' ? choice.sales : choice.net),
               since: (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since,
               baseline: context.snapshot,
               action: ('اجرای برنامه هفتگی · ' + choice.rows.map((r) => r.title).join('، ')).slice(0, 175),
@@ -224,8 +244,7 @@ export async function saveGrowth(form: FormData) {
           case 'profile': {
             const constraint = text('constraint', 300);
             const parsed = parseLimits(constraint);
-            if (parsed.question && /بودجه|سقف هزینه/.test(constraint) && constraint !== j?.profile.constraint)
-              throw new Error(parsed.question);
+            if (parsed.question && /بودجه|سقف هزینه/.test(constraint)) throw new Error(parsed.question);
             const noteLimits =
               constraint === j?.profile.constraint && j.profile.noteLimits
                 ? j.profile.noteLimits
@@ -283,6 +302,7 @@ export async function saveGrowth(form: FormData) {
             data = {
               practice: { key: skill.key, task: skill.task },
               period: 'day',
+              forecastRecord: promiseFor(day.pace, bundle ?? [line]),
               minuteValue: day.limits.minuteValue,
               due: day.pace.date,
               focus: item.focus,
@@ -422,15 +442,31 @@ export async function saveGrowth(form: FormData) {
               ? (await planCampaigns(db, active, analyticsAsOf(), uuid('campaign')))[0]
               : undefined;
             if (text('campaign') && !campaign) throw new Error('کمپین انتخابی در بازه این برنامه نیست.');
-            const direct = text('periodCost') ? integer('periodCost', 0, 1e14) : undefined;
-            const elapsed = active.minuteValue
-              ? text('periodMinutes')
-                ? integer('periodMinutes', 0, 1000000)
-                : undefined
-              : 0;
+            const shared = !!active.portfolio || !!active.assignment;
+            const number = (field: string, max: number) => (text(field) ? integer(field, 0, max) : undefined);
+            const lastCost = number('extraCost', 1e14),
+              lastTime = number('actualMinutes', 1000000);
+            const direct = totals(number('periodCost', 1e14), lastCost, shared);
+            const elapsed = totals(number('periodMinutes', 1000000), lastTime, shared);
+            const extraCost = shared ? direct : lastCost,
+              actualMinutes = shared ? elapsed : lastTime;
+            const resourceDays = active.portfolio ? resourceLedger(
+              [...new Set([...Array.from({ length: 7 }, (_, i) => plusDays(active.started, i)), businessToday()])]
+                .filter(day => day <= businessToday())
+                .filter(day => text('cash_' + day) || text('minutes_' + day))
+                .map(day => ({ day, cash: integer('cash_' + day, 0, 1e14), minutes: integer('minutes_' + day, 0, 1000000) })),
+              active.started, businessToday(), extraCost, actualMinutes,
+            ) : undefined;
             const totalCost =
-              direct != null && elapsed != null ? direct + elapsed * (active.minuteValue ?? 0) : undefined;
+              direct != null && (!active.minuteValue || elapsed != null)
+                ? direct + (elapsed ?? 0) * (active.minuteValue ?? 0)
+                : undefined;
             const components = componentReview(active, form, [businessToday(), analyticsAsOf()].sort()[0]);
+            await checkGroups(db, active, components, [businessToday(), analyticsAsOf()].sort()[0]);
+            if (costConflict({ extraCost, actualMinutes, components }))
+              throw new Error(
+                'مجموع هزینه یا زمان اجزا از کل بیشتر است. مبلغ و دقیقه کل باید شامل همه اجزا باشد.',
+              );
             if (active.portfolio) {
               const done = components.filter((c) => c.complete).length;
               if (done < active.done && text('correctDone') !== 'yes')
@@ -480,8 +516,9 @@ export async function saveGrowth(form: FormData) {
               finalDay: await dayResult(db, active),
               campaign,
               observation: await reviewWindow(db, active),
-              actualMinutes: text('actualMinutes') ? integer('actualMinutes', 0, 1000000) : undefined,
-              extraCost: text('extraCost') ? integer('extraCost', 0, 1e14) : undefined,
+              actualMinutes,
+              extraCost,
+              resourceDays,
               disrupted: text('disrupted', 200),
               reflection: text('reflection', 300),
               events: active?.events,

@@ -16,7 +16,9 @@ const ERRORS: Record<string, string> = {
   industry: 'صنف فروشگاه را انتخاب کنید (اگر در فهرست نیست، «سایر»).',
   terms: 'برای ساختن حساب، شرایط استفاده و حریم خصوصی را بخوانید و بپذیرید.',
   rate: 'تعداد تلاش‌ها زیاد بود. کمی بعد دوباره امتحان کنید.',
-  unavailable: 'فرستادن ایمیل الان ممکن نشد. کمی بعد دوباره امتحان کنید.',
+  unavailable: 'سرویس ثبت‌نام در دسترس نیست.',
+  conflict: 'این مشخصات قابل ثبت نیست. اگر حساب دارید وارد شوید یا با مدیر تماس بگیرید.',
+  password_length: 'رمز باید حداقل ۱۵ نویسه و با تکرار آن یکسان باشد.',
 };
 
 /** A seller starts alone (0116): store name + email; the store exists once the emailed code is entered. */
@@ -41,12 +43,16 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
             <input id="phone" name="phone" type="tel" inputMode="tel" className="input" autoComplete="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" dir="ltr" />
             <label htmlFor="email">ایمیل (اختیاری اگر شماره را داده‌اید)</label>
             <input id="email" name="email" type="email" className="input" autoComplete="email" dir="ltr" />
-            <p className="muted" style={{ margin: 0 }}>کد ورود به شماره همراه پیامک می‌شود؛ اگر فقط ایمیل بدهید، به ایمیل. بعداً با هر کدام وارد می‌شوید.</p>
+            <p className="muted" style={{ margin: 0 }}>رمز شخصی خود را تعیین کنید. موبایل و ایمیل خوداظهاری‌اند و برای بازیابی هویت یا اعطای دسترسی به کسب‌وکار دیگر، بررسی انسانی لازم است.</p>
+            <label htmlFor="password">رمز عبور (حداقل ۱۵ نویسه)</label>
+            <input id="password" name="password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr"/>
+            <label htmlFor="confirm_password">تکرار رمز عبور</label>
+            <input id="confirm_password" name="confirm_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr"/>
             <label style={{ display: 'flex', gap: 8, alignItems: 'start' }}>
               <input type="checkbox" name="terms" value="yes" required />
               <span><Link href="/terms" target="_blank">شرایط استفاده</Link> و <Link href="/privacy" target="_blank">حریم خصوصی</Link> را خوانده‌ام و می‌پذیرم.</span>
             </label>
-            <button className="btn btn-primary" type="submit">فرستادن کد</button>
+            <button className="btn btn-primary" type="submit">ساخت حساب</button>
           </form>
           <p className="muted">حساب دارید؟ <Link href="/login">ورود</Link> · مطمئن نیستید؟ <Link href="/scan">اول فروشتان را رایگان اسکن کنید</Link></p>
         </div>

@@ -48,9 +48,9 @@ export function Debrief({
           </small>
         </label>
       )}
-      {advice.final && !!plan.minuteValue && (
+      {(!!plan.portfolio || (advice.final && !!plan.minuteValue)) && (
         <label>
-          زمان واقعی هفته پایانی به دقیقه، با نرخ هر دقیقه {faInt(plan.minuteValue)} تومان
+          زمان واقعی اجرا در این هفته به دقیقه، با نرخ هر دقیقه {faInt(plan.minuteValue ?? 0)} تومان
           <input
             name="actualMinutes"
             value={time}
@@ -63,9 +63,9 @@ export function Debrief({
         </label>
       )}
 
-      {advice.final && (
+      {(!!plan.portfolio || advice.final) && (
         <label>
-          هزینه اضافه این اقدام در هفته پایانی (تومان)
+          کل هزینه مستقیم هفته، شامل همه اجزا (تومان)
           <input
             name="extraCost"
             inputMode="numeric"
@@ -111,7 +111,7 @@ export function Debrief({
       <aside className={css.tip} aria-live="polite">
         <strong>پرسش مربی پیش از تصمیم</strong>
         {advice.change != null && (
-          <p>تغییر سود هفته پس از کسر هزینه و ارزش زمان · {faInt(advice.change)} تومان</p>
+          <p>اختلاف سود پس از هزینه و زمان با مبنای مقایسه · {faInt(advice.change)} تومان</p>
         )}
         {advice.conflict && advice.kind !== 'conflict' && <p>برداشت تو و عدد ثبت‌شده با هم فرق دارند.</p>}
         <p>{advice.question}</p>

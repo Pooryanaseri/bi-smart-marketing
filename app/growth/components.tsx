@@ -51,17 +51,26 @@ export function ComponentFields({ plan }: { plan: Plan }) {
             </label>
             <details>
               <summary>برآورد جداگانه سود با گروه مقایسه (اختیاری)</summary>
-              <p>
-                در دو بازه هم‌طول، سود دو گروه هم‌اندازه با روند قبلی مشابه را ثبت کن. تنها تفاوت باید همین
-                اقدام باشد. اگر اقدام دیگری هم روی این گروه‌ها اثر گذاشته، خانه‌ها را خالی بگذار. مبالغ به
-                تومان‌اند.
-              </p>
-              {Object.entries(measurements).map(([id, label]) => (
-                <label key={id}>
-                  {label}
-                  <input name={prefix + id} dir="ltr" maxLength={22} />
-                </label>
-              ))}
+              {plan.groups?.[key] ? (
+                <p>
+                  دو گروه از قبل ثبت شده‌اند. سود هر چهار بازه از فاکتورها خوانده می‌شود. فقط هزینه، زمان و
+                  شرح اجرای واقعی را وارد کن.
+                </p>
+              ) : (
+                <p>
+                  در دو بازه هم‌طول، سود دو گروه هم‌اندازه با روند قبلی مشابه را ثبت کن. تنها تفاوت باید همین
+                  اقدام باشد. اگر اقدام دیگری هم روی این گروه‌ها اثر گذاشته، خانه‌ها را خالی بگذار. مبالغ به
+                  تومان‌اند.
+                </p>
+              )}
+              {Object.entries(measurements)
+                .filter(([id]) => !plan.groups?.[key] || ['cash', 'minutes'].includes(id))
+                .map(([id, label]) => (
+                  <label key={id}>
+                    {label}
+                    <input name={prefix + id} dir="ltr" maxLength={22} />
+                  </label>
+                ))}
               <label>
                 <input type="checkbox" name={prefix + 'confirm'} value="yes" /> گروه‌ها جدا، هم‌اندازه و بدون
                 اقدام هم‌زمان بودند.

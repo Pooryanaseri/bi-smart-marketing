@@ -1,3 +1,4 @@
+import { identity } from './growth-outcome.ts';
 import type { TargetPlan } from './growth-target';
 export const initiatives = {
   price: ['اصلاح قیمت', 'margin', '/pricing'],
@@ -23,6 +24,7 @@ export type Scenario = {
 };
 export type Scenarios = Partial<Record<keyof typeof initiatives, Scenario>>;
 export type Option = Scenario & {
+  refusal?: string;
   key: string;
   focus: string;
   href: string;
@@ -49,30 +51,35 @@ export type BoardPolicy = {
   flex: number;
   floor: number;
   blocked: string[];
+  forbidden?: string[];
 };
 export function compareActions(options: Option[], policy: BoardPolicy) {
   const candidates = options.map((o) => {
     const net = o.gross - o.cash - o.minutes * policy.value;
     const safe = o.down - o.cash - o.minutes * policy.value;
-    const reason = policy.blocked.includes(o.key)
-      ? 'محدودیت امروز یا تصمیم توقف'
-      : ![o.minutes, o.cash, o.capital, o.sales, o.gross, o.down].every(
-            (n) => Number.isSafeInteger(n) && n >= 0,
-          ) ||
-          o.minutes <= 0 ||
-          o.down > o.gross
-        ? 'ورودی نامعتبر'
-        : o.minutes > policy.minutes
-          ? 'وقت کافی نیست'
-          : o.cash > policy.cash
-            ? 'بودجه اجرا کافی نیست'
-            : o.capital > policy.capital
-              ? 'سرمایه خرید کافی نیست'
-              : safe <= 0
-                ? 'سود محتاطانه پس از ارزش زمان مثبت نیست'
-                : net * 100 < policy.margin * o.sales
-                  ? 'حاشیه سود کافی نیست'
-                  : '';
+    const reason =
+      o.refusal ||
+      (policy.blocked.includes(o.key)
+        ? 'محدودیت امروز یا تصمیم توقف'
+        : ![o.minutes, o.cash, o.capital, o.sales, o.gross, o.down].every(
+              (n) => Number.isSafeInteger(n) && n >= 0,
+            ) ||
+            o.minutes <= 0 ||
+            o.down > o.gross
+          ? 'ورودی نامعتبر'
+          : o.minutes > policy.minutes
+            ? 'وقت کافی نیست'
+            : o.cash > policy.cash
+              ? 'بودجه اجرا کافی نیست'
+              : o.capital > policy.capital
+                ? 'سرمایه خرید کافی نیست'
+                : safe <= 0
+                  ? 'سود محتاطانه پس از ارزش زمان مثبت نیست'
+                  : net * 100 < policy.margin * o.sales
+                    ? 'حاشیه سود کافی نیست'
+                    : !policy.profitGap && policy.gap > 0 && !o.sales
+                      ? 'این روش کسری درآمد را کم نمی‌کند'
+                      : '');
     return { ...o, net, safe, reason };
   });
   const available = candidates.filter((r) => !r.reason);
@@ -81,7 +88,7 @@ export function compareActions(options: Option[], policy: BoardPolicy) {
   // scenarios may be combined. At most one data-derived bundle is used.
   const visit = (choose: (c: Choice) => void) => {
     function walk(i: number, c: Choice, auto: boolean) {
-      choose(c);
+      if (!policy.forbidden?.includes(c.rows.map(identity).sort().join('|'))) choose(c);
       for (let j = i; j < available.length; j++) {
         const o = available[j],
           derived = o.source !== 'owner';

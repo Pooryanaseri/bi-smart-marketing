@@ -9,6 +9,7 @@ export type Cause = {
   test: string;
   href: string;
   path?: string[];
+  hold?: string;
   strength: number;
   priority?: number;
   exposure?: number;
@@ -78,13 +79,21 @@ export function investigate([a, b]: Week[], ready = true) {
   const reference = (a.reference ?? []).filter((n) => Number.isFinite(n) && n > 0).sort((x, y) => x - y);
   const mid = reference.length === 4 ? (reference[1] + reference[2]) / 2 : 0;
   const spike = low && mid > 0 && b.goods > mid * 1.3 && a.goods >= mid * 0.9;
-  const reason = spike
-    ? 'فروش هفته قبل بیش از ۳۰٪ بالاتر از میانه چهار هفته مرجع بوده و فروش اخیر دست‌کم ۹۰٪ میانه است. ابتدا علت جهش قبلی را بررسی کن.'
-    : a.active < b.active
-      ? 'روزهای فروش کمتر شده. ابتدا تعطیلی یا ثبت ناقص را رد کن.'
-      : a.campaigns !== b.campaigns
-        ? 'تعداد کمپین‌های دارای ارسال تغییر کرده. خریدهای مربوط را جدا کن.'
-        : '';
+  const controls = [
+    spike
+      ? 'فروش هفته قبل بیش از ۳۰٪ بالاتر از میانه چهار هفته مرجع بوده و فروش اخیر دست‌کم ۹۰٪ میانه است. علت جهش قبلی را بررسی کن.'
+      : '',
+    a.active < b.active ? 'روزهای فروش کمتر شده. تعطیلی یا ثبت ناقص را رد کن.' : '',
+    a.campaigns !== b.campaigns ? 'تعداد کمپین‌های دارای ارسال تغییر کرده. خریدهای مربوط را جدا کن.' : '',
+  ].filter(Boolean);
+  const reason = controls.join(' ');
+  const doubts = [
+    !complete || a.missing || b.missing ? 'بهای خرید ناقص است. سود را جدا بررسی کن.' : '',
+    !known ? 'خریدهای بی‌نام را جدا کن.' : '',
+    dearer ? 'تغییر قیمت اقلام مشابه را کنترل کن.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   if (fewer || a.returning < b.returning || a.fresh < b.fresh) {
     const repeat = a.returning < b.returning;
     add(
@@ -227,11 +236,25 @@ export function investigate([a, b]: Week[], ready = true) {
       '/inquiries',
       a.pending && low ? 1 : 0,
     );
-  for (const r of rows)
+  if (!rows.length && reason)
+    add(
+      'data',
+      'records',
+      'تطبیق دو هفته',
+      'شرایط دو هفته متفاوت است.',
+      '',
+      'روزهای باز و ارسال‌ها را تطبیق بده.',
+      '/report',
+      1,
+    );
+  for (const r of rows) {
+    if (doubts) r.against += ' ' + doubts;
+    if (low && controls.length >= 2) r.hold = reason + ' تا تفکیک این عوامل اقدام تازه پیشنهاد نمی‌شود.';
     if (reason) {
       r.against += ' ' + reason;
       r.strength = Math.min(1, r.strength);
     }
+  }
   // Prioritize an investigation, never attribute or add overlapping amounts.
   const ticket = b.goods / b.orders,
     drop = Math.max(0, b.goods - a.goods);
@@ -272,7 +295,7 @@ export function investigate([a, b]: Week[], ready = true) {
     };
     const alternate = rows
       .filter((v) => v.strength && (upstream[r.id] ?? []).includes(v.id))
-      .sort((x, y) => (y.priority ?? 0) - (x.priority ?? 0))[0];
+      .sort((x, y) => (y.priority ?? 0) - (x.priority ?? 0));
     const gate =
       reason ||
       (mid
@@ -280,8 +303,8 @@ export function investigate([a, b]: Week[], ready = true) {
         : 'قبل از اقدام، روزهای باز و ثبت کامل را تأیید کن. چهار هفته مرجع کامل در دسترس نیست.');
     r.path = [
       gate,
-      alternate
-        ? 'توضیح رقیب · ' + alternate.title + '. ' + alternate.test
+      alternate.length
+        ? 'توضیح رقیب · ' + alternate.map((v) => v.title + '. ' + v.test).join(' ')
         : 'برای سنجش توضیح رقیب، یک گروه مشابه بدون این تغییر پیدا کن.',
       r.test,
       'فقط یک عامل را تغییر بده. اگر اختلاف در گروه مشابه هم دیده شد، این فرضیه را بازبینی کن.',

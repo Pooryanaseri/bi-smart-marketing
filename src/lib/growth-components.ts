@@ -18,6 +18,8 @@ export type Component = {
   proof: string;
   data?: Record<keyof typeof measurements, number>;
   net?: number;
+  checked?: number;
+  issue?: string;
 };
 export function parts(a: Plan) {
   return (
@@ -52,19 +54,27 @@ export function componentReview(a: Plan, form: FormData, through: string) {
       proof.length < 8
     )
       throw new Error('مقایسه مستقل به اجرای کامل، پایان دوره، شرح گروه‌ها و تأیید شرایط پایدار نیاز دارد.');
-    const marker = proof.replace(/[^\p{L}\p{N}]/gu, '');
+    const marker = proof
+      .normalize('NFKC')
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/[^\p{L}]/gu, '');
     if (marker.length < 6 || seen.has(marker)) throw new Error('برای هر اقدام یک گروه مقایسه مجزا معرفی کن.');
     seen.add(marker);
     const data = {} as NonNullable<Component['data']>;
     for (const k of entries) {
       if (k === 'minutes' || k === 'cash') data[k] = integer(prefix + k, 0, k === 'minutes' ? 1000000 : 1e13);
-      else {
+      else if (a.groups?.[id]) {
+        if (text(prefix + k)) throw new Error('سود گروه ثبت‌شده فقط از فاکتورها خوانده می‌شود.');
+        data[k] = 0;
+      } else {
         const raw = toLatinDigits(text(prefix + k)).replace(/[٬,]/g, '');
         if (!/^-?\d+$/.test(raw) || Math.abs(Number(raw)) > 1e13)
           throw new Error('سود هر چهار حالت مقایسه را به تومان وارد کن.');
         data[k] = Number(raw);
       }
     }
+    if (a.groups?.[id]) return { ...row, data };
     const net =
       data.after -
       data.before -
@@ -85,8 +95,14 @@ export function componentSummary(p: Past) {
         decisions[r.decision] +
         ' · ' +
         (r.net != null
-          ? 'برآورد مقایسه‌ای سود اقتصادی ' + r.net.toLocaleString('fa-IR') + ' تومان بر مبنای گزارش مدیر'
-          : 'سهم مالی مستقل نامشخص') +
+          ? 'برآورد مقایسه‌ای سود اقتصادی ' +
+            r.net.toLocaleString('fa-IR') +
+            (r.checked
+              ? ' تومان بر اساس فاکتورهای دو گروه ' +
+                r.checked.toLocaleString('fa-IR') +
+                ' نفره و هزینه اعلامی مدیر، بدون اثبات علیت'
+              : ' تومان بر مبنای گزارش مدیر، بدون راستی‌آزمایی گروه‌ها')
+          : 'سهم مالی مستقل نامشخص' + (r.issue ? ' · ' + r.issue : '')) +
         (r.proof ? ' · ' + r.proof : ''),
     )
     .join('\n');

@@ -79,7 +79,12 @@ export const barriers = {
   stock: ['نبود کالا', 'مورد ناموجود و جایگزین مورد قبول مشتری را ثبت کن.'],
   other: ['مانع دیگر', 'کوچک‌ترین بخش تحت کنترل خودت را مشخص کن.'],
 };
-export const periods = { day: ['امروز', 1], week: ['هفتگی', 7], month: ['۳۰ روزه', 30], quarter: ['۹۰ روزه', 90] };
+export const periods = {
+  day: ['امروز', 1],
+  week: ['هفتگی', 7],
+  month: ['۳۰ روزه', 30],
+  quarter: ['۹۰ روزه', 90],
+};
 export const decisions = { repeat: 'ادامه روش', adapt: 'تغییر روش', stop: 'توقف روش' };
 export const levels = [
   'بررسی نکرده‌ام',
@@ -130,6 +135,7 @@ export function diagnose({ week: w, usual: u }, stock = 0) {
 export function coachingPlan(diagnosis, profile, history) {
   const last = history[0];
   const recent = history
+    .filter((h) => !h.review?.disrupted)
     .slice(0, 5)
     .map((x) => x.checks.find((c) => c.barrier !== 'none')?.barrier)
     .filter(Boolean);
@@ -144,7 +150,10 @@ export function coachingPlan(diagnosis, profile, history) {
         : 'basket'
       : key;
   const light =
-    last?.review.outcome === 'miss' || profile.minutes <= 10 || repeated === 'time' || last?.done < last?.target;
+    last?.review.outcome === 'miss' ||
+    profile.minutes <= 10 ||
+    repeated === 'time' ||
+    last?.done < last?.target;
   const limit = light || last?.confidence < 7 ? 1 : profile.minutes >= 30 ? 5 : 3;
   return {
     choice,

@@ -1,3 +1,5 @@
+import { reserve } from '../../lib/growth-outcome';
+import { quality, refusal } from '../../lib/growth-quality';
 import { actionBoard } from './board';
 import type { Scenarios, Choice } from '@/lib/growth-board';
 import { contextEvidence } from './contexts';
@@ -21,7 +23,7 @@ import {
   type Allocation,
 } from '@/lib/growth-target';
 import { memoryOf, interpret, type StoreMemory } from '@/lib/growth-memory';
-import { constraints } from '@/lib/growth-dialog';
+import { constraints, parseLimits } from '@/lib/growth-dialog';
 import type { Limits } from '@/lib/growth-target';
 import { getGoalRestock } from '@/modules/goals/restock';
 import { getDecisionInputs } from '@/modules/goals/decision-review';
@@ -85,6 +87,8 @@ export type Snapshot = {
   name: string;
 };
 export type Plan = {
+  groups?: Record<string, import('./cohorts').Group>;
+  forecastRecord?: import('../../lib/growth-outcome').PromiseRecord;
   minuteValue?: number;
   portfolio?: Choice;
   practice?: { key: Habit; task: string };
@@ -161,6 +165,7 @@ export type Past = Plan & {
 };
 export type Question = { id: string; question: string; sent: string };
 export type Journal = {
+  outcomeHistory?: Past[];
   revision: number;
   profile: Profile;
   active: Plan | null;
@@ -324,7 +329,20 @@ export async function growthContext(db: PoolClient, j: Journal) {
   const pace = snapshot.pace;
   const learned = interpret(memoryOf(j), date, j.profile);
   const { blocked, caps, preferred, caution } = learned;
-  const limits = { ...resources(j.profile, constraints(j.profile, date)), caps, preferred, caution };
+  const report = quality(j, date);
+  for (const k of ['contacts', 'addons'] as Work[]) {
+    if (report.pause.has(k) && !blocked.includes(k)) blocked.push(k);
+    if (report.limited.has(k)) caps[k] = 1;
+  }
+  const reserved = reserve(j, date);
+  const limits = {
+    ...resources(j.profile, constraints(j.profile, date)),
+    reserved,
+    noBundle: report.limited.has('bundle'),
+    caps,
+    preferred,
+    caution,
+  };
   const guard = daily
     ? guardFor(
         daily,
@@ -349,18 +367,24 @@ export async function growthContext(db: PoolClient, j: Journal) {
         pace,
         options,
         limits,
-        guard || trialGuard || (protectedFocus ? 'ابتدا این مورد را بررسی کن. ' + guide.reason : ''),
+        guard ||
+          trialGuard ||
+          (j.profile.noteLimits &&
+          j.profile.constraint &&
+          (!j.profile.noteLimits.date || j.profile.noteLimits.date === date)
+            ? parseLimits(j.profile.constraint).question
+            : '') ||
+          lead?.hold ||
+          (protectedFocus ? 'ابتدا این مورد را بررسی کن. ' + guide.reason : ''),
         primary,
         blocked,
       )
     : null;
   // A low-evidence free trial may not displace a diagnosed stock or margin issue.
   if (day?.lines[0]?.trial && lead?.strength >= 2 && lead.focus !== day.focus) {
+    day.used -= day.lines.reduce((n, x) => n + x.minutes, 0);
+    day.spent -= day.lines.reduce((n, x) => n + x.cost, 0);
     day.lines = [];
-    day.used = options.reduce(
-      (n, s) => n + s.today * (s.key === 'contacts' ? limits.contactMinutes : limits.addonMinutes),
-      0,
-    );
     day.focus = primary;
     day.why = 'اول ' + lead.title + ' را بررسی کن. ' + lead.test;
   }
@@ -391,6 +415,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
   let alternatives = null;
   if (
     day &&
+    !j.active &&
     !day.guard &&
     !pace?.uncertain &&
     pace?.sales &&
@@ -402,7 +427,12 @@ export async function growthContext(db: PoolClient, j: Journal) {
     const gap = pace.sales.gap;
     const inputs = await getDecisionInputs(db, gap, budget, limits.minMargin);
     const selection =
-      !limits.unavailable?.includes('contacts') && pace.days >= 7 && gap > 0 && minutes >= 2
+      inputs.messagingEnabled &&
+      !refusal(report, { key: 'sms', title: '' }) &&
+      !limits.unavailable?.includes('contacts') &&
+      pace.days >= 7 &&
+      gap > 0 &&
+      minutes >= 2
         ? choosePortfolio(inputs.offers, {
             gap,
             capacity: Math.floor(minutes / 2),
@@ -410,22 +440,26 @@ export async function growthContext(db: PoolClient, j: Journal) {
             minMargin: limits.minMargin,
           })
         : null;
-    const purchase = j.profile.purchaseCash ?? 0;
+    const purchase =
+      minutes < 10 || refusal(report, { key: 'buy', title: '' })
+        ? 0
+        : Math.max(0, (j.profile.purchaseCash ?? 0) - reserved.capital);
     const stock = purchase > 0 ? await getGoalRestock(db, date, purchase, gap, pace.days - 1) : null;
     alternatives = {
       minutes,
       budget,
       purchase,
       enabled: inputs.messagingEnabled,
-      messages: selection?.ids.length
-        ? {
-            count: selection.ids.length,
-            profit: selection.profit,
-            cost: selection.cost,
-            revenue: selection.revenue,
-          }
-        : null,
-      stock: stock?.basket ?? null,
+      messages:
+        selection?.ids.length && selection.profit > selection.ids.length * 2 * limits.minuteValue
+          ? {
+              count: selection.ids.length,
+              profit: selection.profit - selection.ids.length * 2 * limits.minuteValue,
+              cost: selection.cost,
+              revenue: selection.revenue,
+            }
+          : null,
+      stock: stock?.basket && stock.basket.downside.gross > limits.minuteValue * 10 ? stock.basket : null,
       href:
         '/goal/decisions?h=' +
         pace.horizon +
@@ -489,6 +523,7 @@ export async function observation(db: PoolClient, metric: string, cutoff: string
   return {
     asOf,
     amount,
+    sales: facts.goods,
     profit: facts.completeCosts ? facts.weeklyProfit : null,
     reliable: !reason && amount != null,
     reason,
@@ -506,6 +541,7 @@ export async function reviewWindow(db: PoolClient, plan: Plan): Promise<Observat
   const verified = await observation(db, metric, initial.asOf);
   if (
     verified.amount !== initial.amount ||
+    (initial.sales != null && verified.sales !== initial.sales) ||
     verified.profit !== initial.profit ||
     !verified.reliable ||
     verified.asOf !== initial.asOf

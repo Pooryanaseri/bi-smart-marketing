@@ -58,7 +58,7 @@ export function parseLimits(message: string) {
   else if (money.budget != null) value.budget = money.budget;
   if (/فردا|دیروز|هفته بعد/.test(text) && Object.keys(value).length)
     question = 'برای خود امروز چه محدودیتی داری؟';
-  return { value, question };
+  return { value: question ? ({} as Limits) : value, question };
 }
 export function combine(a: Limits, b: Limits): Limits {
   const v: Limits = {};
@@ -70,7 +70,11 @@ export function combine(a: Limits, b: Limits): Limits {
 }
 export function constraints(p: Profile, date: string) {
   return combine(
-    p.noteLimits && (!p.noteLimits.date || p.noteLimits.date === date) ? p.noteLimits.value : {},
+    p.noteLimits && (!p.noteLimits.date || p.noteLimits.date === date)
+      ? p.constraint && parseLimits(p.constraint).question
+        ? { budget: 0 }
+        : p.noteLimits.value
+      : {},
     p.todayLimits?.date === date ? p.todayLimits.value : {},
   );
 }
@@ -114,7 +118,7 @@ export function scenario(message: string, history: Turns, today: string) {
   const follow = last?.role === 'assistant' && !!recent;
   const previous = follow && recent ? parseLimits(recent.text.split(marker)[1].split('.')[0]).value : {};
   const reset = /از نو|محدودیت قبلی را حذف/.test(message);
-  const value = reset ? parsed.value : { ...previous, ...parsed.value };
+  const value = parsed.question ? {} : reset ? parsed.value : { ...previous, ...parsed.value };
   return {
     ...parsed,
     value,

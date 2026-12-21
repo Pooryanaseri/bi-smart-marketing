@@ -1,3 +1,4 @@
+import {openStoreMonitor} from '../oversight/store/actions';
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { notFound, redirect } from 'next/navigation';
@@ -43,7 +44,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <div className="card"><div className="card-body inline-form">
           {Object.entries(s.stores).map(([k, n]) => <span key={k} className="badge neutral">{STATE_FA[k as keyof typeof STATE_FA] ?? k}: {faInt(n)}</span>)}
         </div></div>
-        {sp.store === 'made' && <p className="notice" role="status">فروشگاه ساخته شد. مالک با همان شماره یا ایمیل از صفحه ورود وارد می‌شود و کد ورود برایش فرستاده می‌شود.</p>}
+        {sp.store === 'made' && <p className="notice" role="status">فروشگاه ساخته شد. رمز اولیه حساب تازه را خصوصی به مالک بدهید؛ در اولین ورود رمز شخصی تعیین می‌کند.</p>}
         {sp.store === 'same' && <p className="notice" role="status">این فرم قبلاً فرستاده شده بود؛ فروشگاه دوباره ساخته نشد.</p>}
         {sp.store === 'saved' && <p className="notice" role="status">ذخیره شد.</p>}
 
@@ -64,6 +65,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <label>شهر (اختیاری)<input name="city" maxLength={60} /></label>
                 <label>شماره همراه مالک<input name="owner_phone" inputMode="tel" dir="ltr" placeholder="09121234567" /></label>
                 <label>ایمیل مالک (اختیاری؛ اگر شماره نیست)<input name="owner_email" type="email" dir="ltr" /></label>
+                <label>رمز اولیه مالک جدید (حداقل ۱۵ نویسه)<input name="owner_password" type="password" minLength={15} maxLength={512} dir="ltr" autoComplete="new-password"/></label>
                 <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}>
                   <legend>اشتراک</legend>
                   <label className="inline-form"><input type="radio" name="billing" value="trial" defaultChecked /> دوره رایگان، بعد مالک خودش اشتراک می‌خرد</label>
@@ -71,9 +73,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 </fieldset>
                 <label>روزهای دوره رایگان (۱ تا ۹۰؛ فقط برای «دوره رایگان»)<input name="trial_days" inputMode="numeric" dir="ltr" defaultValue="14" style={{ inlineSize: 90 }} /></label>
                 <label>شماره همراه پشتیبان (اختیاری؛ یک پشتیبان برای هر فروشگاه)<input name="support_phone" inputMode="tel" dir="ltr" /></label>
+                <label>رمز اولیه پشتیبان جدید (اگر حساب دارد خالی بماند)<input name="support_password" type="password" minLength={15} maxLength={512} dir="ltr" autoComplete="new-password"/></label>
                 <button type="submit" className="btn btn-primary">ساختن فروشگاه</button>
                 <p className="muted" style={{ margin: 0 }}>
-                  اگر این شماره یا ایمیل قبلاً حساب دارد، همان حساب مالک فروشگاه تازه می‌شود. منو و مرزهای تحلیلِ صنف در اولین ورود مالک چیده می‌شود.
+                  اگر حساب مدیریتی موجود و اطلاعات تماس دقیقاً مطابق است، رمز اولیه را خالی بگذارید. برای حساب جدید رمز اولیه تعیین کنید. منو و مرزهای تحلیلِ صنف در اولین ورود مالک چیده می‌شود.
                   اجازه ورود داده پشتیبان را مالک در «تیم» می‌دهد.
                 </p>
               </form>
@@ -100,11 +103,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     ساخته‌شده {faDate(st.created_at)}{st.made_by_operator ? ' (از همین صفحه)' : ''}{st.ends_at ? ` · پایان ${st.state === 'trial' ? 'دوره رایگان' : 'اشتراک'} ${faDate(st.ends_at)}` : ''}
                     {st.last_invoice ? ` · آخرین فاکتور ${faDate(st.last_invoice)}` : ' · هنوز فاکتوری ندارد'} · {faInt(st.members)} عضو
                   </p>
+                  <form action={openStoreMonitor}><input type="hidden" name="seller" value={st.id}/><button className="btn btn-primary">ورود به کسب‌وکار (مشاهده)</button></form>
                   <p style={{ margin: 0 }}>مالک: <bdi dir="ltr">{(st.owners ?? []).map((o) => (o.phone ? `0${o.phone.slice(3)}` : o.email)).join('، ') || '—'}</bdi>
                     {' · '}پشتیبان: {st.support ? <><bdi dir="ltr">{st.support.phone ? `0${st.support.phone.slice(3)}` : '—'}</bdi>{st.support.name ? ` (${st.support.name})` : ''}{st.support.enters_data ? ' · اجازه ورود داده دارد' : ''}</> : 'ندارد'}</p>
                   <form action={operatorStoreAction} className="inline-form">
                     <input type="hidden" name="seller" value={st.id} /><input type="hidden" name="what" value="support" /><input type="hidden" name="q" value={q} />
-                    <label>پشتیبان (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label>
+                    <label>پشتیبان (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label><label>رمز اولیه پشتیبان جدید<input name="support_password" type="password" minLength={15} maxLength={512} dir="ltr" autoComplete="new-password"/></label>
                     <button type="submit" className="btn">ذخیره پشتیبان</button>
                   </form>
                   {(st.state === 'trial' || st.state === 'grace' || st.state === 'expired') && (

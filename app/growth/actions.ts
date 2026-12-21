@@ -1,7 +1,7 @@
 'use server';
 import { registerGroups, checkGroups } from '@/modules/coaching/cohorts';
 import { componentReview } from '@/lib/growth-components';
-import { promiseFor, costConflict, totals } from '@/lib/growth-outcome';
+import { promiseFor, costConflict, totals, resourceLedger } from '@/lib/growth-outcome';
 import { initiatives } from '@/lib/growth-board';
 import { practiceResults, managerCycle, substantialProof } from '@/lib/growth-cycle';
 import { getSessionClaims } from '@/lib/auth';
@@ -450,6 +450,13 @@ export async function saveGrowth(form: FormData) {
             const elapsed = totals(number('periodMinutes', 1000000), lastTime, shared);
             const extraCost = shared ? direct : lastCost,
               actualMinutes = shared ? elapsed : lastTime;
+            const resourceDays = active.portfolio ? resourceLedger(
+              [...new Set([...Array.from({ length: 7 }, (_, i) => plusDays(active.started, i)), businessToday()])]
+                .filter(day => day <= businessToday())
+                .filter(day => text('cash_' + day) || text('minutes_' + day))
+                .map(day => ({ day, cash: integer('cash_' + day, 0, 1e14), minutes: integer('minutes_' + day, 0, 1000000) })),
+              active.started, businessToday(), extraCost, actualMinutes,
+            ) : undefined;
             const totalCost =
               direct != null && (!active.minuteValue || elapsed != null)
                 ? direct + (elapsed ?? 0) * (active.minuteValue ?? 0)
@@ -511,6 +518,7 @@ export async function saveGrowth(form: FormData) {
               observation: await reviewWindow(db, active),
               actualMinutes,
               extraCost,
+              resourceDays,
               disrupted: text('disrupted', 200),
               reflection: text('reflection', 300),
               events: active?.events,

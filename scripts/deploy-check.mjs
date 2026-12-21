@@ -31,14 +31,8 @@ export function envChecks(env, { web = true, worker = true } = {}) {
     add(isUrl(env.RUNTIME_DATABASE_URL, ['postgres:', 'postgresql:']), 'RUNTIME_DATABASE_URL (ورود app_runtime برای اپ)',
       'از پنل پایگاه داده رشته اتصال بگیرید و نام کاربر را app_runtime بگذارید (رمز: npm run db:login-roles)');
     if (env.AUTH_PROVIDER === 'local') {
-      // the local email login (0115): our own codes and sessions, the email through the host's SMTP
-      secret('JWT_SECRET', 'امضای نشست‌های ورود ایمیلی');
-      // the code goes by SMS to a mobile number and by email to an email (0120): at least one way must work
-      const sms = has(env.SMS_PROVIDER) && env.SMS_PROVIDER !== 'sandbox';
-      const mail = isUrl(env.SMTP_URL, ['smtps:', 'smtp:']) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.MAIL_FROM ?? '');
-      add(sms || mail, 'راهی برای فرستادن کد ورود (پنل پیامک یا SMTP)', 'SMS_PROVIDER واقعی (کاوه‌نگار یا http)، و/یا SMTP_URL و MAIL_FROM');
-      add(sms, 'کد ورود با پیامک (ورود با شماره همراه)', 'SMS_PROVIDER و کلید پنل را در وب هم بگذارید؛ ترجیحاً خط خدماتی SMS_SERVICE_SENDER', false);
-      add(mail, 'کد ورود با ایمیل (ورود با ایمیل)', 'SMTP_URL (smtps://USER:PASS@mail.example.ir:465) و MAIL_FROM', false);
+      // Password-only local login has no SMS/SMTP dependency.
+      secret('JWT_SECRET', 'امضای نشست‌های ورود با رمز عبور');
     } else {
       add(isUrl(env.SUPABASE_URL, ['https:']) && has(env.SUPABASE_ANON_KEY), 'SUPABASE_URL و SUPABASE_ANON_KEY (ورود با کد ایمیلی)',
         'Supabase → Project Settings → API؛ یا روی میزبان ایرانی AUTH_PROVIDER=local (docs/deploy.md راه ج)');
@@ -47,7 +41,7 @@ export function envChecks(env, { web = true, worker = true } = {}) {
     add(env.DEV_LOGIN_ENABLED !== 'true', 'ورود آزمایشی خاموش', 'DEV_LOGIN_ENABLED را false بگذارید یا حذف کنید');
     if (env.SIGNUP_ENABLED === 'true') {
       // signup (0116): a store anyone can create must come with terms, a contact and a way to pay
-      add(env.AUTH_PROVIDER === 'local', 'ثبت‌نام آزاد فقط با ورود ایمیلی خود اپ', 'AUTH_PROVIDER=local بگذارید یا SIGNUP_ENABLED را خاموش کنید');
+      add(env.AUTH_PROVIDER === 'local', 'ثبت‌نام آزاد فقط با ورود داخلی خود اپ', 'AUTH_PROVIDER=local بگذارید یا SIGNUP_ENABLED را خاموش کنید');
       add(has(env.LEGAL_OPERATOR_NAME) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.LEGAL_CONTACT_EMAIL ?? ''), 'نام و ایمیل ارائه‌دهنده در شرایط استفاده و حریم خصوصی',
         'LEGAL_OPERATOR_NAME و LEGAL_CONTACT_EMAIL را بگذارید');
       add(env.BILLING_GATEWAY === 'zarinpal' && /^[0-9a-f-]{36}$/i.test(env.ZARINPAL_MERCHANT_ID ?? ''), 'درگاه پرداخت اشتراک (زرین‌پال)',

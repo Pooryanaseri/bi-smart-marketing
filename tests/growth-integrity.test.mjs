@@ -365,7 +365,7 @@ test('daily ceilings never capture explicit horizon decisions or follow-up portf
   assert.equal(growthIntent('بودجه‌ام امروز پانصد هزار تومنه', []), true);
 });
 
-import { promiseFor, outcome, costConflict, totals, reserve } from '../src/lib/growth-outcome.ts';
+import { promiseFor, outcome, costConflict, totals, reserve, resourceLedger } from '../src/lib/growth-outcome.ts';
 import { quality } from '../src/lib/growth-quality.ts';
 import { compareActions, ownerOptions } from '../src/lib/growth-board.ts';
 import { substantialProof } from '../src/lib/growth-cycle.ts';
@@ -409,6 +409,7 @@ test('economic loss, adaptation and stop reject a method but allow an actual alt
   for (const decision of ['adapt', 'stop', 'repeat']) {
     const h = pastWeek(0, decision === 'repeat' ? -5000 : 20000);
     h.review.decision = decision;
+    h.review.resourceDays = [{ day: h.started, cash: 10000, minutes: 10 }];
     const j = { ...journal, history: [h] };
     assert.equal((await board(d, j)).best.rows.length, 0);
     const replaced = {
@@ -592,4 +593,37 @@ test('daily outcomes use the frozen point once and require costed, recorded data
     { finalDay: { ...r.finalDay, recorded: false } },
   ])
     assert.ok(outcome(a, { ...r, ...other }).reason);
+});
+
+
+test('multi-day resource consumption is charged on the actual date, unknown dates reserve conservatively', () => {
+  const a = pastWeek();
+  const j = { history: [a] };
+  assert.equal(reserve(j, a.closed).cash, 10000);
+  assert.equal(reserve(j, a.closed).minutes, 10);
+  assert.equal(reserve(j, a.due).cash, 10000);
+  assert.equal(reserve(j, plusDays(a.closed, 1)).cash, 0);
+  a.review.resourceDays = resourceLedger([{ day: a.due, cash: 10000, minutes: 10 }], a.started, a.closed, 10000, 10);
+  assert.equal(reserve(j, a.due).cash, 10000);
+  assert.equal(reserve(j, a.closed).cash, 0);
+  assert.equal(reserve(j, a.started).minutes, 0);
+  assert.throws(() => resourceLedger([{ day: a.due, cash: 1, minutes: 10 }], a.started, a.closed, 10000, 10));
+  assert.throws(() => resourceLedger([{ day: a.due, cash: 10000, minutes: 10 }, { day: a.due, cash: 0, minutes: 0 }], a.started, a.closed, 10000, 10));
+  assert.throws(() => resourceLedger([{ day: plusDays(a.closed, 1), cash: 10000, minutes: 10 }], a.started, a.closed, 10000, 10));
+  a.review.resourceDays = [{ day: a.due, cash: 1, minutes: 10 }];
+  assert.equal(reserve(j, a.closed).cash, 10000);
+});
+test('same-day review cannot count as a mature daily or weekly result', () => {
+  const a = pastWeek();
+  a.closed = a.due;
+  assert.equal(outcome(a, a.review).reason, 'مرور زودهنگام');
+  assert.equal(quality({ history: [a] }, date).now.n, 0);
+  const p = dualPace();
+  const d = { started: date, due: date, closed: date, target: 1, done: 1,
+    forecastRecord: promiseFor(p, [{key:'contacts', sales:100000, economic:15000, minutes:10,cost:5000}]),
+    review: { result:{pace:p}, finalDay:{sales:400000,profit:80000,costsKnown:true,recorded:true},actualMinutes:10,extraCost:5000 } };
+  assert.equal(outcome(d,d.review).reason,'مرور زودهنگام');
+  d.closed = plusDays(date,1);
+  assert.equal(outcome(d,d.review).reason,'');
+  assert.equal(quality({history:[d]},d.closed).now.n,1);
 });

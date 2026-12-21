@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { REFRESH_COOKIE, SESSION_COOKIE } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { visitChange } from '@/modules/monitor/visits';
+import { verifySessionToken, REFRESH_COOKIE, SESSION_COOKIE } from '@/lib/auth';
 import { authConfigFromEnv, logout } from '@/lib/gotrue.mjs';
 import { authProvider } from '@/lib/local-auth.mjs';
 import { logoutLocal } from '@/lib/local-session';
@@ -11,6 +13,12 @@ export async function POST(req: NextRequest) {
   const cfg = local ? null : authConfigFromEnv();
   const access = req.cookies.get(SESSION_COOKIE)?.value;
   const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value;
+  if (local && access) {
+    try {
+      const claims=await verifySessionToken(access);
+      if (claims?.session_family) await withTenant(claims,db=>visitChange(db,'logout'));
+    } catch { /* sign-out cannot be blocked by audit unavailability; revoked families show as expired */ }
+  }
   if (local && refreshToken) await logoutLocal(refreshToken).catch(() => null);
   if (cfg && access) await logout(cfg, access).catch(() => null);
   const res = NextResponse.redirect(new URL(cfg || local ? '/login' : '/', req.url), 303);

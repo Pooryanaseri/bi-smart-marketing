@@ -34,9 +34,10 @@ async function main() {
       console.log(`✓ ${email ?? phone ?? id} is no longer an operator`);
       return;
     }
+    if ((await c.query('SELECT 1 FROM public.local_users WHERE id=$1 AND self_registered_unverified',[id])).rowCount) throw new Error('Self-registered contact is unverified; use a distinct managed identity.');
     await c.query('INSERT INTO public.platform_operators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [id]);
     await c.query('COMMIT');
-    console.log(`✓ ${email ?? phone ?? id} is an operator: log in and open /admin`);
+    console.log(`✓ ${email ?? phone ?? id} is an operator: if no password exists use npm run password:set -- --login EMAIL_OR_MOBILE, then log in`);
   } catch (e) {
     await c.query('ROLLBACK').catch(() => {});
     throw e;

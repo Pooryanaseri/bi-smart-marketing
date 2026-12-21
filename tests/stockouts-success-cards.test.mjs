@@ -93,8 +93,10 @@ test('success card: only a reached, ended goal; percentages only; the name only 
     // the card's link brings a store: counted for this store (0138)
     const H = (s) => tokenHash(s);
     await asSuper(async () => {
-      await asRole(db, 'app_public_actions', () => db.query('SELECT public.local_signup_request($1, $2, $3, $4, $5)', [H('e:card@test.ir'), 'card@test.ir', 'فروشگاه از کارنامه', H('123456'), H('ip:card')]), 'none');
-      const v = (await asRole(db, 'app_public_actions', () => q1('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['card@test.ir', H('123456'), H('r:card')]), 'none')).r;
+      const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
+      await asRole(db,'app_public_actions',()=>q1('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6)',['card@test.ir','فروشگاه از کارنامه','other',verifier,H('card'),H('ip:card')]),'none');
+      const lookup=(await asRole(db,'app_public_actions',()=>q1('SELECT public.local_password_lookup($1,$2,NULL) AS r',['card@test.ir',H('card')]),'none')).r;
+      const v=(await asRole(db,'app_public_actions',()=>q1('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[lookup.user_id,verifier,H('r:card')]),'none')).r;
       const owner = { sub: v.user_id, role: 'authenticated', seller_id: v.claims.seller_id, seller_role: 'owner' };
       await db.query('SET LOCAL ROLE authenticated');
       await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(owner)]);

@@ -157,12 +157,12 @@ export interface OperatorStore {
 export async function operatorStores(db: PoolClient, query: string | null): Promise<OperatorStore[]> {
   return (await db.query('SELECT public.operator_stores($1) AS l', [query])).rows[0].l;
 }
-export interface NewStore { idempotency_key: string; name: string; industry: string; city?: string; owner_phone?: string; owner_email?: string; billing: 'trial' | 'managed'; trial_days?: number; support_phone?: string }
+export interface NewStore { idempotency_key: string; name: string; industry: string; city?: string; owner_phone?: string; owner_email?: string; billing: 'trial' | 'managed'; trial_days?: number; support_phone?: string; owner_password_verifier?: string; support_password_verifier?: string; password_only?: string }
 export async function operatorCreateStore(db: PoolClient, p: NewStore): Promise<{ seller_id: string; created: boolean; owner_login?: string }> {
   return (await db.query('SELECT public.operator_create_store($1::jsonb) AS r', [JSON.stringify(p)])).rows[0].r;
 }
-export async function operatorSetSupport(db: PoolClient, sellerId: string, phone: string | null) {
-  await db.query('SELECT public.operator_set_support($1, $2)', [sellerId, phone]);
+export async function operatorSetSupport(db: PoolClient, sellerId: string, phone: string | null,verifier?:string) {
+  await db.query('SELECT public.operator_set_support_password($1, $2,$3)', [sellerId, phone,verifier??null]);
 }
 export async function operatorExtendTrial(db: PoolClient, sellerId: string, days: number) {
   await db.query('SELECT public.operator_extend_trial($1, $2)', [sellerId, days]);

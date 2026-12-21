@@ -81,10 +81,26 @@ type Basis = Pick<
   | 'done'
   | 'target'
 >;
+export type ResourceDay = { day: string; cash: number; minutes: number };
+
+// A complete ledger is optional; partial allocations must never release capacity.
+export function resourceLedger(rows: ResourceDay[], start: string, end: string, cash?: number, minutes?: number) {
+  if (!rows.length) return undefined;
+  if (cash == null || minutes == null || new Set(rows.map(r => r.day)).size !== rows.length ||
+      rows.some(r => !/^\d{4}-\d{2}-\d{2}$/.test(r.day) || !Number.isFinite(Date.parse(r.day)) || new Date(r.day).toISOString().slice(0,10) !== r.day || r.day < start || r.day > end ||
+        !Number.isSafeInteger(r.cash) || r.cash < 0 || !Number.isSafeInteger(r.minutes) || r.minutes < 0) ||
+      rows.reduce((n,r) => n+r.cash,0) !== cash || rows.reduce((n,r) => n+r.minutes,0) !== minutes)
+    throw new Error('جمع منابع روزانه باید دقیقاً برابر هزینه و زمان کل باشد.');
+  return rows;
+}
+export function matureReview(due: string, closed: string) { return closed > due; }
+
 type Facts = ReviewFacts & Partial<Pick<Past['review'], 'result' | 'finalDay'>>;
-export function outcome(a: Basis, r: Facts) {
+export function outcome(a: Basis & { closed?: string }, r: Facts) {
   const f = a.forecastRecord;
   const exclude = (reason: string) => ({ reason, win: false }) as const;
+  if (a.closed && !matureReview(a.due, a.closed)) return exclude('مرور زودهنگام');
+  if (a.closed && !r.result?.pace) return exclude('هدف نامعلوم');
   if (!f) return exclude('بدون پیش‌بینی ثبت‌شده');
   if (f.trial) return exclude('آزمون بدون برآورد');
   if (!a.started || !a.due || a.due !== plusDays(a.started, f.week ? 6 : 0)) return exclude('تاریخ ناسازگار');
@@ -160,21 +176,36 @@ export function reserve(j: Pick<Journal, 'history' | 'active' | 'outcomeHistory'
     dailyCash = 0,
     dailyMinutes = 0;
   for (const h of [...(j.outcomeHistory ?? j.history), ...(j.active ? [j.active] : [])]) {
-    if (h.started !== date || !h.portfolio) continue;
+    if (!h.portfolio || !h.started || date < h.started) continue;
     const r = 'review' in h ? (h as Past).review : undefined;
+    const end = 'closed' in h ? (h as Past).closed : h.due;
+    if (date > end && date !== h.started) continue;
+    // Without dated evidence, reserve the whole uncertain amount on each possible
+    // consumption day (including a late review). Do not pretend it was spent on day one.
+    let ledger: ResourceDay[] | undefined;
+    try { ledger = resourceLedger(r?.resourceDays ?? [], h.started, end, r?.extraCost, r?.actualMinutes); }
+    catch { /* Invalid legacy data cannot release capacity. */ }
+    if (ledger?.length) {
+      const day = ledger.find(v => v.day === date);
+      cash += day?.cash ?? 0;
+      minutes += day?.minutes ?? 0;
+      capital += h.portfolio.rows.reduce((n,row) => n+(row.capital ?? 0),0);
+      continue;
+    }
     const rows = h.portfolio.rows.filter(
       (row) =>
         !r ||
         r.components?.some((c) => c.key === row.key && (c.complete || c.data)) ||
-        (!r.components?.length && h.done > 0),
+        (!r.components?.length && h.done > 0) ||
+        r.extraCost == null || r.actualMinutes == null,
     );
     let spent = 0,
       time = 0;
     for (const row of rows) {
       const data = r?.components?.find((c) => c.key === row.key)?.data;
-      const c = data?.cash ?? row.cash,
-        t = data?.minutes ?? row.minutes;
-      if (row.key === 'daily') {
+      const c = data?.cash ?? row.cash ?? 0,
+        t = data?.minutes ?? row.minutes ?? 0;
+      if (row.key === 'daily' && date === h.started) {
         dailyCash += c;
         dailyMinutes += t;
       } else {
@@ -183,7 +214,7 @@ export function reserve(j: Pick<Journal, 'history' | 'active' | 'outcomeHistory'
       }
       spent += c;
       time += t;
-      capital += row.capital;
+      capital += row.capital ?? 0;
     }
     cash += Math.max(0, (r?.extraCost ?? 0) - spent);
     minutes += Math.max(0, (r?.actualMinutes ?? 0) - time);

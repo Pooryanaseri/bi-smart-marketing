@@ -1144,3 +1144,24 @@ main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
   .app-form-view > .tabbar { grid-row: 3; position: relative; margin-block-start: 18px; }
   .app-form-view .sell :is(input, select, button) { scroll-margin-block: 12px; }
 }
+
+/* Explicit tenant context for supervisory visits and the supporter's existing store switcher. */
+.kimia-context { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px; border:1px solid var(--border, #b5d6cd); border-radius:12px; background:var(--surface, #f3fbf9); }
+.kimia-context h1,.kimia-context p { margin:0; overflow-wrap:anywhere; }
+.kimia-context > div { flex:1 1 240px; min-width:0; }
+.kimia-context form { margin:0; max-width:100%; min-width:0; }
+.kimia-context select { min-width:0; max-width:100%; }
+.kimia-context.monitor-context { position:sticky; top:0; z-index:12; background:var(--surface,#fff); box-shadow:0 3px 12px #0000000c; }
+.monitor-workspace { display:grid; gap:16px; max-width:1280px; margin-inline:auto; }
+.monitor-tabs { display:flex; flex-wrap:wrap; gap:8px; }
+.monitor-workspace .table-wrap { min-width:0; overflow-x:auto; }
+@media (max-width:640px) {
+ .kimia-context { gap:8px; padding:10px; }
+ .kimia-context.monitor-context { position:static; }
+ .kimia-context .portfolio-switch { flex:1 1 100%; }
+ .kimia-context .portfolio-switch select { flex:1; min-width:0; }
+ .monitor-workspace { gap:12px; }
+}
+
+.kimia-context.support-context { position:sticky; top:0; z-index:12; }
+@media (max-width:640px) { .kimia-context.support-context { position:static; } }

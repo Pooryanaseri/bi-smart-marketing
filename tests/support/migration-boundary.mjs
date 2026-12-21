@@ -28,18 +28,39 @@ export async function reversibleFixture(url) {
       });
     await db.query('BEGIN');
     try {
+      // Verify each protected boundary while it is the latest version. Do not
+      // invoke a protected downgrade to reach the reversible coaching schema.
+      const guards = new Map([
+        ['20261217000001', /Restore the pre-password backup/],
+        ['20261217000002', /Back up support followups/],
+        ['20261218000002', /Back up visit history/],
+        ['20261218000003', /Restore backup and rotate session secrets/],
+      ]);
+      let checked = 0;
+      const tail = [];
       for (const m of all.slice(cut)) {
         await db.query(m.upSql);
-        if (['20261217000001', '20261217000002'].includes(m.version)) {
+        const guard = guards.get(m.version);
+        if (guard) {
           await db.query('SAVEPOINT protected_version');
           await db.query("SET LOCAL migrate.allow_data_loss='on'");
-          await assert.rejects(db.query(m.downSql), /Restore the pre-password backup|Back up support followups/);
+          await assert.rejects(db.query(m.downSql), guard);
           await db.query('ROLLBACK TO protected_version');
+          checked++;
+          tail.length = 0;
+        } else {
+          tail.push(m);
+          if (m.version === '20261218000001') {
+            await db.query(m.downSql);
+            assert.equal((await db.query("SELECT to_regclass('app.growth_journal') AS t")).rows[0].t, null);
+            await db.query(m.upSql);
+            assert.ok((await db.query("SELECT to_regclass('app.growth_journal') AS t")).rows[0].t);
+          }
         }
       }
-      for (const m of all.slice(cut + 2).reverse()) await db.query(m.downSql);
-      assert.equal((await db.query("SELECT to_regclass('app.growth_journal') AS t")).rows[0].t, null);
-      for (const m of all.slice(cut + 2)) await db.query(m.upSql);
+      assert.equal(checked, guards.size);
+      for (const m of [...tail].reverse()) await db.query(m.downSql);
+      for (const m of tail) await db.query(m.upSql);
       assert.ok((await db.query("SELECT to_regclass('app.growth_journal') AS t")).rows[0].t);
     } finally {
       await db.query('ROLLBACK');

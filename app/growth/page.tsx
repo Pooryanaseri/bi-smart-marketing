@@ -600,6 +600,18 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                   <small>اگر هزینه یا زمان مشخص نیست، سود اقتصادی دوره محاسبه نمی‌شود.</small>
                 </label>
               )}
+              {a.portfolio && (
+                <details>
+                  <summary>تفکیک هزینه و زمان واقعی به تاریخ مصرف</summary>
+                  <small>برای هر روز مصرف، هر دو مقدار را وارد کن (صفر مجاز است). جمع باید برابر کل مرور باشد. اگر تاریخ‌ها معلوم نیست، خالی بگذار؛ ظرفیت به‌صورت محافظه‌کارانه رزرو می‌شود.</small>
+                  {[...new Set([...Array.from({ length: 7 }, (_, i) => plusDays(a.started, i)), today])].filter(day => day <= today).map(day => (
+                    <div key={day} className={css.grid}>
+                      <label>{faDate(day)} · هزینه (تومان)<input name={'cash_' + day} inputMode="numeric" /></label>
+                      <label>{faDate(day)} · زمان (دقیقه)<input name={'minutes_' + day} inputMode="numeric" /></label>
+                    </div>
+                  ))}
+                </details>
+              )}
               <PracticeReview a={a} />
               <ComponentFields plan={a} />
               <Debrief plan={assessmentBasis(a)} end={data.assessment} campaigns={data.campaignsInPlan} />

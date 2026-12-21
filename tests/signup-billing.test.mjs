@@ -23,9 +23,11 @@ async function as(role, claims, fn) {
 const pub = (sql, params) => as('app_public_actions', null, () => q1(sql, params));
 /** Signs up a store and proves the email: returns the verify result. */
 async function signUp(email, store, ip = 'ip-a', code = '123456') {
-  const s = (await pub('SELECT public.local_signup_request($1, $2, $3, $4, $5) AS s', [H(`e:${email}`), email, store, H(code), H(ip)])).s;
-  if (s !== 'send') return { request: s };
-  return (await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', [email, H(code), H(`r:${email}:${Math.random()}`)])).r;
+  const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
+  const s=(await pub('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(ip)])).s;
+  if(s!=='ok')return {request:s};
+  const u=(await pub('SELECT public.local_password_lookup($1,$2,NULL) AS r',[email,H(email)])).r.user_id;
+  return (await pub('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[u,verifier,H(email+code)])).r;
 }
 const ownerClaims = (v) => ({ sub: v.user_id, role: 'authenticated', seller_id: v.claims.seller_id, seller_role: 'owner' });
 
@@ -53,36 +55,20 @@ test('gateway: the sandbox never in production; Zarinpal request/verify, 101 cou
   assert.equal(daysLeft('2000-01-01'), 0);
 });
 
-test('signup: the store, its owner and a 14-day trial exist only after the code; a member signing up again just logs in', async () => {
-  await txn(async () => {
-    const before = Number((await q1('SELECT count(*) AS n FROM public.sellers')).n);
-    // a wrong code creates nothing
-    await pub('SELECT public.local_signup_request($1, $2, $3, $4, $5)', [H('e:x'), 'neda@test.ir', 'گل‌فروشی ندا', H('111111'), H('ip-z')]);
-    assert.equal((await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['neda@test.ir', H('000000'), H('r0')])).r.ok, false);
-    assert.equal(Number((await q1('SELECT count(*) AS n FROM public.sellers')).n), before);
-    const v = (await pub('SELECT public.local_auth_verify_code($1, $2, $3) AS r', ['neda@test.ir', H('111111'), H('r1')])).r;
-    assert.equal(v.ok, true);
-    assert.equal(v.new_store, true);
-    assert.equal(v.claims.seller_role, 'owner');
-    const store = await q1('SELECT s.name, sub.plan_key, round(extract(epoch FROM sub.trial_ends_at - now()) / 86400) AS days FROM public.sellers s JOIN public.subscriptions sub ON sub.seller_id = s.id WHERE s.id = $1', [v.claims.seller_id]);
-    assert.deepEqual(store, { name: 'گل‌فروشی ندا', plan_key: 'standard', days: '14' });
-    assert.equal((await q1("SELECT count(*)::int AS n FROM public.audit_log WHERE seller_id = $1 AND action = 'store.signed_up'", [v.claims.seller_id])).n, 1);
-    // again with another store name: a login, not a second store
-    const again = await signUp('neda@test.ir', 'فروشگاه دوم', 'ip-z', '222222');
-    assert.equal(again.ok, true);
-    assert.equal(again.new_store, false);
-    assert.equal(again.claims.seller_id, v.claims.seller_id);
-    assert.equal(Number((await q1('SELECT count(*) AS n FROM public.sellers')).n), before + 1);
-    // the app role reads none of it directly; a bad name is refused in Persian
-    await db.query('SET LOCAL ROLE app_public_actions');
-    await expectSqlError(db, 'SELECT * FROM public.local_signups', [], '42501');
-    await expectSqlError(db, 'SELECT public.local_signup_request($1, $2, $3, $4, $5)', [H('e:y'), 'y@test.ir', ' ', H('1'), null], '22023');
-    await db.query('RESET ROLE');
-    // 5 new stores a day from one address
-    for (let i = 0; i < 4; i++) assert.equal((await pub('SELECT public.local_signup_request($1, $2, $3, $4, $5) AS s', [H(`e:s${i}`), `s${i}@test.ir`, `فروشگاه ${i}`, H('9'), H('ip-y')])).s, 'send');
-    await pub('SELECT public.local_signup_request($1, $2, $3, $4, $5) AS s', [H('e:s4'), 's4@test.ir', 'فروشگاه ۴', H('9'), H('ip-y')]);
-    assert.equal((await pub('SELECT public.local_signup_request($1, $2, $3, $4, $5) AS s', [H('e:s5'), 's5@test.ir', 'فروشگاه ۵', H('9'), H('ip-y')])).s, 'rate');
-  });
+test('password signup: one isolated store, one trial, duplicate identity cannot create or take over account',async()=>{
+ await txn(async()=>{
+  const before=Number((await q1('SELECT count(*) AS n FROM public.sellers')).n);
+  const v=await signUp('neda@test.ir','گل‌فروشی ندا','ip-z');
+  assert.equal(v.ok,true);assert.equal(v.claims.seller_role,'owner');
+  const store=await q1('SELECT s.name,sub.plan_key,round(extract(epoch FROM sub.trial_ends_at-now())/86400) AS days FROM public.sellers s JOIN public.subscriptions sub ON sub.seller_id=s.id WHERE s.id=$1',[v.claims.seller_id]);
+  assert.deepEqual(store,{name:'گل‌فروشی ندا',plan_key:'standard',days:'14'});
+  assert.equal((await signUp('neda@test.ir','فروشگاه دوم','ip-z')).request,'conflict');
+  assert.equal(Number((await q1('SELECT count(*) AS n FROM public.sellers')).n),before+1);
+  await db.query('SET LOCAL ROLE app_public_actions');
+  await expectSqlError(db,'SELECT * FROM public.local_signups',[],'42501');
+  await expectSqlError(db,'SELECT public.local_signup_request($1,$2,$3,$4,$5)',[H('e'),'x@test.ir','فروشگاه',H('c'),H('ip')],'42501');
+  await db.query('RESET ROLE');
+ });
 });
 
 test('billing: price from the plan, one attempt per key, owner only, paid only through confirm, time adds after the trial', async () => {

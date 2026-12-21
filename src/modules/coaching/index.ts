@@ -1,4 +1,4 @@
-import { reserve } from '../../lib/growth-outcome';
+import { reserve, matureReview } from '../../lib/growth-outcome';
 import { quality, refusal } from '../../lib/growth-quality';
 import { actionBoard } from './board';
 import type { Scenarios, Choice } from '@/lib/growth-board';
@@ -152,6 +152,7 @@ export type Past = Plan & {
     observation?: Observation;
     disrupted?: string;
     components?: import('../../lib/growth-components').Component[];
+    resourceDays?: import('../../lib/growth-outcome').ResourceDay[];
     actualMinutes?: number;
     extraCost?: number;
     outcome: string;
@@ -270,7 +271,7 @@ export async function evidenceOfAction(
 }
 export async function dayResult(db: PoolClient, a: Plan) {
   const p = a.baseline.pace;
-  if (!p || !a.assignment || p.date !== a.due || a.due >= businessToday() || a.due >= analyticsAsOf())
+  if (!p || !a.assignment || p.date !== a.due || !matureReview(a.due, businessToday()) || !matureReview(a.due, analyticsAsOf()))
     return undefined;
   return closeDay(p, await activity(db, a.due), a.done, a.target);
 }

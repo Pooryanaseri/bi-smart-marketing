@@ -1,6 +1,6 @@
 import type { Journal, Past } from '../modules/coaching';
 import { initiatives, type Option } from './growth-board.ts';
-import { identity, outcome } from './growth-outcome.ts';
+import { identity, outcome, matureReview } from './growth-outcome.ts';
 import { reviewAdvice } from './growth-review.ts';
 import { plusDays } from './coaching.mjs';
 
@@ -126,7 +126,7 @@ export function quality(j: Pick<Journal, 'history' | 'outcomeHistory'>, today: s
       exclude(score.reason);
       continue;
     }
-    if (!r.result?.pace || a.closed <= a.due) {
+    if (!r.result?.pace || !matureReview(a.due, a.closed)) {
       exclude('مرور زودهنگام یا هدف نامعلوم');
       continue;
     }

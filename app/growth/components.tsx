@@ -10,6 +10,12 @@ export function ComponentFields({ plan }: { plan: Plan }) {
       <small>
         برای هر اقدام نتیجه و تصمیم جدا ثبت کن. در برنامه هفتگی، تعداد موارد کامل جایگزین شمارش اولیه می‌شود.
       </small>
+      {plan.portfolio && plan.done > 0 && (
+        <label>
+          <input type="checkbox" name="correctDone" value="yes" /> اگر تعداد کمتر از{' '}
+          {plan.done.toLocaleString('fa-IR')} مورد است، اصلاح پیشرفت قبلی را تأیید می‌کنم.
+        </label>
+      )}
       {rows.map(({ title, key }) => {
         const prefix = 'part_' + key + '_';
         return (
@@ -18,7 +24,13 @@ export function ComponentFields({ plan }: { plan: Plan }) {
             {plan.portfolio && (
               <>
                 <label>
-                  <input type="checkbox" name={prefix + 'done'} value="yes" /> اجرای این مورد کامل شد
+                  <input
+                    type="checkbox"
+                    name={prefix + 'done'}
+                    value="yes"
+                    defaultChecked={plan.done === plan.target}
+                  />{' '}
+                  اجرای این مورد کامل شد
                 </label>
                 <label>
                   تصمیم همین مورد

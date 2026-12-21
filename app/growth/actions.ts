@@ -433,6 +433,8 @@ export async function saveGrowth(form: FormData) {
             const components = componentReview(active, form, [businessToday(), analyticsAsOf()].sort()[0]);
             if (active.portfolio) {
               const done = components.filter((c) => c.complete).length;
+              if (done < active.done && text('correctDone') !== 'yes')
+                throw new Error('موارد کامل را مشخص کن یا کاهش تعداد ثبت‌شده را تأیید کن.');
               if (done !== active.done)
                 await db.query("SELECT public.growth_write('check',$1,$2::jsonb)", [
                   revision++,

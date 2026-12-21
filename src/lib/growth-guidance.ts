@@ -1,3 +1,4 @@
+import { portfolioRequest, restockRequest } from './assistant.mjs';
 import { componentSummary } from './growth-components.ts';
 import { managerCycle } from './growth-cycle.ts';
 import { preview, parseLimits, personalPrompt, type Dialogue, type Turns } from './growth-dialog.ts';
@@ -363,7 +364,9 @@ const obstacles: Record<string, RegExp> = {
 };
 export function growthIntent(message: string, history: { role: string; text: string }[]) {
   if (topic.test(message)) return true;
-  if (/بودجه|سقف هزینه/.test(message) && !/کمپین|اشتراک|خرید کالا/.test(message)) {
+  // Preserve the goal, its horizon and any earlier portfolio edits.
+  if (portfolioRequest(message, history) || restockRequest(message)) return false;
+  if (/بودجه|سقف هزینه/.test(message) && !/کمپین|اشتراک|خرید کالا|حاشیه سود|هدف|ماهه/.test(message)) {
     const limit = parseLimits(message);
     if (limit.value.budget != null || limit.question) return true;
   }

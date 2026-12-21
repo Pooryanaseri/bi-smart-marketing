@@ -351,3 +351,16 @@ test('spoken budget works as the first coaching message, with currency conversio
     assert.equal(parseLimits(t).value.budget, n);
   }
 });
+test('daily ceilings never capture explicit horizon decisions or follow-up portfolio edits', () => {
+  const message =
+    'کدام اقدام برای هدف شش ماهه با ۰ دقیقه وقت، بودجه ۳۰۰ هزار تومان و حداقل حاشیه سود ۱۵ درصد مناسب است؟';
+  const history = [
+    { role: 'user', text: message },
+    { role: 'assistant', text: 'تصمیم برای هدف' },
+  ];
+  assert.equal(growthIntent(message, []), false);
+  assert.equal(growthIntent('بودجه ۳۰۰ هزار تومان', history), false);
+  assert.equal(growthIntent('فقط ۰ دقیقه وقت دارم', history), false);
+  assert.equal(growthIntent('کدام اقدام برای هدف سه ماهه با بودجه ۳۰۰ هزار تومان مناسب است؟', []), false);
+  assert.equal(growthIntent('بودجه‌ام امروز پانصد هزار تومنه', []), true);
+});

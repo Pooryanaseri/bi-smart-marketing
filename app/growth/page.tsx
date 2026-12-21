@@ -635,7 +635,14 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                 </select>
               </label>
               <small>
-                با بستن برنامه، آخرین پیشرفت ثبت‌شده ({faInt(a.done)} از {faInt(a.target)}) در سوابق می‌ماند.
+                {a.portfolio ? (
+                  'با بستن برنامه، فقط اقدام‌های علامت‌خورده کامل ثبت می‌شوند.'
+                ) : (
+                  <>
+                    با بستن برنامه، آخرین پیشرفت ثبت‌شده ({faInt(a.done)} از {faInt(a.target)}) در سوابق
+                    می‌ماند.
+                  </>
+                )}
                 شروع دوره بعد با انتخاب خودت است.
               </small>
               <Submit label="ثبت نتیجه و پایان دوره" />

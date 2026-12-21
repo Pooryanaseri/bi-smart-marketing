@@ -1,3 +1,5 @@
+import { ComponentFields } from './components';
+import { componentSummary } from '@/lib/growth-components';
 import { ActionBoard } from './board';
 import { Cycle, PracticeReview } from './cycle';
 import { habits, practiceResults } from '@/lib/growth-cycle';
@@ -53,8 +55,8 @@ function Comparison({ start, end }: { start: Snapshot; end: Snapshot }) {
       </div>
       <small>
         {start.end !== end.end ? 'دوره هدف تغییر کرده و جمع دوره‌ها قابل مقایسه نیست. ' : ''}
-        {Date.parse(end.asOf) - Date.parse(start.asOf) < 604800000 ? 'بازه‌های هفتگی هم‌پوشانی دارند. ' : ''}این
-        اعداد تغییر هم‌زمان را نشان می‌دهند. اثر مستقل اقدام نیاز به بررسی جداگانه دارد.{' '}
+        {Date.parse(end.asOf) - Date.parse(start.asOf) < 604800000 ? 'بازه‌های هفتگی هم‌پوشانی دارند. ' : ''}
+        این اعداد تغییر هم‌زمان را نشان می‌دهند. اثر مستقل اقدام نیاز به بررسی جداگانه دارد.{' '}
         <Link href="/goal/decisions">سنجش نتیجه اقدامات</Link>
       </small>
     </div>
@@ -191,8 +193,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           <summary>چه چیزی در فروشگاه تغییر کرده است؟</summary>
           <p>{d.why}</p>
           <small>
-            ۷ روز منتهی به تاریخ تحلیل با میانگین ۱۲ هفته قبل مقایسه شده است. متوسط فاکتور از مبلغ کل و هدف درآمد
-            از مبلغ کالا پس از تخفیف محاسبه می‌شود. ناقص بودن ثبت، تعطیلی و تغییر قیمت را هم بررسی کن.
+            ۷ روز منتهی به تاریخ تحلیل با میانگین ۱۲ هفته قبل مقایسه شده است. متوسط فاکتور از مبلغ کل و هدف
+            درآمد از مبلغ کالا پس از تخفیف محاسبه می‌شود. ناقص بودن ثبت، تعطیلی و تغییر قیمت را هم بررسی کن.
           </small>
         </details>
       </section>
@@ -210,8 +212,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
       <details className="card card-body" id="store-memory">
         <summary>مربی از این فروشگاه چه یاد گرفته است؟</summary>
         <p>
-          برای هر روش تا ۱۲ روز از ۹۰ روز اخیر را بررسی می‌کنیم. خرید مرتبط به‌تنهایی اثر اقدام را ثابت نمی‌کند.
-          تصمیم توقف تا بازبینی تو می‌ماند.
+          برای هر روش تا ۱۲ روز از ۹۰ روز اخیر را بررسی می‌کنیم. خرید مرتبط به‌تنهایی اثر اقدام را ثابت
+          نمی‌کند. تصمیم توقف تا بازبینی تو می‌ماند.
         </p>
         {!data.learned.rows.length && <p>با بستن اولین برنامه تماس یا فروش مکمل، درس آن اینجا می‌آید.</p>}
         {data.learned.rows.map((r) => (
@@ -256,16 +258,16 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             ))}
           </div>
           <small>
-            اولویت بررسی با کیفیت ثبت است. سپس فاصله درآمد، هزینه، کمبود کالا و اجرای برنامه بررسی می‌شود. ترتیب
-            پیشنهادها قاعده‌محور است و رابطه علّی را اثبات نمی‌کند.
+            اولویت بررسی با کیفیت ثبت است. سپس فاصله درآمد، هزینه، کمبود کالا و اجرای برنامه بررسی می‌شود.
+            ترتیب پیشنهادها قاعده‌محور است و رابطه علّی را اثبات نمی‌کند.
           </small>
         </details>
         {steps.length > 0 && (
           <details id="goal-options">
             <summary>گزینه‌های هدف فروشگاه · {faInt(steps.length)} راه قابل بررسی</summary>
             <p>
-              ابتدا راه‌های هم‌راستا با تمرکز پیشنهادی جلسه و وقت روزانه را ببین. قبل از هر اقدامی هزینه و موجودی
-              را کنترل کن.
+              ابتدا راه‌های هم‌راستا با تمرکز پیشنهادی جلسه و وقت روزانه را ببین. قبل از هر اقدامی هزینه و
+              موجودی را کنترل کن.
             </p>
             {steps.map((t, i) => (
               <details key={i} className={css.entry}>
@@ -321,8 +323,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             محدودیت اصلی من
             <input name="constraint" defaultValue={p.constraint} maxLength={300} />
             <small>
-              مثلاً «امکان تماس ندارم». محدودیت روشن تا ویرایش این متن باقی می‌ماند. برای محدودیت فقط یک روز از بخش
-              محدودیت امروز استفاده کن.
+              مثلاً «امکان تماس ندارم». محدودیت روشن تا ویرایش این متن باقی می‌ماند. برای محدودیت فقط یک روز از
+              بخش محدودیت امروز استفاده کن.
             </small>
             {p.constraint && (
               <small>
@@ -374,7 +376,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           {p.constraint && <p>محدودیت فعلی · {p.constraint}</p>}
           {focus.length > 0 && (
             <p>
-              برای منظم‌تر شدن ثبت، با یکی از این حوزه‌ها شروع کن · {focus.map((k) => tracks[k][0]).join('، ')}
+              برای منظم‌تر شدن ثبت، با یکی از این حوزه‌ها شروع کن ·{' '}
+              {focus.map((k) => tracks[k][0]).join('، ')}
             </p>
           )}
           {last && (
@@ -434,8 +437,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                 <Hidden {...fields} op="verifyMethod" />
                 <input type="hidden" name="day" value={today} />
                 <label>
-                  در پایان روز · آیا امروز فقط «{a.experiment.extra.includes(today) ? 'روش تازه' : 'روال معمول'}»
-                  را اجرا کردی؟ ثبت امروز یک بار انجام می‌شود.
+                  در پایان روز · آیا امروز فقط «
+                  {a.experiment.extra.includes(today) ? 'روش تازه' : 'روال معمول'}» را اجرا کردی؟ ثبت امروز یک
+                  بار انجام می‌شود.
                   <select required name="followed" defaultValue="">
                     <option value="">انتخاب کن</option>
                     <option value="yes">بله</option>
@@ -454,8 +458,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           <progress aria-label="اجرای تعهد" value={a.done} max={a.target} />
           {a.events != null && !a.bundle && (
             <p>
-              شمارش خودکار · {faInt(a.events)} رکورد بین شروع و موعد برنامه تا این لحظه. نوار پیشرفت در حد تعهد
-              متوقف می‌شود.
+              شمارش خودکار · {faInt(a.events)} رکورد بین شروع و موعد برنامه تا این لحظه. نوار پیشرفت در حد
+              تعهد متوقف می‌شود.
             </p>
           )}
           <div className={css.grid}>
@@ -482,7 +486,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           <ProgressAgainstGoal a={a} current={s.pace} />
           <Study a={a} s={s} />
           {a.baseline.target !== s.target || a.baseline.end !== s.end ? (
-            <p className="notice">هدف فعال یا دوره آن تغییر کرده است. تناسب این اقدام با هدف جدید را مرور کن.</p>
+            <p className="notice">
+              هدف فعال یا دوره آن تغییر کرده است. تناسب این اقدام با هدف جدید را مرور کن.
+            </p>
           ) : null}
           <p>
             {a.action} · {a.responsible} · تا {faDate(a.due)}
@@ -494,7 +500,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             <br />
             برنامه جایگزین · {a.fallback}
           </p>
-          <Link href={(a.counter && counters[a.counter]?.[3]) || tracks[a.focus][3]}>رفتن به ابزار اجرا ←</Link>
+          <Link href={(a.counter && counters[a.counter]?.[3]) || tracks[a.focus][3]}>
+            رفتن به ابزار اجرا ←
+          </Link>
           {reminder && (
             <p>
               <b>{reminder.label}</b> · {faDate(reminder.date)}
@@ -506,7 +514,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             deadline={a.due}
             seen={a.checks.map((v) => v.barrier)}
             prior={a.checks.find((v) => v.session)?.session}
-            due={reminder?.kind === 'appointment' || reminder?.kind === 'monthly' || reminder?.kind === 'weekly'}
+            due={
+              reminder?.kind === 'appointment' || reminder?.kind === 'monthly' || reminder?.kind === 'weekly'
+            }
           />
           <Check
             automatic={a.events != null}
@@ -524,9 +534,10 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                   {v.session && (
                     <span>
                       {' '}
-                      {v.session.previous && ' · نتیجه قرار قبلی «' + followupOutcomes[v.session.previous] + '»'}
-                      {v.session.due && ' · موعد ' + faDate(v.session.due)} · تجربه {v.session.exception} · اطمینان{' '}
-                      {faInt(v.session.confidence)} از ۱۰
+                      {v.session.previous &&
+                        ' · نتیجه قرار قبلی «' + followupOutcomes[v.session.previous] + '»'}
+                      {v.session.due && ' · موعد ' + faDate(v.session.due)} · تجربه {v.session.exception} ·
+                      اطمینان {faInt(v.session.confidence)} از ۱۰
                     </span>
                   )}
                 </p>
@@ -553,28 +564,37 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               )}
               {a.experiment && (
                 <label>
-                  آیا روش تازه فقط در روزهای تعیین‌شده اجرا شد، هزینه هر بار ثابت بود و اثر به روز بعد منتقل نشد؟
+                  آیا روش تازه فقط در روزهای تعیین‌شده اجرا شد، هزینه هر بار ثابت بود و اثر به روز بعد منتقل
+                  نشد؟
                   <select name="adhered" defaultValue="unknown">
                     <option value="unknown">خیر یا مطمئن نیستم</option>
                     <option value="yes">بله، شرایط را بررسی و تأیید کردم</option>
                   </select>
                   <small>
-                    بدون این تأیید، نتیجه نامشخص می‌ماند. تغییر قیمت، تعطیلی و رویدادهای خاص را در عوامل هم‌زمان
-                    بنویس.
+                    بدون این تأیید، نتیجه نامشخص می‌ماند. تغییر قیمت، تعطیلی و رویدادهای خاص را در عوامل
+                    هم‌زمان بنویس.
                   </small>
                 </label>
               )}
               {!a.experiment && (
                 <label>
-                  هزینه اضافه کل اقدام تا آخرین روز کامل (تومان)
+                  هزینه مستقیم اضافه کل اقدام تا آخرین روز کامل (تومان)
                   <input name="periodCost" inputMode="numeric" placeholder="اگر بدون هزینه بود صفر بنویس" />
                   <small>
-                    این مبلغ فقط برای مقایسه کل دوره است. هزینه هفته پایانی جداگانه بررسی می‌شود و دو هزینه جمع
-                    نمی‌شوند.
+                    این مبلغ فقط برای مقایسه کل دوره است. هزینه هفته پایانی جداگانه بررسی می‌شود و دو هزینه
+                    جمع نمی‌شوند.
                   </small>
                 </label>
               )}
+              {!a.experiment && !!a.minuteValue && (
+                <label>
+                  زمان اضافه کل دوره تا آخرین روز کامل (دقیقه)
+                  <input name="periodMinutes" inputMode="numeric" />
+                  <small>اگر هزینه یا زمان مشخص نیست، سود اقتصادی دوره محاسبه نمی‌شود.</small>
+                </label>
+              )}
               <PracticeReview a={a} />
+              <ComponentFields plan={a} />
               <Debrief plan={assessmentBasis(a)} end={data.assessment} campaigns={data.campaignsInPlan} />
               <label>
                 چه آموختی و دفعه بعد چه می‌کنی؟
@@ -615,8 +635,15 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                 </select>
               </label>
               <small>
-                با بستن برنامه، آخرین پیشرفت ثبت‌شده ({faInt(a.done)} از {faInt(a.target)}) در سوابق می‌ماند. شروع
-                دوره بعد با انتخاب خودت است.
+                {a.portfolio ? (
+                  'با بستن برنامه، فقط اقدام‌های علامت‌خورده کامل ثبت می‌شوند.'
+                ) : (
+                  <>
+                    با بستن برنامه، آخرین پیشرفت ثبت‌شده ({faInt(a.done)} از {faInt(a.target)}) در سوابق
+                    می‌ماند.
+                  </>
+                )}
+                شروع دوره بعد با انتخاب خودت است.
               </small>
               <Submit label="ثبت نتیجه و پایان دوره" />
             </form>
@@ -631,7 +658,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
         <summary>
           گفت‌وگو با مربی انسانی · {faInt(j.requests.filter((q) => q.reply && !q.revoked).length)} پاسخ
         </summary>
-        <p>فقط متن پرسش به مربی منتخب می‌رسد. یادداشت‌ها و سوابق خصوصی‌اند. اطلاعات شناسایی مشتریان را ننویس.</p>
+        <p>
+          فقط متن پرسش به مربی منتخب می‌رسد. یادداشت‌ها و سوابق خصوصی‌اند. اطلاعات شناسایی مشتریان را ننویس.
+        </p>
         {j.coaches.length ? (
           <form className={css.form} action={saveGrowth}>
             <Hidden {...fields} op="ask" />
@@ -691,8 +720,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
       <details className="card card-body">
         <summary>عادت‌های مدیریتی من در عمل</summary>
         <p>
-          این گزارش از دوره‌های بسته‌شده ساخته می‌شود. خودارزیابی جداست. این اعداد کیفیت مدیریت یا مهارت واقعی را
-          تأیید نمی‌کنند.
+          این گزارش از دوره‌های بسته‌شده ساخته می‌شود. خودارزیابی جداست. این اعداد کیفیت مدیریت یا مهارت واقعی
+          را تأیید نمی‌کنند.
         </p>
         <div className={css.grid}>
           {Object.entries(tracks).map(([k, t]) => {
@@ -726,6 +755,15 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               {x.action} · {faInt(x.done)} از {faInt(x.target)} {x.unit}
             </p>
             <p>{x.reality}</p>
+            {x.review.components?.length ? (
+              <p style={{ whiteSpace: 'pre-line' }}>{componentSummary(x)}</p>
+            ) : null}
+            {x.review.actualMinutes != null && (
+              <p>
+                زمان واقعی هفته پایانی · {faInt(x.review.actualMinutes)} دقیقه، ارزش زمان{' '}
+                {faInt(x.review.actualMinutes * (x.minuteValue ?? 0))} تومان
+              </p>
+            )}
             <p>انتظار · {x.expect}</p>
             <p>
               ارزیابی مالک ·{' '}
@@ -757,12 +795,17 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             <ProgressAgainstGoal a={x} current={x.review.result.pace} />
             <Study a={x} s={x.review.result} />
             <Result a={x} end={x.review.observation} />
+            {x.review.observation && reviewAdvice(x, x.review).change != null && (
+              <p>تغییر سود اقتصادی هفته · {faInt(reviewAdvice(x, x.review).change!)} تومان</p>
+            )}
             {x.review.extraCost != null && <p>هزینه اضافه اعلام‌شده · {faInt(x.review.extraCost)} تومان</p>}
             {x.review.observation && <p className={css.tip}>{reviewAdvice(x, x.review).question}</p>}
             {x.review.disrupted && <p>عامل هم‌زمان · {x.review.disrupted}</p>}
             {x.review.campaign && <CampaignCard c={x.review.campaign} />}
             {x.review.reflection && <p>بازنگری فرض · {x.review.reflection}</p>}
-            {x.review.events != null && !x.bundle && <p>تعداد رکوردها در زمان مرور · {faInt(x.review.events)}</p>}
+            {x.review.events != null && !x.bundle && (
+              <p>تعداد رکوردها در زمان مرور · {faInt(x.review.events)}</p>
+            )}
             <Comparison start={x.baseline} end={x.review.result} />
             {x.checks.map((v, k) => (
               <p key={k}>
@@ -770,9 +813,10 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
                 {v.session && (
                   <span>
                     {' '}
-                    {v.session.previous && ' · نتیجه قرار قبلی «' + followupOutcomes[v.session.previous] + '»'}
-                    {v.session.due && ' · موعد ' + faDate(v.session.due)} · تجربه {v.session.exception} · اطمینان{' '}
-                    {faInt(v.session.confidence)} از ۱۰
+                    {v.session.previous &&
+                      ' · نتیجه قرار قبلی «' + followupOutcomes[v.session.previous] + '»'}
+                    {v.session.due && ' · موعد ' + faDate(v.session.due)} · تجربه {v.session.exception} ·
+                    اطمینان {faInt(v.session.confidence)} از ۱۰
                   </span>
                 )}
               </p>

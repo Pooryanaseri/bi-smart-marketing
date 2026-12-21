@@ -18,10 +18,12 @@ export function Debrief({
   const [campaign, choose] = useState(''),
     [disrupted, record] = useState(''),
     [outcome, rate] = useState('unknown'),
+    [time, setTime] = useState(''),
     [raw, enter] = useState('');
   const digits = toLatinDigits(raw.trim().replace(/[٬,]/g, ''));
   const valid = /^\d+$/.test(digits) && Number(digits) <= 1e14;
   const advice = reviewAdvice(plan, {
+    actualMinutes: /^\d+$/.test(toLatinDigits(time.trim())) ? Number(toLatinDigits(time.trim())) : undefined,
     observation: end,
     campaign: campaigns.find((c) => c.id === campaign),
     disrupted,
@@ -41,9 +43,26 @@ export function Debrief({
               </option>
             ))}
           </select>
-          <small>آخرین گزارش موجود ذخیره می‌شود. در صورت ناتمام بودن سنجش، برای ثبت نتیجه نهایی صبر کن.</small>
+          <small>
+            آخرین گزارش موجود ذخیره می‌شود. در صورت ناتمام بودن سنجش، برای ثبت نتیجه نهایی صبر کن.
+          </small>
         </label>
       )}
+      {advice.final && !!plan.minuteValue && (
+        <label>
+          زمان واقعی هفته پایانی به دقیقه، با نرخ هر دقیقه {faInt(plan.minuteValue)} تومان
+          <input
+            name="actualMinutes"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            inputMode="numeric"
+            pattern="[0-9۰-۹٠-٩]+"
+            maxLength={7}
+          />
+          <small>هزینه این زمان را در مبلغ زیر دوباره وارد نکن.</small>
+        </label>
+      )}
+
       {advice.final && (
         <label>
           هزینه اضافه این اقدام در هفته پایانی (تومان)
@@ -64,8 +83,8 @@ export function Debrief({
             placeholder="بدون هزینه، صفر بنویس. اگر نمی‌دانی خالی بگذار."
           />
           <small>
-            فقط هزینه‌ای مثل تبلیغ را بنویس که در سود فاکتورها نیامده. تخفیف ثبت‌شده را دوباره کم نکن. گزارش کمپین
-            جداگانه محاسبه می‌شود.
+            فقط هزینه‌ای مثل تبلیغ را بنویس که در سود فاکتورها نیامده. تخفیف ثبت‌شده را دوباره کم نکن. گزارش
+            کمپین جداگانه محاسبه می‌شود.
           </small>
         </label>
       )}
@@ -91,7 +110,9 @@ export function Debrief({
       </label>
       <aside className={css.tip} aria-live="polite">
         <strong>پرسش مربی پیش از تصمیم</strong>
-        {advice.change != null && <p>تغییر سود هفته پس از کسر هزینه اعلام‌شده · {faInt(advice.change)} تومان</p>}
+        {advice.change != null && (
+          <p>تغییر سود هفته پس از کسر هزینه و ارزش زمان · {faInt(advice.change)} تومان</p>
+        )}
         {advice.conflict && advice.kind !== 'conflict' && <p>برداشت تو و عدد ثبت‌شده با هم فرق دارند.</p>}
         <p>{advice.question}</p>
       </aside>

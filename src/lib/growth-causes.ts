@@ -8,6 +8,7 @@ export type Cause = {
   against: string;
   test: string;
   href: string;
+  path?: string[];
   strength: number;
   priority?: number;
   exposure?: number;
@@ -71,10 +72,15 @@ export function investigate([a, b]: Week[], ready = true) {
     (robust(k)
       ? 'حتی در خوش‌بینانه‌ترین حالت افت باقی می‌ماند.'
       : 'برای اولویت دادن به این علت، پوشش هویت یا جدایی بازه‌ها کافی نیست.');
-  const costly = a.expensive > 0 && a.expensive / Math.max(1, a.requests) > b.expensive / Math.max(1, b.requests);
+  const costly =
+    a.expensive > 0 && a.expensive / Math.max(1, a.requests) > b.expensive / Math.max(1, b.requests);
   const dearer = a.common > 0 && a.matchedPrice > b.matchedPrice;
-  const reason =
-    a.active < b.active
+  const reference = (a.reference ?? []).filter((n) => Number.isFinite(n) && n > 0).sort((x, y) => x - y);
+  const mid = reference.length === 4 ? (reference[1] + reference[2]) / 2 : 0;
+  const spike = low && mid > 0 && b.goods > mid * 1.3 && a.goods >= mid * 0.9;
+  const reason = spike
+    ? 'فروش هفته قبل بیش از ۳۰٪ بالاتر از میانه چهار هفته مرجع بوده و فروش اخیر دست‌کم ۹۰٪ میانه است. ابتدا علت جهش قبلی را بررسی کن.'
+    : a.active < b.active
       ? 'روزهای فروش کمتر شده. ابتدا تعطیلی یا ثبت ناقص را رد کن.'
       : a.campaigns !== b.campaigns
         ? 'تعداد کمپین‌های دارای ارسال تغییر کرده. خریدهای مربوط را جدا کن.'
@@ -243,13 +249,43 @@ export function investigate([a, b]: Week[], ready = true) {
   for (const r of rows) {
     const [value, control, effort] = inputs[r.id] ?? [0, 0.5, 10];
     r.exposure = Math.round(Math.max(0, value));
-    r.potential = r.id === 'margin' ? r.exposure : margin === null ? undefined : Math.round(r.exposure * margin);
+    r.potential =
+      r.id === 'margin' ? r.exposure : margin === null ? undefined : Math.round(r.exposure * margin);
     r.effort = effort;
     r.control = control;
     const relative = Math.min(1, (r.exposure + (r.potential ?? 0)) / Math.max(ticket, drop));
     r.priority = r.strength
       ? Math.round(100 * ((0.32 * r.strength) / 3 + 0.5 * relative + 0.12 * control + (0.06 * 5) / effort))
       : 0;
+  }
+  for (const r of rows) {
+    if (!r.strength) continue;
+    const upstream: Record<string, string[]> = {
+      return: ['stock', 'price', 'competitor', 'team'],
+      new: ['competitor', 'price', 'team'],
+      basket: ['stock', 'price', 'margin'],
+      margin: ['basket', 'price'],
+      price: ['competitor', 'stock'],
+      stock: ['team'],
+      team: ['stock', 'price'],
+      competitor: ['price'],
+    };
+    const alternate = rows
+      .filter((v) => v.strength && (upstream[r.id] ?? []).includes(v.id))
+      .sort((x, y) => (y.priority ?? 0) - (x.priority ?? 0))[0];
+    const gate =
+      reason ||
+      (mid
+        ? 'فروش اخیر را با میانه چهار هفته مرجع، ' + toman(Math.round(mid)) + '، و روزهای باز تطبیق بده.'
+        : 'قبل از اقدام، روزهای باز و ثبت کامل را تأیید کن. چهار هفته مرجع کامل در دسترس نیست.');
+    r.path = [
+      gate,
+      alternate
+        ? 'توضیح رقیب · ' + alternate.title + '. ' + alternate.test
+        : 'برای سنجش توضیح رقیب، یک گروه مشابه بدون این تغییر پیدا کن.',
+      r.test,
+      'فقط یک عامل را تغییر بده. اگر اختلاف در گروه مشابه هم دیده شد، این فرضیه را بازبینی کن.',
+    ];
   }
   return rows.sort(
     (a, b) =>

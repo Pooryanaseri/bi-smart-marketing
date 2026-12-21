@@ -239,12 +239,21 @@ export function outlook(data: Datum[], today: string, config?: CalendarConfig): 
       ? (last.sales < center ? 'افت' : 'رشد') +
         ' غیرعادی فروش دیروز نسبت به روزهای هم‌نام. ثبت صندوق، مناسبت و فاکتور بزرگ را جدا بررسی کن.'
       : '';
+  const weekly = weeklyScenario(rows, start),
+    sales = metric('sales'),
+    profit = metric('profit');
+  if (weekly?.interruption) {
+    if (sales) sales.weak = true;
+    if (profit) profit.weak = true;
+  }
   return {
-    weekly: weeklyScenario(rows, start),
-    sales: metric('sales'),
-    profit: metric('profit'),
+    weekly,
+    sales,
+    profit,
     holiday: !!rows[140]?.holiday,
-    alarm,
+    alarm: weekly?.interruption
+      ? 'توقف غیرعادی فروش در روزهای معمول فروش. ثبت صندوق، تعطیلی و موجودی را بررسی کن. تا بازگشت فروش، برآورد هفتگی متوقف است.'
+      : alarm,
     days: start < 0 ? 0 : 140 - start,
   };
 }

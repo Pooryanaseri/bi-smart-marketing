@@ -23,6 +23,7 @@ export type Week = {
   stockValue?: number;
   recorded: boolean;
   active: number;
+  reference?: number[];
 };
 export async function diagnosticWeeks(db: PoolClient, day: string) {
   // Same weekdays, no open day. Quantities use the same SKU in both windows.
@@ -42,7 +43,14 @@ export async function diagnosticWeeks(db: PoolClient, day: string) {
  rivals AS (SELECT DISTINCT ON(p.n,t.id) p.n,t.product_id,o.price/(CASE WHEN t.currency='IRR' THEN 10 ELSE 1 END) price,o.availability
  FROM periods p JOIN public.competitor_price_observations o ON o.observed_at>=app.day_start(p.lo) AND o.observed_at<app.day_start(p.hi)
  JOIN public.competitor_tracking t ON t.id=o.tracking_id AND t.seller_id=o.seller_id WHERE t.status='active' ORDER BY p.n,t.id,o.observed_at DESC,o.id)
- SELECT count(s.id)::int orders,coalesce(sum(s.goods),0)::float8 goods,coalesce(sum(s.net_profit),0)::float8 profit,coalesce(sum(s.discount_amount),0)::float8 discount,
+ SELECT CASE WHEN p.n=0 THEN ARRAY(
+ SELECT sum(i.subtotal-i.discount_amount)::float8
+ FROM generate_series(2,5) k JOIN public.v_valid_invoices i
+ ON i.purchased_at>=app.day_start($1::date-7*(k+1)) AND i.purchased_at<app.day_start($1::date-7*k) AND i.status='completed'
+ GROUP BY k HAVING count(*)>=5 AND count(distinct (i.purchased_at AT TIME ZONE app.business_tz())::date)>=3
+ AND (app.recording_check($1::date-7*(k+1),$1::date-7*k-1)->>'complete')::boolean
+ ORDER BY k) END AS reference,
+ count(s.id)::int orders,coalesce(sum(s.goods),0)::float8 goods,coalesce(sum(s.net_profit),0)::float8 profit,coalesce(sum(s.discount_amount),0)::float8 discount,
  count(s.customer_id)::int identified,count(distinct (s.purchased_at AT TIME ZONE app.business_tz())::date)::int active,
  (SELECT count(*)::int FROM buyers b WHERE b.n=p.n AND b.back) AS "returning",
  (SELECT count(*)::int FROM buyers b WHERE b.n=p.n AND NOT b.back) fresh,

@@ -1,6 +1,7 @@
 'use server';
+import { componentReview } from '@/lib/growth-components';
 import { initiatives } from '@/lib/growth-board';
-import { habits, practiceResults, managerCycle, substantialProof } from '@/lib/growth-cycle';
+import { practiceResults, managerCycle, substantialProof } from '@/lib/growth-cycle';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
@@ -17,7 +18,14 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { planCampaigns } from '@/modules/coaching/events';
 import { analyticsAsOf } from '@/lib/as-of';
 import { checkDays, followupDate, followupOutcomes } from '@/lib/growth-review';
-import { dayResult, evidence, readJournal, growthContext, observation, reviewWindow } from '@/modules/coaching';
+import {
+  dayResult,
+  evidence,
+  readJournal,
+  growthContext,
+  observation,
+  reviewWindow,
+} from '@/modules/coaching';
 import { claimsFor } from '@/modules/support';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -55,11 +63,15 @@ export async function saveGrowth(form: FormData) {
       return s;
     };
     if (team) {
-      await withTenant(c, (db) => db.query('SELECT public.growth_team($1,$2)', [uuid('id'), op === 'approve']));
+      await withTenant(c, (db) =>
+        db.query('SELECT public.growth_team($1,$2)', [uuid('id'), op === 'approve']),
+      );
     } else {
-      if (c.seller_role !== (op === 'reply' ? 'support' : 'owner')) throw new Error('اجازه این کار را ندارید.');
+      if (c.seller_role !== (op === 'reply' ? 'support' : 'owner'))
+        throw new Error('اجازه این کار را ندارید.');
       const store = uuid('store');
-      if (op !== 'reply' && store !== c.seller_id) throw new Error('فروشگاه تغییر کرده است. صفحه را تازه کن.');
+      if (op !== 'reply' && store !== c.seller_id)
+        throw new Error('فروشگاه تغییر کرده است. صفحه را تازه کن.');
       await withTenant(op === 'reply' ? claimsFor(c, store) : c, async (db) => {
         let data: object;
         let revision = op === 'reply' ? 0 : integer('revision', 0, 2147483647);
@@ -97,7 +109,8 @@ export async function saveGrowth(form: FormData) {
               throw new Error('ابتدا اقدام متصل به مسیر را مرور کن.');
             const { path, ...rest } = j.profile;
             const observed = await observation(db, path.metric, path.due);
-            const final = observed.reliable && observed.asOf >= plusDays(path.start, 6) ? observed.amount : null;
+            const final =
+              observed.reliable && observed.asOf >= plusDays(path.start, 6) ? observed.amount : null;
             data = {
               ...rest,
               previousPaths: [
@@ -181,13 +194,14 @@ export async function saveGrowth(form: FormData) {
               throw new Error('پیشنهاد یا منابع تغییر کرد. دوباره بررسی کن.');
             const choice = board.best,
               focus = choice.rows[0].focus;
-            const skill = managerCycle(j, focus, board.date).key;
+            const skill = managerCycle(j, focus, board.date);
             const metric = board.policy.gap ? 'goods' : 'weeklyProfit';
             const initial = await observation(db, metric, plusDays(board.date, -1));
             const threshold = (initial.amount ?? 0) + (metric === 'goods' ? choice.sales : choice.net);
             data = {
               portfolio: choice,
-              practice: { key: skill, task: habits[skill][1] },
+              minuteValue: board.policy.value,
+              practice: { key: skill.key, task: skill.task },
               period: 'week',
               due: plusDays(board.date, 6),
               focus,
@@ -202,13 +216,16 @@ export async function saveGrowth(form: FormData) {
               reality: text('reality', 300, 3),
               trigger: text('trigger', 180, 3),
               fallback: text('fallback', 240, 3),
-              expect: 'بررسی تغییر عملکرد هفتگی با احتساب زمان، هزینه و سرمایه. ثبت برنامه به معنی اجرای آن نیست.',
+              expect:
+                'بررسی تغییر عملکرد هفتگی با احتساب زمان، هزینه و سرمایه. ثبت برنامه به معنی اجرای آن نیست.',
             };
             break;
           }
           case 'profile': {
             const constraint = text('constraint', 300);
             const parsed = parseLimits(constraint);
+            if (parsed.question && /بودجه|سقف هزینه/.test(constraint) && constraint !== j?.profile.constraint)
+              throw new Error(parsed.question);
             const noteLimits =
               constraint === j?.profile.constraint && j.profile.noteLimits
                 ? j.profile.noteLimits
@@ -247,7 +264,12 @@ export async function saveGrowth(form: FormData) {
             const context = await growthContext(db, j);
             const day = context.day;
             const line = day?.lines.find((v) => v.key === key('counter', work));
-            if (!day || !line || day.pace.date !== businessToday() || text('stamp', 1024) !== stamp(day, line))
+            if (
+              !day ||
+              !line ||
+              day.pace.date !== businessToday() ||
+              text('stamp', 1024) !== stamp(day, line)
+            )
               throw new Error('وضعیت فروش یا ظرفیت تغییر کرد. پیشنهاد امروز را دوباره بررسی کن.');
             const item = work[line.key];
             const bundle = text('bundle') === 'yes' ? day.lines : undefined;
@@ -257,10 +279,11 @@ export async function saveGrowth(form: FormData) {
             const since = (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since;
             const path = text('linkPath') === 'yes' ? j.profile.path : undefined;
             if (path && path.due < day.pace.date) throw new Error('موعد مسیر گذشته است.');
-            const skill = managerCycle(j, item.focus, businessToday()).key;
+            const skill = managerCycle(j, item.focus, businessToday());
             data = {
-              practice: { key: skill, task: habits[skill][1] },
+              practice: { key: skill.key, task: skill.task },
               period: 'day',
+              minuteValue: day.limits.minuteValue,
               due: day.pace.date,
               focus: item.focus,
               counter: line.key,
@@ -303,18 +326,16 @@ export async function saveGrowth(form: FormData) {
                 !text('tactic', 180).trim()
               )
                 throw new Error('برای سنجش، روش مشخص و اقدام قابل شمارش در برنامه ۳۰ روزه لازم است.');
-              experiment = schedulePairs(
-                businessToday(),
-                () => randomInt(2) === 1,
-                integer('unitExpense', 0, 1e9),
-              );
-            }
-            if (experiment) {
+              const rate = j.profile.minuteValue ?? 0;
+              const oldTime = rate ? integer('normalMinutes', 0, 1440) : 0;
+              const freshTime = rate && text('freshMinutes') ? integer('freshMinutes', 0, 1440) : oldTime;
+              const direct = integer('unitExpense', 0, 1e9);
+              experiment = schedulePairs(businessToday(), () => randomInt(2) === 1, direct + rate * oldTime);
               const design = text('design') ? (key('design', designs) as keyof typeof designs) : 'volume';
               experiment = {
                 ...experiment,
                 design,
-                newCost: text('newCost') ? integer('newCost', 0, 1e9) : experiment.cost,
+                newCost: (text('newCost') ? integer('newCost', 0, 1e9) : direct) + rate * freshTime,
                 setup: text('setupCost') ? integer('setupCost', 0, 1e13) : 0,
               };
             }
@@ -326,9 +347,10 @@ export async function saveGrowth(form: FormData) {
               throw new Error('پایان اقدام باید تا پایان مسیر باشد.');
             const initial = metric ? await observation(db, metric, plusDays(start, -1)) : undefined;
             const since = (await db.query('SELECT clock_timestamp()::text AS since')).rows[0].since;
-            const skill = managerCycle(j, focus, businessToday()).key;
+            const skill = managerCycle(j, focus, businessToday());
             data = {
-              practice: { key: skill, task: habits[skill][1] },
+              practice: { key: skill.key, task: skill.task },
+              minuteValue: j.profile.minuteValue ?? 0,
               period,
               due,
               initial,
@@ -368,7 +390,9 @@ export async function saveGrowth(form: FormData) {
               note: text('next', 240, 3),
               session: {
                 date: businessToday(),
-                previous: active.checks.some((c) => c.session) ? key('previous', followupOutcomes) : undefined,
+                previous: active.checks.some((c) => c.session)
+                  ? key('previous', followupOutcomes)
+                  : undefined,
                 due: text('checkDate')
                   ? followupDate(businessToday(), active.due, key('checkDate', checkDays))
                   : undefined,
@@ -398,6 +422,26 @@ export async function saveGrowth(form: FormData) {
               ? (await planCampaigns(db, active, analyticsAsOf(), uuid('campaign')))[0]
               : undefined;
             if (text('campaign') && !campaign) throw new Error('کمپین انتخابی در بازه این برنامه نیست.');
+            const direct = text('periodCost') ? integer('periodCost', 0, 1e14) : undefined;
+            const elapsed = active.minuteValue
+              ? text('periodMinutes')
+                ? integer('periodMinutes', 0, 1000000)
+                : undefined
+              : 0;
+            const totalCost =
+              direct != null && elapsed != null ? direct + elapsed * (active.minuteValue ?? 0) : undefined;
+            const components = componentReview(active, form, [businessToday(), analyticsAsOf()].sort()[0]);
+            if (active.portfolio) {
+              const done = components.filter((c) => c.complete).length;
+              if (done < active.done && text('correctDone') !== 'yes')
+                throw new Error('موارد کامل را مشخص کن یا کاهش تعداد ثبت‌شده را تأیید کن.');
+              if (done !== active.done)
+                await db.query("SELECT public.growth_write('check',$1,$2::jsonb)", [
+                  revision++,
+                  { automatic: true, done, barrier: 'none', note: 'شمارش موارد تأییدشده در مرور مدیر' },
+                ]);
+              active.done = done;
+            }
             // The stored count can lag live events. Freeze the final observation and close atomically.
             if (active?.events != null && active.checks[0]?.done !== active.done) {
               await db.query("SELECT public.growth_write('check',$1,$2::jsonb)", [
@@ -409,13 +453,14 @@ export async function saveGrowth(form: FormData) {
               ...(await evidenceOfAction(
                 db,
                 active,
-                text('periodCost') ? integer('periodCost', 0, 1e14) : undefined,
+                totalCost,
                 !!text('disrupted', 200),
                 text('adhered') === 'yes',
               )),
               revisedCause: active.origin
                 ? (await growthContext(db, j!)).roots.find((v) => v.id === active.origin?.id)
                 : undefined,
+              components: components.length ? components : undefined,
               practiceResult,
               practiceProof: text('practiceProof', 200),
               nextPractice: text('nextPractice', 200),
@@ -424,7 +469,9 @@ export async function saveGrowth(form: FormData) {
                 ? Object.fromEntries(
                     active.bundle.map((l) => [
                       l.key,
-                      text('decision_' + l.key) ? key('decision_' + l.key, decisions) : key('decision', decisions),
+                      text('decision_' + l.key)
+                        ? key('decision_' + l.key, decisions)
+                        : key('decision', decisions),
                     ]),
                   )
                 : undefined,
@@ -433,6 +480,7 @@ export async function saveGrowth(form: FormData) {
               finalDay: await dayResult(db, active),
               campaign,
               observation: await reviewWindow(db, active),
+              actualMinutes: text('actualMinutes') ? integer('actualMinutes', 0, 1000000) : undefined,
               extraCost: text('extraCost') ? integer('extraCost', 0, 1e14) : undefined,
               disrupted: text('disrupted', 200),
               reflection: text('reflection', 300),

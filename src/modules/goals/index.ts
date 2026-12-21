@@ -41,7 +41,13 @@ export interface GoalProposal {
   once_total: number; cap: number | null; extra: number; proposed: number | null; growth_pct: number | null;
   growth_vs_last_year_pct: number | null; dead_stock: { products: number; cash: number };
 }
+export type Choice = {version:string; horizon:number; start:string; end:string};
+export async function goalChoice(db:PoolClient):Promise<Choice|null|undefined>{
+ if (!(await db.query("select to_regprocedure('public.coaching_goal()') is not null ok")).rows[0].ok) return undefined;
+ return (await db.query('select public.coaching_goal() pick')).rows[0].pick;
+}
 export interface GoalStatus {
+  choiceVersion?: string;
   revenue: { weights?: number[] | null; available: boolean; target: number | null; actual: number; recent_week: number | null; preceding_week: number | null; covered: number | null; collected: number | null };
   horizon: number; month_start: string; month_end: string; name: string; as_of: string;
   goal: { target: number; baseline: number; proposed: number | null; set_at: string; evidence: GoalProposal; growth_pct: number | null } | null;
@@ -96,13 +102,14 @@ async function periodFor(db: PoolClient, asOf: string, horizon: number, availabl
 export async function activeAnalysisSummary(db: PoolClient, asOf: string) {
   const available = await hasRevenueGoals(db);
   const periods = goalPeriodsSource(available);
+  const pick = await goalChoice(db);
   const { rows } = await db.query<{horizon:number; revenueLeft:number|null; profitLeft:number|null}>(`
     WITH active AS (
       SELECT horizon_months, month_start, updated_at FROM ${periods}
       WHERE horizon_months IN (3,6,12) AND $1::date BETWEEN month_start AND month_end
     ), period AS (
       SELECT horizon_months, max(month_start) AS month_start FROM active
-      GROUP BY horizon_months ORDER BY max(updated_at) DESC, horizon_months LIMIT 1
+      GROUP BY horizon_months ORDER BY (horizon_months=$2 AND max(month_start)=$3::date) DESC NULLS LAST, max(updated_at) DESC, horizon_months LIMIT 1
     )
     SELECT g.horizon_months AS horizon,
       ${available ? 'CASE WHEN r.target IS NOT NULL THEN greatest(0,r.target-a.sales)::float8 END' : 'NULL::float8'} AS "revenueLeft",
@@ -113,7 +120,7 @@ export async function activeAnalysisSummary(db: PoolClient, asOf: string) {
       SELECT coalesce(sum(subtotal-discount_amount),0) AS sales, coalesce(sum(net_profit),0) AS profit
       FROM public.v_valid_invoices WHERE status='completed' AND purchased_at>=app.day_start(g.month_start)
         AND purchased_at<app.day_start($1::date+1)
-    ) a`, [asOf]);
+    ) a`, [asOf,pick?.horizon??null,pick?.start??null]);
   return rows[0] ?? null;
 }
 
@@ -242,29 +249,35 @@ export async function getActionEffects(db: PoolClient, labels: Record<string, st
  * today (valid invoices only, GR-08), and what is left per day, today included. Null without a month goal.
  */
 export async function getTodayNeed(db: PoolClient, asOf: string): Promise<{ target: number; before: number; daysLeft: number; need: number } | null> {
+  const pick=await goalChoice(db);
   const r = (await db.query(`SELECT g.target_profit::float8 AS target, g.month_end::text AS end,
       coalesce((SELECT sum(i.net_profit) FROM public.v_valid_invoices i WHERE i.status = 'completed'
         AND i.purchased_at >= app.day_start(g.month_start) AND i.purchased_at < app.day_start($1::date)), 0)::float8 AS before
     FROM public.profit_goals g WHERE g.horizon_months IN (3, 6, 12) AND $1::date BETWEEN g.month_start AND g.month_end
-    ORDER BY g.updated_at DESC LIMIT 1`, [asOf])).rows[0];
+    AND ($2::int IS NULL OR (g.horizon_months=$2 AND g.month_start=$3::date))
+    ORDER BY g.updated_at DESC LIMIT 1`, [asOf,pick&&pick.start<=asOf&&asOf<=pick.end?pick.horizon:null,pick?.start??null])).rows[0];
   if (!r) return null;
   const daysLeft = Math.round((Date.parse(r.end) - Date.parse(asOf)) / 86_400_000) + 1;
   return { target: r.target, before: r.before, daysLeft, need: Math.max(0, (r.target - r.before) / Math.max(1, daysLeft)) };
 }
 
 /**
- * The goal the store works toward: the one set most recently among 3, 6 and 12 months that runs through asOf; without
+ * The goal the store works toward: the explicit owner selection, falling back to the one set most recently among 3, 6 and 12 months that runs through asOf; without
  * one, the horizon the store's history can carry (`fallback`, lib/goal-realism.mjs), with its proposal.
  */
 export async function getActiveGoal(db: PoolClient, asOf: string, fallback?: number): Promise<GoalStatus> {
   const available = await hasRevenueGoals(db);
-  const h = await activeHorizon(db, asOf, fallback, available);
-  return (await readGoalPlan(db, asOf, [h], available))[0];
+  const pick = await goalChoice(db);
+  const h = await activeHorizon(db, asOf, fallback, available,pick??null);
+  const goal = (await readGoalPlan(db, asOf, [h], available))[0];
+  if(pick && pick.horizon===h && pick.start===goal.month_start) goal.choiceVersion=pick.version;
+  return goal;
 }
 
-export async function activeHorizon(db: PoolClient, asOf: string, fallback?: number, available?: boolean): Promise<number> {
+export async function activeHorizon(db: PoolClient, asOf: string, fallback?: number, available?: boolean, selected?:Choice|null): Promise<number> {
+  const pick=selected===undefined?await goalChoice(db):selected;
   const r = (await db.query(`SELECT horizon_months AS h FROM ${goalPeriodsSource(available ?? await hasRevenueGoals(db))} WHERE horizon_months IN (3, 6, 12)
-    AND $1::date BETWEEN month_start AND month_end ORDER BY updated_at DESC, horizon_months LIMIT 1`, [asOf])).rows[0];
+    AND $1::date BETWEEN month_start AND month_end ORDER BY (horizon_months=$2 AND month_start=$3::date) DESC NULLS LAST, updated_at DESC, horizon_months LIMIT 1`, [asOf,pick?.horizon??null,pick?.start??null])).rows[0];
   if (r) return Number(r.h);
   if (fallback !== undefined) return HORIZONS.includes(fallback) ? fallback : 3;
   const { rows: [actor] } = await db.query("SELECT app.current_seller_role() = 'owner' AS owner");

@@ -3,7 +3,7 @@ import type { Plan } from './index';
 import type { Component } from '../../lib/growth-components';
 import { plusDays } from '../../lib/coaching.mjs';
 import { toLatinDigits } from '../../lib/digits.mjs';
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 
 type Buyer = {
   id: string;
@@ -14,7 +14,13 @@ type Buyer = {
   contaminated: boolean;
   priorToday: boolean;
 };
-export type Group = { ids: string[]; signature: string; start: string };
+export type Group = {
+  allocation?: string[];
+  minimum?: number;
+  ids: string[];
+  signature: string;
+  start: string;
+};
 async function read(db: PoolClient, day: string, keys: string[], final: boolean) {
   const { rows } = await db.query<Buyer>(
     `
@@ -89,6 +95,20 @@ export async function registerGroups(db: PoolClient, form: FormData, keys: strin
         .split(/[،,\s]+/)
         .filter(Boolean),
     );
+    const randomized = form.get('random_' + key) === 'yes';
+    if (randomized && arms[1].length) throw new Error('برای تخصیص تصادفی فقط فهرست اول را پر کن.');
+    if (randomized && arms[0].length % 2) throw new Error('تعداد افراد باید زوج باشد.');
+    const minimum = Number(toLatinDigits(String(form.get('minimum_' + key) ?? '')).replace(/[,٬]/g, ''));
+    if (randomized && (!Number.isSafeInteger(minimum) || minimum <= 0 || minimum > 1e13))
+      throw new Error('حداقل سود ارزشمند پایلوت را پیش از اجرا ثبت کن.');
+    if (randomized) {
+      const ids = arms[0];
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1);
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      arms[1] = ids.splice(ids.length / 2);
+    }
     const all = arms.flat();
     if (!all.length) continue;
     if (
@@ -105,7 +125,12 @@ export async function registerGroups(db: PoolClient, form: FormData, keys: strin
       if (seen.has(b.id)) throw new Error('یک مشتری در دو اقدام یا گروه مشترک است.');
       seen.add(b.id);
     }
-    groups[key] = { ids: rows.map((b) => b.id), signature: signature(rows), start: date };
+    groups[key] = {
+      ...(randomized ? { allocation: all, minimum } : {}),
+      ids: rows.map((b) => b.id),
+      signature: signature(rows),
+      start: date,
+    };
   }
   return Object.keys(groups).length ? groups : undefined;
 }
@@ -113,6 +138,10 @@ export async function checkGroups(db: PoolClient, plan: Plan, rows: Component[],
   for (const row of rows) {
     const group = plan.groups?.[row.key];
     if (!group || !row.data) continue;
+    delete row.interval;
+    delete row.randomized;
+    delete row.minimum;
+    delete row.issue;
     const customers = await read(db, group.start, group.ids, true);
     const issue = inspect(customers, true);
     if (
@@ -134,5 +163,17 @@ export async function checkGroups(db: PoolClient, plan: Plan, rows: Component[],
     const { before, after, prior, control, cash, minutes } = row.data;
     row.net = after - before - (control - prior) - cash - minutes * (plan.minuteValue ?? 0);
     row.checked = n;
+    if (group.allocation && group.minimum) {
+      row.randomized = true;
+      row.minimum = group.minimum;
+      // Independent customer changes, original assignment, fixed costs. Never call a zero-variance sample conclusive.
+      const variance = (arm: Buyer[]) => {
+        const changes = arm.map((b) => b.profits[2] - b.profits[1]);
+        const mean = changes.reduce((sum, x) => sum + x, 0) / n;
+        return changes.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1);
+      };
+      const se = Math.sqrt(n * (variance(customers.slice(0, n)) + variance(customers.slice(n))));
+      if (n >= 30 && se > 0) row.interval = [Math.floor(row.net - 2.05 * se), Math.ceil(row.net + 2.05 * se)];
+    }
   }
 }

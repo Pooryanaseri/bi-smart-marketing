@@ -48,7 +48,7 @@ export type Activity = {
 };
 export type Cycle = Pick<
   GoalStatus,
-  'as_of' | 'horizon' | 'month_start' | 'month_end' | 'days_total' | 'days_elapsed' | 'profit_so_far'
+  'choiceVersion' | 'as_of' | 'horizon' | 'month_start' | 'month_end' | 'days_total' | 'days_elapsed' | 'profit_so_far'
 > & {
   revenue: { target: number | null; actual: number };
   goal: { target: number } | null;
@@ -173,6 +173,7 @@ export function dailyPace(g: Cycle, x: Activity, forecast?: Outlook) {
     date: g.as_of,
     start: g.month_start,
     end: g.month_end,
+    choiceVersion: g.choiceVersion,
     horizon: g.horizon,
     target: g.revenue.target,
     profitGoal: g.goal?.target ?? null,
@@ -591,6 +592,7 @@ export function compareGoal(before: Pace, now: Pace | null) {
     before.start !== now.start ||
     before.end !== now.end ||
     before.horizon !== now.horizon ||
+    before.choiceVersion !== now.choiceVersion ||
     before.target !== now.target ||
     before.profitGoal !== now.profitGoal
   )
@@ -633,6 +635,7 @@ export function stamp(d: TargetPlan, line: Allocation) {
     p.start,
     p.end,
     p.horizon,
+    p.choiceVersion,
     p.date,
     p.target,
     p.profitGoal,

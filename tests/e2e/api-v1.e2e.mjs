@@ -918,3 +918,60 @@ for (const desktop of [false,true]) test((desktop?'desktop':'mobile')+' POS reta
     await until("document.querySelector('#status').textContent.includes('منتقل شد') && !document.querySelector('#pending li')");
 
 },desktop));
+
+test('explicit owner goal keeps the growth page on the selected period after secondary edits',async()=>{
+ const {client}=await import('../helpers.mjs');
+ const db=client();
+ await db.connect();
+ let version;
+ const created=[];
+ try{
+   for(const h of [3,12]){
+     const result=await db.query("insert into public.revenue_goals(seller_id,horizon_months,month_start,month_end,target) values($1,$2,'2026-10-01','2026-10-01'::date+($2*29),88000000) on conflict do nothing",[A,h]);
+     if(result.rowCount)created.push(h);
+   }
+   version=(await db.query("insert into app.goal_choices(seller,actor,horizon,starts,ends) values($1,$2,3,'2026-10-01','2026-12-27') returning version",[A,seedUuid('user:negarin:owner')])).rows[0].version;
+   if(created.includes(12))await db.query("update public.revenue_goals set updated_at=clock_timestamp(),target=90000000 where seller_id=$1 and horizon_months=12 and month_start='2026-10-01'",[A]);
+   await assertPage('/goal',OWNER,'همین دوره مبنای کوچینگ است');
+   await assertPage('/growth',OWNER,'انتخاب مالک، نسخه '+version);
+   await assertPage('/goal?h=12',OWNER,'به عنوان هدف اصلی');
+ }finally{
+   if(version)await db.query('delete from app.goal_choices where version=$1',[version]);
+   await db.query("delete from public.revenue_goals where seller_id=$1 and horizon_months=any($2::int[]) and month_start='2026-10-01'",[A,created]);
+   await db.end();
+ }
+});
+
+test('approved handoff reaches support, lead and manager screens, then disappears on withdrawal',async()=>{
+ const {client}=await import('../helpers.mjs');
+ const db=client();
+ await db.connect();
+ const admin=randomUUID(),lead=randomUUID(),agent=randomUUID(),id=randomUUID();
+ const actor=(sub)=>signHs256({sub,role:'authenticated',aud:'authenticated',iss:'api-e2e',
+    ...(sub===agent?{seller_id:A,seller_role:'support'}:{kimia_team:true}),
+    iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+600},SECRET);
+ try{
+   await db.query('insert into public.platform_operators(user_id) values($1)',[admin]);
+   await db.query("insert into app.kimia_team(user_id,label,email,kind,created_by) values($1,'سرپرست',$2,'lead',$3)",[lead,lead+'@test.invalid',admin]);
+   await db.query('insert into app.support_leads(user_id,appointed_by) values($1,$2)',[lead,admin]);
+   await db.query("insert into app.kimia_team(user_id,label,email,kind,created_by,supervisor_id) values($1,'مربی فروش',$2,'agent',$3,$4)",[agent,agent+'@test.invalid',admin,lead]);
+   await db.query('insert into app.kimia_assignments(person,store) values($1,$2)',[agent,A]);
+   await db.query("insert into public.seller_members(seller_id,user_id,role,status) values($1,$2,'support','active')",[A,agent]);
+   await db.query('insert into app.growth_coaches(person,approved_by) values($1,$2)',[agent,admin]);
+   await db.query("insert into app.growth_requests(id,seller,author,coach,question,reply,answered) values($1,$2,$3,$4,'سؤال آموزشی','پاسخ نمونه',now())",[id,A,seedUuid('user:negarin:owner'),agent]);
+   await db.query("insert into app.growth_links(request,due,focus) values($1,current_date,'orders')",[id]);
+   await assertPage('/support',actor(agent),'پیگیری با مالک انجام شد');
+   await assertPage('/kimia-team',actor(lead),'تعیین تمرین یک‌هفته‌ای');
+   await assertPage('/kimia-team',actor(admin),'تصمیم درباره روش‌های اجرا');
+   await db.query('update app.growth_requests set revoked=true where id=$1',[id]);
+   await assertPage('/kimia-team',actor(lead),'هنوز مالکی پیگیری تعهد');
+ }finally{
+   await db.query('delete from app.growth_requests where id=$1',[id]);
+   await db.query('delete from app.kimia_assignments where person=$1',[agent]);
+   await db.query('delete from public.seller_members where user_id=$1',[agent]);
+   await db.query('delete from app.support_leads where user_id=$1',[lead]);
+   await db.query('delete from app.kimia_team where user_id=any($1::uuid[])',[[agent,lead]]);
+   await db.query('delete from public.platform_operators where user_id=$1',[admin]);
+   await db.end();
+ }
+});

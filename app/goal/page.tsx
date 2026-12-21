@@ -1,3 +1,5 @@
+import { goalChoice } from '@/modules/goals';
+import { choosePrimary } from './revenue-action';
 import { RevenueCard } from './revenue-card';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -36,12 +38,12 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const asOf = analyticsAsOf();
   // Honour an explicit period, otherwise open the same period as the dashboard.
-  const { hist, facts, h } = await withTenant(claims, async (db) => {
+  const { hist, facts, h, pick } = await withTenant(claims, async (db) => {
     const hist = await getGoalHistory(db, asOf);
     const facts = horizonFacts(hist);
     const requested = Number(sp.h);
     const h = HORIZONS.includes(requested) ? requested : await activeHorizon(db, asOf, owner ? facts.recommended : 3);
-    return { hist, facts, h };
+    return { hist, facts, h, pick:owner?await goalChoice(db):undefined };
   });
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
@@ -92,6 +94,18 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
+       {owner && pick!==undefined && <section className="card card-body">
+        <h2>مبنای برنامه روزانه</h2>
+        {pick && pick.start<=asOf && asOf<=pick.end ? <p>هدف اصلی {faInt(pick.horizon)} ماهه تا {faDate(pick.end)} · نسخه {faInt(Number(pick.version))} · ویرایش دوره‌های پشتیبان، هدف اصلی را تغییر نمی‌دهد.</p> :
+        <p>{pick?'دوره انتخاب قبلی تمام شده است. ':''}تا انتخاب هدف اصلی، آخرین دوره فعال ویرایش‌شده مبناست.</p>}
+        <p>درآمد اولویت فروش است و سود جدا سنجیده می‌شود. تغییر هدف اصلی می‌تواند ارزیابی تعهد باز را از کارنامه خارج کند.</p>
+        {pick?.horizon===h && pick.start===s.month_start ? <strong>همین دوره مبنای کوچینگ است.</strong> : (s.goal || s.revenue.target) ?
+        <form action={choosePrimary}>
+         <input type="hidden" name="store" value={claims.seller_id}/><input type="hidden" name="h" value={h}/>
+         <input type="hidden" name="start" value={s.month_start}/><input type="hidden" name="version" value={pick?.version??'0'}/>
+         <button className="btn btn-primary">انتخاب دوره {faInt(h)} ماهه به عنوان هدف اصلی</button>
+        </form> : <small>برای انتخاب این دوره ابتدا هدف درآمد یا سود ثبت کنید.</small>}
+      </section>}
       {owner && <Link className="btn" href="/growth">برنامه رشد برای هدف فعال</Link>}
       <nav className="goal-tabs" aria-label="دوره هدف">
         {navigation.map((x) => (

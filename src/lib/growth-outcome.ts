@@ -38,6 +38,7 @@ export function promiseFor(p: Pace, plan: Choice | Allocation[], gap?: number, p
     week,
     keys: keys.sort(),
     source,
+    choiceVersion: p.choiceVersion,
     start: p.start,
     end: p.end,
     target: p.target,
@@ -125,7 +126,7 @@ export function outcome(a: Basis & { closed?: string }, r: Facts) {
   const p = r.result?.pace;
   if (
     r.result &&
-    (!p || p.start !== f.start || p.end !== f.end || p.target !== f.target || p.profitGoal !== f.profitGoal)
+    (!p || (p.choiceVersion??null)!==(f.choiceVersion??null) || p.start !== f.start || p.end !== f.end || p.target !== f.target || p.profitGoal !== f.profitGoal)
   )
     return exclude('هدف تغییر کرده یا قابل تأیید نیست');
   if (costConflict(r)) return exclude('هزینه یا زمان ناسازگار');

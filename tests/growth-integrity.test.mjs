@@ -586,6 +586,7 @@ test('daily outcomes use the frozen point once and require costed, recorded data
     extraCost: 5000,
   };
   assert.ok(outcome(a, r).win);
+  assert.match(outcome(a,{...r,result:{pace:{...p,choiceVersion:'2'}}}).reason,/هدف تغییر/);
   for (const other of [
     { disrupted: 'بحران' },
     { actualMinutes: undefined },

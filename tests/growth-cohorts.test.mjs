@@ -52,6 +52,14 @@ test('registered customer arms use scoped receipts, not self reported profit, an
         form.set('group_' + key + '_control', codes.slice(10).join(','));
       }
       await assert.rejects(registerGroups(db, form, ['price', 'basket'], start), /مشترک/);
+      const trial=new FormData();
+      trial.set('random_price','yes');
+      trial.set('group_price_test',codes.join(','));
+      await assert.rejects(registerGroups(db,trial,['price'],start),/حداقل سود/);
+      trial.set('minimum_price','۱۵۰۰۰');
+      const randomized=await registerGroups(db,trial,['price'],start);
+      assert.deepEqual([...randomized.price.allocation].sort(),codes);
+      assert.equal(randomized.price.minimum,15000);
       const groups = await registerGroups(db, form, ['price'], start);
       form.set('group_price_test', codes.slice(1, 11).join(','));
       await assert.rejects(registerGroups(db, form, ['price'], start));
@@ -62,6 +70,12 @@ test('registered customer arms use scoped receipts, not self reported profit, an
       await checkGroups(db, plan, parts, '2023-02-08');
       assert.equal(parts[0].checked, 10);
       assert.equal(parts[0].net, 90000);
+      const assigned=[{key:'price',data:{cash:5000,minutes:5}}];
+      await checkGroups(db,{...plan,groups:randomized},assigned,'2023-02-08');
+      const treated=randomized.price.allocation.slice(0,10).filter(k=>codes.indexOf(k)<10).length;
+      assert.equal(assigned[0].net,(2*treated-10)*10000-10000);
+      assert.equal(assigned[0].interval,undefined);
+      assert.equal(assigned[0].randomized,true);
       await insert([-2], 1);
       await checkGroups(db, plan, parts, '2023-02-09');
       assert.equal(parts[0].net, undefined);

@@ -1,3 +1,5 @@
+import { Share } from '../growth/handoff';
+import { cases } from '@/modules/coaching/cases';
 import { ComponentFields } from './components';
 import { componentSummary } from '@/lib/growth-components';
 import { Scorecard, Forecast } from './quality';
@@ -124,7 +126,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
   const today = businessToday();
   const data = await withTenant(c, async (db) => {
     const j = await readJournal(db);
-    return j ? { j, ...(await growthContext(db, j)) } : null;
+    return j ? { j, shared:await cases(db,"owner"), ...(await growthContext(db, j)) } : null;
   });
   if (!data)
     return (
@@ -160,6 +162,14 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           امروز
         </Link>
       </header>
+      {s.pace&&<p className="notice">مبنای برنامه · {faInt(s.pace.horizon)} ماهه تا {faDate(s.pace.end)} · <Link href="/goal">{s.pace.choiceVersion?'انتخاب مالک، نسخه '+s.pace.choiceVersion:'انتخاب هدف اصلی'}</Link></p>}
+      {Object.entries(a?.groups??{}).map(([k,g])=>g.allocation&&<details key={k} className="card card-body" open>
+        <summary>پایلوت {a?.portfolio?.rows.find(r=>r.key===k)?.title} تا {faDate(a!.due)}</summary>
+        <p>کدهای اولیه را جابه‌جا نکن. فقط با گروه اجرا اقدام توافق‌شده را انجام بده. خرید همه افراد طبق تخصیص اولیه سنجیده می‌شود.</p>
+        <b>گروه اجرا</b><p dir="ltr" style={{overflowWrap:'anywhere'}}>{g.allocation.slice(0,g.allocation.length/2).join(', ')}</p>
+        <b>گروه مقایسه</b><p dir="ltr" style={{overflowWrap:'anywhere'}}>{g.allocation.slice(g.allocation.length/2).join(', ')}</p>
+        <p>حداقل سود ارزشمند {faInt(g.minimum!)} تومان. پس از پایان هفته هزینه، زمان و هر عامل هم‌زمان را ثبت کن.</p>
+      </details>)}
       {Object.hasOwn(messages, msg) && (
         <p role="status" className="notice">
           {messages[msg]}
@@ -678,7 +688,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           گفت‌وگو با مربی انسانی · {faInt(j.requests.filter((q) => q.reply && !q.revoked).length)} پاسخ
         </summary>
         <p>
-          فقط متن پرسش به مربی منتخب می‌رسد. یادداشت‌ها و سوابق خصوصی‌اند. اطلاعات شناسایی مشتریان را ننویس.
+          در ابتدا فقط متن پرسش به مربی منتخب می‌رسد. پس از پاسخ، می‌توانی پیگیری تعهد فعال را هم به او بسپاری. یادداشت‌ها و سوابق خصوصی‌اند. اطلاعات شناسایی مشتریان را ننویس.
         </p>
         {j.coaches.length ? (
           <form className={css.form} action={saveGrowth}>
@@ -719,6 +729,11 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             فعلاً مربی مجاز برای این فروشگاه در دسترس نیست. <Link href="/care">ارتباط با تیم پشتیبانی</Link>
           </p>
         )}
+        {data.shared?.filter(x=>!j.requests.some(q=>q.id===x.id)).map(x=>
+          <form key={x.id} action={saveGrowth}>
+            <Hidden {...fields} op="revoke" /><input type="hidden" name="id" value={x.id}/>
+            <button className="btn">لغو دسترسی تیم به تعهد با موعد {faDate(x.due)} · {x.id.slice(0,6)}</button>
+          </form>)}
         {j.requests.map((q) => (
           <div key={q.id} className={css.entry}>
             <strong>
@@ -726,11 +741,14 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             </strong>
             <p>{q.question}</p>
             <p>{q.reply ?? (q.revoked ? 'درخواست بسته شد' : 'در انتظار پاسخ')}</p>
-            {!q.revoked && !q.reply && (
+             {!q.revoked && q.reply && data.shared && (data.shared.some(x=>x.id===q.id)
+             ? <p>پیگیری این تعهد با مربی به اشتراک گذاشته شده است.</p>
+             : a && !data.shared.some(x=>!x.finished) && <Share id={q.id} {...fields}/>)}
+            {!q.revoked && (
               <form action={saveGrowth}>
                 <Hidden {...fields} op="revoke" />
                 <input type="hidden" name="id" value={q.id} />
-                <button className="btn">لغو درخواست</button>
+                <button className="btn">{q.reply?'لغو دسترسی مربی و تیم':'لغو درخواست'}</button>
               </form>
             )}
           </div>

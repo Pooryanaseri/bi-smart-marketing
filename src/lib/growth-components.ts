@@ -19,6 +19,9 @@ export type Component = {
   data?: Record<keyof typeof measurements, number>;
   net?: number;
   checked?: number;
+  randomized?: boolean;
+  minimum?: number;
+  interval?: [number,number];
   issue?: string;
 };
 export function parts(a: Plan) {
@@ -103,6 +106,10 @@ export function componentSummary(p: Past) {
                 ' نفره و هزینه اعلامی مدیر، بدون اثبات علیت'
               : ' تومان بر مبنای گزارش مدیر، بدون راستی‌آزمایی گروه‌ها')
           : 'سهم مالی مستقل نامشخص' + (r.issue ? ' · ' + r.issue : '')) +
+        (r.randomized && r.minimum ? ' · تخصیص تصادفی · حداقل سود ارزشمند '+r.minimum.toLocaleString('fa-IR')+
+          (r.interval?' تومان · بازه تقریبی ۹۵٪ از '+r.interval[0].toLocaleString('fa-IR')+' تا '+r.interval[1].toLocaleString('fa-IR')+
+            ' تومان · '+(r.interval[0]>r.minimum?'بالاتر از حداقل':r.interval[1]<0?'نشانه زیان':'برای توسعه کافی نیست'):
+            ' تومان · نمونه کوچک یا پراکندگی صفر، شواهد ناکافی'):'')+
         (r.proof ? ' · ' + r.proof : ''),
     )
     .join('\n');

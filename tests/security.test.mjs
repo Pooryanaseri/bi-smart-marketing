@@ -205,10 +205,13 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     // The private team directory, journals and follow-ups grant no app role direct access.
-    // These five entry points must have the directory's owner, an empty search path,
+    // These cross-store entry points must have the directory's owner, an empty search path,
     // a verified identity and an authenticated-only grant. Exercise actual scope in
     // growth-coaching-db and support-portfolio-db, including revocation and forged stores.
     if (['growth_read(text)','growth_write(text,integer,jsonb)','growth_team(uuid,boolean)',
+         // Only the private directory owner may read assignments across tenants. Both entry
+         // points also enforce live assignment, explicit consent and team scope (growth-strategy).
+         'coach_cases(text)','coach_case_change(text,uuid,text,uuid,integer)',
          'support_portfolio(date)','support_followup_change(text,date,text,uuid)',
          'kimia_store_visit(text,uuid)','kimia_store_visit_history()','app.kimia_monitor_scope()','kimia_monitor_service()'].includes(r.fn)) {
       const {rows:[guard]}=await db.query(`SELECT p.proowner=(SELECT relowner FROM pg_class WHERE oid='app.kimia_team'::regclass)

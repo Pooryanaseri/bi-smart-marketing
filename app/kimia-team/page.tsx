@@ -1,3 +1,5 @@
+import { Cases } from '../growth/handoff';
+import { cases } from '@/modules/coaching/cases';
 import { resetManagedPassword } from '../password-reset-actions';
 import { saveGrowth } from '../growth/actions';
 import { installed } from '@/modules/coaching';
@@ -25,6 +27,7 @@ type Member = {
   stores: (Store & { active: boolean; paused: boolean })[] | null;
 };
 type Board = {
+  shared?:Awaited<ReturnType<typeof cases>>;
   coaches?: string[];
   hierarchy: boolean;
   leads: Lead[] | null;
@@ -196,6 +199,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     const result: Board = (await db.query('select public.kimia_team_board() as board')).rows[0].board;
     if (level === 'admin' && (await installed(db)))
       result.coaches = (await db.query('SELECT public.growth_team() ids')).rows[0].ids;
+    result.shared=await cases(db,'team');
     return result.hierarchy ? result : ('install' as const);
   });
   const logout = (
@@ -253,6 +257,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           {logout}
         </nav>
       </header>
+      <div id="coach-cases"><Cases rows={data.shared??null} admin={admin} names={Object.fromEntries(agents.map(p=>[p.id,p.name]))}/></div>
       {done && (
         <p role="status" className="notice">
           {done} انجام شد.

@@ -1,3 +1,5 @@
+import { Cases } from '../growth/handoff';
+import { cases } from '@/modules/coaching/cases';
 import {coachInbox} from '@/modules/coaching';
 import {saveGrowth} from '../growth/actions';
 import { permitted } from '@/lib/support-policy';
@@ -48,7 +50,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       const existing=(await db.query("SELECT done_at AS at,minutes,note,period::text FROM public.support_task_log WHERE seller_id=$1 AND task_key='revenue_attention' AND period=$2::date",[s.seller_id,asOf])).rows[0]??null;
       tasks.tasks.unshift({key:'revenue_attention',kind:'daily',priority:portfolioSignal(summary).priority===3?0:1,title:'عقب‌ماندگی هدف درآمد فروش',why:'مانده هدف '+faTomanCompact(portfolioSignal(summary).remaining)+'؛ سهم زمان '+faInt(summary.pace)+'٪، تحقق '+faInt(portfolioSignal(summary).progress)+'٪.',action:'نقشه جبران درآمد و پیشنهادهای کیمیاگر را بررسی کنید؛ اقدامات نیازمند تأیید را به مالک بسپارید.',link:'/goal',period:asOf,done:existing});
     }
-    return {blocked,summary,questions:await coachInbox(db),
+    return {blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
     purchases: !activationReady || blocked.includes('activation') ? [] : (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
     store: s, tasks, week: blocked.includes('tasks') ? {week:asOf,tasks:0,minutes:0} : await supportWeekSummary(db, asOf),
     period: blocked.includes('tasks') || !permitted(blocked,'/service-review') ? null : (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
@@ -67,6 +69,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         <div><h1>میز پشتیبان</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
         <Watch />
       </header>
+      <div id="coach-cases">{live.map(d=><Cases key={d.store.seller_id} store={d.store} rows={d.shared}/>)}</div>
       {live.some(d=>d.questions!==null)&&<section className="card card-body"><h2>میز مربی · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
         {live.map(d=>d.questions?.map(q=><form key={q.id} action={saveGrowth} className="card card-body">
          <strong>{d.store.name} · {faDate(q.sent)}</strong><p style={{overflowWrap:'anywhere'}}>{q.question}</p>

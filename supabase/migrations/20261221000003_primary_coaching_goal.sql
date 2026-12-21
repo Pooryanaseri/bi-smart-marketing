@@ -8,6 +8,16 @@ CREATE TABLE app.goal_choices (
 CREATE INDEX goal_choices_recent ON app.goal_choices(seller,version DESC);
 ALTER TABLE app.goal_choices ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON app.goal_choices FROM PUBLIC,anon,authenticated,app_definer,app_public_actions;
+-- Only tenant-scoped reads and append-only owner choices. No write permission on revenue targets.
+GRANT SELECT,INSERT ON app.goal_choices TO app_definer;
+CREATE POLICY own_choice_read ON app.goal_choices FOR SELECT TO app_definer
+ USING (seller=(SELECT app.current_seller_id()) AND (SELECT app.claimed_membership_role()) IS NOT NULL);
+CREATE POLICY own_choice_insert ON app.goal_choices FOR INSERT TO app_definer
+ WITH CHECK (seller=(SELECT app.current_seller_id()) AND actor=(SELECT app.current_user_id())
+ AND (SELECT app.claimed_membership_role())='owner');
+GRANT SELECT(seller_id,horizon_months,month_start,month_end) ON public.revenue_goals TO app_definer;
+CREATE POLICY goal_choice_period ON public.revenue_goals FOR SELECT TO app_definer
+ USING (seller_id=(SELECT app.current_seller_id()) AND (SELECT app.claimed_membership_role())='owner');
 CREATE FUNCTION public.coaching_goal() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT jsonb_build_object('version',version::text,'horizon',horizon,'start',starts,'end',ends)
  FROM app.goal_choices WHERE seller=app.current_seller_id() AND app.claimed_membership_role() IS NOT NULL
@@ -29,6 +39,8 @@ BEGIN
  THEN RAISE EXCEPTION 'دوره یا هدف تغییر کرده است. صفحه را تازه کنید.'; END IF;
  INSERT INTO app.goal_choices(seller,actor,horizon,starts,ends) VALUES(sid,app.current_user_id(),h,lo,hi);
 END $$;
+ALTER FUNCTION public.coaching_goal() OWNER TO app_definer;
+ALTER FUNCTION public.choose_coaching_goal(int,date,date,bigint) OWNER TO app_definer;
 REVOKE ALL ON FUNCTION public.coaching_goal(),public.choose_coaching_goal(int,date,date,bigint) FROM PUBLIC,anon,app_public_actions;
 GRANT EXECUTE ON FUNCTION public.coaching_goal(),public.choose_coaching_goal(int,date,date,bigint) TO authenticated;
 CREATE OR REPLACE FUNCTION public.support_portfolio(p_as_of date) RETURNS jsonb
@@ -244,4 +256,6 @@ BEGIN
  WHERE s.status='active' AND (global_view OR mine.user_id IS NOT NULL)), '[]'::jsonb);
 END $$;
 DROP FUNCTION public.choose_coaching_goal(int,date,date,bigint),public.coaching_goal();
+DROP POLICY goal_choice_period ON public.revenue_goals;
+REVOKE SELECT(seller_id,horizon_months,month_start,month_end) ON public.revenue_goals FROM app_definer;
 DROP TABLE app.goal_choices;

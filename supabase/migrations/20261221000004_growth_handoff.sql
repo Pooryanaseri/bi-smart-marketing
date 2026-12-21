@@ -11,7 +11,7 @@ CREATE TABLE app.growth_links(
 ALTER TABLE app.growth_links ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON app.growth_links FROM PUBLIC,anon,authenticated,app_definer,app_public_actions;
 
-CREATE FUNCTION app.finish_growth_link() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+CREATE FUNCTION app.finish_growth_link() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 BEGIN
  UPDATE app.growth_links l SET finished=clock_timestamp(),
  complete=(NEW.entry->>'done')::int=(NEW.entry->>'target')::int,

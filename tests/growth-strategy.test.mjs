@@ -135,3 +135,18 @@ test('consented follow-up, separate later case for skill review, managerial poli
       );
     }
   }));
+
+test('private links and goal selection have separate privilege boundaries',()=>session(async(db,set,one)=>{
+ for(const table of ['goal_choices','growth_links'])
+   await expectSqlError(db,'select * from app.'+table,[],'42501');
+ assert.equal(await one("select prosecdef from pg_proc where oid='app.finish_growth_link()'::regprocedure"),false);
+ for(const signature of ['public.coaching_goal()','public.choose_coaching_goal(integer,date,date,bigint)']){
+    assert.equal(await one("select proowner='app_definer'::regrole from pg_proc where oid=$1::regprocedure",[signature]),true);
+ }
+ assert.equal(await one("select has_column_privilege('app_definer','public.revenue_goals','target','select')"),false);
+ assert.equal(await one("select has_table_privilege('app_definer','app.growth_links','select')"),false);
+ await asRole(db,'app_definer',async()=>{
+    assert.equal(await one("select count(*)::int from app.goal_choices where seller=$1",[b]),0);
+    await expectSqlError(db,'insert into app.goal_choices(seller,actor,horizon,starts,ends) values($1,$2,3,current_date,current_date+89)',[b,ownerOf(a).sub],'42501');
+ });
+}));

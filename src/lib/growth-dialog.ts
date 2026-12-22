@@ -15,8 +15,10 @@ import { toman } from './explain.mjs';
 
 export type Turns = { role: string; text: string }[];
 const fa = (n: number) => n.toLocaleString('fa-IR');
-export function parseLimits(message: string) {
-  const text = toLatinDigits(message)
+// A deadline is a clock reading, never a duration. Resolve only explicit
+// times in the store's calendar, and ask before interpreting ambiguous AM/PM.
+export function parseLimits(message: string, now = new Date()) {
+  let text = toLatinDigits(message)
     .replace(/ي/g, 'ی')
     .replace(/ك/g, 'ک')
     .replace(/[‌\s]+/g, ' ')
@@ -24,15 +26,109 @@ export function parseLimits(message: string) {
     .trim();
   const value: Limits = {};
   let question = '';
-  if (/\d[,٬٫.]\d/.test(text)) return { value, question: 'عدد را بدون اعشار و با واحد کامل می‌گویی؟' };
-  // Do not commit a partial restriction the planner cannot enforce.
+  const onlySms =
+    /(?:فقط|صرفا[ً]?|تنها) (?:از طریق |با |اجازه |امکان )?(?:ارسال )?(?:پیامک|اس ام اس|sms)|(?:پیامک|اس ام اس|sms) (?:تنها راه|فقط مجاز)/i.test(
+      text,
+    );
+  if (/(?:پیامک|sms) (?:فقط برای|فقط به|به جز|به شرط)|فقط (?:برای|به) .{1,40}پیامک/i.test(text))
+    return {
+      value: {},
+      question: 'مخاطب پیامک محدود است. ابتدا گروه مجاز را بررسی کن. تا آن زمان «بدون پیامک» را انتخاب کن.',
+    };
+  const noSms =
+    /(?:بدون |ممنوعیت )(?:ارسال )?پیامک|پیامک (?:ارسال )?(?:نفرست|ممنوع|نده|نمی|ندار)|نمی ?(?:خوام|خواهم|توانم|تونم)(?:(?!فقط|صرفا|تنها|ولی|اما|زنگ|تماس)[^،.]){0,24}پیامک/.test(
+      text,
+    );
+  if (onlySms && noSms) return { value: {}, question: 'ارسال پیامک مجاز است یا هیچ پیامی نفرستیم؟' };
+  if (onlySms) value.smsOnly = true;
   if (
-    /(?:تماس|زنگ|ارتباط)[^،.]{0,32}فقط|فقط (?:می تونم |می توانم )?(?:با|به) [^،.]{1,40}(?:تماس|زنگ)|(?:تماس|ارتباط) (?:به جز|به شرط)/.test(
+    /(?:تماس|زنگ|تلفن)[^،.]{0,28}(?:نداشته باش|دوست ندارم|نمی ?خواهم|امکان ندارد|معذورم|مقدور نیست|مجاز نیست|اجازه ندارم)|(?:بی خیال|بیخیال) (?:زنگ|تماس)|تماس تلفنی (?:نه|نکن)|نمی ?خوام[^،.]{0,32}تلفنی/.test(
       text,
     )
   )
+    value.contacts = true;
+  if (noSms) value.noSms = true;
+  if (
+    /(?:نمی ?(?:خوام|خواهم|شه|شود|تونم|توانم|گیرم)|نباید|اجازه ندارم|مایل نیستم|قصد ندارم)[^،.]{0,55}(?:زنگ|تماس|تلفن)|(?:زنگ|تماس|تلفن)[^،.]{0,32}(?:نمی ?(?:زن|گیر|خوام|خواهم|شه|شود|تونم|توانم)|مجاز نیست|ممنوع|نزن|نگیر|نکن)|بدون (?:زنگ|تماس)/.test(
+      text,
+    )
+  )
+    value.contacts = true;
+  if (/فقط (?:پیام|واتساپ|تلگرام)(?!ک)/.test(text))
     return {
-      value,
+      value: {},
+      question:
+        'کدام روش مجاز است؟ اگر فقط پیامک مجاز است، زمان و بودجه امروز را با عبارت «فقط پیامک» بنویس.',
+    };
+  if (/تا ساعت|تا [0-9]{1,2}(?::| (?:صبح|عصر|شب|بعد از ظهر))/.test(text)) {
+    const match = text.match(
+      /تا (?:ساعت )?(\d{1,2})(?::(\d{2}))?(?: *(صبح|عصر|شب|ظهر|بعد از ظهر|بعدازظهر))?(?= |$|[،.؟])/,
+    );
+    const clarify = () => ({
+      value: {} as Limits,
+      question:
+        'تا چه ساعتی به وقت تهران فرصت داری؟ ساعت را مثل ۱۵:۳۰ یا زمان آزاد را به دقیقه با محدودیت‌های امروز بنویس.',
+    });
+    if (
+      !match ||
+      /فردا|دیروز|از ساعت|یا ساعت|تا ساعت.*تا ساعت|ساعت و| و نیم| و ربع|دقیقه|ربع|نیم ساعت|تا ساعت .* یا /.test(
+        text,
+      )
+    )
+      return clarify();
+    let h = Number(match[1]);
+    const m = Number(match[2] ?? 0),
+      period = match[3];
+    if (
+      h > 23 ||
+      m > 59 ||
+      (!period && h >= 1 && h <= 12 && !match[2] && !match[1].startsWith('0')) ||
+      (period && (!h || h > 12 || (h === 12 && period === 'صبح')))
+    )
+      return clarify();
+    if (period && period !== 'صبح') h = (h % 12) + (period === 'شب' && h === 12 ? 0 : 12);
+    if (period === 'شب' && h === 0) return clarify();
+    const clock = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Tehran',
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+      .format(now)
+      .split(':')
+      .map(Number);
+    const minutes = Math.floor(h * 60 + m - clock[0] * 60 - clock[1] - clock[2] / 60);
+    if (minutes < 0)
+      return { value: {}, question: 'این ساعت امروز در تهران گذشته است. الان چند دقیقه وقت داری؟' };
+    text = text.replace(match[0], String(minutes) + ' دقیقه');
+  }
+  text = text
+    .replace(/(?:یک|یه|1) ساعت و (?:یک )?ربع/g, '75 دقیقه')
+    .replace(/(?:یک|یه|1) ساعت و نیم/g, '90 دقیقه')
+    .replace(/(?:سه|3) ربع(?: ساعت)?/g, '45 دقیقه')
+    .replace(
+      /(^| )(چهار|شش|هفت|هشت|نه|بیست|سی|چهل|پنجاه|شصت) (دقیقه|ساعت)/g,
+      (_, space, n: string, u) =>
+        space +
+        (
+          { چهار: 4, شش: 6, هفت: 7, هشت: 8, نه: 9, بیست: 20, سی: 30, چهل: 40, پنجاه: 50, شصت: 60 } as Record<
+            string,
+            number
+          >
+        )[n] +
+        ' ' +
+        u,
+    );
+  if (/\d[,٬٫.]\d/.test(text)) return { value: {}, question: 'عدد را بدون اعشار و با واحد کامل می‌گویی؟' };
+  // Do not commit a partial restriction the planner cannot enforce.
+  if (
+    /(?:تماس|زنگ|ارتباط)[^،.]{0,32}فقط|فقط (?:می تونم |می توانم )?(?:با|به) [^،.]{1,40}(?:تماس|زنگ)|(?:تماس|ارتباط) (?:به جز|به شرط)/.test(
+      text.replace(/فقط (?:با |از طریق )?(?:ارسال )?(?:پیامک|اس ام اس|sms)/gi, ''),
+    )
+  )
+    return {
+      value: {},
       question: /دقیقه|ربع|ساعت|بودجه|تومان/.test(text)
         ? 'محدودیت تماس همراه با زمان یا بودجه را دوباره در یک جمله با عبارت «بدون تماس» و مقادیر امروز بنویس تا چیزی از قلم نیفتد.'
         : 'اجازه تماس مشروط است. تا وقتی گروه مجاز را جداگانه بررسی نکرده‌ای، برنامه امروز را بدون تماس بچینیم؟ برای تأیید بنویس «بدون تماس».',
@@ -43,7 +139,7 @@ export function parseLimits(message: string) {
     quarter &&
     /(?:دو|سه|چهار|[2-9]|و|هر) ربع|ساعت و|ربع (?:برای هر|هم )?(?:وقت )?ندار|[0-9] ساعت|نیم ساعت/.test(text)
   )
-    return { value, question: 'مجموع زمان آزاد امروز چند دقیقه است؟' };
+    return { value: {}, question: 'مجموع زمان آزاد امروز چند دقیقه است؟' };
   const times = [...text.matchAll(/(\d+|نیم|یک|دو|سه|پنج|ده) *(دقیقه|ساعت)/g)];
   if (quarter && !times.length) value.minutes = 15;
   if (times.length) {
@@ -96,6 +192,8 @@ export function parseLimits(message: string) {
 }
 export function combine(a: Limits, b: Limits): Limits {
   const v: Limits = {};
+  if (a.smsOnly || b.smsOnly) v.smsOnly = true;
+  if (a.noSms || b.noSms) v.noSms = true;
   if (a.contacts || b.contacts) v.contacts = true;
   if (a.addons || b.addons) v.addons = true;
   for (const k of ['minutes', 'budget'] as const)
@@ -116,6 +214,8 @@ export function describe(v: Limits) {
   return [
     v.minutes != null ? fa(v.minutes) + ' دقیقه' : '',
     v.budget != null ? 'بودجه ' + fa(v.budget) + ' تومان' : '',
+    v.smsOnly ? 'فقط پیامک' : '',
+    v.noSms ? 'بدون پیامک' : '',
     v.contacts ? 'بدون تماس' : '',
     v.addons ? 'بدون فروش مکمل' : '',
   ]
@@ -136,9 +236,24 @@ export function personalPrompt(p: Profile, focus: string, solo = false) {
       : 'کدام عدد باعث می‌شود فردا روش را عوض کنی؟')
   );
 }
-export function scenario(message: string, history: Turns, today: string) {
-  const parsed = parseLimits(message);
+export function scenario(message: string, history: Turns, today: string, now = new Date()) {
   const last = history.at(-1);
+  const answering =
+    last?.role === 'assistant' && last.text.startsWith('مربی رشد · ') && last.text.includes('ساعت را مثل');
+  const clock = toLatinDigits(message).trim();
+  const prior = history.at(-2);
+  let input = message;
+  if (answering && /^(?:ساعت )?\d{1,2}(?::\d\d)?(?: *(?:صبح|ظهر|عصر|شب|بعد از ظهر|بعدازظهر))?$/.test(clock)) {
+    const resolved = 'تا ساعت ' + clock.replace(/^ساعت /, '');
+    input =
+      prior?.role === 'user' && /تا ساعت/.test(prior.text)
+        ? toLatinDigits(prior.text).replace(
+            /تا ساعت *(?:\d{1,2}(?::\d\d)?|[آ-ی]+)(?: *(?:صبح|ظهر|عصر|شب|بعد از ظهر|بعدازظهر))?/,
+            resolved,
+          )
+        : resolved;
+  }
+  const parsed = parseLimits(input, now);
   const marker = 'بررسی ' + today + ' · ';
   const coach = (text: string) => text.startsWith('مربی رشد · ');
   const series = history
@@ -180,6 +295,14 @@ export function preview(message: string, j: Journal, g: Dialogue, today: string,
   if (d.pace.date !== today)
     return head + 'تاریخ تحلیل با امروز یکسان نیست. برای برنامه امروز، ابتدا داده‌ها را به‌روز کن.';
   if (d.guard) return head + d.guard;
+  if (value.smsOnly || d.limits.smsOnly) {
+    if (value.noSms || d.limits.noSms || value.minutes === 0 || d.limits.minutes === 0)
+      return head + 'با این محدودیت‌ها اقدامی برای ارسال پیشنهاد نمی‌کنم.';
+    return (
+      head +
+      'تماس تلفنی و فروش مکمل کنار گذاشته شدند. پس از تأیید محدودیت امروز، در مقایسه هفتگی فقط گزینه پیامک برای مخاطبان مجاز با توجه به زمان، بودجه و سود بررسی می‌شود. پیامی ارسال نشده است.'
+    );
+  }
   const limits = {
     ...d.limits,
     minutes: Math.min(d.limits.minutes, value.minutes ?? Infinity),

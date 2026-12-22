@@ -37,6 +37,8 @@ export function TodayLimits({
           combine(current, {
             minutes: number('minutes', 1440),
             budget: number('budget', 1e13),
+            smsOnly: params.has('smsOnly'),
+            noSms: params.has('noSms'),
             contacts: params.has('contacts'),
             addons: params.has('addons'),
           }),
@@ -57,8 +59,8 @@ export function TodayLimits({
         </p>
       )}
       <p>
-        تا پایان امروز به وقت تهران. مبلغ یا زمان خالی یعنی همان مقدار تنظیمات فروشگاه. سقف کمتر ملاک است. تغییر
-        این بخش، تعهد باز را تغییر نمی‌دهد.
+        تا پایان امروز به وقت تهران. مبلغ یا زمان خالی یعنی همان مقدار تنظیمات فروشگاه. سقف کمتر ملاک است.
+        تغییر این بخش، تعهد باز را تغییر نمی‌دهد.
       </p>
       <form key={draft ? 'draft' : 'saved'} action={saveGrowth} className={css.form}>
         <Hidden {...fields} op="todayLimits" />
@@ -73,7 +75,15 @@ export function TodayLimits({
             <input inputMode="numeric" name="availableMoney" defaultValue={v.budget} />
           </label>
           <label>
-            تماس با مشتری
+            پیامک
+            <select name="smsPolicy" defaultValue={v.noSms ? 'deny' : v.smsOnly ? 'only' : 'normal'}>
+              <option value="normal">طبق شرایط فروشگاه</option>
+              <option value="only">فقط پیامک به مخاطبان مجاز</option>
+              <option value="deny">بدون پیامک</option>
+            </select>
+          </label>
+          <label>
+            تماس تلفنی با مشتری
             <select name="noCalls" defaultValue={v.contacts ? 'yes' : 'no'}>
               <option value="no">طبق شرایط فروشگاه</option>
               <option value="yes">امروز تماس ندارم</option>

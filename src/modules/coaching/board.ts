@@ -47,7 +47,9 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
   const daily = dailyOption(day);
   if (daily) options.push(daily);
   const excluded: string[] = [];
-  if (l.unavailable?.includes('contacts')) excluded.push('followup', 'retention', 'sms');
+  if (l.unavailable?.includes('contacts')) excluded.push('followup', 'retention');
+  if (l.noSms || (!l.smsOnly && l.unavailable?.includes('contacts'))) excluded.push('sms');
+  if (l.smsOnly) excluded.push(...options.map((o) => o.key), 'buy');
   if (blocked.includes('contacts')) excluded.push('retention');
   if (l.unavailable?.includes('addons') || blocked.includes('addons')) excluded.push('basket');
   if ((j.profile.team ?? 1) < 2) excluded.push('training');
@@ -82,7 +84,7 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
         }
       }
     }
-    if (capital && minutes >= 10) {
+    if (!l.smsOnly && capital && minutes >= 10) {
       const stock = (await getGoalRestock(db, date, capital, Math.max(1, gap), 6)).basket;
       if (stock) {
         sourceIds.push(...stock.items.map((i) => i.id + '-' + i.units));

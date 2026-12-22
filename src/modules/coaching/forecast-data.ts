@@ -1,7 +1,7 @@
-import { capacity } from '../../lib/growth-strategy.ts';
+import { capacityReport, type Reasons } from '../../lib/growth-strategy.ts';
 import type { PoolClient } from 'pg';
 import { outlook, type Datum } from '../../lib/growth-forecast.ts';
-export async function forecastForGoal(db: PoolClient, today: string) {
+export async function forecastForGoal(db: PoolClient, today: string, notes?: Reasons) {
   const result = await db.query<Datum>(
     `WITH daily AS (
  SELECT (i.purchased_at AT TIME ZONE app.business_tz())::date d, count(*)::int orders,
@@ -16,13 +16,23 @@ export async function forecastForGoal(db: PoolClient, today: string) {
   );
   const settings = (
     await db.query(
-      "SELECT public.forecast_calendar_settings() c, (app.recording_check($1::date-91,$1::date-1)->>'complete')::boolean ok",
+      `SELECT public.forecast_calendar_settings() c, app.recording_check($1::date-91,$1::date-1) recording,
+        (SELECT (min(purchased_at) AT TIME ZONE app.business_tz())::date::text FROM public.v_valid_invoices
+          WHERE seller_id=app.current_seller_id() AND status='completed' AND purchased_at<app.day_start($1::date)) first_sale`,
       [today],
     )
   ).rows[0];
-  const cfg = settings.c;
+  const cfg = settings.c,
+    r = settings.recording;
+  const report = capacityReport(result.rows, today, r?.complete === true, {
+    first: settings.first_sale,
+    silent: r?.silent_days,
+    cashConflict: r?.cash_over_found,
+    notes,
+  });
   return {
-    capacity: capacity(result.rows, today, settings.ok),
+    capacity: report.weeks,
+    coverage: report.coverage,
     ...outlook(result.rows, today, {
       touristMonths: cfg.tourist_months,
       paydayFromDay: cfg.payday_from_day,

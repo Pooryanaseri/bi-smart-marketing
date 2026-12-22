@@ -919,6 +919,20 @@ for (const desktop of [false,true]) test((desktop?'desktop':'mobile')+' POS reta
 
 },desktop));
 
+test('owner constraints reach coaching on the first turn, with no automatic call or SMS', async()=>{
+  for(const [message,marker] of [
+    ['امروز ۲۰ دقیقه وقت دارم ولی نمی‌خوام به مشتری زنگ بزنم','بدون تماس'],
+    ['امروز ۱۵ دقیقه وقت دارم اما فقط پیامک بفرست','فقط پیامک'],
+    ['امروز تا ساعت ۳ وقت دارم','تهران'],
+    ['۳۰ دقیقه وقت داشتم ولی الان اصلاً وقت ندارم','الان چند دقیقه']
+  ]){
+    const r=await call('POST','/assistant/chat',{tok:OWNER,body:{message},key:null});
+    assert.equal(r.status,200);assert.deepEqual(r.json.data.tools,['growth']);
+    assert.ok(r.json.data.reply.includes(marker),r.json.data.reply);
+    assert.ok(r.json.data.actions.every(x=>x.href.startsWith('/growth')));
+  }
+});
+
 test('explicit owner goal keeps the growth page on the selected period after secondary edits',async()=>{
  const {client}=await import('../helpers.mjs');
  const db=client();

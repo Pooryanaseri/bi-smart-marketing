@@ -7,6 +7,7 @@ import { practiceResults, managerCycle, substantialProof } from '@/lib/growth-cy
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
+import { markWeek } from '@/lib/growth-strategy';
 import { businessToday } from '@/lib/as-of';
 import { tracks, barriers, sectors, periods, decisions, plusDays, readFields } from '@/lib/coaching.mjs';
 import { counters, metrics } from '@/lib/growth-guidance';
@@ -38,6 +39,7 @@ export async function saveGrowth(form: FormData) {
     const op = key('op', {
       profile: 1,
       todayLimits: 1,
+      zeroWeek: 1,
       scenario: 1,
       portfolio: 1,
       resetWork: 1,
@@ -147,12 +149,33 @@ export async function saveGrowth(form: FormData) {
             data = { ...j.profile, memory };
             break;
           }
+          case 'zeroWeek': {
+            const date = businessToday(),
+              start = text('start');
+            if (!j || date !== text('date') || date !== analyticsAsOf())
+              throw new Error('تاریخ تحلیل تغییر کرده است.');
+            if (text('reason') === 'reset') {
+              data = { ...j.profile, zeroWeeks: undefined };
+              break;
+            }
+            const zeroWeeks = markWeek(j.profile.zeroWeeks, date, start, text('reason'));
+            const existing = await db.query(
+              "SELECT 1 FROM public.v_valid_invoices WHERE status='completed' AND seller_id=app.current_seller_id() AND purchased_at>=app.day_start($1::date) AND purchased_at<app.day_start($1::date+7) LIMIT 1",
+              [start],
+            );
+            if (existing.rowCount && text('reason') !== 'clear')
+              throw new Error('فاکتور ثبت شده است. صفحه را تازه کن.');
+            data = { ...j.profile, zeroWeeks };
+            break;
+          }
           case 'todayLimits': {
             const date = businessToday();
             if (!j || text('date') !== date) throw new Error('روز تغییر کرد. صفحه را تازه کن.');
             const value = {
               minutes: text('availableTime') ? integer('availableTime', 0, 1440) : undefined,
               budget: text('availableMoney') ? integer('availableMoney', 0, 1e13) : undefined,
+              smsOnly: text('smsPolicy') === 'only',
+              noSms: text('smsPolicy') === 'deny',
               contacts: text('noCalls') === 'yes',
               addons: text('noAddons') === 'yes',
             };
@@ -257,11 +280,14 @@ export async function saveGrowth(form: FormData) {
             const parsed = parseLimits(constraint);
             if (parsed.question) throw new Error(parsed.question);
             const noteLimits =
-              constraint === j?.profile.constraint && j.profile.noteLimits
+              constraint === j?.profile.constraint && j.profile.noteLimits && !/تا ساعت/.test(constraint)
                 ? j.profile.noteLimits
                 : parsed.question || !Object.keys(parsed.value).length
                   ? undefined
-                  : { date: /امروز/.test(constraint) ? businessToday() : undefined, value: parsed.value };
+                  : {
+                      date: /امروز|تا ساعت/.test(constraint) ? businessToday() : undefined,
+                      value: parsed.value,
+                    };
             data = {
               ...j?.profile,
               noteLimits,
@@ -568,7 +594,15 @@ export async function saveGrowth(form: FormData) {
           ? 'start'
           : op === 'session'
             ? 'check'
-            : ['path', 'finishPath', 'resetWork', 'todayLimits', 'verifyMethod', 'scenario'].includes(op)
+            : [
+                  'path',
+                  'finishPath',
+                  'resetWork',
+                  'zeroWeek',
+                  'todayLimits',
+                  'verifyMethod',
+                  'scenario',
+                ].includes(op)
               ? 'profile'
               : op;
         await db.query('SELECT public.growth_write($1,$2,$3::jsonb)', [operation, revision, data]);

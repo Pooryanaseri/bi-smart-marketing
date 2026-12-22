@@ -36,6 +36,7 @@ export type Estimate = {
   week: number;
 };
 export type Outlook = {
+  coverage?: ReturnType<typeof import('./growth-strategy').capacityReport>['coverage'];
   capacity?: import('./growth-strategy').Capacity;
   weekly?: WeeklyScenario | null;
   sales: Estimate | null;

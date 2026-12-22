@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { quickSaleAction } from '../actions';
 import { VoiceFill, type VoiceResult } from './voice';
 import { normalize } from '@/lib/voice-sale.mjs';
-import { birthdayGiftAction, type BirthdayGift, lastPurchaseAction } from './lookup';
+import { saleCustomerAction, type BirthdayGift } from './lookup';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
 // One sale in a few taps from the phone (0117). The idempotency key is made once per form: a double tap records once.
@@ -24,6 +24,17 @@ const PAYS: [string, string][] = [['cash', 'نقد'], ['pos', 'کارت‌خوا
 
 interface Row { product: string; qty: string; price: string }
 
+// A controlled select walks all options on update. Keep unrelated typing out of that path.
+const ProductPicker = memo(function ProductPicker({ index, product, options, choose }: {
+  index: number; product: string; options: React.ReactNode; choose: (index: number, id: string) => void;
+}) {
+  return <select aria-label={`کالای ${fa(index + 1)}`} value={product} required={index === 0}
+    onChange={(e) => choose(index, e.target.value)}>
+    <option value="">انتخاب کالا</option>
+    {options}
+  </select>;
+});
+
 function Submit({ total }: { total: number }) {
   const { pending } = useFormStatus();
   return <button className="btn btn-primary sell-submit" type="submit" disabled={pending || total <= 0}>{pending ? 'در حال ثبت…' : `ثبت فروش: ${fa(total)} تومان`}</button>;
@@ -41,6 +52,10 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     window.location.replace(confirmed.url);
   }
   const [rows, setRows] = useState<Row[]>([{ product: first, qty: '1', price: first ? String(byId.get(first)!.sale_price) : '' }]);
+  const choose = useCallback((index: number, id: string) => {
+    const price = id ? String(byId.get(id)?.sale_price ?? '') : '';
+    setRows(rs => rs.map((row, i) => i === index ? { ...row, product: id, price } : row));
+  }, [byId]);
   const [phone, setPhone] = useState(''); const [name, setName] = useState('');
   const [channel, setChannel] = useState(defaultChannel); const [pay, setPay] = useState('cash');
   const [consent, setConsent] = useState(false); const [discount, setDiscount] = useState('');
@@ -82,7 +97,14 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     product, label: normalize(product.name), sku: normalize(product.sku ?? ''),
   })), [products]);
   const term = normalize(code);
-  const matches = useMemo(() => term ? searchIndex.filter(({label, sku}) => label.includes(term) || sku.includes(term)).slice(0, 6) : [], [searchIndex, term]);
+  const matches = useMemo(() => {
+    const hits: typeof searchIndex = [];
+    if (term) for (const item of searchIndex) {
+      if (item.label.includes(term) || item.sku.includes(term)) hits.push(item);
+      if (hits.length === 6) break;
+    }
+    return hits;
+  }, [searchIndex, term]);
   const pick = (id: string) => { add(id); setCode(''); setCodeMiss(''); };
   const takeCode = (raw: string) => {
     const k = toLatin(raw).trim().toUpperCase();
@@ -120,8 +142,13 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     const d = toLatin(phone).replace(/\D/g, '');
     if (!/^(98|0)?9\d{9}$/.test(d)) { setLast([]); return; }
     let live = true;
-    birthdayGiftAction(phone).then(g => { if (live) setOffer(g ? {phone, gift:g} : null); }).catch(() => {});
-    lastPurchaseAction(phone).then((r) => { if (live) setLast(r.filter((x) => byId.has(x.product_id))); }).catch(() => {});
+    setLast([]);
+    setOffer(null);
+    saleCustomerAction(phone).then(({ gift, items }) => {
+      if (!live) return;
+      setOffer(gift ? {phone, gift} : null);
+      setLast(items.filter(x => byId.has(x.product_id)));
+    }).catch(() => {});
     return () => { live = false; };
   }, [phone, byId]);
   const top = products.slice(0, 8);
@@ -170,11 +197,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
           )}
           {rows.map((r, i) => (
             <div key={i} className="sell-row">
-              <select aria-label={`کالای ${fa(i + 1)}`} value={r.product} required={i === 0}
-                onChange={(e) => set(i, { product: e.target.value, price: e.target.value ? String(byId.get(e.target.value)?.sale_price ?? '') : '' })}>
-                <option value="">انتخاب کالا</option>
-                {options}
-              </select>
+              <ProductPicker index={i} product={r.product} options={options} choose={choose} />
               <label>تعداد<input inputMode="numeric" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} dir="ltr" /></label>
               <label>قیمت واحد (تومان)<input inputMode="numeric" value={r.price} onChange={(e) => set(i, { price: e.target.value })} dir="ltr" /></label>
               {rows.length > 1 && <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="حذف این ردیف">حذف</button>}

@@ -15,6 +15,21 @@ test('owner evidence: isolated completed dates, accepted contacts and no cross-i
       const end = '2026-10-01',
         start = '2026-09-01';
       const [week, prior] = await diagnosticWeeks(db, end);
+      // Independent, single-window checks guard order, boundaries and incomplete-week exclusion.
+      const expected = [];
+      for (let k = 2; k <= 5; k++) {
+        const { rows } = await db.query(`
+          SELECT sum(subtotal-discount_amount)::float8 amount
+          FROM public.v_valid_invoices
+          WHERE status='completed' AND purchased_at>=app.day_start($1::date-$2::int-7)
+            AND purchased_at<app.day_start($1::date-$2::int)
+          HAVING count(*)>=5 AND count(distinct (purchased_at AT TIME ZONE app.business_tz())::date)>=3
+            AND (app.recording_check($1::date-$2::int-7,$1::date-$2::int-1)->>'complete')::boolean`,
+          [end, 7*k]);
+        if (rows.length) expected.push(rows[0].amount);
+      }
+      assert.deepEqual(week.reference, expected);
+      assert.equal(prior.reference, null);
       const days = await impactDays(db, '2026-09-17', '2026-09-30', 'contacts');
       assert.equal(days.length, 14);
       assert.equal(

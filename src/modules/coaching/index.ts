@@ -36,7 +36,7 @@ import type { WeekDrivers } from '@/lib/whyweek.mjs';
 import { getCustomerOverview } from '@/modules/customer-intelligence';
 import { getCampaignLedger } from '@/modules/goals/contact-sales';
 import { guidance, counters } from '@/lib/growth-guidance';
-import { getActiveGoal, getGoalCosts, getGoalExecution, getGoalRecording } from '@/modules/goals';
+import { getActiveGoal, type GoalCosts, type GoalExecution, type GoalRecording } from '@/modules/goals';
 import { diagnose } from '@/lib/coaching.mjs';
 import { revenuePath } from '@/lib/revenue-path.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
@@ -285,9 +285,10 @@ export async function dayResult(db: PoolClient, a: Plan) {
 export async function growthContext(db: PoolClient, j: Journal) {
   const { snapshot, diagnosis, w, g, daily } = await evidence(db, j.profile.zeroWeeks);
   const date = snapshot.asOf;
-  const recording = await getGoalRecording(db, date);
-  const execution = await getGoalExecution(db, date);
-  const costs = await getGoalCosts(db, g.month_start, g.month_end, date);
+  const { recording, execution, costs } = (await db.query<{
+    recording: GoalRecording | null; execution: GoalExecution | null; costs: GoalCosts | null;
+  }>(`SELECT public.goal_recording($1::date) AS recording, public.goal_execution($1::date) AS execution,
+      public.goal_costs($2::date, $3::date, $1::date) AS costs`, [date, g.month_start, g.month_end])).rows[0];
   const overview = await getCustomerOverview(db, date, null, false);
   const customers = {
     total: overview.total,

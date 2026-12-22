@@ -48,13 +48,29 @@ export type Activity = {
 };
 export type Cycle = Pick<
   GoalStatus,
-  'choiceVersion' | 'as_of' | 'horizon' | 'month_start' | 'month_end' | 'days_total' | 'days_elapsed' | 'profit_so_far'
+  | 'choiceVersion'
+  | 'as_of'
+  | 'horizon'
+  | 'month_start'
+  | 'month_end'
+  | 'days_total'
+  | 'days_elapsed'
+  | 'profit_so_far'
 > & {
   revenue: { target: number | null; actual: number };
   goal: { target: number } | null;
 };
-export type Limits = { minutes?: number; budget?: number; contacts?: boolean; addons?: boolean };
+export type Limits = {
+  smsOnly?: boolean;
+  noSms?: boolean;
+  minutes?: number;
+  budget?: number;
+  contacts?: boolean;
+  addons?: boolean;
+};
 export type Resources = {
+  smsOnly?: boolean;
+  noSms?: boolean;
   noBundle?: boolean;
   reserved?: ReturnType<typeof reserve>;
   flex: number;
@@ -77,7 +93,9 @@ export function resources(profile: Profile, constraints: Limits = {}): Resources
     minGain: profile.minGain ?? 0,
     minuteValue: profile.minuteValue ?? 0,
     flex: Number.isInteger(profile.flex) && profile.flex! >= 0 && profile.flex! <= 5 ? profile.flex! : 2,
-    unavailable: (['contacts', 'addons'] as Work[]).filter((key) => constraints[key]),
+    smsOnly: constraints.smsOnly,
+    noSms: constraints.noSms,
+    unavailable: (['contacts', 'addons'] as Work[]).filter((key) => constraints.smsOnly || constraints[key]),
     minutes: Math.min(profile.minutes ?? 15, constraints.minutes ?? Infinity),
     budget: Math.min(constraints.budget ?? Infinity, profile.dailyCash ?? 0, profile.budget ?? Infinity),
     minMargin: profile.minMargin ?? 0,
@@ -262,6 +280,8 @@ export function planDay(
   plan.used = consumed.minutes;
   if (pace.forecast?.weekly?.interruption || pace.forecast?.weekly?.collapse)
     plan.guard = guard = pace.forecast.alarm || 'توقف غیرعادی فروش';
+  if (pace.forecast?.coverage?.paused && !guard)
+    plan.guard = guard = 'توقف فعالیت در هفته اخیر ثبت شده است. پیش از برنامه تازه، بازگشایی را بررسی کن.';
   if (pace.forecast?.holiday && !guard)
     plan.guard = guard = 'امروز در تقویم فروشگاه تعطیل است. ابتدا تاریخ و ساعت کار را بررسی کن.';
   if (guard) {

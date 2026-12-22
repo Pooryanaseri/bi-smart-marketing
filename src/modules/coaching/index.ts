@@ -42,6 +42,7 @@ import { revenuePath } from '@/lib/revenue-path.mjs';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
 
 export type Profile = {
+  zeroWeeks?: import('../../lib/growth-strategy').Reasons;
   scenarios?: { date: string; items: Scenarios };
   calendarLog?: { since: string; days: import('../../lib/growth-impact').ProofLog };
   contactFloor?: number;
@@ -218,7 +219,7 @@ export async function coachInbox(db: PoolClient): Promise<Question[] | null> {
   if (!(await installed(db))) return null;
   return (await db.query("SELECT public.growth_read('inbox') data")).rows[0].data;
 }
-export async function evidence(db: PoolClient) {
+export async function evidence(db: PoolClient, notes?: Profile['zeroWeeks']) {
   const asOf = analyticsAsOf();
   const g = await getActiveGoal(db, asOf);
   const w: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) data', [asOf])).rows[0].data;
@@ -234,7 +235,7 @@ export async function evidence(db: PoolClient) {
   ).rows[0].amount;
   const daily = g.revenue.target || g.goal ? await activity(db, asOf) : null;
   const snapshot: Snapshot = {
-    pace: daily ? (dailyPace(g, daily, await forecastForGoal(db, asOf)) ?? undefined) : undefined,
+    pace: daily ? (dailyPace(g, daily, await forecastForGoal(db, asOf, notes)) ?? undefined) : undefined,
     goods,
     asOf,
     end: g.month_end,
@@ -271,12 +272,18 @@ export async function evidenceOfAction(
 }
 export async function dayResult(db: PoolClient, a: Plan) {
   const p = a.baseline.pace;
-  if (!p || !a.assignment || p.date !== a.due || !matureReview(a.due, businessToday()) || !matureReview(a.due, analyticsAsOf()))
+  if (
+    !p ||
+    !a.assignment ||
+    p.date !== a.due ||
+    !matureReview(a.due, businessToday()) ||
+    !matureReview(a.due, analyticsAsOf())
+  )
     return undefined;
   return closeDay(p, await activity(db, a.due), a.done, a.target);
 }
 export async function growthContext(db: PoolClient, j: Journal) {
-  const { snapshot, diagnosis, w, g, daily } = await evidence(db);
+  const { snapshot, diagnosis, w, g, daily } = await evidence(db, j.profile.zeroWeeks);
   const date = snapshot.asOf;
   const recording = await getGoalRecording(db, date);
   const execution = await getGoalExecution(db, date);
@@ -398,7 +405,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
   }
   const manager = managerCycle(j, j.active?.focus ?? guide.plan.choice, date);
   if (manager.smaller) guide.plan.limit = 1;
-  guide.steps = guide.steps
+  guide.steps = (limits.smsOnly ? [] : guide.steps)
     .filter(
       (t) =>
         !(
@@ -430,7 +437,8 @@ export async function growthContext(db: PoolClient, j: Journal) {
     const selection =
       inputs.messagingEnabled &&
       !refusal(report, { key: 'sms', title: '' }) &&
-      !limits.unavailable?.includes('contacts') &&
+      !limits.noSms &&
+      (limits.smsOnly || !limits.unavailable?.includes('contacts')) &&
       pace.days >= 7 &&
       gap > 0 &&
       minutes >= 2
@@ -442,7 +450,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
           })
         : null;
     const purchase =
-      minutes < 10 || refusal(report, { key: 'buy', title: '' })
+      limits.smsOnly || minutes < 10 || refusal(report, { key: 'buy', title: '' })
         ? 0
         : Math.max(0, (j.profile.purchaseCash ?? 0) - reserved.capital);
     const stock = purchase > 0 ? await getGoalRestock(db, date, purchase, gap, pace.days - 1) : null;

@@ -113,6 +113,7 @@ const messages: Record<string, string> = {
   finishPath: 'مسیر بسته شد.',
   session: 'قرار بعدی در دفتر رشد ثبت شد.',
   profile: 'شرایط فروشگاه ذخیره شد.',
+  zeroWeek: 'وضعیت هفته‌های بدون فروش به‌روز شد.',
   todayLimits: 'محدودیت‌های امروز به‌روز شد.',
   resetWork: 'یادگیری این روش از نو شروع می‌شود. سوابق مرور حفظ شد.',
   start: 'برنامه شروع شد. پیشرفت را از همین‌جا ثبت کن.',
@@ -212,7 +213,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
         </details>
       </section>
       <Cycle data={data} today={today} />
-      <Strategy data={data} today={today}/>
+      <Strategy data={data} today={today} store={fields.store}/>
       <ActionBoard data={data} {...fields} today={today} />
       <Scorecard j={j} today={today} />
       <Reasons roots={data.roots} date={s.asOf} />

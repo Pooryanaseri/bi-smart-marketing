@@ -3,7 +3,14 @@ import { quality, forecastText } from './growth-quality.ts';
 import { portfolioRequest, restockRequest } from './assistant.mjs';
 import { componentSummary } from './growth-components.ts';
 import { managerCycle } from './growth-cycle.ts';
-import { preview, parseLimits, personalPrompt, type Dialogue, type Turns } from './growth-dialog.ts';
+import {
+  preview,
+  scenario,
+  parseLimits,
+  personalPrompt,
+  type Dialogue,
+  type Turns,
+} from './growth-dialog.ts';
 import { interpret, memoryOf } from './growth-memory.ts';
 import type { Cause } from './growth-causes';
 import { arm, type Impact } from './growth-impact.ts';
@@ -379,13 +386,24 @@ export function growthIntent(message: string, history: { role: string; text: str
     const limit = parseLimits(message);
     if (limit.value.budget != null || limit.question) return true;
   }
+  const restriction = parseLimits(message);
   if (
-    /تماس تلفنی نمی|تماس فقط با|ربع (?:ساعت )?(?:وقت|فرصت)|(?:دقیقه|ساعت) (?:وقت|فرصت) دار|برنامه امروز بدون تماس/.test(
-      message,
-    )
+    restriction.value.contacts ||
+    restriction.value.smsOnly ||
+    restriction.value.noSms ||
+    restriction.value.addons ||
+    ((restriction.question || restriction.value.minutes != null) &&
+      /وقت|فرصت|زمان|تا ساعت|امروز|تماس|زنگ|پیامک|ربع|محدودیت|فقط پیام|فقط واتساپ|فقط تلگرام/.test(message))
   )
     return true;
   const previous = history.at(-1);
+  if (
+    previous?.role === 'assistant' &&
+    previous.text.startsWith('مربی رشد · ') &&
+    previous.text.includes('ساعت را مثل') &&
+    /[۰-۹٠-٩0-9]/.test(message)
+  )
+    return true;
   return (
     previous?.role === 'assistant' &&
     previous.text.startsWith('مربی رشد · ') &&
@@ -422,6 +440,8 @@ export function coachResponse(
       ? latest.focus
       : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  const limitQuestion = scenario(message, history, today).question;
+  if (limitQuestion && /تا ساعت|وقت|دقیقه|تماس|پیامک|زنگ|ربع/.test(message)) return prefix + limitQuestion;
   if (feasibility.test(message)) {
     const s = g.day && strategy(g.day.pace, today, g.day.guard);
     return (
@@ -441,7 +461,8 @@ export function coachResponse(
                 fa(s.n),
             )
             .join(' · ')
-        : 'هدف فعال، اطلاعات به‌روز، هشت هفته فروش معتبر و دست‌کم هفت روز فرصت را بررسی کن. فعلاً شواهد برای قضاوت کافی نیست.')
+        : g.day?.pace.forecast?.coverage?.blocked ||
+          'هدف فعال، اطلاعات به‌روز، هشت هفته تقویمی معتبر و دست‌کم هفت روز فرصت را بررسی کن. فعلاً شواهد برای قضاوت کافی نیست.')
     );
   }
   if (performance.test(message)) {

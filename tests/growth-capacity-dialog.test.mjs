@@ -11,6 +11,9 @@ const today = '2026-12-22',
 test('first turn routing respects denials, time, SMS and ambiguity without swallowing requests for analytics', () => {
   for (const [message, expected] of [
     ['امروز ۲۰ دقیقه وقت دارم ولی نمی‌خوام به مشتری زنگ بزنم', { minutes: 20, contacts: true }],
+    ['امروز تماس نگیر فقط پیامک بفرست', { smsOnly: true, contacts: true }],
+    ['امروز تماس تلفنی نمیخوام فقط پیامک', { smsOnly: true, contacts: true }],
+    ['امروز ۲۰ دقیقه وقت دارم ولی از تماس با مشتری معذورم', { minutes: 20, contacts: true }],
     ['امروز به هیچ مشتری زنگ نزن', { contacts: true }],
     ['امروز تماس تلفنی نمی‌تونم بگیرم', { contacts: true }],
     ['امروز ۱۵ دقیقه وقت دارم اما فقط پیامک بفرست', { minutes: 15, smsOnly: true }],
@@ -26,6 +29,7 @@ test('first turn routing respects denials, time, SMS and ambiguity without swall
     assert.deepEqual(parseLimits(describe(expected), now).value, expected, message);
   }
   for (const message of [
+    'پیامک فقط برای خریداران قبلی',
     'تا ساعت ۳ وقت دارم',
     '۳۰ دقیقه وقت داشتم ولی الان اصلاً وقت ندارم',
     'تماس فقط با مشتری‌های قبلی مجازه',

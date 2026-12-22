@@ -31,6 +31,18 @@ export async function diagnosticWeeks(db: PoolClient, day: string) {
     await db.query<Week>(
       `
  WITH periods AS (SELECT n,$1::date-7*(n+1) lo,$1::date-7*n hi FROM generate_series(0,1) n),
+ reference_bounds AS MATERIALIZED (
+   SELECT k,app.day_start($1::date-7*(k+1)) lo,app.day_start($1::date-7*k) hi
+   FROM generate_series(2,5) k
+ ),
+ -- Aggregate first. Otherwise PostgreSQL can run recording_check for each invoice/week pair.
+ reference_totals AS MATERIALIZED (
+   SELECT b.k,sum(i.subtotal-i.discount_amount)::float8 amount
+   FROM reference_bounds b JOIN public.v_valid_invoices i ON i.purchased_at>=b.lo AND i.purchased_at<b.hi
+   WHERE i.status='completed' AND i.purchased_at >= (SELECT app.day_start($1::date-42))
+     AND i.purchased_at < (SELECT app.day_start($1::date-14))
+   GROUP BY b.k HAVING count(*)>=5 AND count(distinct (i.purchased_at AT TIME ZONE app.business_tz())::date)>=3
+ ),
  sales AS MATERIALIZED(SELECT p.n,i.id,i.seller_id,i.customer_id,i.purchased_at,i.subtotal-i.discount_amount goods,i.discount_amount,i.net_profit
  FROM periods p JOIN public.v_valid_invoices i ON i.purchased_at>=app.day_start(p.lo) AND i.purchased_at<app.day_start(p.hi) WHERE i.status='completed'),
  buyers AS (SELECT DISTINCT s.n,s.customer_id,EXISTS(SELECT FROM public.v_valid_invoices old WHERE old.customer_id=s.customer_id AND old.seller_id=s.seller_id AND old.status='completed' AND old.purchased_at<app.day_start(p.lo)) back
@@ -44,11 +56,8 @@ export async function diagnosticWeeks(db: PoolClient, day: string) {
  FROM periods p JOIN public.competitor_price_observations o ON o.observed_at>=app.day_start(p.lo) AND o.observed_at<app.day_start(p.hi)
  JOIN public.competitor_tracking t ON t.id=o.tracking_id AND t.seller_id=o.seller_id WHERE t.status='active' ORDER BY p.n,t.id,o.observed_at DESC,o.id)
  SELECT CASE WHEN p.n=0 THEN ARRAY(
- SELECT sum(i.subtotal-i.discount_amount)::float8
- FROM generate_series(2,5) k JOIN public.v_valid_invoices i
- ON i.purchased_at>=app.day_start($1::date-7*(k+1)) AND i.purchased_at<app.day_start($1::date-7*k) AND i.status='completed'
- GROUP BY k HAVING count(*)>=5 AND count(distinct (i.purchased_at AT TIME ZONE app.business_tz())::date)>=3
- AND (app.recording_check($1::date-7*(k+1),$1::date-7*k-1)->>'complete')::boolean
+ SELECT amount FROM reference_totals
+ WHERE (app.recording_check($1::date-7*(k+1),$1::date-7*k-1)->>'complete')::boolean
  ORDER BY k) END AS reference,
  count(s.id)::int orders,coalesce(sum(s.goods),0)::float8 goods,coalesce(sum(s.net_profit),0)::float8 profit,coalesce(sum(s.discount_amount),0)::float8 discount,
  count(s.customer_id)::int identified,count(distinct (s.purchased_at AT TIME ZONE app.business_tz())::date)::int active,

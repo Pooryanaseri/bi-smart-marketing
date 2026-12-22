@@ -39,13 +39,14 @@ async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary
     const seesOwner = seesOwnerViews(claims);
     const { r, active, supportStores } = await withTenant(claims, async db => {
       const r = (await db.query(`SELECT s.name, to_jsonb(p) AS profile,
+        to_regprocedure('public.support_role_live()') IS NOT NULL AS monitor_ready,
         app.subscription_state(s.id) AS sub, EXISTS (SELECT FROM public.billing_payments bp WHERE bp.seller_id=s.id AND
         (to_jsonb(bp)->>'awaiting_activation')::boolean) AS awaiting, app.is_operator() AS operator,
         EXISTS (SELECT 1 FROM public.products) AS has_products,
         EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices,
         public.worker_stopped_minutes() AS worker_stopped
       FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0];
-      if(r && (await db.query("SELECT to_regprocedure('public.support_role_live()') IS NOT NULL AS ready")).rows[0].ready)
+      if(r?.monitor_ready)
         r.monitor=(await db.query("SELECT public.support_role_live() IN ('lead','admin') AS allowed")).rows[0].allowed;
       return { r, supportStores:claims.seller_role==='support'&&authProvider()==='local'?await mySupportStores(db):[], active: r?.name && seesOwner && permitted(blocked,'goal') ? await activeAnalysisSummary(db, analyticsAsOf()) : null };
     });

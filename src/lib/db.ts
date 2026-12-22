@@ -101,8 +101,8 @@ export async function schedulerHeartbeat(): Promise<{ minutes_since: number | nu
 export async function withTenant<T>(claims: TenantClaims, fn: (db: PoolClient) => Promise<T>): Promise<T> {
   const client = await connect();
   try {
-    await client.query('BEGIN');
-    await client.query('SET LOCAL ROLE authenticated');
+    // Fixed SQL only. Claims remain bound in the following statement.
+    await client.query('BEGIN; SET LOCAL ROLE authenticated');
     await client.query(`${TX_LIMITS}, set_config('request.jwt.claims', $3, true)`, [...txLimits(), JSON.stringify(claims)]);
     const result = await fn(client);
     await client.query('COMMIT');

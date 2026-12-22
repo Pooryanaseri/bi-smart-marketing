@@ -1,3 +1,4 @@
+import { capacity } from '../../lib/growth-strategy.ts';
 import type { PoolClient } from 'pg';
 import { outlook, type Datum } from '../../lib/growth-forecast.ts';
 export async function forecastForGoal(db: PoolClient, today: string) {
@@ -13,10 +14,19 @@ export async function forecastForGoal(db: PoolClient, today: string) {
  FROM (SELECT $1::date+n d FROM generate_series(-140,6)n) calendar LEFT JOIN daily USING(d) ORDER BY d`,
     [today],
   );
-  const cfg = (await db.query('SELECT public.forecast_calendar_settings() c')).rows[0].c;
-  return outlook(result.rows, today, {
-    touristMonths: cfg.tourist_months,
-    paydayFromDay: cfg.payday_from_day,
-    subsidyDay: cfg.subsidy_day,
-  });
+  const settings = (
+    await db.query(
+      "SELECT public.forecast_calendar_settings() c, (app.recording_check($1::date-91,$1::date-1)->>'complete')::boolean ok",
+      [today],
+    )
+  ).rows[0];
+  const cfg = settings.c;
+  return {
+    capacity: capacity(result.rows, today, settings.ok),
+    ...outlook(result.rows, today, {
+      touristMonths: cfg.tourist_months,
+      paydayFromDay: cfg.payday_from_day,
+      subsidyDay: cfg.subsidy_day,
+    }),
+  };
 }

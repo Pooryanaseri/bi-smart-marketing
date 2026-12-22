@@ -16,6 +16,9 @@ export type SharedCase = {
   policy: string | null;
   reconsider: string | null;
   conclusion: string | null;
+  verified?: boolean | null;
+  eligible?: string[] | null;
+  signal?: 'above' | 'loss' | 'uncertain' | null;
   net: number | null;
 };
 export async function cases(db: PoolClient, mode: 'agent' | 'owner' | 'team'): Promise<SharedCase[] | null> {

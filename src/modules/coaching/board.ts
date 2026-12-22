@@ -1,3 +1,4 @@
+import { pilotHistory } from '../../lib/growth-pilot.ts';
 import { reserve, debits } from '../../lib/growth-outcome.ts';
 import { quality, refusal } from '../../lib/growth-quality.ts';
 import { createHash } from 'node:crypto';
@@ -103,7 +104,8 @@ export async function actionBoard(db: PoolClient, j: Journal, day: TargetPlan | 
     }
   }
   const report = quality(j, date);
-  for (const o of options) o.refusal = refusal(report, o);
+  const pilots = pilotHistory(j, date);
+  for (const o of options) o.refusal = pilots.refusal(o) || refusal(report, o);
   const reason = locked || (!gap && !profitGap ? 'با روند فعلی کسری هفتگی برآورد نمی‌شود.' : '');
   const result = compareActions(options, {
     cash,

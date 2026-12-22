@@ -34,7 +34,8 @@ export function Followup({
         <Hidden store={store} revision={revision} op="session" />
         {prior && (
           <label>
-            قرار قبلی تو «{prior.next}» بود. با اطمینان {faInt(prior.confidence)} از ۱۰ شروع کردی. چه اتفاقی افتاد؟
+            قرار قبلی تو «{prior.next}» بود. با اطمینان {faInt(prior.confidence)} از ۱۰ شروع کردی. چه اتفاقی
+            افتاد؟
             <select required name="previous" value={previous} onChange={(e) => report(e.target.value)}>
               <option value="" disabled>
                 نتیجه قرار قبلی را انتخاب کن
@@ -69,7 +70,8 @@ export function Followup({
         {example.trim().length >= 3 && (
           <>
             <label>
-              مانع اصلی کدام بود؟
+              مانع اصلی کدام بود؟ اگر روش کار روشن نیست «ابهام» و اگر آن را بلدی ولی برایت مهم نیست «اولویت یا
+              انگیزه پایین» را انتخاب کن.
               <select name="barrier" value={barrier} onChange={(e) => select(e.target.value)}>
                 {Object.entries(barriers).map(([k, [v]]) => (
                   <option value={k} key={k}>
@@ -91,7 +93,13 @@ export function Followup({
             </label>
             <label>
               <span aria-live="polite">{sessionPrompt(seen, barrier, confidence, previous)}</span>
-              <input name="next" placeholder="قدم بعدی و زمان انجام آن" required minLength={3} maxLength={240} />
+              <input
+                name="next"
+                placeholder="قدم بعدی و زمان انجام آن"
+                required
+                minLength={3}
+                maxLength={240}
+              />
             </label>
             {today <= deadline && (
               <label>

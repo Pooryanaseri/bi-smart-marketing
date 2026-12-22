@@ -36,6 +36,7 @@ export type Estimate = {
   week: number;
 };
 export type Outlook = {
+  capacity?: import('./growth-strategy').Capacity;
   weekly?: WeeklyScenario | null;
   sales: Estimate | null;
   profit: Estimate | null;

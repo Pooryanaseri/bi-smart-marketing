@@ -25,12 +25,33 @@ export function parseLimits(message: string) {
   const value: Limits = {};
   let question = '';
   if (/\d[,٬٫.]\d/.test(text)) return { value, question: 'عدد را بدون اعشار و با واحد کامل می‌گویی؟' };
+  // Do not commit a partial restriction the planner cannot enforce.
+  if (
+    /(?:تماس|زنگ|ارتباط)[^،.]{0,32}فقط|فقط (?:می تونم |می توانم )?(?:با|به) [^،.]{1,40}(?:تماس|زنگ)|(?:تماس|ارتباط) (?:به جز|به شرط)/.test(
+      text,
+    )
+  )
+    return {
+      value,
+      question: /دقیقه|ربع|ساعت|بودجه|تومان/.test(text)
+        ? 'محدودیت تماس همراه با زمان یا بودجه را دوباره در یک جمله با عبارت «بدون تماس» و مقادیر امروز بنویس تا چیزی از قلم نیفتد.'
+        : 'اجازه تماس مشروط است. تا وقتی گروه مجاز را جداگانه بررسی نکرده‌ای، برنامه امروز را بدون تماس بچینیم؟ برای تأیید بنویس «بدون تماس».',
+    };
+  const zero = /(?:اصلا[ً]? |هیچ |دیگه |دیگر |الان |حال[ااً] )(?:(?:وقت|زمان|فرصت)ی? )ندار/.test(text);
+  const quarter = /(?:^| )(?:یک |یه |1 )?ربع(?: ساعت)?(?= |$|[،.])/.test(text);
+  if (
+    quarter &&
+    /(?:دو|سه|چهار|[2-9]|و|هر) ربع|ساعت و|ربع (?:برای هر|هم )?(?:وقت )?ندار|[0-9] ساعت|نیم ساعت/.test(text)
+  )
+    return { value, question: 'مجموع زمان آزاد امروز چند دقیقه است؟' };
   const times = [...text.matchAll(/(\d+|نیم|یک|دو|سه|پنج|ده) *(دقیقه|ساعت)/g)];
+  if (quarter && !times.length) value.minutes = 15;
   if (times.length) {
     const [, n, unit] = times[0];
     const words: Record<string, number> = { نیم: 0.5, یک: 1, دو: 2, سه: 3, پنج: 5, ده: 10 };
     const minutes = (words[n] ?? Number(n)) * (unit === 'ساعت' ? 60 : 1);
     if (
+      quarter ||
       times.length !== 1 ||
       /(?:دقیقه|ساعت) (?:هم )?(?:وقت |فرصت )?ندار/.test(text) ||
       /[آ-ی]/.test(text.charAt((times[0].index ?? 0) - 1)) ||
@@ -42,7 +63,11 @@ export function parseLimits(message: string) {
       question = 'برای مجموع کارهای امروز دقیقاً چند دقیقه وقت داری؟';
     else value.minutes = minutes;
   }
-  if (!times.length && /(?:چهار|شش|هفت|هشت|نه|بیست|سی|چهل|پنجاه|شصت|ربع) *(دقیقه|ساعت)/.test(text))
+  if (
+    !quarter &&
+    !times.length &&
+    /(?:چهار|شش|هفت|هشت|نه|بیست|سی|چهل|پنجاه|شصت|ربع) *(دقیقه|ساعت)/.test(text)
+  )
     question = 'زمان امروز را با عدد و واحد دقیقه می‌گویی؟';
   if (/هیچ (وقت|زمان|فرصتی?) ندار|اصلا[ً]? وقت ندار/.test(text) && value.minutes == null) value.minutes = 0;
   if (
@@ -53,6 +78,15 @@ export function parseLimits(message: string) {
     value.contacts = true;
   if (/موجودی ندار|کالای? مکمل ندار|بدون (?:فروش|پیشنهاد) مکمل|مکمل (?:ندار|ممنوع|نمی فرو)/.test(text))
     value.addons = true;
+  if (zero && (times.length || quarter))
+    question = 'زمان قبلی و فعلی متفاوت است. الان چند دقیقه فرصت داری؟ اگر وقت نداری عدد ۰ دقیقه را بنویس.';
+  else if (zero) value.minutes = 0;
+  if (
+    /تماس(?: تلفنی)? (?:را |رو )?(?:نمی ?تونم|نمی ?توانم|نمی ?شه|نمیشه|مقدور نیست|نمی ?گیرم|ندارم)|نمی ?(?:توانم|تونم) تماس تلفنی بگیرم/.test(
+      text,
+    )
+  )
+    value.contacts = true;
   const money = budgetOf(text);
   if (money.question) question = money.question;
   else if (money.budget != null) value.budget = money.budget;
@@ -117,6 +151,13 @@ export function scenario(message: string, history: Turns, today: string) {
   const recent = series.slice(0, stop < 0 ? series.length : stop).find((t) => t.text.includes(marker));
   const follow = last?.role === 'assistant' && !!recent;
   const previous = follow && recent ? parseLimits(recent.text.split(marker)[1].split('.')[0]).value : {};
+  if (
+    /^(?:بله|آره|تأیید|تایید)[.!؟ ]*$/.test(message.trim()) &&
+    last?.role === 'assistant' &&
+    last.text.startsWith('مربی رشد · ') &&
+    last.text.includes('اجازه تماس مشروط است')
+  )
+    parsed.value.contacts = true;
   const reset = /از نو|محدودیت قبلی را حذف/.test(message);
   const value = parsed.question ? {} : reset ? parsed.value : { ...previous, ...parsed.value };
   return {

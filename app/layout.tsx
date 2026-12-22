@@ -15,6 +15,7 @@ import { FlashNotice } from './flash-notice';
 import { SwRegister } from './sw-register';
 import { BRAND } from '@/lib/brand.mjs';
 import './globals.css';
+import './phone.css';
 
 export const metadata: Metadata = {
   title: `${BRAND.name} | ${BRAND.short}`,
@@ -24,6 +25,7 @@ export const metadata: Metadata = {
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
 };
 export const viewport: Viewport = {
+  width: 'device-width', initialScale: 1, viewportFit: 'cover', interactiveWidget: 'resizes-content',
   themeColor: [{ media: '(prefers-color-scheme: light)', color: '#0f766e' }, { media: '(prefers-color-scheme: dark)', color: '#0b1220' }],
 };
 

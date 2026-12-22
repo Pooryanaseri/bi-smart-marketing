@@ -54,7 +54,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         <Link className="btn" href="/report#campaigns-h">مدیریت کمپین‌ها</Link>
       </nav>
       <form method="get" className="inline-form" style={{ marginBlockEnd: 16 }} role="search">
-        <input name="q" defaultValue={q ?? ''} placeholder="نام، کد یا شماره همراه" aria-label="جست‌وجوی مشتری" style={{ inlineSize: 260, flex: 'none' }} />
+        <input name="q" defaultValue={q ?? ''} placeholder="نام، کد یا شماره همراه" aria-label="جست‌وجوی مشتری" className="customer-query" />
         <button type="submit" className="btn">جست‌وجو</button>
         {q && <FilterLink href="/customers" className="muted">پاک کردن</FilterLink>}
       </form>

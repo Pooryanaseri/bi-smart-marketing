@@ -822,6 +822,15 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
       const stats=await script("return {visible:!!document.querySelector(arguments[0])?.getClientRects().length,width:innerWidth,ms:Math.round(performance.getEntriesByType('navigation')[0].loadEventEnd)}",[selector]);
       assert.equal(stats.visible,true,path);
       assert.equal(stats.width,390,path);
+      assert.ok(await script(`
+        const nav = document.querySelector('.tabbar');
+        return document.documentElement.scrollWidth <= innerWidth
+          && nav.getBoundingClientRect().bottom <= innerHeight + 1
+          && [...nav.children].every(tab => {
+            const {width, height} = tab.getBoundingClientRect();
+            return width >= 44 && height >= 44;
+          });
+      `), path + ' fits the phone and has usable touch targets');
       console.log('PHONE navigation',path,stats.ms,'ms');
       if(path==='/'){
         assert.equal(await script("return document.querySelectorAll('#drawer a').length"),0);

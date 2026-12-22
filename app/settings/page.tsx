@@ -76,7 +76,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="section-head"><h2 id="loyalty-title">قوانین امتیاز و تخفیف</h2></div>
         <form className="card card-body" action={saveLoyaltyRules}>
           {!rules.ready && <p className="notice" role="status">ویرایش قوانین باشگاه پس از به‌روزرسانی پایگاه داده فعال می‌شود.</p>}
-          <fieldset disabled={!owner || !rules.ready} style={{ display: 'grid', gap: 10, border: 0 }}>
+          <fieldset className="loyalty-fields" disabled={!owner || !rules.ready} style={{ display: 'grid', gap: 10, border: 0 }}>
             <label>مبلغ خرید برای کسب یک امتیاز پایه (تومان) <input className="input" required inputMode="decimal" name="earn" defaultValue={rules?.toman_per_point ?? 10000} /></label>
             <label>ارزش هر امتیاز هنگام تبدیل به اعتبار خرید (تومان) <input className="input" required inputMode="decimal" name="value" defaultValue={rules?.point_value_toman ?? 100} /></label>
             <label>حداقل امتیاز لازم برای تبدیل <input className="input" required inputMode="numeric" name="minimum" defaultValue={rules?.min_redeem_points ?? 100} /></label>
@@ -267,7 +267,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <form action={clickUrlAction} className="inline-form">
                   <label htmlFor="clickUrl">مشتری با زدن پیوند پیام به کجا برود؟ (خالی = بدون پیوند)</label>
                   <input id="clickUrl" name="clickUrl" dir="ltr" inputMode="url" defaultValue={s.click_url ?? ''} disabled={!owner}
-                    placeholder="https://instagram.com/yourshop" style={{ minInlineSize: 280 }} />
+                    placeholder="https://instagram.com/yourshop" style={{ minInlineSize: 'min(280px, 100%)' }} />
                   {owner && <button type="submit" className="btn">ذخیره</button>}
                 </form>
                 <p className="muted" style={{ margin: 0 }}>

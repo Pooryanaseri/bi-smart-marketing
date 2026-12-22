@@ -449,7 +449,14 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
         {[TODAY, SELL, { ...CUSTOMERS, label: vocabOf(industry).customers }].map((i) => {
           const active = isActive(path, i.href);
           return (
-            <Link key={i.href} href={i.href} className={`tab${active ? ' active' : ''}${i.href === '/sell' ? ' tab-sell' : ''}`} aria-current={active ? 'page' : undefined}>
+            <Link key={i.href} href={i.href} onClick={event => {
+              // Re-tapping the current tab returns to the top without clearing a draft.
+              if (path !== i.href || location.search || location.hash || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+              event.preventDefault();
+              content.current?.scrollTo({ top: 0 });
+              window.scrollTo({ top: 0 });
+              content.current?.focus({ preventScroll: true });
+            }} className={`tab${active ? ' active' : ''}${i.href === '/sell' ? ' tab-sell' : ''}`} aria-current={active ? 'page' : undefined}>
               <span className="tab-icon"><Icon name={i.icon} size={i.href === '/sell' ? 24 : 21} /></span><span className="tab-label">{i.label}</span>
             </Link>
           );

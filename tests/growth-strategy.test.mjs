@@ -121,6 +121,21 @@ test('consented follow-up, separate later case for skill review, managerial poli
     assert.equal((await read('team'))[0].net, -150);
     await db.query(sql, ['decide', id, 'stop', null, null]);
     await expectSqlError(db, sql, ['revisit', id, 'repeat', null, null], '42501');
+    await asRole(db, 'none', async () => {
+      await db.query('update app.growth_links set reconsider=current_date-1 where request=$1', [id]);
+    });
+    await expectSqlError(db, sql, ['revisit', id, 'repeat', later, null], '42501');
+    await asRole(db, 'none', async () => {
+      await db.query("update app.growth_links set decided=linked-interval '1 day' where request=$1", [id]);
+    });
+    await expectSqlError(db, sql, ['revisit', id, 'repeat', later, null], '42501'); // negative profit
+    await asRole(db, 'none', async () => {
+      await db.query('update app.growth_links set pilot_net=120 where request=$1', [later]);
+    });
+    assert.deepEqual((await read('team')).find((x) => x.id === id).eligible, [later]);
+    await db.query(sql, ['revisit', id, 'repeat', later, null]);
+    assert.equal((await read('team')).find((x) => x.id === id).verified, true);
+    await expectSqlError(db, sql, ['revisit', id, 'adapt', null, null], '42501');
     await set(ownerOf(a));
     await write('revoke', 0, { id });
     for (const [c, m] of [
@@ -136,17 +151,37 @@ test('consented follow-up, separate later case for skill review, managerial poli
     }
   }));
 
-test('private links and goal selection have separate privilege boundaries',()=>session(async(db,set,one)=>{
- for(const table of ['goal_choices','growth_links'])
-   await expectSqlError(db,'select * from app.'+table,[],'42501');
- assert.equal(await one("select prosecdef from pg_proc where oid='app.finish_growth_link()'::regprocedure"),false);
- for(const signature of ['public.coaching_goal()','public.choose_coaching_goal(integer,date,date,bigint)']){
-    assert.equal(await one("select proowner='app_definer'::regrole from pg_proc where oid=$1::regprocedure",[signature]),true);
- }
- assert.equal(await one("select has_column_privilege('app_definer','public.revenue_goals','target','select')"),false);
- assert.equal(await one("select has_table_privilege('app_definer','app.growth_links','select')"),false);
- await asRole(db,'app_definer',async()=>{
-    assert.equal(await one("select count(*)::int from app.goal_choices where seller=$1",[b]),0);
-    await expectSqlError(db,'insert into app.goal_choices(seller,actor,horizon,starts,ends) values($1,$2,3,current_date,current_date+89)',[b,ownerOf(a).sub],'42501');
- });
-}));
+test('private links and goal selection have separate privilege boundaries', () =>
+  session(async (db, set, one) => {
+    for (const table of ['goal_choices', 'growth_links'])
+      await expectSqlError(db, 'select * from app.' + table, [], '42501');
+    assert.equal(
+      await one("select prosecdef from pg_proc where oid='app.finish_growth_link()'::regprocedure"),
+      false,
+    );
+    for (const signature of [
+      'public.coaching_goal()',
+      'public.choose_coaching_goal(integer,date,date,bigint)',
+    ]) {
+      assert.equal(
+        await one("select proowner='app_definer'::regrole from pg_proc where oid=$1::regprocedure", [
+          signature,
+        ]),
+        true,
+      );
+    }
+    assert.equal(
+      await one("select has_column_privilege('app_definer','public.revenue_goals','target','select')"),
+      false,
+    );
+    assert.equal(await one("select has_table_privilege('app_definer','app.growth_links','select')"), false);
+    await asRole(db, 'app_definer', async () => {
+      assert.equal(await one('select count(*)::int from app.goal_choices where seller=$1', [b]), 0);
+      await expectSqlError(
+        db,
+        'insert into app.goal_choices(seller,actor,horizon,starts,ends) values($1,$2,3,current_date,current_date+89)',
+        [b, ownerOf(a).sub],
+        '42501',
+      );
+    });
+  }));

@@ -1,3 +1,4 @@
+import { strategy } from './growth-strategy.ts';
 import { quality, forecastText } from './growth-quality.ts';
 import { portfolioRequest, restockRequest } from './assistant.mjs';
 import { componentSummary } from './growth-components.ts';
@@ -353,11 +354,15 @@ export function managerPractice(h: Past[], focus: string) {
   return { level, checks, tested, cycles: plans.length, advice };
 }
 
+const feasibility =
+  /هدف(?:م| من| فروش| درآمد| سود)? (?:واقع.?بینانه|شدنی|دست.?یافتنی|قابل تحقق|منطقی)|توان رسیدن به هدف|ظرفیت رشد فروشگاه/;
 const performance =
   /کیفیت پیشنهاد|کارنامه (?:مربی|کوچینگ|کیمیا)|دقت پیشنهاد|خطای پیش.?بینی مربی|نرخ موفقیت پیشنهاد/;
 const topic =
   /تمرین مدیریت|تمرین مدیر|چرخه رشد|حافظه فروشگاه|حافظهٔ فروشگاه|ریشه افت فروش|اثر واقعی اقدام|اگر امروز جواب نداد|سهم هر اقدام|برنامه جبران امروز|مربی رشد|کوچینگ|تعهد من|برنامه رشد|تعهد امروز|جلسه رشد|مسیر رشد/;
 const obstacles: Record<string, RegExp> = {
+  clarity: /نمی.?دونم چطور|روش کار.*مبهم|از کجا شروع کنم/,
+  motivation: /انگیزه ندار|اولویت من نیست|برام مهم نیست/,
   time: /وقت ندار|کمبود وقت|وقتم کم|زمان ندار|نرسیدم/,
   money: /بودجه ندار|پول ندار|هزینه زیاد/,
   staff: /نیرو ندار|تنها هستم|کارمند ندار/,
@@ -367,20 +372,27 @@ const obstacles: Record<string, RegExp> = {
   skills: /بلد نیستم|چی بگم/,
 };
 export function growthIntent(message: string, history: { role: string; text: string }[]) {
-  if (performance.test(message) || topic.test(message)) return true;
+  if (feasibility.test(message) || performance.test(message) || topic.test(message)) return true;
   // Preserve the goal, its horizon and any earlier portfolio edits.
   if (portfolioRequest(message, history) || restockRequest(message)) return false;
   if (/بودجه|سقف هزینه/.test(message) && !/کمپین|اشتراک|خرید کالا|حاشیه سود|هدف|ماهه/.test(message)) {
     const limit = parseLimits(message);
     if (limit.value.budget != null || limit.question) return true;
   }
+  if (
+    /تماس تلفنی نمی|تماس فقط با|ربع (?:ساعت )?(?:وقت|فرصت)|(?:دقیقه|ساعت) (?:وقت|فرصت) دار|برنامه امروز بدون تماس/.test(
+      message,
+    )
+  )
+    return true;
   const previous = history.at(-1);
   return (
     previous?.role === 'assistant' &&
     previous.text.startsWith('مربی رشد · ') &&
-    (/چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|فردا چه|تعهد دیروز|بعدی|ادامه|پیشرفت|فرضیه|فاصله تا هدف|سهم هر اقدام|نتیجه برنامه|کدام روش|قرار بعدی|مرور هفتگی|چقدر مانده/.test(
-      message,
-    ) ||
+    ((/^(?:بله|آره|تأیید|تایید)$/.test(message.trim()) && previous.text.includes('اجازه تماس مشروط است')) ||
+      /چرا|مانع|قبلی|قبل|آموختم|یاد گرفت|انجام دادم|ساده‌تر|کوچک‌تر|راه دیگر|تغییر|فردا چه|تعهد دیروز|بعدی|ادامه|پیشرفت|فرضیه|فاصله تا هدف|سهم هر اقدام|نتیجه برنامه|کدام روش|قرار بعدی|مرور هفتگی|چقدر مانده/.test(
+        message,
+      ) ||
       Object.values(obstacles).some((re) => re.test(message)) ||
       Object.keys(parseLimits(message).value).length > 0 ||
       !!parseLimits(message).question)
@@ -410,6 +422,28 @@ export function coachResponse(
       ? latest.focus
       : k;
   const prefix = 'مربی رشد · ' + tracks[title][0] + '\n';
+  if (feasibility.test(message)) {
+    const s = g.day && strategy(g.day.pace, today, g.day.guard);
+    return (
+      prefix +
+      (s
+        ? s.advice +
+          ' ' +
+          s.goals
+            .map(
+              (r) =>
+                (r.key === 'sales' ? 'فروش' : 'سود') +
+                ' لازم در هفت روز ' +
+                fa(r.required) +
+                ' تومان، سابقه تحقق در ' +
+                fa(r.hits) +
+                ' هفته از ' +
+                fa(s.n),
+            )
+            .join(' · ')
+        : 'هدف فعال، اطلاعات به‌روز، هشت هفته فروش معتبر و دست‌کم هفت روز فرصت را بررسی کن. فعلاً شواهد برای قضاوت کافی نیست.')
+    );
+  }
   if (performance.test(message)) {
     const q = quality(j, today);
     return (

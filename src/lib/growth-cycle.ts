@@ -4,6 +4,16 @@ import { reviewAdvice } from './growth-review.ts';
 import { work } from './growth-target.ts';
 const fa = (n: number) => n.toLocaleString('fa-IR');
 export const habits = {
+  clarity: [
+    'شفاف‌کردن کار',
+    'یک نمونه را قدم‌به‌قدم اجرا کن و نتیجه قابل مشاهده‌اش را در پیگیری بنویس.',
+    'چه چیزی نشان می‌دهد این کار واقعاً تمام شده؟',
+  ],
+  motivation: [
+    'انتخاب آگاهانه',
+    'یک دلیل شخصی برای اقدام و یک قدم کوچک انتخاب کن. بعد از اجرا دلیل ادامه یا تغییر را ثبت کن.',
+    'اگر مجبور نبودی این اقدام را انجام دهی، کدام بخش آن برایت ارزش داشت؟',
+  ],
   evidence: [
     'تصمیم با شواهد',
     'قبل از شروع، یک عدد و نشانه رد فرض را بنویس. بعد از اجرا نتیجه را با آن مقایسه کن.',
@@ -136,6 +146,12 @@ export function practiceEvidence(a: Past) {
       return a.origin?.id === 'stock' && !!a.review.revisedCause && !!(dated || measured);
     case 'worry':
       return a.counter === 'contacts' && !!measured;
+    case 'motivation':
+      return (
+        !!(dated || measured) &&
+        checks.some((c) => c.session?.previous === 'done' && substantialProof(c.session.exception))
+      );
+    case 'clarity':
     case 'skills':
       return checks.some((c) => substantialProof(c.note)) && !!(dated || measured);
   }
@@ -261,7 +277,12 @@ export function managerCycle(j: Journal, focus: string, today: string) {
   const previous = same[0],
     last = past[0];
   const stuck = last?.practice && ['partial', 'miss'].includes(last.review.practiceResult ?? '');
-  const obstacle = current?.checks.find((c) => !c.automatic && c.barrier !== 'none')?.barrier ?? repeated;
+  // Prefer a recent explicit answer to an inferred pattern. A resolved barrier
+  // does not carry forward indefinitely.
+  const response =
+    current?.checks.find((c) => !c.automatic) ??
+    (last?.focus === focus ? last.checks.find((c) => !c.automatic) : undefined);
+  const obstacle = response?.barrier === 'none' ? undefined : response?.barrier || repeated;
   let key: Habit =
     obstacle && Object.hasOwn(habits, obstacle)
       ? (obstacle as Habit)

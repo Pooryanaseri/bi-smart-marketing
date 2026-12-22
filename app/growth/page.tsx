@@ -4,6 +4,7 @@ import { ComponentFields } from './components';
 import { componentSummary } from '@/lib/growth-components';
 import { Scorecard, Forecast } from './quality';
 import { forecastText } from '@/lib/growth-quality';
+import {Strategy} from './strategy';
 import { ActionBoard } from './board';
 import { Cycle, PracticeReview } from './cycle';
 import { habits, practiceResults } from '@/lib/growth-cycle';
@@ -211,6 +212,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
         </details>
       </section>
       <Cycle data={data} today={today} />
+      <Strategy data={data} today={today}/>
       <ActionBoard data={data} {...fields} today={today} />
       <Scorecard j={j} today={today} />
       <Reasons roots={data.roots} date={s.asOf} />

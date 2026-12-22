@@ -526,6 +526,17 @@ export function habitEvidence(history: Past[]) {
 }
 
 export function sessionPrompt(seen: string[], obstacle: string, confidence: number, previous?: string) {
+  if (obstacle === 'clarity' || obstacle === 'motivation') {
+    const change = seen.includes(obstacle) || previous === 'blocked';
+    if (change)
+      return obstacle === 'clarity'
+        ? 'کدام مرحله هنوز مبهم است؟ از مربی بخواه همان مرحله را با یک نمونه نشان دهد.'
+        : 'این مانع تکرار شده. چه اقدام جایگزینی خودت برای همان هدف انتخاب می‌کنی؟';
+    return (
+      barriers[obstacle][1] +
+      (confidence < 7 ? ' کوچک‌ترین قدم قابل انجام چیست؟' : ' گام بعدی را خودت انتخاب کن.')
+    );
+  }
   if (confidence < 7) return 'چه تغییری اقدام را کوچک‌تر می‌کند تا اطمینانت یک پله بیشتر شود؟';
   if (previous === 'blocked' && obstacle === 'none')
     return 'کدام بخش شروع را سخت کرد؟ کوچک‌ترین قدمی که خودت انتخاب می‌کنی چیست؟';

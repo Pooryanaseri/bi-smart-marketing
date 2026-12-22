@@ -14,7 +14,7 @@ export function PathCard({ j, store, current }: { j: Journal; store: string; cur
   const fields = { store, revision: j.revision };
   const linked = j.history.filter((a) => p && a.path?.id === p.id);
   return (
-    <details className="card card-body" open={!!p}>
+    <details id="growth-path" className="card card-body" open={!!p}>
       <summary>مسیر ۹۰ روزه {p && ' · ' + p.title}</summary>
       {p ? (
         <div className={css.group}>

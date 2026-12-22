@@ -209,7 +209,18 @@ export async function saveGrowth(form: FormData) {
               (metric === 'goods' ? forecastRecord.baseSales : forecastRecord.baseProfit) ?? initial.amount;
             if (!initial.reliable || threshold == null)
               throw new Error('مبنای هفته شروع قابل تأیید نیست. ثبت فروش و بهای خرید را بررسی کن.');
+            const pathId = text('portfolioPath');
+            const linked = pathId ? j.profile.path : undefined;
+            if (
+              pathId &&
+              (!linked ||
+                linked.id !== pathId ||
+                linked.start > board.date ||
+                linked.due < plusDays(board.date, 6))
+            )
+              throw new Error('مسیر انتخابی تمام هفته را پوشش نمی‌دهد. مسیر را بازبینی کن.');
             data = {
+              path: linked,
               portfolio: choice,
               forecastRecord,
               groups: await registerGroups(
@@ -244,7 +255,7 @@ export async function saveGrowth(form: FormData) {
           case 'profile': {
             const constraint = text('constraint', 300);
             const parsed = parseLimits(constraint);
-            if (parsed.question && /بودجه|سقف هزینه/.test(constraint)) throw new Error(parsed.question);
+            if (parsed.question) throw new Error(parsed.question);
             const noteLimits =
               constraint === j?.profile.constraint && j.profile.noteLimits
                 ? j.profile.noteLimits
@@ -450,13 +461,27 @@ export async function saveGrowth(form: FormData) {
             const elapsed = totals(number('periodMinutes', 1000000), lastTime, shared);
             const extraCost = shared ? direct : lastCost,
               actualMinutes = shared ? elapsed : lastTime;
-            const resourceDays = active.portfolio ? resourceLedger(
-              [...new Set([...Array.from({ length: 7 }, (_, i) => plusDays(active.started, i)), businessToday()])]
-                .filter(day => day <= businessToday())
-                .filter(day => text('cash_' + day) || text('minutes_' + day))
-                .map(day => ({ day, cash: integer('cash_' + day, 0, 1e14), minutes: integer('minutes_' + day, 0, 1000000) })),
-              active.started, businessToday(), extraCost, actualMinutes,
-            ) : undefined;
+            const resourceDays = active.portfolio
+              ? resourceLedger(
+                  [
+                    ...new Set([
+                      ...Array.from({ length: 7 }, (_, i) => plusDays(active.started, i)),
+                      businessToday(),
+                    ]),
+                  ]
+                    .filter((day) => day <= businessToday())
+                    .filter((day) => text('cash_' + day) || text('minutes_' + day))
+                    .map((day) => ({
+                      day,
+                      cash: integer('cash_' + day, 0, 1e14),
+                      minutes: integer('minutes_' + day, 0, 1000000),
+                    })),
+                  active.started,
+                  businessToday(),
+                  extraCost,
+                  actualMinutes,
+                )
+              : undefined;
             const totalCost =
               direct != null && (!active.minuteValue || elapsed != null)
                 ? direct + (elapsed ?? 0) * (active.minuteValue ?? 0)

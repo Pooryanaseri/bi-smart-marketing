@@ -1,4 +1,6 @@
+import { firstStep } from '@/lib/growth-strategy';
 import Link from 'next/link';
+import { plusDays } from '@/lib/coaching.mjs';
 import { faInt } from '@/lib/format';
 import { initiatives, type Option } from '@/lib/growth-board';
 import type { growthContext, Journal } from '@/modules/coaching';
@@ -51,6 +53,7 @@ export function ActionBoard({
         {active.rows.map((o) => (
           <div key={o.key} className={css.tile}>
             <Detail o={o} />
+            {today === j.active?.started && <p>{firstStep[o.key]}</p>}
           </div>
         ))}
         <p>فقط موارد کامل را در پیشرفت ثبت کن. تغییر هفتگی فروشگاه اثر مجزای هر مورد را ثابت نمی‌کند.</p>
@@ -59,6 +62,20 @@ export function ActionBoard({
   if (!b || j.active || today !== b.date) return null;
   const fields = { store, revision };
   const { best, policy } = b;
+  const cause = data.roots.find((r) => r.strength >= 2);
+  const target: Record<string, string> = {
+    return: 'retention',
+    new: 'acquisition',
+    stock: 'supply',
+    price: 'price',
+    competitor: 'price',
+    basket: 'basket',
+    margin: 'discount',
+    team: 'training',
+  };
+  const match = Object.entries(initiatives).find(
+    ([key]) => cause && key === target[cause.id] && !policy.blocked.includes(key),
+  );
   return (
     <section id="action-board" className={'card card-body ' + css.group}>
       <h2>انتخاب بین اقدام‌ها برای هفت روز آینده</h2>
@@ -91,6 +108,14 @@ export function ActionBoard({
               <form action={saveGrowth} className={css.form}>
                 <Hidden {...fields} op="portfolio" />
                 <input type="hidden" name="stamp" value={b.stamp} />
+                {j.profile.path &&
+                  j.profile.path.start <= today &&
+                  j.profile.path.due >= plusDays(today, 6) && (
+                    <label>
+                      <input type="checkbox" name="portfolioPath" value={j.profile.path.id} />
+                      پیوند به مسیر ۹۰ روزه «{j.profile.path.title}» برای مرور مشترک
+                    </label>
+                  )}
                 {best.rows
                   .filter((o) => o.source === 'owner')
                   .map((o) => (
@@ -103,14 +128,20 @@ export function ActionBoard({
                       </p>
                       <p>
                         دو هفته پایه و روند سود از فاکتورها بررسی می‌شود. در هفت روز آینده فقط گروه اجرا این
-                        اقدام را دریافت کند. تخصیص تصادفی نیست و نتیجه علت قطعی را اثبات نمی‌کند.
+                        اقدام را دریافت کند. در حالت دستی، نتیجه برای اثبات رابطه علت و معلولی کافی نیست.
                       </p>
                       <label>
-                        <input type="checkbox" name={'random_'+o.key} value="yes"/> تخصیص تصادفی برای پایلوت هفت‌روزه
+                        <input type="checkbox" name={'random_' + o.key} value="yes" /> تخصیص تصادفی برای
+                        پایلوت هفت‌روزه
                       </label>
-                      <p>در این حالت همه کدهای واجد شرایط را در فهرست اول وارد کن و دومی را خالی بگذار. تعداد زوج باشد. پس از ثبت، فقط فهرست اجرا را دنبال کن. برای بازه تقریبی حداقل ۳۰ نفر در هر گروه لازم است.</p>
-                      <label>حداقل سود خالص ارزشمند کل پایلوت به تومان (برای تخصیص تصادفی)
-                        <input name={'minimum_'+o.key} inputMode="numeric"/>
+                      <p>
+                        در این حالت همه کدهای واجد شرایط را در فهرست اول وارد کن و دومی را خالی بگذار. تعداد
+                        زوج باشد. پس از ثبت، فقط فهرست اجرا را دنبال کن. برای بازه تقریبی حداقل ۳۰ نفر در هر
+                        گروه لازم است.
+                      </p>
+                      <label>
+                        حداقل سود خالص ارزشمند کل پایلوت به تومان (برای تخصیص تصادفی)
+                        <input name={'minimum_' + o.key} inputMode="numeric" />
                       </label>
                       <label>
                         کدهای گروه اجرا یا همه افراد پایلوت
@@ -187,6 +218,12 @@ export function ActionBoard({
       </details>
       <details>
         <summary>افزودن یا جایگزینی فرض مدیر برای امروز</summary>
+        {match && cause && (
+          <p>
+            برای بررسی «{cause.title}» حوزه {match[1][0]} را پیشنهاد می‌کنم. {cause.test} اگر برآورد معتبر
+            نداری، فعلاً عدد وارد نکن.
+          </p>
+        )}
         <p>
           فقط کارهایی را وارد کن که امروز زمان و هزینه می‌گیرند. مبلغ‌ها به تومان و فقط برای هفت روز
           آینده‌اند. هزینه خرید را در محاسبه سود کالا کم کن. سرمایه آزادشده از موجودی سود نیست. برای هزینه
@@ -197,7 +234,7 @@ export function ActionBoard({
           <input type="hidden" name="date" value={today} />
           <label>
             حوزه
-            <select name="category">
+            <select name="category" defaultValue={match?.[0]}>
               {Object.entries(initiatives).map(([k, [v]]) => (
                 <option key={k} value={k}>
                   {v}

@@ -128,6 +128,7 @@ export function Cases({
       <p className="notice">هنوز مالکی پیگیری تعهد خود را با تیم به اشتراک نگذاشته است.</p>
     );
   const today = businessToday();
+  const pending = rows.filter((r) => r.reconsider && r.reconsider <= today && !r.conclusion);
   const closed = rows.filter((r) => r.finished);
   const late = rows.filter((r) => !r.finished && r.due < today);
   return (
@@ -165,6 +166,18 @@ export function Cases({
         <details open>
           <summary>تصمیم درباره روش‌های اجرا</summary>
           <p>
+            {faInt(pending.length)} تصمیم در انتظار بازبینی ·{' '}
+            {faInt(closed.filter((r) => r.conclusion === 'repeat' && r.verified).length)} ادامه با شاهد اجرایی
+            در دسترس
+          </p>
+          <p>
+            از {faInt(closed.length)} پرونده مرورشده،{' '}
+            {faInt(closed.filter((r) => r.signal === 'above').length)} مورد بالاتر از حداقل سود تعیین‌شده و{' '}
+            {faInt(closed.filter((r) => r.signal === 'loss').length)} مورد دارای نشانه زیان است. برای{' '}
+            {faInt(closed.filter((r) => !r.signal || r.signal === 'uncertain').length)} مورد نتیجه قطعی
+            نداریم.
+          </p>
+          <p>
             فقط اقدام‌های تکی با دو گروه تصادفی و هزینه ثبت‌شده در جمع مالی می‌آیند. تصمیم مدیر برای تیم ثبت
             می‌شود و برنامه مالک را خودکار تغییر نمی‌دهد.
           </p>
@@ -187,6 +200,7 @@ export function Cases({
         </details>
       )}
       {rows.map((r) => {
+        const eligible = rows.filter((o) => r.eligible?.includes(o.id));
         const later = rows.filter(
           (o) =>
             o.agent === r.agent &&
@@ -256,7 +270,16 @@ export function Cases({
               ) : (
                 <p>بعد از تعیین تمرین، یک تعهد جدید همین پشتیبان باید پیگیری و مرور شود.</p>
               ))}
-            {admin && r.net != null && <p>برآورد سود مقایسه‌ای {faInt(r.net)} تومان</p>}
+            {admin && r.net != null && (
+              <p>
+                برآورد سود مقایسه‌ای {faInt(r.net)} تومان ·{' '}
+                {r.signal === 'above'
+                  ? 'کران پایین از حداقل تعیین‌شده بالاتر است'
+                  : r.signal === 'loss'
+                    ? 'نشانه زیان در بازه آزمایش'
+                    : 'شواهد کافی برای گسترش نداریم'}
+              </p>
+            )}
             {r.policy && (
               <p>
                 تصمیم مدیر · {words[r.policy]} · بازبینی {faDate(r.reconsider!)}{' '}
@@ -272,7 +295,24 @@ export function Cases({
               />
             )}
             {admin && r.reconsider && r.reconsider <= today && !r.conclusion && (
-              <Choose id={r.id} op="revisit" items={['repeat', 'adapt', 'stop']} label="ثبت نتیجه بازبینی" />
+              <>
+                <p>
+                  برای تأیید ادامه، یک تعهد جدید پس از تصمیم مدیر در همین فروشگاه، موضوع و پشتیبان با پیگیری و
+                  اجرای کامل و بدون زیان ثبت‌شده لازم است. این شاهد فقط اجرای فرایند را تأیید می‌کند.
+                </p>
+                {eligible.length > 0 ? (
+                  <Choose
+                    id={r.id}
+                    op="revisit"
+                    items={['repeat']}
+                    options={eligible}
+                    label="ادامه با شاهد جدید"
+                  />
+                ) : (
+                  <p>پرونده واجد شرایط در دسترس نیست.</p>
+                )}
+                <Choose id={r.id} op="revisit" items={['adapt', 'stop']} label="ثبت اصلاح یا توقف" />
+              </>
             )}
           </details>
         );

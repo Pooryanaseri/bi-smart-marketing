@@ -1,3 +1,4 @@
+import { pilotHistory } from '@/lib/growth-pilot';
 import type { Journal, Plan } from '@/modules/coaching';
 import { quality } from '@/lib/growth-quality';
 import { faInt } from '@/lib/format';
@@ -33,6 +34,7 @@ export function Forecast({ a }: { a: Plan }) {
 }
 export function Scorecard({ j, today }: { j: Journal; today: string }) {
   const q = quality(j, today);
+  const { rows } = pilotHistory(j, today);
   return (
     <section id="coach-quality" className={'card card-body ' + css.group}>
       <h2>کارنامه پیشنهادهای کیمیاگر</h2>
@@ -43,6 +45,32 @@ export function Scorecard({ j, today }: { j: Journal; today: string }) {
         </p>
       ) : null}
       <p>{q.summary}</p>
+      <details>
+        <summary>پایلوت‌های تصادفی در سابقه موجود تا ۱۸۰ روز · {faInt(rows.length)} مرور</summary>
+        {!rows.length && (
+          <p>
+            برای آزمون یک روش، پیش از اولین خرید، یک اقدام قابل تفکیک انتخاب کن. حداقل سود ارزشمند و حداقل ۶۰
+            مشتری واجد شرایط با تعداد زوج را ثبت کن. فقط گروه اجرا باید اقدام را دریافت کند. هزینه و زمان و هر
+            تداخل را بعد از پایان هفت روز ثبت کن.
+          </p>
+        )}
+        {rows.map((r, i) => (
+          <p key={i}>
+            {r.title} · {r.due} ·{' '}
+            {r.state === 'above'
+              ? 'بالاتر از حداقل در این آزمون؛ در دوره‌ای مستقل بازآزمایی کن'
+              : r.state === 'loss'
+                ? 'نشانه زیان؛ مفروضات را بررسی کن'
+                : r.state === 'excluded'
+                  ? 'قابل اتکا برای تصمیم نیست؛ تکمیل، زمان، هزینه، تداخل و اندازه نمونه را بررسی کن'
+                  : 'شواهد گسترش کافی نیست'}
+          </p>
+        ))}
+        <small>
+          دو بازه زیان‌ده متوالی و بدون هم‌پوشانی، پیشنهاد همان روش را در مقایسه متوقف می‌کند. نتیجه یک اقدام
+          قابل تعمیم به کل فروشگاه نیست.
+        </small>
+      </details>
       <small>
         مقدار مثبت در تغییر فاصله یعنی کسری کمتر شده است. خطای مثبت یعنی برآورد بیش از عملکرد بوده است. این
         مقایسه تغییر هم‌زمان فروشگاه را نشان می‌دهد و اثر قطعی اقدام را ثابت نمی‌کند.

@@ -34,9 +34,12 @@ test('the proposal: 90-day baseline + levers with their basis, extra capped at 3
     // 0176: the goal counts each tool by its evidence (1 / 0.5 / 0.25), nothing of a tool not used in 90 days
     const W = { measured: 1, observed: 0.5, estimated: 0.5, assumed: 0.25, none: 0 };
     for (const l of p.levers) {
-      const w = l.unused ? 0 : W[l.basis];
+      // 0177: discount by realized performance when a prior promise is available.
+      const ratio = Number(l.realized_ratio ?? 1);
+      assert.ok(ratio >= 0 && ratio <= 1, `${l.key} realized ratio`);
+      const w = l.unused ? 0 : W[l.basis] * ratio;
       assert.equal(Number(l.weight), w, `${l.key} weight`);
-      assert.equal(Number(l.counted_monthly), Math.round(Number(l.monthly) * w), `${l.key} counted`);
+      assert.equal(Number(l.counted_monthly), Math.round(Number(l.monthly) * Math.round(w * 4000) / 4000), `${l.key} counted`);
     }
     const counted = p.levers.reduce((a, l) => a + Number(l.counted_monthly) + Number(l.counted_once), 0);
     assert.equal(Number(p.levers_total), counted, 'one month: what the goal counts');

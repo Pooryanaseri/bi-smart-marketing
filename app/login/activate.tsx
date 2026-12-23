@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { FilterLink } from '../filter-link';
 import { activateAccount } from './actions';
 
 export function ActivationForm() {
@@ -86,7 +86,7 @@ export function ActivationForm() {
           </button>
         </form>
       )}
-      <Link href="/login">بازگشت به ورود</Link>
+      <FilterLink href="/login">بازگشت به ورود</FilterLink>
     </>
   );
 }

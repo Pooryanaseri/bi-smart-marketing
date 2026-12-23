@@ -7,7 +7,7 @@ import { withTenant } from '@/lib/db';
 import { registerOnly, cookieOptions, LOGIN_EMAIL_COOKIE, REFRESH_COOKIE, REFRESH_MAX_AGE_S, SESSION_COOKIE, verifySessionToken } from '@/lib/auth';
 import { authConfigFromEnv, logout, sendCode, verifyCode } from '@/lib/gotrue.mjs';
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
-import { registerPasswordOwner, signupEnabled, changeLocalPassword, startPasswordLogin, logoutLocal, type LocalSession } from '@/lib/local-session';
+import { activateLocalAccount, registerPasswordOwner, signupEnabled, changeLocalPassword, startPasswordLogin, logoutLocal, type LocalSession } from '@/lib/local-session';
 import { validPassword } from '@/lib/password-auth.mjs';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 import { starterProfile } from '@/lib/industry-kits.mjs';
@@ -175,3 +175,17 @@ export async function requestCodeAction(formData: FormData) { return guarded(() 
 export async function verifyCodeAction(formData: FormData) { return guarded(() => verifyCodeAction_(formData)); }
 export async function restartLoginAction() { return guarded(() => restartLoginAction_()); }
 export async function signupAction(formData: FormData) { return guarded(() => signupAction_(formData)); }
+
+async function activateAccount_(data:FormData){
+    if(authProvider()!=='local')redirect('/login');
+    const id=loginIdentifier(String(data.get('email')??''));
+    const password=String(data.get('password')??'');
+    if(!id)return 'شماره همراه یا ایمیل معتبر را وارد کنید.';
+    if(!validPassword(password)||password!==data.get('confirm_password'))return 'دو رمز باید یکسان و حداقل ۱۵ نویسه باشند.';
+    const result=await activateLocalAccount(id.value,String(data.get('invitation')??''),password,await clientIP());
+    if(result==='rate')return 'تعداد تلاش زیاد است. ۱۵ دقیقه دیگر همین پیوند را باز کنید.';
+    if(result==='invalid')return 'شناسه را بررسی کنید. اگر پیوند منقضی یا مصرف شده است، با رمز خود وارد شوید یا پیوند تازه بخواهید.';
+    if(result==='ready')redirect('/login?step=ready');
+    await completePasswordLogin(result);
+}
+export async function activateAccount(data: FormData) { return guarded(() => activateAccount_(data)); }

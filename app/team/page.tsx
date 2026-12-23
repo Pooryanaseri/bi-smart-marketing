@@ -1,3 +1,4 @@
+import { InviteForm } from '../invite-form';
 import { resetManagedPassword } from '../password-reset-actions';
 import { SupportAccess } from './support-access';
 import { PosAccess } from './pos-access';
@@ -14,7 +15,7 @@ import { inviteMemberAction, memberNameAction, memberStatusAction } from '../act
 
 export const dynamic = 'force-dynamic';
 
-/** Who may log in to this store (local login, 0115): the owner adds an email, the person logs in with a code. */
+/** Who may log in to this store (local login, 0115): the owner adds an email, the member chooses a password via a private invitation. */
 export default async function TeamPage({searchParams}:{searchParams:Promise<{permissions?:string}>}) {
   const claims = await getSessionClaims('/team');
   if (!claims) redirect('/');
@@ -59,19 +60,19 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
             <div className="section-head"><h2 id="add-h">افزودن عضو</h2></div>
             <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
               <p className="muted" style={{ margin: 0 }}>
-                شماره همراه یا ایمیل و برای حساب تازه، رمز اولیه را وارد کنید. رمز را خصوصی به عضو بدهید تا در اولین ورود رمز شخصی خود را تعیین کند. برای حساب موجود، رمز اولیه را خالی بگذارید.
+                شماره همراه یا ایمیل را وارد کنید. پیوند خصوصی را فقط به همان فرد بدهید تا خودش رمز تعیین کند. برای صندوق‌دار، قبل از تحویل پیوند، دسترسی را به صندوق محدود کنید.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
                 مجوزهای کاری پشتیبان جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی پشتیبان‌ها تنظیم کنید.
               </p>
-              <form action={inviteMemberAction} className="inline-form">
+              <InviteForm action={inviteMemberAction} className="inline-form">
                 <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
                 <select name="role" defaultValue="staff" aria-label="نقش">
                   <option value="staff">کارمند</option>
                   <option value="owner">مالک</option>
                   <option value="support">پشتیبان</option>
                 </select>
-                <input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} dir="ltr" placeholder="رمز اولیه حساب تازه" aria-label="رمز اولیه حساب تازه"/><button type="submit" className="btn btn-primary">افزودن</button>
-              </form>
+                <label><input type="checkbox" name="existing"/> این فرد از قبل حساب دارای رمز دارد</label><button type="submit" className="btn btn-primary">افزودن</button>
+              </InviteForm>
             </div></div>
           </section>
 
@@ -88,7 +89,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
                   </td>
                   <td>{m.status === 'active' ? 'فعال' : 'بدون دسترسی'}</td>
                   <td>{faDate(m.created_at)}</td>
-                  <td>{!m.is_me && m.role==='staff'&&m.status==='active'&&<details><summary>بازنشانی رمز</summary><form action={resetManagedPassword} className="inline-form"><input type="hidden" name="route" value="team"/><input type="hidden" name="person" value={m.user_id}/><input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr" aria-label="رمز اولیه جدید"/><button className="btn">تعیین رمز اولیه جدید</button></form></details>}{!m.is_me && (
+                  <td>{!m.is_me && m.role==='staff'&&m.status==='active'&&<details><summary>بازنشانی رمز و قطع نشست‌های قبلی</summary><InviteForm action={resetManagedPassword} className="inline-form"><input type="hidden" name="route" value="team"/><input type="hidden" name="person" value={m.user_id}/><button className="btn">ساخت پیوند تازه</button></InviteForm></details>}{!m.is_me && (
                     <form action={memberStatusAction} className="inline-form">
                       <input type="hidden" name="userId" value={m.user_id} />
                       <input type="hidden" name="status" value={m.status === 'active' ? 'revoked' : 'active'} />

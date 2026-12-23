@@ -12,6 +12,9 @@ const persian = (m) => typeof m === 'string' && /[؀-ۿ]/.test(m);
  */
 export function flashMessage(e) {
   const err = e ?? {};
+  if (err.routine === 'exec_stmt_raise' && /^برای (مالک|حساب|پشتیبان) جدید رمز اولیه تعیین کنید/.test(err.message)) {
+    return 'این حساب هنوز رمز ندارد. گزینه حساب دارای رمز را بردارید تا پیوند فعال‌سازی ساخته شود.';
+  }
   if (err.routine === 'exec_stmt_raise' && persian(err.message)) return err.message;
   if (err.code === '42501') return 'اجازه این کار را ندارید.';
   if (e instanceof Error && e.constructor === Error && !err.code && persian(e.message)) return e.message;

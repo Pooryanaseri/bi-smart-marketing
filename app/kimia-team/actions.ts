@@ -4,7 +4,7 @@ import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { guarded } from '@/lib/flash';
 import { authProvider, loginIdentifier } from '@/lib/local-auth.mjs';
-import { hashPassword, validPassword } from '@/lib/password-auth.mjs';
+import { issueActivation, type Invitation } from '@/lib/activation.mjs';
 import { revalidatePath } from 'next/cache';
 
 export async function changeMember(form: FormData) {
@@ -13,6 +13,7 @@ export async function changeMember(form: FormData) {
     if (!claims) redirect('/login');
     const field = (key: string) => String(form.get(key) ?? '').trim();
     const op = field('op');
+    const invitations:Invitation[]=[];
     const payload: Record<string, string> = {};
     if (op === 'create') {
       const phone = field('phone'),
@@ -33,9 +34,9 @@ export async function changeMember(form: FormData) {
       payload.kind = position.startsWith('agent:') ? 'agent' : position;
       if (position.startsWith('agent:')) payload.supervisor = position.slice(6);
       if (authProvider() === 'local') {
-        const password=String(form.get('initial_password')??'');
-        if(!validPassword(password)) throw new Error('رمز اولیه باید حداقل ۱۵ نویسه باشد.');
-        payload.password_verifier=await hashPassword(password);
+        const issued=await issueActivation(payload.name+' · '+(phone||email));
+        payload.password_verifier=issued.verifier;
+        invitations.push(issued.invitation);
       }
       if (authProvider() === 'supabase') {
         if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(field('external')))
@@ -55,6 +56,8 @@ export async function changeMember(form: FormData) {
     );
     revalidatePath('/oversight');
     revalidatePath('/kimia-team');
-    redirect('/kimia-team?done=' + encodeURIComponent(op));
+    const destination='/kimia-team?done=' + encodeURIComponent(op);
+    if(invitations.length)return {invitations,destination};
+    redirect(destination);
   });
 }

@@ -1,3 +1,4 @@
+import { ActivationForm } from './activate';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, LOGIN_EMAIL_COOKIE, demoLoginEnabled } from '@/lib/auth';
@@ -16,7 +17,7 @@ const ERRORS:Record<string,string> = {
  expired:'مهلت ورود تمام شد.',
  membership:'عضویت فعالی پیدا نشد. با مدیر یا مالک تماس بگیرید.',
  unavailable:'سرویس ورود الان در دسترس نیست.',
- credentials:'اطلاعات ورود درست نیست یا رمز اولیه هنوز تعیین نشده است.',
+ credentials:'شناسه یا رمز درست نیست. برای ورود اول، پیوند خصوصی دعوت را باز کنید.',
  password_length:'رمز جدید باید حداقل ۱۵ نویسه، متفاوت از رمز قبلی و با تکرار آن یکسان باشد.',
 };
 export default async function LoginPage({searchParams}:{searchParams:Promise<{step?:string;error?:string;team?:string}>}) {
@@ -30,10 +31,10 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{st
   {error&&ERRORS[error]&&<p className="notice danger-notice" role="alert">{ERRORS[error]}</p>}
   {local?<>
    {step==='ready'&&<p className="notice success-notice" role="status">رمز عبور تعیین شد. اکنون وارد شوید.</p>}
-   {change?<><h2>تعیین رمز شخصی / تغییر رمز</h2><p className="muted">با رمز اولیه‌ای که از مسئول حساب دریافت کرده‌اید یا رمز فعلی خود، رمز شخصی جدید تعیین کنید.</p>
+   {step==='activate'?<ActivationForm/>:change?<><h2>تغییر رمز حساب قبلی</h2><p className="muted">این فرم برای حساب‌های دارای رمز است. اگر دعوت‌نامه دارید، خود پیوند را باز کنید.</p>
     <form action={changePasswordAction} className="login-form">
      <label htmlFor="email">شماره همراه یا ایمیل</label><input id="email" name="email" type="text" defaultValue={email??''} autoComplete="username" required dir="ltr"/>
-     <label htmlFor="current">رمز اولیه یا فعلی</label><input id="current" name="current_password" type="password" autoComplete="current-password" maxLength={512} required dir="ltr"/>
+     <label htmlFor="current">رمز فعلی یا رمز موقت قدیمی</label><input id="current" name="current_password" type="password" autoComplete="current-password" maxLength={512} required dir="ltr"/>
      <label htmlFor="password">رمز جدید (حداقل ۱۵ نویسه)</label><input id="password" name="password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr"/>
      <label htmlFor="confirm">تکرار رمز جدید</label><input id="confirm" name="confirm_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr"/>
      <button className="btn btn-primary">ذخیره رمز شخصی</button>
@@ -45,8 +46,8 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{st
      <label htmlFor="password">رمز عبور</label><input id="password" name="password" type="password" autoComplete="current-password" maxLength={512} required dir="ltr"/>
      <button className="btn btn-primary">ورود به کیمیا</button>
     </form>
-    <p><FilterLink href="/login?step=change">اولین ورود / تغییر رمز عبور</FilterLink></p>
-    <p className="muted">اگر رمز را فراموش کرده‌اید، برای دریافت رمز اولیه جدید با مسئول مجاز حساب تماس بگیرید.</p>
+    <p><FilterLink href="/login?step=activate">اولین ورود با دعوت‌نامه</FilterLink> · <FilterLink href="/login?step=change">تغییر رمز قبلی</FilterLink></p>
+    <p className="muted">برای اولین ورود، پیوند خصوصی دریافت‌شده را باز کنید. اگر پیوند ندارید یا رمز را فراموش کرده‌اید با مسئول مجاز حساب تماس بگیرید.</p>
    </>}
    {signupEnabled()&&!change&&<p className="muted">فروشگاه‌تان حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link> · <Link href="/scan">اسکن رایگان فروش</Link></p>}
   </>:provider==='supabase'?<>

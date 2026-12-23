@@ -1,3 +1,4 @@
+import { InviteForm } from '../invite-form';
 import {openStoreMonitor} from '../oversight/store/actions';
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
@@ -44,7 +45,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <div className="card"><div className="card-body inline-form">
           {Object.entries(s.stores).map(([k, n]) => <span key={k} className="badge neutral">{STATE_FA[k as keyof typeof STATE_FA] ?? k}: {faInt(n)}</span>)}
         </div></div>
-        {sp.store === 'made' && <p className="notice" role="status">فروشگاه ساخته شد. رمز اولیه حساب تازه را خصوصی به مالک بدهید؛ در اولین ورود رمز شخصی تعیین می‌کند.</p>}
+        {sp.store === 'made' && <p className="notice" role="status">فروشگاه ساخته شد. هر عضو با حساب خودش وارد می‌شود.</p>}
         {sp.store === 'same' && <p className="notice" role="status">این فرم قبلاً فرستاده شده بود؛ فروشگاه دوباره ساخته نشد.</p>}
         {sp.store === 'saved' && <p className="notice" role="status">ذخیره شد.</p>}
 
@@ -53,7 +54,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <summary className="card-body"><strong>ساختن فروشگاه تازه</strong></summary>
           <div className="card-body" style={{ paddingBlockStart: 0 }}>
             {!local ? <p className="notice">ساختن فروشگاه از اینجا فقط با ورود داخلی اپ (AUTH_PROVIDER=local) کار می‌کند.</p> : (
-              <form action={operatorCreateStoreAction} className="sell-form">
+              <InviteForm action={operatorCreateStoreAction} className="sell-form">
                 <input type="hidden" name="idempotency_key" value={randomUUID()} />
                 <label>نام فروشگاه<input name="name" required minLength={2} maxLength={80} /></label>
                 <label>صنف
@@ -65,7 +66,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <label>شهر (اختیاری)<input name="city" maxLength={60} /></label>
                 <label>شماره همراه مالک<input name="owner_phone" inputMode="tel" dir="ltr" placeholder="09121234567" /></label>
                 <label>ایمیل مالک (اختیاری؛ اگر شماره نیست)<input name="owner_email" type="email" dir="ltr" /></label>
-                <label>رمز اولیه مالک جدید (حداقل ۱۵ نویسه)<input name="owner_password" type="password" minLength={15} maxLength={512} dir="ltr" autoComplete="new-password"/></label>
+                <label><input type="checkbox" name="owner_existing"/> مالک از قبل حساب دارای رمز دارد</label>
                 <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}>
                   <legend>اشتراک</legend>
                   <label className="inline-form"><input type="radio" name="billing" value="trial" defaultChecked /> دوره رایگان، بعد مالک خودش اشتراک می‌خرد</label>
@@ -73,13 +74,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 </fieldset>
                 <label>روزهای دوره رایگان (۱ تا ۹۰؛ فقط برای «دوره رایگان»)<input name="trial_days" inputMode="numeric" dir="ltr" defaultValue="14" style={{ inlineSize: 90 }} /></label>
                 <label>شماره همراه پشتیبان (اختیاری؛ یک پشتیبان برای هر فروشگاه)<input name="support_phone" inputMode="tel" dir="ltr" /></label>
-                <label>رمز اولیه پشتیبان جدید (اگر حساب دارد خالی بماند)<input name="support_password" type="password" minLength={15} maxLength={512} dir="ltr" autoComplete="new-password"/></label>
+                <label><input type="checkbox" name="support_existing"/> پشتیبان از قبل حساب دارای رمز دارد</label>
                 <button type="submit" className="btn btn-primary">ساختن فروشگاه</button>
                 <p className="muted" style={{ margin: 0 }}>
-                  اگر حساب مدیریتی موجود و اطلاعات تماس دقیقاً مطابق است، رمز اولیه را خالی بگذارید. برای حساب جدید رمز اولیه تعیین کنید. منو و مرزهای تحلیلِ صنف در اولین ورود مالک چیده می‌شود.
+                  برای هر حساب جدید پیوند خصوصی جداگانه ساخته می‌شود. حساب موجود با همان رمز قبلی وارد می‌شود. منو و مرزهای تحلیلِ صنف در اولین ورود مالک چیده می‌شود.
                   اجازه ورود داده پشتیبان را مالک در «تیم» می‌دهد.
                 </p>
-              </form>
+              </InviteForm>
             )}
           </div>
         </details>
@@ -106,17 +107,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <form action={openStoreMonitor}><input type="hidden" name="seller" value={st.id}/><button className="btn btn-primary">ورود به کسب‌وکار (مشاهده)</button></form>
                   <p style={{ margin: 0 }}>مالک: <bdi dir="ltr">{(st.owners ?? []).map((o) => (o.phone ? `0${o.phone.slice(3)}` : o.email)).join('، ') || '—'}</bdi>
                     {' · '}پشتیبان: {st.support ? <><bdi dir="ltr">{st.support.phone ? `0${st.support.phone.slice(3)}` : '—'}</bdi>{st.support.name ? ` (${st.support.name})` : ''}{st.support.enters_data ? ' · اجازه ورود داده دارد' : ''}</> : 'ندارد'}</p>
-                  <form action={operatorStoreAction} className="inline-form">
+                  <InviteForm action={operatorStoreAction} className="inline-form">
                     <input type="hidden" name="seller" value={st.id} /><input type="hidden" name="what" value="support" /><input type="hidden" name="q" value={q} />
-                    <label>پشتیبان (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label><label>رمز اولیه پشتیبان جدید<input name="support_password" type="password" minLength={15} maxLength={512} dir="ltr" autoComplete="new-password"/></label>
+                    <label>پشتیبان (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label><label><input type="checkbox" name="support_existing"/> پشتیبان از قبل حساب دارای رمز دارد</label>
                     <button type="submit" className="btn">ذخیره پشتیبان</button>
-                  </form>
+                  </InviteForm>
                   {(st.state === 'trial' || st.state === 'grace' || st.state === 'expired') && (
-                    <form action={operatorStoreAction} className="inline-form">
+                    <InviteForm action={operatorStoreAction} className="inline-form">
                       <input type="hidden" name="seller" value={st.id} /><input type="hidden" name="what" value="trial" /><input type="hidden" name="q" value={q} />
                       <label>روزهای رایگان بیشتر (۱ تا ۹۰)<input name="days" inputMode="numeric" dir="ltr" defaultValue="7" style={{ inlineSize: 70 }} /></label>
                       <button type="submit" className="btn">افزودن</button>
-                    </form>
+                    </InviteForm>
                   )}
                 </div>
               </details>

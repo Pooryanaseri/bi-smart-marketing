@@ -1,3 +1,4 @@
+import { InviteForm } from '../invite-form';
 import { Cases } from '../growth/handoff';
 import { cases } from '@/modules/coaching/cases';
 import { resetManagedPassword } from '../password-reset-actions';
@@ -93,7 +94,7 @@ function MemberCard({
           <h4>فروشگاه‌های تخصیص‌یافته</h4>
           {!assigned.length && <p className="muted">هنوز فروشگاهی به این حساب وصل نشده است.</p>}
           {assigned.map((s) => (
-            <form key={s.id} action={changeMember} className={css.store}>
+            <InviteForm key={s.id} action={changeMember} className={css.store}>
               <input type="hidden" name="person" value={p.id} />
               <input type="hidden" name="store" value={s.id} />
               <span>{s.name}</span>
@@ -107,10 +108,10 @@ function MemberCard({
               ) : (
                 <span>{s.paused ? 'معلق' : 'عضویت غیرفعال'}</span>
               )}
-            </form>
+            </InviteForm>
           ))}
           {p.enabled && available.length > 0 && (
-            <form action={changeMember} className={css.line}>
+            <InviteForm action={changeMember} className={css.line}>
               <input type="hidden" name="person" value={p.id} />
               <select
                 className="input"
@@ -132,14 +133,14 @@ function MemberCard({
               <button type="submit" className="btn btn-primary">
                 تخصیص فروشگاه
               </button>
-            </form>
+            </InviteForm>
           )}
         </>
       )}
       {leads && p.kind === 'agent' && (p.supervisor || leads.some((l) => l.enabled)) && (
         <details className={css.manage}>
           <summary>تغییر مسئول پشتیبان</summary>
-          <form action={changeMember} className={css.line}>
+          <InviteForm action={changeMember} className={css.line}>
             <input type="hidden" name="person" value={p.id} />
             <select
               className="input"
@@ -164,13 +165,13 @@ function MemberCard({
             <button type="submit" className="btn btn-primary">
               انتقال با حفظ فروشگاه‌ها
             </button>
-          </form>
+          </InviteForm>
         </details>
       )}
-      {authProvider()==='local'&&p.enabled&&<details className={css.manage}><summary>تعیین رمز اولیه جدید</summary><form action={resetManagedPassword} className={css.store}><input type="hidden" name="person" value={p.id}/><input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr" aria-label="رمز اولیه جدید"/><p className="muted">نشست‌های قبلی لغو می‌شوند. رمز را خصوصی به عضو بدهید.</p><button className="btn">بازنشانی رمز</button></form></details>}
+      {authProvider()==='local'&&p.enabled&&<details className={css.manage}><summary>ساخت پیوند تازه</summary><InviteForm action={resetManagedPassword} className={css.store}><input type="hidden" name="person" value={p.id}/><p className="muted">نشست‌های قبلی و پیوند پیشین لغو می‌شوند. پیوند جدید را فقط به این عضو بدهید.</p><button className="btn">بازنشانی رمز</button></InviteForm></details>}
       <details className={css.manage}>
         <summary>{p.enabled ? 'تعلیق حساب' : 'فعال‌سازی دوباره'}</summary>
-        <form action={changeMember}>
+        <InviteForm action={changeMember}>
           <input type="hidden" name="person" value={p.id} />
           <p>
             {p.enabled
@@ -181,7 +182,7 @@ function MemberCard({
           <button type="submit" className="btn">
             {p.enabled ? 'تأیید تعلیق' : 'تأیید فعال‌سازی'}
           </button>
-        </form>
+        </InviteForm>
       </details>
     </article>
   );
@@ -261,7 +262,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       {done && (
         <p role="status" className="notice">
           {done} انجام شد.
-          {done === labels['team.create'] && ' رمز اولیه را خصوصی به عضو جدید تحویل دهید. در اولین ورود او رمز شخصی خود را تعیین می‌کند.'}
+
         </p>
       )}
       <section className="card card-body">
@@ -276,7 +277,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             دارد.
           </p>
         )}
-        <form className={css.create} action={changeMember}>
+        <InviteForm className={css.create} action={changeMember}>
           <label>
             نام و نام خانوادگی
             <input className="input" name="name" minLength={2} maxLength={80} required />
@@ -311,7 +312,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
               autoComplete="off"
             />
           </label>
-          {authProvider() === 'local' && <label>رمز اولیه (حداقل ۱۵ نویسه)<input name="initial_password" type="password" autoComplete="new-password" minLength={15} maxLength={512} required dir="ltr"/></label>}
+          {authProvider() === 'local' && <p>بعد از ثبت، پیوند خصوصی را فقط به عضو جدید بدهید تا رمز را خودش تعیین کند.</p>}
           {authProvider() === 'supabase' && (
             <label>
               شناسهٔ کاربر Supabase با اطلاعات تماس تأییدشده
@@ -322,7 +323,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           <button type="submit" className="btn btn-primary">
             ایجاد حساب تیم
           </button>
-        </form>
+        </InviteForm>
       </section>
       {admin && (
         <section>

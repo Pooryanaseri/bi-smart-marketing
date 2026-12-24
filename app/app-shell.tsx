@@ -180,7 +180,7 @@ function Brand({ storeName }: { storeName: string }) {
   );
 }
 
-export interface Billing { awaiting?: boolean; state: 'trial' | 'active' | 'grace' | 'expired'; endsAt: string; stopsAt: string }
+export interface Billing { state: 'trial' | 'active' | 'grace' | 'expired'; endsAt: string; stopsAt: string }
 export interface SetupStep { key: string; done: boolean; text: string; href: string }
 
 const daysTo = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
@@ -188,7 +188,7 @@ const faNum = (n: number) => n.toLocaleString('fa-IR');
 
 /** Only when something must be done: the last 3 days of the trial or the subscription, the grace days, a stop. */
 function BillingBanner({ b, isOwner }: { b: Billing; isOwner: boolean }) {
-  const pay = isOwner ? <> <Link href="/billing">پرداخت اشتراک</Link></> : ' به مالک فروشگاه خبر دهید.';
+  const pay = isOwner ? <> <Link href="/billing">وضعیت اشتراک و تمدید</Link></> : ' به مالک فروشگاه خبر دهید.';
   if (b.state === 'expired') return <p className="notice danger-notice">اشتراک تمام شده و کارهای خودکار (تحلیل شبانه و فرستادن پیام) متوقف است. داده‌ها سر جایش است.{pay}</p>;
   if (b.state === 'grace') return <p className="notice danger-notice">اشتراک تمام شده است. {faNum(daysTo(b.stopsAt))} روز دیگر کارهای خودکار متوقف می‌شود.{pay}</p>;
   const d = daysTo(b.endsAt);
@@ -422,7 +422,6 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
         )}
         {(billing || setup) && (
           <div className="shell-top">
-            {billing?.awaiting && isOwner && <p className="notice" role="status">خرید اشتراک ثبت شد. دورهٔ خریداری‌شده در انتظار فعال‌سازی پشتیبان است.</p>}
             {billing && <BillingBanner b={billing} isOwner={isOwner} />}
             {setup && path === '/' && <SetupCard steps={setup} industry={industry} />}
           </div>

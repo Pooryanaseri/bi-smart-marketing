@@ -40,12 +40,10 @@ export function envChecks(env, { web = true, worker = true } = {}) {
     if (sending) secret('SMS_WEBHOOK_SECRET', 'گزارش تحویل پیامک');
     add(env.DEV_LOGIN_ENABLED !== 'true', 'ورود آزمایشی خاموش', 'DEV_LOGIN_ENABLED را false بگذارید یا حذف کنید');
     if (env.SIGNUP_ENABLED === 'true') {
-      // signup (0116): a store anyone can create must come with terms, a contact and a way to pay
+      // signup (0116): a store anyone can create must come with terms, a contact for offline renewal
       add(env.AUTH_PROVIDER === 'local', 'ثبت‌نام آزاد فقط با ورود داخلی خود اپ', 'AUTH_PROVIDER=local بگذارید یا SIGNUP_ENABLED را خاموش کنید');
       add(has(env.LEGAL_OPERATOR_NAME) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.LEGAL_CONTACT_EMAIL ?? ''), 'نام و ایمیل ارائه‌دهنده در شرایط استفاده و حریم خصوصی',
         'LEGAL_OPERATOR_NAME و LEGAL_CONTACT_EMAIL را بگذارید');
-      add(env.BILLING_GATEWAY === 'zarinpal' && /^[0-9a-f-]{36}$/i.test(env.ZARINPAL_MERCHANT_ID ?? ''), 'درگاه پرداخت اشتراک (زرین‌پال)',
-        'BILLING_GATEWAY=zarinpal و ZARINPAL_MERCHANT_ID (۳۶ نویسه، از پنل زرین‌پال)', false);
     }
   }
   if (worker) {
@@ -101,10 +99,6 @@ async function dbChecks(env) {
       const files = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^\d{14}_.+\.sql$/.test(f)).length;
       const applied = Number((await c.query('SELECT count(*) AS n FROM app_meta.schema_migrations').catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
       add(applied === files, `مایگریشن‌ها: ${applied} از ${files}`, 'npm run migrate (یا Actions → migrate در GitHub)');
-      if (env.SIGNUP_ENABLED === 'true') {
-        const priced = Number((await c.query('SELECT count(*) AS n FROM public.billing_plans WHERE active').catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
-        add(priced > 0, 'قیمت اشتراک تعیین شده', "UPDATE public.billing_plans SET monthly_toman = <قیمت ماهانه به تومان>, active = true WHERE key = 'standard';", false);
-      }
       if (env.AUTH_PROVIDER === 'local') {
         const owners = Number((await c.query(`SELECT count(*) AS n FROM public.seller_members m JOIN public.local_users u ON u.id = m.user_id
           WHERE m.role = 'owner' AND m.status = 'active' AND u.disabled_at IS NULL`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);

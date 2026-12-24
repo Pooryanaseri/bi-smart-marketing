@@ -1,5 +1,5 @@
 // The outside services end to end, against stand-ins that record what the app sends (no real gateway or bot is
-// called): Zarinpal's verify through the built app's /billing/callback over real HTTP, and the owner's morning message
+// called): retired callback through the built app's /billing/callback over real HTTP, and the owner's morning message
 // through the nightly sender to a Bale stand-in. Run after `npm run build` with a throwaway, seeded database (CI):
 // DATABASE_URL (setup), RUNTIME_DATABASE_URL (the app), JOBS_DATABASE_URL (the job); writes here are committed.
 //   npm run test:integrations
@@ -7,11 +7,11 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { seedUuid } from '../../scripts/seed.mjs';
 import { baleProvider } from '../../src/lib/bale.mjs';
-import { zarinpal } from '../../src/lib/billing.mjs';
+
 import { runSeller } from '../../scripts/jobs/notify-owner.mjs';
 import { providerFromEnv } from '../../scripts/lib/sms-providers.mjs';
 
@@ -42,26 +42,6 @@ function startMock() {
   });
 }
 
-/** As an authenticated member in the database (committed: the app must see it). */
-async function asMember(fn, sub = seedUuid('user:negarin:owner'), seller_role = 'owner') {
-  await db.query('BEGIN');
-  try {
-    await db.query('SET LOCAL ROLE authenticated');
-    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub, role: 'authenticated', seller_id: A, seller_role })]);
-    const r = await fn();
-    await db.query('COMMIT');
-    return r;
-  } catch (e) { await db.query('ROLLBACK'); throw e; }
-}
-/** A pending payment with the gateway's ticket, as billing_start and the request step leave it. */
-async function pendingPayment(authority) {
-  return asMember(async () => {
-    const p = (await db.query("SELECT public.billing_start('assisted_quarter', 3, 'zarinpal', $1) AS r", [randomUUID()])).rows[0].r;
-    await db.query('SELECT public.billing_set_authority($1, $2)', [p.id, authority]);
-    return p;
-  });
-}
-
 before(async () => {
   for (const v of ['DATABASE_URL', 'RUNTIME_DATABASE_URL', 'JOBS_DATABASE_URL']) if (!process.env[v]) throw new Error(`${v} is required (a throwaway, seeded database)`);
   await startMock();
@@ -82,59 +62,12 @@ before(async () => {
 });
 after(async () => { server?.kill('SIGTERM'); mock?.close(); await db?.end(); });
 
-test('Zarinpal: the request step sends the database\'s amount in rial with the merchant and the callback address', async () => {
-  const gw = zarinpal({ merchantId: MERCHANT, baseUrl: mockUrl });
-  const r = await gw.request(150_000_000, 'اشتراک ۳ ماهه', `${APP}/billing/callback`);
-  assert.equal(r.ok, true);
-  assert.match(r.payUrl, new RegExp(`^${mockUrl}/pg/StartPay/A0+`));
-  const sent = seen.zarinpal.at(-1).json;
-  assert.deepEqual([sent.merchant_id, sent.amount, sent.currency, sent.callback_url], [MERCHANT, 150_000_000, 'IRR', `${APP}/billing/callback`]);
-});
-
-test('Zarinpal: the payer comes back -> the app verifies the stored amount -> paid, then activated by support exactly once', async () => {
-  const auth = `A${randomBytes(12).toString('hex')}OK`;
-  const p = await pendingPayment(auth);
-  const before = (await db.query('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A])).rows[0]?.paid_until ?? null;
-  const res = await fetch(`${APP}/billing/callback?Authority=${auth}&Status=OK`, { redirect: 'manual' });
-  assert.equal(res.status, 303);
-  assert.match(res.headers.get('location'), /\/billing\?pay=paid$/);
-  const v = seen.zarinpal.filter((x) => x.path === 'verify' && x.json.authority === auth);
-  assert.equal(v.length, 1);
-  assert.deepEqual([v[0].json.merchant_id, v[0].json.amount], [MERCHANT, Number(p.amount_rial)], 'verified with the amount in the database, never the browser\'s');
-  const paid = (await db.query('SELECT status, ref_id, awaiting_activation, covers_from FROM public.billing_payments WHERE id=$1', [p.id])).rows[0];
-  assert.deepEqual(paid, { status: 'paid', ref_id: '987654', awaiting_activation: true, covers_from: null });
-  assert.deepEqual((await db.query('SELECT paid_until FROM public.subscriptions WHERE seller_id=$1', [A])).rows[0]?.paid_until ?? null, before);
-  const supporter = await asMember(async () => (await db.query("SELECT public.team_invite($1,'support') AS id", [randomUUID()+'@example.test'])).rows[0].id);
-  const activate = () => asMember(async () => (await db.query('SELECT public.support_activate_subscription($1) AS ends', [p.id])).rows[0].ends, supporter, 'support');
-  const first = await activate();
-  assert.ok(first);
-  assert.deepEqual(await activate(), first);
-  const row = (await db.query('SELECT status, ref_id, covers_from IS NOT NULL AS covers FROM public.billing_payments WHERE id = $1', [p.id])).rows[0];
-  assert.deepEqual([row.status, row.ref_id, row.covers], ['paid', '987654', true]);
-  const until = (await db.query('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A])).rows[0].paid_until;
-  assert.ok(!before || new Date(until) > new Date(before));
-  // the gateway sends the payer back a second time: no second verify, no second term
-  const again = await fetch(`${APP}/billing/callback?Authority=${auth}&Status=OK`, { redirect: 'manual' });
-  assert.match(again.headers.get('location'), /pay=paid$/);
-  assert.equal(seen.zarinpal.filter((x) => x.path === 'verify' && x.json.authority === auth).length, 1);
-  assert.equal(String((await db.query('SELECT paid_until FROM public.subscriptions WHERE seller_id = $1', [A])).rows[0].paid_until), String(until));
-});
-
-test('Zarinpal: a refused verify or a cancelled payment -> failed, nothing extended; an unknown ticket -> unknown', async () => {
-  const bad = `A${randomBytes(12).toString('hex')}FAIL`;
-  const p = await pendingPayment(bad);
-  const r1 = await fetch(`${APP}/billing/callback?Authority=${bad}&Status=OK`, { redirect: 'manual' });
-  assert.match(r1.headers.get('location'), /pay=failed$/);
-  assert.equal((await db.query('SELECT status FROM public.billing_payments WHERE id = $1', [p.id])).rows[0].status, 'failed');
-  const cancelled = `A${randomBytes(12).toString('hex')}NO`;
-  const q = await pendingPayment(cancelled);
-  const calls = seen.zarinpal.length;
-  const r2 = await fetch(`${APP}/billing/callback?Authority=${cancelled}&Status=NOK`, { redirect: 'manual' });
-  assert.match(r2.headers.get('location'), /pay=failed$/);
-  assert.equal(seen.zarinpal.length, calls, 'a cancelled payment is not verified');
-  assert.equal((await db.query('SELECT status FROM public.billing_payments WHERE id = $1', [q.id])).rows[0].status, 'failed');
-  const r3 = await fetch(`${APP}/billing/callback?Authority=Aunknown0000ticket&Status=OK`, { redirect: 'manual' });
-  assert.match(r3.headers.get('location'), /pay=unknown$/);
+test('retired payment callbacks cannot contact the gateway or activate a subscription',async()=>{
+  for(const status of ['OK','NOK']) {
+    const response=await fetch(APP+'/billing/callback?Authority=retired&Status='+status);
+    assert.equal(response.status,410);
+  }
+  assert.deepEqual(seen.zarinpal,[]);
 });
 
 test('Bale: the morning message reaches the owner\'s chat, with the recovery quota when the goal is behind; recorded', async () => {

@@ -11,7 +11,7 @@ import { analyticsAsOf, businessToday } from '@/lib/as-of';
 import { toFaDigits } from '@/lib/digits.mjs';
 import { faDate, faInt, faTomanCompact } from '@/lib/format';
 import { claimsFor, mySupportStores, supportTasks, supportWeekSummary, type SupportTask } from '@/modules/support';
-import { activateSubscriptionAction, switchStoreAction, taskDoneAction, followupAction } from './actions';
+import { switchStoreAction, taskDoneAction, followupAction } from './actions';
 
 import { readPortfolio, scoredStore, type PortfolioStore } from '@/modules/support/portfolio';
 import { comparePortfolio, portfolioSignal } from '@/lib/support-priority.mjs';
@@ -31,10 +31,9 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   if (claims.seller_role !== 'support') redirect('/');
   const { done, denied } = await searchParams;
   const asOf = analyticsAsOf();
-  const { stores, activationReady, portfolio } = await withTenant(claims, async db => ({
+  const { stores, portfolio } = await withTenant(claims, async db => ({
     stores: await mySupportStores(db),
     portfolio: await readPortfolio(db,asOf),
-    activationReady: (await db.query("SELECT to_regprocedure('public.support_pending_subscriptions()') IS NOT NULL AS ready")).rows[0].ready === true,
   }));
   const desk: Awaited<ReturnType<typeof loadStore>>[]=[];
   // Bound concurrent connections even when a supporter has dozens of stores.
@@ -51,7 +50,6 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       tasks.tasks.unshift({key:'revenue_attention',kind:'daily',priority:portfolioSignal(summary).priority===3?0:1,title:'عقب‌ماندگی هدف درآمد فروش',why:'مانده هدف '+faTomanCompact(portfolioSignal(summary).remaining)+'؛ سهم زمان '+faInt(summary.pace)+'٪، تحقق '+faInt(portfolioSignal(summary).progress)+'٪.',action:'نقشه جبران درآمد و پیشنهادهای کیمیاگر را بررسی کنید؛ اقدامات نیازمند تأیید را به مالک بسپارید.',link:'/goal',period:asOf,done:existing});
     }
     return {blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
-    purchases: !activationReady || blocked.includes('activation') ? [] : (await db.query<{payment_id:string;months:number;paid_at:string}>('SELECT * FROM public.support_pending_subscriptions()')).rows,
     store: s, tasks, week: blocked.includes('tasks') ? {week:asOf,tasks:0,minutes:0} : await supportWeekSummary(db, asOf),
     period: blocked.includes('tasks') || !permitted(blocked,'/service-review') ? null : (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
       CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log
@@ -98,17 +96,11 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   );
 }
 
-type StoreDetail = {store: {seller_id:string;name:string;current:boolean};tasks: import('@/modules/support').SupportTasks;week:{week:string;tasks:number;minutes:number};period:{contract?:unknown;timed?:unknown;tasks?:unknown;minutes?:unknown}|null; purchases:{payment_id:string;months:number;paid_at:string}[];blocked:string[]};
+type StoreDetail = {store: {seller_id:string;name:string;current:boolean};tasks: import('@/modules/support').SupportTasks;week:{week:string;tasks:number;minutes:number};period:{contract?:unknown;timed?:unknown;tasks?:unknown;minutes?:unknown}|null;blocked:string[]};
 function StoreTasks({d,rate}:{d:StoreDetail;rate:number}) {
- const {store,tasks,week,period,purchases,blocked}=d;
+ const {store,tasks,week,period,blocked}=d;
  const daily=tasks.tasks.filter(t=>t.kind==='daily'), weekly=tasks.tasks.filter(t=>t.kind==='weekly');
- return <>            {purchases.map(p => <form key={p.payment_id} action={activateSubscriptionAction} className="inline-form">
-              <input type="hidden" name="seller" value={store.seller_id} />
-              <input type="hidden" name="payment" value={p.payment_id} />
-              <span>اشتراک {faInt(p.months)} ماهه · پرداخت‌شده در {faDate(p.paid_at)}</span>
-              <button className="btn btn-primary">فعال‌سازی اشتراک</button>
-            </form>)}
-            {blocked.includes('tasks')?<p>دسترسی به کارهای این فروشگاه بسته است.</p>:<>
+ return <>            {blocked.includes('tasks')?<p>دسترسی به کارهای این فروشگاه بسته است.</p>:<>
             <p className="muted">این هفته: {faInt(week.tasks)} کار انجام شد، {faInt(week.minutes)} دقیقه (همه اعضای فروشگاه).</p>
             {period&&<p>{period?.contract ? 'دوره قرارداد' : '۹۰ روز اخیر'}: زمان {faInt(Number(period?.timed))} از {faInt(Number(period?.tasks))} کار ثبت شد. هزینه زمان ثبت‌شده: {Number.isFinite(rate) && rate > 0 && period?.minutes != null ? faInt(Math.round(Number(period?.minutes) * rate / 60)) + ' تومان' : 'برای محاسبه به زمان ثبت‌شده و نرخ ساعتی پشتیبانی نیاز است'}.</p>}
             <h3 style={{ marginBlock: 8 }}>امروز</h3>

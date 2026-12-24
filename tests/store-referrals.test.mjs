@@ -1,3 +1,4 @@
+import { legacyBillingTransaction } from './legacy-billing.mjs';
 // Migration 0138: stores bring stores — a new store names where it came from; on its first payment both stores get
 // one free month, once. Rolled back on the dev database.
 import { after, before, test } from 'node:test';
@@ -27,8 +28,7 @@ async function signUp(email, store) {
 }
 
 test('a legacy referral cannot extend either subscription after retirement', async () => {
-  await db.query('BEGIN');
-  try {
+  return legacyBillingTransaction(db,async()=> {
     const refCode = (await q1('SELECT ref_code FROM public.sellers WHERE id = $1', [A])).ref_code;
     const owner = await signUp('newshop@test.ir', 'فروشگاه تازه');
     const call = (k, c) => as('authenticated', owner, () => q1('SELECT public.record_store_referral($1, $2) AS s', [k, c])).then((r) => r.s);
@@ -45,7 +45,5 @@ test('a legacy referral cannot extend either subscription after retirement', asy
     assert.deepEqual(await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id=$1',[A]),baseline);
     assert.equal((await q1("SELECT paid_until=trial_ends_at+interval '3 months' AS ok FROM public.subscriptions WHERE seller_id=$1",[owner.seller_id])).ok,true);
     assert.equal((await q1('SELECT rewarded_at FROM public.store_referrals WHERE referred_seller_id=$1',[owner.seller_id])).rewarded_at,null);
-  } finally {
-    await db.query('ROLLBACK');
-  }
+  });
 });

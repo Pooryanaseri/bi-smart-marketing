@@ -1,3 +1,4 @@
+import { legacyBillingTransaction } from './legacy-billing.mjs';
 // Migration 0139: what the app brought next to the operator's price, and the money-back guarantee on the operator's
 // own terms (per plan): free months, once, only for a store that used the app and still got less than it paid.
 import { after, before, test } from 'node:test';
@@ -25,8 +26,7 @@ async function signUp(email, store) {
 }
 
 test('value next to the operator\'s price; the guarantee: operator terms, a window, too few actions, eligible, once', async () => {
-  await db.query('BEGIN');
-  try {
+  return legacyBillingTransaction(db,async()=> {
     const owner = await signUp('guarantee@test.ir', 'فروشگاه ضمانت');
     const opUser = (await q1("INSERT INTO public.local_users (email) VALUES ('op2@test.ir') RETURNING id")).id;
     await db.query("INSERT INTO public.seller_members (seller_id, user_id, role, status) VALUES ($1, $2, 'owner', 'active')", [owner.seller_id, opUser]);
@@ -71,7 +71,5 @@ test('value next to the operator\'s price; the guarantee: operator terms, a wind
     assert.equal((await as('authenticated', owner, () => q1('SELECT public.claim_guarantee() AS r'))).r.claimed, false, 'once');
     assert.equal((await as('authenticated', owner, () => q1('SELECT public.guarantee_status() AS g'))).g.state, 'claimed');
     assert.equal((await q1("SELECT count(*)::int n FROM public.audit_log WHERE seller_id = $1 AND action = 'billing.guarantee'", [owner.seller_id])).n, 1);
-  } finally {
-    await db.query('ROLLBACK');
-  }
+  });
 });

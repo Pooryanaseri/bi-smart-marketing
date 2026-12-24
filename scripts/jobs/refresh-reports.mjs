@@ -24,8 +24,6 @@ async function runSeller(client, sellerId, asOf) {
     const { rows: [r] } = await client.query('SELECT public.store_report_snapshots($1::date) AS r', [asOf]);
     // 0173: the night's promise of every profit-goal tool, for «کارنامه ابزارها»
     await client.query('SELECT public.keep_goal_levers($1::date)', [asOf]);
-    // 0178: the success fee of every ended term, settled once its goal period is 7 days past (idempotent)
-    await client.query('SELECT public.success_fees_settle($1::date)', [asOf]);
     // 0190: each ended committed goal judged once against the guarantee (idempotent)
     await client.query('SELECT public.goal_guarantee_settle($1::date)', [asOf]);
     await client.query('COMMIT');

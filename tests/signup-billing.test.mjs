@@ -1,3 +1,4 @@
+import { legacyBillingTransaction } from './legacy-billing.mjs';
 // Migration 0116: a seller signs up alone (store after the proven email, 14-day trial), pays through the gateway
 // (amount from the database, paid only after verify), and an expired store rests. Rolled back on the dev database.
 import { after, before, test } from 'node:test';
@@ -12,8 +13,7 @@ after(() => db.end());
 const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 const H = (s) => tokenHash(s);
 async function txn(fn) {
-  await db.query('BEGIN');
-  try { return await fn(); } finally { await db.query('ROLLBACK'); }
+  return legacyBillingTransaction(db,async()=> { return await fn(); });
 }
 async function as(role, claims, fn) {
   await db.query(`SET LOCAL ROLE ${role}`);

@@ -201,7 +201,7 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
     // to share, nothing else of the store)
     'success_card_page(text)',
     // 0198: the operator makes and lists stores across tenants, behind app.is_operator, audited in operator_audit
-    'operator_create_store(jsonb)', 'operator_stores(text)', 'operator_set_support(uuid,text)', 'operator_extend_trial(uuid,integer)'];
+    'operator_select_owned(uuid)', 'operator_apply_term(uuid,integer,timestamp with time zone)', 'operator_create_store(jsonb)', 'operator_stores(text)', 'operator_set_support(uuid,text)', 'operator_extend_trial(uuid,integer)'];
   assert.ok(rows.length >= 14);
   for (const r of rows) {
     // The private team directory, journals and follow-ups grant no app role direct access.

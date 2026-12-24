@@ -81,3 +81,69 @@ test('nobody but the operator', async () => {
     });
   }
 });
+
+test('external terms: operator as owner, calendar extension, stale form and duplicate protection', async () => {
+  await asClaims(db,ownerOf(A),async()=>{
+    await operator();
+    const id=ownerOf(A).sub;
+    await asSuper(()=>db.query("INSERT INTO public.local_users(id,email) VALUES ($1,'operator-term@example.test') ON CONFLICT(id) DO NOTHING",[id]));
+    const input={name:'فروشگاه مدیر',billing:'managed',term_months:3,self_owner:true,idempotency_key:randomUUID()};
+    const {seller_id:sid}=await create(input);
+    assert.equal((await create(input)).created,false);
+    const read=async()=> (await q1("SELECT public.operator_stores($1)->0 AS s",[input.name])).s;
+    const store=await read();
+    assert.equal(store.term_months,3);
+    assert.equal(store.own_store,true);
+    await expectSqlError(db,'SELECT public.operator_select_owned($1)',[seedUuid('seller:arian')],'42501');
+    await db.query('SELECT public.operator_select_owned($1)',[sid]);
+    assert.equal((await asSuper(()=>q1("SELECT app.local_claims($1)->>'seller_id' AS selected",[id]))).selected,sid);
+    assert.equal(store.state,'active');
+    assert.equal((await asSuper(()=>q1("SELECT user_id FROM public.seller_members WHERE seller_id=$1 AND role='owner'",[sid]))).user_id,id);
+    const apply='SELECT public.operator_apply_term($1,$2,$3)';
+    await expectSqlError(db,apply,[sid,4,store.ends_at],'22023');
+    await db.query(apply,[sid,6,store.ends_at]);
+    await expectSqlError(db,apply,[sid,6,store.ends_at],'22023');
+    const renewed=await read();
+    assert.equal(renewed.term_months,6);
+    assert.equal((await q1("SELECT $1::timestamptz + interval '6 months' = $2::timestamptz AS ok",[store.ends_at,renewed.ends_at])).ok,true);
+    await db.query(apply,[sid,12,renewed.ends_at]);
+    assert.equal((await read()).term_months,12);
+    await expectSqlError(db,'SELECT public.operator_create_store($1)',[{...input,idempotency_key:randomUUID()}],'22023');
+    await expectSqlError(db,'SELECT public.operator_create_store($1)',[{...input,idempotency_key:randomUUID(),owner_email:'someone@example.org'}],'22023');
+  });
+});
+test('a shop owner alone cannot grant a subscription', async()=>{
+  await asClaims(db,ownerOf(A),async()=>expectSqlError(db,'SELECT public.operator_apply_term($1,3,NULL)',[A],'42501'));
+});
+
+test('checkout, coupon configuration and support activation are unavailable to application roles',async()=>{
+  for (const [role,functions] of [
+    ['authenticated',['public.operator_save_coupon(text,numeric,integer,timestamptz,integer[],boolean,text)',
+    'public.billing_quote(text,integer,text)','public.billing_start(text,integer,text,text,text)',
+    'public.support_activate_subscription(uuid)','public.operator_set_plan(text,text,bigint,boolean)',
+    'public.success_fees_settle(date)']],
+    ['app_public_actions',['public.billing_confirm(text,text,boolean)']],
+    ['app_worker',['public.success_fees_settle(date)']]
+  ]) for (const fn of functions) assert.equal((await q1("SELECT has_function_privilege($1,$2,'EXECUTE') AS ok",[role,fn])).ok,false,fn);
+});
+
+test('standalone manager can own a new store with an assigned team agent, never join an unrelated store',async()=>{
+  const uid=randomUUID();
+  await asClaims(db,{sub:uid,role:'authenticated',kimia_team:true},async()=>{
+    await asSuper(async()=>{
+      await db.query("INSERT INTO public.local_users(id,email) VALUES ($1,'operator-new@example.test')",[uid]);
+      await db.query("INSERT INTO public.platform_operators(user_id) VALUES ($1)",[uid]);
+      await expectSqlError(db,"INSERT INTO public.seller_members(seller_id,user_id,role) VALUES($1,$2,'owner')",[A,uid],'42501');
+    });
+    const phone='09129998192';
+    const {agent}=await q1("SELECT public.kimia_team_change('create',$1) AS agent",[{name:'پشتیبان تست',kind:'agent',phone}]);
+    const {seller_id:sid}=await create({name:'مالکیت مستقیم',billing:'managed',term_months:12,self_owner:true,support_phone:phone});
+    const result=await asSuper(()=>q1("SELECT app.local_claims($1) AS manager,app.local_claims($2) AS agent",[uid,agent]));
+    assert.equal(result.manager.seller_role,'owner');
+    assert.equal(result.agent.seller_id,sid);
+    assert.equal(result.agent.seller_role,'support');
+    await db.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify(result.manager)]);
+    assert.equal((await q1('SELECT contract FROM public.service_review_period()')).contract,true);
+    assert.equal((await q1('SELECT public.am_operator() AS ok')).ok,true);
+  });
+});

@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 /** The store's subscription (0116): app.subscription_state as JSON. */
 export interface SubscriptionState {
   state: 'unmanaged' | 'trial' | 'active' | 'grace' | 'expired';
-  plan?: string; trial_ends_at?: string; paid_until?: string | null; ends_at?: string; stops_at?: string;
+  term_months?: number | null; plan?: string; trial_ends_at?: string; paid_until?: string | null; ends_at?: string; stops_at?: string;
 }
 export interface Plan {
   key: string; name_fa: string; monthly_toman: number;
@@ -149,6 +149,7 @@ export async function operatorAppErrors(db: PoolClient, hours = 24): Promise<App
 
 /** 0198: the stores, as the operator sees them; a store made from /admin; its supporter; its trial. */
 export interface OperatorStore {
+  own_store?: boolean; term_months?: number | null;
   id: string; name: string; industry: string | null; city: string | null; status: string; created_at: string; is_demo: boolean;
   state: SubscriptionState['state']; ends_at: string | null; made_by_operator: 'trial' | 'managed' | null;
   owners: { phone: string | null; email: string | null }[] | null; support: { phone: string | null; name: string | null; enters_data: boolean } | null;
@@ -157,8 +158,10 @@ export interface OperatorStore {
 export async function operatorStores(db: PoolClient, query: string | null): Promise<OperatorStore[]> {
   return (await db.query('SELECT public.operator_stores($1) AS l', [query])).rows[0].l;
 }
-export interface NewStore { idempotency_key: string; name: string; industry: string; city?: string; owner_phone?: string; owner_email?: string; billing: 'trial' | 'managed'; trial_days?: number; support_phone?: string; owner_password_verifier?: string; support_password_verifier?: string; password_only?: string }
+export interface NewStore { self_owner: boolean; term_months: number; idempotency_key: string; name: string; industry: string; city?: string; owner_phone?: string; owner_email?: string; billing: 'trial' | 'managed'; trial_days?: number; support_phone?: string; owner_password_verifier?: string; support_password_verifier?: string; password_only?: string }
 export async function operatorCreateStore(db: PoolClient, p: NewStore): Promise<{ seller_id: string; created: boolean; owner_login?: string }> {
+  if (!(await db.query("SELECT to_regprocedure('public.operator_apply_term(uuid,integer,timestamptz)') IS NOT NULL AS ready")).rows[0].ready)
+    throw new Error('به‌روزرسانی پایگاه داده اشتراک هنوز نصب نشده است.');
   return (await db.query('SELECT public.operator_create_store($1::jsonb) AS r', [JSON.stringify(p)])).rows[0].r;
 }
 export async function operatorSetSupport(db: PoolClient, sellerId: string, phone: string | null,verifier?:string) {

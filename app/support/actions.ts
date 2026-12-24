@@ -62,18 +62,6 @@ async function switchStoreAction_(formData: FormData) {
 export async function taskDoneAction(formData: FormData) { return guarded(() => taskDoneAction_(formData)); }
 export async function switchStoreAction(formData: FormData) { return guarded(() => switchStoreAction_(formData)); }
 
-export async function activateSubscriptionAction(form: FormData) {
-  return guarded(async () => {
-    const claims = await getSessionClaims('/support');
-    const seller = String(form.get('seller') ?? '');
-    const payment = String(form.get('payment') ?? '');
-    if (claims?.seller_role !== 'support' || !UUID.test(seller) || !UUID.test(payment)) throw new Error('درخواست فعال‌سازی نامعتبر است.');
-    await withTenant(claimsFor(claims, seller), db => db.query('SELECT public.support_activate_subscription($1)', [payment]));
-    revalidatePath('/', 'layout');
-    redirect('/support?done=1#s-' + seller);
-  });
-}
-
 /** Record the next follow-up or close it with an outcome. SQL independently checks live membership and owner veto. */
 export async function followupAction(form: FormData) {
   return guarded(async()=>{

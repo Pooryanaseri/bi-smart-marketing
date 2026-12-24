@@ -45,6 +45,10 @@ export async function changeMember(form: FormData) {
       }
     } else {
       payload.person = field('person');
+      if (op === 'delete') {
+        if (!payload.person || field('confirm') !== payload.person) throw new Error('حذف عضو را تأیید کنید.');
+        payload.confirm = field('confirm');
+      }
       if (op === 'transfer') {
         if (!field('supervisor')) throw new Error('مسئول پشتیبان را انتخاب کنید.');
         if (field('supervisor') !== 'admin') payload.supervisor = field('supervisor');
@@ -54,6 +58,7 @@ export async function changeMember(form: FormData) {
     await withTenant(claims, (db) =>
       db.query('select public.kimia_team_change($1,$2::jsonb)', [op, JSON.stringify(payload)]),
     );
+    if (op === 'delete') revalidatePath('/', 'layout');
     revalidatePath('/oversight');
     revalidatePath('/kimia-team');
     const destination='/kimia-team?done=' + encodeURIComponent(op);

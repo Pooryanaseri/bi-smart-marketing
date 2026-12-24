@@ -49,16 +49,14 @@ export function SupportAccess({ team }: { team: TeamMember[] }) {
                 <label>
                   <input type="checkbox" name="entry" defaultChecked={m.support_data} /> ثبت و ویرایش داده‌های عملیاتی
                 </label>
-                {areas.map((k) => (
+                {areas.filter(k=>k!=='activation').map((k) => (
                   <label key={k}>
                     <input type="checkbox" name={k} defaultChecked={!m.support_blocks?.includes(k)} /> {capabilities[k]}
                   </label>
                 ))}
               </div>
               <p className="muted">
-                بستن ثبت داده، ورود اطلاعات عملیاتی را در تمام بخش‌ها متوقف می‌کند. ثبت کارهای پشتیبانی و فعال‌سازی
-                اشتراک مجوز جدا دارند. بستن فعال‌سازی برای همه پشتیبان‌ها ممکن است خرید پرداخت‌شده را در انتظار نگه
-                دارد.
+                بستن ثبت داده، ورود اطلاعات عملیاتی را در تمام بخش‌ها متوقف می‌کند. ثبت اشتراک فقط در اختیار مدیر اپ است.
               </p>
               <button className="btn btn-primary">ذخیره دسترسی‌ها</button>
             </form>

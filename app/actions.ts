@@ -29,8 +29,7 @@ import { isReason, setReturnReason } from '@/modules/returns';
 import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as confirmInquiryConsent, isIn, OUTCOMES as INQUIRY_OUTCOMES, productIdBySku, recordInquiry, setOfferSettings, updateInquiry } from '@/modules/inquiries';
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus, setSupportData } from '@/modules/team';
-import { operatorCreateStore, operatorExtendTrial, operatorSetSupport, operatorSaveCoupon, operatorSetDuration, operatorSetPlan, operatorSetGoalSettings, operatorSetIndustryLines, operatorSetLinesPerInvoice, operatorSetPlanTerms, operatorSetSizeBand, operatorWaiveFee, setAuthority, startFeePayment, startPayment } from '@/modules/billing';
-import { jalaliToIso } from '@/lib/jalali.mjs';
+import { operatorCreateStore, operatorSetSupport, operatorSetGoalSettings } from '@/modules/billing';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
@@ -43,7 +42,7 @@ import { setWholesaleSettings } from '@/modules/wholesale';
 import { setStorefront } from '@/modules/storefront';
 import { OUTCOMES as CALL_OUTCOMES, getCallList, recordCall, type Outcome as CallOutcome } from '@/modules/calls';
 import { setCustomerTaxId, setProductTax, setTaxProfile } from '@/modules/tax';
-import { gatewayFromEnv, MONTHS } from '@/lib/billing.mjs';
+
 import { loginIdentifier } from '@/lib/local-auth.mjs';
 import { FA_DIGITS, latinDigit } from '@/lib/digits.mjs';
 
@@ -930,67 +929,6 @@ async function customerTaxAction_(formData: FormData) {
   redirect(`/customers/${id}`);
 }
 
-/** The app's operator (0119): prices, durations and discount codes. The database checks platform_operators. */
-async function operatorPlanAction_(formData: FormData) {
-  const claims = await getSessionClaims('/admin');
-  if (!claims) redirect('/');
-  const monthly = money(formData.get('monthly_toman'));
-  const name = String(formData.get('name') ?? '').trim();
-  if (!name || name.length > 60) throw new Error('نام اشتراک را وارد کنید.');
-  if (monthly !== null && !(Number.isInteger(monthly) && monthly > 0)) throw new Error('قیمت ماهانه را به تومان و با عدد وارد کنید.');
-  const key = String(formData.get('key') ?? 'standard');
-  if (!/^[a-z][a-z0-9_]{1,30}$/.test(key)) throw new Error('درخواست نامعتبر');
-  const active = formData.get('active') === 'on';
-  // 0178: a tier's support and success fee terms, in the same transaction (the database checks the floor)
-  const terms = formData.has('support');
-  const support = String(formData.get('support') ?? 'monitor');
-  const rate = money(formData.get('success_rate_pct'));
-  const cap = money(formData.get('success_cap_multiple'));
-  if (terms && (!['monitor', 'standard', 'dedicated'].includes(support) || (rate !== null && !(rate > 0 && rate <= 30)) || (cap !== null && !(cap >= 0.5 && cap <= 5)))) {
-    throw new Error('سهم موفقیت بین ۰ و ۳۰ درصد و سقف آن بین ۰٫۵ و ۵ برابر باشد.');
-  }
-  await withTenant(claims, async (db) => {
-    if (terms && rate === null) await operatorSetPlanTerms(db, key, support, null, cap);
-    await operatorSetPlan(db, key, name, monthly, active);
-    if (terms && rate !== null) await operatorSetPlanTerms(db, key, support, rate, cap);
-  });
-  revalidatePath('/admin');
-  redirect('/admin');
-}
-
-async function operatorDurationAction_(formData: FormData) {
-  const claims = await getSessionClaims('/admin');
-  if (!claims) redirect('/');
-  const months = Number(formData.get('months'));
-  const pct = money(formData.get('discount_pct')) ?? 0;
-  if (!MONTHS.includes(months) || !(pct >= 0 && pct <= 90)) throw new Error('تخفیف مدت باید بین ۰ و ۹۰ درصد باشد.');
-  await withTenant(claims, (db) => operatorSetDuration(db, months, pct, formData.get('active') === 'on'));
-  revalidatePath('/admin');
-  redirect('/admin');
-}
-
-async function operatorCouponAction_(formData: FormData) {
-  const claims = await getSessionClaims('/admin');
-  if (!claims) redirect('/');
-  const code = toLatinDigits(formData.get('code')).toUpperCase();
-  const percent = money(formData.get('percent'));
-  const max = money(formData.get('max'));
-  const until = toLatinDigits(formData.get('valid_until'));
-  const months = MONTHS.filter((m) => formData.getAll('months').includes(String(m)));
-  if (!/^[A-Z0-9]{4,20}$/.test(code)) throw new Error('کد تخفیف ۴ تا ۲۰ حرف انگلیسی یا رقم است.');
-  if (percent === null || !(percent > 0 && percent <= 90)) throw new Error('درصد تخفیف باید بیشتر از ۰ و حداکثر ۹۰ باشد.');
-  if (max !== null && !(Number.isInteger(max) && max > 0)) throw new Error('سقف استفاده یک عدد مثبت است.');
-  let validUntil: string | null = null;
-  if (until) {
-    const m = until.match(/^(1[34]\d{2})[/.-](\d{1,2})[/.-](\d{1,2})$/);
-    if (!m) throw new Error('تاریخ پایان را مثل ۱۴۰۵/۰۹/۳۰ وارد کنید.');
-    validUntil = `${jalaliToIso(Number(m[1]), Number(m[2]), Number(m[3]))}T23:59:59+03:30`;
-  }
-  await withTenant(claims, (db) => operatorSaveCoupon(db, { code, percent, max, validUntil, months, active: formData.get('active') === 'on', note: String(formData.get('note') ?? '').slice(0, 200) }));
-  revalidatePath('/admin');
-  redirect('/admin');
-}
-
 /** The printed invoice's header (0121): address, postal code, phone. Owner only (the database checks). */
 async function invoiceHeaderAction_(formData: FormData) {
   const claims = await getSessionClaims('/settings');
@@ -1200,74 +1138,12 @@ async function winbackAction_() {
   redirect(`/?done=${r.duplicate ? 'winback_waiting' : 'winback_ready'}#dec-h`);
 }
 
-/** The owner pays the subscription (0116): the amount comes from the database; the payer goes to the gateway. */
-async function billingStartAction_(formData: FormData) {
-  const claims = await getSessionClaims('/billing');
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اشتراک را پرداخت می‌کند.');
-  const gw = gatewayFromEnv();
-  const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
-  if (!gw || !base) throw new Error('پرداخت آنلاین هنوز راه‌اندازی نشده است. با ارائه‌دهنده سرویس تماس بگیرید.');
-  const months = Number(formData.get('months'));
-  const plan = String(formData.get('plan') ?? '');
-  const key = String(formData.get('key') ?? '');
-  const coupon = String(formData.get('coupon') ?? '').trim().toUpperCase() || null;
-  if (!MONTHS.includes(months) || !/^[a-z][a-z0-9_]{1,30}$/.test(plan) || !UUID_RE.test(key) || (coupon && !/^[A-Z0-9]{4,20}$/.test(coupon))) throw new Error('درخواست نامعتبر');
-  const p = await withTenant(claims, (db) => startPayment(db, plan, months, gw.name, key, coupon));
-  if (p.status !== 'pending' || p.authority) redirect('/billing');            // the same click twice: already on its way
-  const r = await gw.request(Number(p.amount_rial), `اشتراک ${months} ماهه`, `${base}/billing/callback`);
-  await withTenant(claims, (db) => setAuthority(db, p.id, r.ok ? r.authority : null));
-  if (!r.ok) { console.error(`billing request failed: ${r.error}`); throw new Error('درگاه پرداخت جواب نداد. چند دقیقه بعد دوباره امتحان کنید.'); }
-  redirect(r.payUrl);
+function termMonths(data: FormData) {
+  const value = String(data.get('months'));
+  if (!['3', '6', '12'].includes(value)) throw new Error('دوره ۳، ۶ یا ۱۲ ماهه را انتخاب کنید.');
+  return Number(value);
 }
 
-/** 0178: the owner pays a due success fee through the gateway; the amount comes from the fee row. */
-async function feePayAction_(formData: FormData) {
-  const claims = await getSessionClaims('/billing');
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه پرداخت می‌کند.');
-  const gw = gatewayFromEnv();
-  const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');
-  if (!gw || !base) throw new Error('پرداخت آنلاین هنوز راه‌اندازی نشده است. با ارائه‌دهنده سرویس تماس بگیرید.');
-  const fee = String(formData.get('fee') ?? '');
-  const key = String(formData.get('key') ?? '');
-  if (!UUID_RE.test(fee) || !UUID_RE.test(key)) throw new Error('درخواست نامعتبر');
-  const p = await withTenant(claims, (db) => startFeePayment(db, fee, gw.name, key));
-  if (p.status !== 'pending' || p.authority) redirect('/billing');
-  const r = await gw.request(Number(p.amount_rial), 'سهم موفقیت هدف سود', `${base}/billing/callback`);
-  await withTenant(claims, (db) => setAuthority(db, p.id, r.ok ? r.authority : null));
-  if (!r.ok) { console.error(`billing request failed: ${r.error}`); throw new Error('درگاه پرداخت جواب نداد. چند دقیقه بعد دوباره امتحان کنید.'); }
-  redirect(r.payUrl);
-}
-
-/** 0180: a store size band — from how many invoices a month, and its price multiplier (the database checks the order). */
-async function operatorSizeBandAction_(formData: FormData) {
-  const claims = await getSessionClaims('/admin');
-  if (!claims) redirect('/');
-  const key = String(formData.get('key') ?? '');
-  const min = money(formData.get('min_monthly_invoices'));
-  const mult = money(formData.get('multiplier'));
-  if (!/^[a-z][a-z0-9_]{1,30}$/.test(key) || min === null || !Number.isInteger(min) || min < 0 || mult === null || !(mult >= 1 && mult <= 10)) {
-    throw new Error('حداقل فاکتور ماهانه عدد صحیح و ضریب بین ۱ و ۱۰ باشد.');
-  }
-  await withTenant(claims, (db) => operatorSetSizeBand(db, key, min, mult));
-  revalidatePath('/admin');
-  redirect('/admin?bands=saved');
-}
-
-/** 0181: how many item lines count as one invoice for the store size. */
-async function operatorLinesAction_(formData: FormData) {
-  const claims = await getSessionClaims('/admin');
-  if (!claims) redirect('/');
-  const n = money(formData.get('lines_per_invoice'));
-  if (n === null || !(n >= 1 && n <= 50)) throw new Error('ردیف در هر فاکتور بین ۱ و ۵۰ باشد.');
-  // 0182: one trade's figure, or the general one (for stores that have not chosen their trade)
-  const industry = String(formData.get('industry') ?? '');
-  if (industry && !/^[a-z][a-z_]{1,30}$/.test(industry)) throw new Error('درخواست نامعتبر');
-  await withTenant(claims, (db) => (industry ? operatorSetIndustryLines(db, industry, n) : operatorSetLinesPerInvoice(db, n)));
-  revalidatePath('/admin');
-  redirect('/admin?bands=saved');
-}
-
-/** 0190: the months a missed committed goal gives (0 = off). */
 /** 0198: the operator makes a store (the database checks everything; the same form twice makes one store). */
 async function operatorCreateStoreAction_(formData: FormData) {
   const claims = await getSessionClaims('/admin');
@@ -1275,14 +1151,15 @@ async function operatorCreateStoreAction_(formData: FormData) {
   const t = (k: string) => String(formData.get(k) ?? '').trim();
   const industry = t('industry');
   if (!starterProfile(industry)) throw new Error('صنف فروشگاه را انتخاب کنید.');
-  const billing = t('billing') === 'managed' ? 'managed' as const : 'trial' as const;
-  const days = money(formData.get('trial_days'));
+  const self = formData.has('self_owner');
+  const months = termMonths(formData);
+  if (!self && !t('owner_phone') && !t('owner_email')) throw new Error('شماره یا ایمیل مالک را وارد کنید یا مالکیت خودتان را انتخاب کنید.');
   const key = t('idempotency_key');
-  const owner=t('owner_existing')?null:await issueActivation('مالک · '+(t('owner_phone')||t('owner_email')));
+  const owner=self||t('owner_existing')?null:await issueActivation('مالک · '+(t('owner_phone')||t('owner_email')));
   const support=t('support_phone')&&!t('support_existing')?await issueActivation('پشتیبان · '+t('support_phone')):null;
   const r = await withTenant(claims, (db) => operatorCreateStore(db, {
-    idempotency_key: key, name: t('name'), industry, city: t('city') || undefined, owner_phone: t('owner_phone') || undefined,
-    owner_email: t('owner_email').toLowerCase() || undefined, billing, trial_days: billing === 'trial' && days !== null ? days : undefined,
+    idempotency_key: key, name: t('name'), industry, city: t('city') || undefined, self_owner:self, owner_phone: self ? undefined : t('owner_phone') || undefined,
+    owner_email: self ? undefined : t('owner_email').toLowerCase() || undefined, billing:'managed', term_months:months,
     support_phone: t('support_phone') || undefined, owner_password_verifier:owner?.verifier, support_password_verifier:support?.verifier, password_only:'true',
   }));
   revalidatePath('/admin');
@@ -1304,10 +1181,12 @@ async function operatorStoreAction_(formData: FormData) {
     const invite=phone&&!formData.has('support_existing')?await issueActivation('پشتیبان · '+phone):null;
     if(invite)invitations.push(invite.invitation);
     await withTenant(claims, (db) => operatorSetSupport(db, id, phone || null,invite?.verifier));
-  } else if (what === 'trial') {
-    const days = money(formData.get('days'));
-    if (days === null || !Number.isInteger(days)) throw new Error('تعداد روز را وارد کنید.');
-    await withTenant(claims, (db) => operatorExtendTrial(db, id, days));
+  } else if (what === 'term') {
+    if (!formData.has('confirmed')) throw new Error('ابتدا ثبت دوره را تأیید کنید.');
+    const expected = String(formData.get('expected') ?? '') || null;
+    await withTenant(claims, db => db.query('SELECT public.operator_apply_term($1,$2,$3)', [id,termMonths(formData),expected]));
+    revalidatePath('/', 'layout');
+    redirect('/admin?store=term&q='+encodeURIComponent(String(formData.get('q')??''))+'#stores-h');
   } else throw new Error('کار نامعتبر است.');
   revalidatePath('/admin');
   const destination=`/admin?store=saved&q=${encodeURIComponent(String(formData.get('q') ?? ''))}#stores-h`;
@@ -1328,17 +1207,6 @@ async function operatorGoalSettingsAction_(formData: FormData) {
   await withTenant(claims, (db) => operatorSetGoalSettings(db, p));
   revalidatePath('/admin');
   redirect('/admin?goalset=saved');
-}
-
-async function operatorWaiveFeeAction_(formData: FormData) {
-  const claims = await getSessionClaims('/admin');
-  if (!claims) redirect('/');
-  const fee = String(formData.get('fee') ?? '');
-  const reason = String(formData.get('reason') ?? '').trim();
-  if (!UUID_RE.test(fee) || reason.length < 3 || reason.length > 300) throw new Error('دلیل بخشیدن را بنویسید (۳ تا ۳۰۰ نویسه).');
-  await withTenant(claims, (db) => operatorWaiveFee(db, fee, reason));
-  revalidatePath('/admin');
-  redirect('/admin?waived=1');
 }
 
 /** The owner adds or removes a login (local provider, 0115); the database re-checks the owner and audits it. */
@@ -1445,19 +1313,11 @@ export async function inviteMemberAction(formData: FormData) { return guarded(()
 export async function memberStatusAction(formData: FormData) { return guarded(() => memberStatusAction_(formData)); }
 export async function supportDataAction(formData: FormData) { return guarded(() => supportDataAction_(formData)); }
 export async function memberNameAction(formData: FormData) { return guarded(() => memberNameAction_(formData)); }
-export async function billingStartAction(formData: FormData) { return guarded(() => billingStartAction_(formData)); }
 export async function quickSaleAction(formData: FormData) { return guarded(() => quickSaleAction_(formData)); }
 export async function quickProductAction(formData: FormData) { return guarded(() => quickProductAction_(formData)); }
 export async function taxProfileAction(formData: FormData) { return guarded(() => taxProfileAction_(formData)); }
 export async function productTaxAction(formData: FormData) { return guarded(() => productTaxAction_(formData)); }
 export async function customerTaxAction(formData: FormData) { return guarded(() => customerTaxAction_(formData)); }
-export async function operatorPlanAction(formData: FormData) { return guarded(() => operatorPlanAction_(formData)); }
-export async function feePayAction(formData: FormData) { return guarded(() => feePayAction_(formData)); }
-export async function operatorWaiveFeeAction(formData: FormData) { return guarded(() => operatorWaiveFeeAction_(formData)); }
-export async function operatorSizeBandAction(formData: FormData) { return guarded(() => operatorSizeBandAction_(formData)); }
-export async function operatorLinesAction(formData: FormData) { return guarded(() => operatorLinesAction_(formData)); }
-export async function operatorDurationAction(formData: FormData) { return guarded(() => operatorDurationAction_(formData)); }
-export async function operatorCouponAction(formData: FormData) { return guarded(() => operatorCouponAction_(formData)); }
 export async function successCardAction(formData: FormData) { return guarded(() => successCardAction_(formData)); }
 export async function operatorCreateStoreAction(formData: FormData) { return guarded(() => operatorCreateStoreAction_(formData)); }
 export async function operatorStoreAction(formData: FormData) { return guarded(() => operatorStoreAction_(formData)); }

@@ -52,3 +52,22 @@
   cursor: pointer;
   font-weight: 600;
 }
+.remove {
+  margin-block-start: 1rem;
+  padding-block-start: 1rem;
+  border-top: 1px solid #829d9b40;
+}
+.remove summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #a32626;
+}
+.remove label {
+  display: block;
+  padding-block: 0.8rem;
+}
+.remove button {
+  background: #a32626;
+  color: white;
+  min-height: 44px;
+}

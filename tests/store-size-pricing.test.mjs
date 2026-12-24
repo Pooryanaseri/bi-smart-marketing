@@ -1,3 +1,4 @@
+import { asLegacyMember as asClaims } from './legacy-billing.mjs';
 // Migration 0180: the subscription is priced by the store's size, measured by the app (valid completed invoices of the
 // last 90 days, a month = count × 30 ÷ days), never by a figure the seller types; the band is locked on the payment
 // at the start of the term; the floor stays the small store's price; the success fee is off. Rolled back.
@@ -6,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { seedUuid } from '../scripts/seed.mjs';
 import { sizeText } from '../src/lib/billing.mjs';
-import { asClaims, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+import { client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 let db;

@@ -1,3 +1,4 @@
+import { asLegacyMember as asClaims } from './legacy-billing.mjs';
 // Migration 0178: subscription tiers with or without support, a fixed part with a floor (5,000,000 toman a month =
 // 15,000,000 for 3 months) and a success fee settled after the goal period: extra net profit over the goal's baseline
 // × the tier's rate × (0 under 80% of the app's proposal, ½ to 100%, 1 from 100%), at most cap × the fixed part.
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
 import { feeWhyText, SUPPORT_FA, successFee, successTermsText } from '../src/lib/billing.mjs';
-import { asClaims, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+import { client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 let db;

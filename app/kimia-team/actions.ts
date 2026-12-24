@@ -14,7 +14,7 @@ export async function changeMember(form: FormData) {
     const field = (key: string) => String(form.get(key) ?? '').trim();
     const op = field('op');
     const invitations:Invitation[]=[];
-    const payload: Record<string, string> = {};
+    const payload: Record<string, string | string[]> = {};
     if (op === 'create') {
       const phone = field('phone'),
         email = field('email');
@@ -49,15 +49,22 @@ export async function changeMember(form: FormData) {
         if (!payload.person || field('confirm') !== payload.person) throw new Error('حذف عضو را تأیید کنید.');
         payload.confirm = field('confirm');
       }
+      if (op === 'handoff' || (['pause','delete'].includes(op) && field('supervisor'))) {
+        if (!field('supervisor')) throw new Error('سرپرست جایگزین را انتخاب کنید.');
+        payload.supervisor = field('supervisor');
+        payload.reports = form.getAll('reports').map(String);
+      }
       if (op === 'transfer') {
         if (!field('supervisor')) throw new Error('مسئول پشتیبان را انتخاب کنید.');
         if (field('supervisor') !== 'admin') payload.supervisor = field('supervisor');
       }
       if (field('store')) payload.store = field('store');
     }
-    await withTenant(claims, (db) =>
-      db.query('select public.kimia_team_change($1,$2::jsonb)', [op, JSON.stringify(payload)]),
-    );
+    await withTenant(claims, async (db) => {
+      if (payload.reports && !(await db.query("SELECT public.kimia_team_board()->>'handoff' AS ready")).rows[0].ready)
+        throw new Error('ابتدا به‌روزرسانی واگذاری تیم را نصب کنید.');
+      await db.query('select public.kimia_team_change($1,$2::jsonb)', [op, JSON.stringify(payload)]);
+    });
     if (op === 'delete') revalidatePath('/', 'layout');
     revalidatePath('/oversight');
     revalidatePath('/kimia-team');

@@ -31,6 +31,8 @@ type Board = {
   shared?:Awaited<ReturnType<typeof cases>>;
   coaches?: string[];
   hierarchy: boolean;
+  handoff?: boolean;
+  pending?: {id:string; name:string; removed:boolean; members:string[]}[] | null;
   leads: Lead[] | null;
   role: 'lead' | 'admin';
   stores: Store[] | null;
@@ -47,19 +49,41 @@ const labels: Record<string, string> = {
   'team.pause': 'تعلیق',
   'team.resume': 'فعال‌سازی',
   'team.assign': 'تخصیص فروشگاه',
+  'team.handoff': 'واگذاری تیم',
   'team.transfer': 'تغییر مسئول پشتیبان',
   'team.detach': 'لغو تخصیص',
 };
+function Handoff({ source, members, leads, later = false }: {
+  source: string; members: Member[]; leads: Lead[]; later?: boolean;
+}) {
+  if (!members.length) return null;
+  const choices = leads.filter(l => l.enabled && l.id !== source);
+  return <div className={css.handoff}>
+    <p>{faInt(members.length)} پشتیبان · فروشگاه‌ها، مجوزها و وضعیت فعال یا معلق حفظ می‌شوند.</p>
+    <ul>{members.map(m => <li key={m.id}>{m.name}{!m.enabled && ' (معلق)'}
+      <input type="hidden" name="reports" value={m.id} /></li>)}</ul>
+    {choices.length ? <>
+      <label>سرپرست جایگزین
+        <select name="supervisor" defaultValue="" required={later}>
+          <option value="" disabled={later}>{later ? 'انتخاب سرپرست فعال' : 'بعداً از بخش واگذاری تیم انتخاب می‌کنم'}</option>
+          {choices.map(l => <option key={l.id} value={l.id}>{l.name} · {l.id.slice(0,8)}</option>)}
+        </select>
+      </label>
+      {later && <button className="btn btn-primary" type="submit">واگذاری همه به سرپرست منتخب</button>}
+    </> : <p className="muted">برای واگذاری، ابتدا سرپرست دیگری ایجاد یا فعال کنید.</p>}
+  </div>;
+}
+
 function MemberCard({
   admin,
-  reports = 0,
+  reports = [],
   person: p,
   stores,
   leads,
   coaches,
 }: {
   admin: boolean;
-  reports?: number;
+  reports?: Member[];
   coaches?: string[];
   person: Member;
   stores: Store[];
@@ -183,6 +207,8 @@ function MemberCard({
               ? 'دسترسی این عضو به تیم و فروشگاه‌های تخصیص‌یافته قطع می‌شود. سوابق او باقی می‌ماند.'
               : 'دسترسی‌های پیش از تعلیق با حفظ محدودیت‌های مالک برمی‌گردد.'}
           </p>
+          {admin && p.enabled && p.kind === 'lead' && leads &&
+            <Handoff source={p.id} members={reports} leads={leads} />}
           <input type="hidden" name="op" value={p.enabled ? 'pause' : 'resume'} />
           <button type="submit" className="btn">
             {p.enabled ? 'تأیید تعلیق' : 'تأیید فعال‌سازی'}
@@ -197,7 +223,8 @@ function MemberCard({
             <input type="hidden" name="person" value={p.id} />
             <p>دسترسی {p.name} قطع می‌شود. سوابق حفظ می‌شوند و شناسه ورود برای ثبت دوباره آزاد نمی‌شود. برای قطع موقت، تعلیق را انتخاب کنید.</p>
             {p.kind === 'lead'
-              ? <p>{faInt(reports)} پشتیبان با حفظ وضعیت و فروشگاه‌ها مستقیماً زیر نظر مدیر اپ قرار می‌گیرند.</p>
+              ? <>{reports.length > 0 && <p>تا زمان واگذاری، پشتیبان‌ها زیر نظر مدیر اپ خواهند بود.</p>}
+                  {leads && <Handoff source={p.id} members={reports} leads={leads} />}</>
               : <p>تخصیص {faInt(assigned.length)} فروشگاه و مجوز مربی رشد لغو می‌شود. در صورت نیاز پشتیبان جایگزین تعیین کنید.</p>}
             <label><input type="checkbox" name="confirm" required value={p.id} /> حذف {p.name} از تیم را تأیید می‌کنم</label>
             <button type="submit" className="btn">تأیید حذف از تیم</button>
@@ -285,6 +312,20 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
         </p>
       )}
+      {admin && !!data.pending?.length && <section>
+        <h2>واگذاری تیم‌های بدون سرپرست فعال</h2>
+        <p>فقط اعضایی منتقل می‌شوند که هنوز به سرپرست دیگری واگذار نشده‌اند. برای انتقال تکی از کارت هر پشتیبان استفاده کنید.</p>
+        <div className={css.grid}>
+          {data.pending.map(group => <section key={group.id} className="card card-body">
+            <h3>تیم {group.name} · {group.removed ? 'سرپرست حذف‌شده' : 'سرپرست معلق'}</h3>
+            <InviteForm action={changeMember}>
+              <input type="hidden" name="op" value="handoff" />
+              <input type="hidden" name="person" value={group.id} />
+              <Handoff source={group.id} members={agents.filter(a=>group.members.includes(a.id))} leads={leads} later />
+            </InviteForm>
+          </section>)}
+        </div>
+      </section>}
       <section className="card card-body">
         <h2>افزودن عضو</h2>
         <p>
@@ -356,7 +397,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             {people
               .filter((p) => p.kind === 'lead')
               .map((p) => (
-                <MemberCard admin={admin} reports={agents.filter(a => a.supervisor === p.id).length} key={p.id} person={p} stores={stores} />
+                <MemberCard admin={admin} leads={data.handoff ? leads : undefined} reports={agents.filter(a => a.supervisor === p.id)} key={p.id} person={p} stores={stores} />
               ))}
           </div>
         </section>

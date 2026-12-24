@@ -273,3 +273,68 @@ test('only manager can remove team members; preserves stores, revokes access and
     });
   } finally {await db.end();}
 });
+
+test('operator hands off active and suspended agents immediately or later without moving unrelated staff or stores', async()=>{
+  const db=client();
+  await db.connect();
+  const shop=seedUuid('seller:negarin');
+  try {
+    await asClaims(db,ownerOf(shop),async()=>{
+      const one=async(s,p)=>(await db.query(s,p)).rows[0];
+      const root=fn=>asRole(db,'none',fn);
+      const admin=await root(async()=>{
+        await db.query('delete from public.platform_operators');
+        return (await one("select app.kimia_first_admin('09120003200') id")).id;
+      });
+      const login=async who=>{
+        const {c}=await root(()=>one('select app.local_claims($1) c',[who]));
+        await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(c)]);
+      };
+      const sql='select public.kimia_team_change($1,$2) id';
+      const change=async(op,p)=>(await one(sql,[op,p])).id;
+      const board=async()=>(await one('select public.kimia_team_board() b')).b;
+      await login(admin);
+      let i=0;
+      const make=(kind,supervisor)=>change('create',{kind,supervisor,name:'عضو '+(++i),email:'report'+i+'@example.test'});
+      const lead=()=>make('lead'), agent=s=>make('agent',s);
+      const replacement=await lead(), other=await lead(), direct=await agent();
+      for (const op of ['pause','delete']) {
+        for (const later of [true,false]) {
+          const person=await lead(), x=await agent(person), y=await agent(person), z=await agent(person);
+          await change('pause',{person:y});
+          if(later && op==='delete') await change('assign',{person:x,store:shop});
+          const args={person,confirm:person,supervisor:replacement,reports:[x,y,z]};
+          await expectSqlError(db,sql,[op,{...args,supervisor:person}],'22023');
+          await expectSqlError(db,sql,[op,{...args,reports:[direct,y,z]}],'22023');
+          assert.ok((await board()).leads.find(l=>l.id===person).enabled);
+          if(later){
+            await change(op,{person,confirm:person});
+            const group=(await board()).pending.find(g=>g.id===person);
+            assert.equal(group.removed,op==='delete');
+            assert.deepEqual(group.members.sort(),[x,y,z].sort());
+            await login(other);
+            assert.equal((await board()).pending,null);
+            await expectSqlError(db,sql,['handoff',args],'42501');
+            await login(admin);
+            await change('transfer',{person:z,supervisor:other});
+            await expectSqlError(db,sql,['handoff',args],'22023');
+            await change('pause',{person:replacement});
+            await expectSqlError(db,sql,['handoff',{...args,reports:[x,y]}],'22023');
+            await change('resume',{person:replacement});
+            await change('handoff',{...args,reports:[y,x]});
+          }else await change(op,args);
+          await expectSqlError(db,sql,['handoff',args],'22023');
+          if (op==='pause') await change('resume',{person});
+          const b=await board(), member=id=>b.people.find(m=>m.id===id);
+          assert.equal(member(x).supervisor,replacement);
+          assert.equal(member(y).supervisor,replacement);
+          assert.equal(member(y).enabled,false);
+          assert.equal(member(z).supervisor,later?other:replacement);
+          assert.equal(member(direct).supervisor,null);
+          assert.ok(!b.pending?.some(g=>g.id===person));
+          if(later && op==='delete')assert.ok(member(x).stores.some(s=>s.id===shop&&s.active));
+        }
+      }
+    });
+  }finally{ await db.end(); }
+});

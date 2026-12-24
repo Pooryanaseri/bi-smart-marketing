@@ -43,6 +43,7 @@ const labels: Record<string, string> = {
   'team.approve': 'تأیید مجوز مربی رشد',
   'team.remove': 'لغو مجوز مربی رشد',
   'team.create': 'ایجاد حساب',
+  'team.delete': 'حذف از تیم',
   'team.pause': 'تعلیق',
   'team.resume': 'فعال‌سازی',
   'team.assign': 'تخصیص فروشگاه',
@@ -50,11 +51,15 @@ const labels: Record<string, string> = {
   'team.detach': 'لغو تخصیص',
 };
 function MemberCard({
+  admin,
+  reports = 0,
   person: p,
   stores,
   leads,
   coaches,
 }: {
+  admin: boolean;
+  reports?: number;
   coaches?: string[];
   person: Member;
   stores: Store[];
@@ -184,6 +189,21 @@ function MemberCard({
           </button>
         </InviteForm>
       </details>
+      {admin && (
+        <details className={css.remove}>
+          <summary>حذف {p.kind === 'lead' ? 'سرپرست' : 'پشتیبان'} از تیم</summary>
+          <InviteForm action={changeMember}>
+            <input type="hidden" name="op" value="delete" />
+            <input type="hidden" name="person" value={p.id} />
+            <p>دسترسی {p.name} قطع می‌شود. سوابق حفظ می‌شوند و شناسه ورود برای ثبت دوباره آزاد نمی‌شود. برای قطع موقت، تعلیق را انتخاب کنید.</p>
+            {p.kind === 'lead'
+              ? <p>{faInt(reports)} پشتیبان با حفظ وضعیت و فروشگاه‌ها مستقیماً زیر نظر مدیر اپ قرار می‌گیرند.</p>
+              : <p>تخصیص {faInt(assigned.length)} فروشگاه و مجوز مربی رشد لغو می‌شود. در صورت نیاز پشتیبان جایگزین تعیین کنید.</p>}
+            <label><input type="checkbox" name="confirm" required value={p.id} /> حذف {p.name} از تیم را تأیید می‌کنم</label>
+            <button type="submit" className="btn">تأیید حذف از تیم</button>
+          </InviteForm>
+        </details>
+      )}
     </article>
   );
 }
@@ -336,7 +356,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             {people
               .filter((p) => p.kind === 'lead')
               .map((p) => (
-                <MemberCard key={p.id} person={p} stores={stores} />
+                <MemberCard admin={admin} reports={agents.filter(a => a.supervisor === p.id).length} key={p.id} person={p} stores={stores} />
               ))}
           </div>
         </section>
@@ -350,6 +370,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           <div className={css.grid}>
             {g.members.map((p) => (
               <MemberCard
+                admin={admin}
                 key={p.id}
                 person={p}
                 stores={stores}

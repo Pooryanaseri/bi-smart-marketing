@@ -209,3 +209,67 @@ test('Supervisors manage only their own agents. Admin can create, move and direc
     await db.end();
   }
 });
+
+test('only manager can remove team members; preserves stores, revokes access and retains history', async () => {
+  const db = client();
+  await db.connect();
+  const shop = seedUuid('seller:negarin');
+  try {
+    await asClaims(db,ownerOf(shop),async()=>{
+      const one=async(s,p)=>(await db.query(s,p)).rows[0];
+      const root=(fn)=>asRole(db,'none',fn);
+      const admin=await root(async()=>{
+        await db.query('DELETE FROM public.platform_operators');
+        return (await one("SELECT app.kimia_first_admin('09120111571') id")).id;
+      });
+      const login=async id=>{
+        const {c}=await root(()=>one('SELECT app.local_claims($1) c',[id]));
+        await db.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify(c)]);
+      };
+      const sql='SELECT public.kimia_team_change($1,$2) id';
+      const change=async(op,p)=>(await one(sql,[op,p])).id;
+      const board=async()=>(await one('SELECT public.kimia_team_board() b')).b;
+      await login(admin);
+      const lead=await change('create',{name:'سرپرست',kind:'lead',phone:'09120111572'});
+      const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
+      const agent=await change('create',{name:'عضو',kind:'agent',supervisor:lead,phone:'09120111573',password_verifier:verifier});
+      const suspended=await change('create',{name:'عضو دوم',kind:'agent',supervisor:lead,phone:'09120111574'});
+      await change('pause',{person:suspended});
+      await change('assign',{person:agent,store:shop});
+      await db.query('SELECT public.growth_team($1,true)',[agent]);
+      await root(async()=>{
+        await db.query("INSERT INTO app.growth_requests(seller,author,coach,question) VALUES($1,$2,$3,'آزمون')",[shop,ownerOf(shop).sub,agent]);
+        await db.query("INSERT INTO public.local_sessions(user_id,family,token_hash,expires_at) VALUES($1,gen_random_uuid(),repeat('1',64),now()+interval '1 hour')",[agent]);
+      });
+      await login(lead);
+      await expectSqlError(db,sql,['delete',{person:agent,confirm:agent}],'42501');
+      await login(admin);
+      await expectSqlError(db,sql,['delete',{person:lead}],'42501');
+      await expectSqlError(db,sql,['delete',{person:admin,confirm:admin}],'42501');
+      await change('delete',{person:lead,confirm:lead});
+      const state=await board();
+      assert.ok(!state.leads?.some(x=>x.id===lead));
+      const active=state.people.find(x=>x.id===agent);
+      assert.equal(active.supervisor,null);
+      assert.equal(active.stores[0].active,true);
+      assert.equal(state.people.find(x=>x.id===suspended).enabled,false);
+      await change('delete',{person:suspended,confirm:suspended});
+      await change('delete',{person:agent,confirm:agent});
+      await expectSqlError(db,sql,['resume',{person:agent}],'42501');
+      await expectSqlError(db,sql,['delete',{person:agent,confirm:agent}],'42501');
+      const final=await board();
+      assert.ok(!final.people?.some(x=>[lead,agent,suspended].includes(x.id)));
+      assert.ok(final.events.some(e=>e.action==='team.delete'));
+      const r=await root(()=>one(`SELECT
+        NOT app.password_active($1) AND NOT EXISTS(SELECT FROM app.password_credentials WHERE user_id=$1)
+        AND NOT EXISTS(SELECT FROM public.local_sessions WHERE user_id=$1 AND revoked_at IS NULL)
+        AND NOT EXISTS(SELECT FROM app.growth_coaches WHERE person=$1)
+        AND EXISTS(SELECT FROM app.growth_requests WHERE coach=$1 AND revoked)
+        AND NOT EXISTS(SELECT FROM public.seller_members WHERE user_id=$1 AND status='active')
+        AND NOT EXISTS(SELECT FROM app.kimia_assignments WHERE person=$1 AND assigned)
+        AND NOT EXISTS(SELECT FROM app.support_leads WHERE user_id=$2)
+        AND EXISTS(SELECT FROM public.sellers WHERE id=$3 AND status='active') AS ok`,[agent,lead,shop]));
+      assert.equal(r.ok,true);
+    });
+  } finally {await db.end();}
+});

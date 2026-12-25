@@ -1,17 +1,23 @@
-import Link from 'next/link';
+import { FilterLink } from '../filter-link';
+import type { GoalStatus } from '@/modules/goals';
 import type { PoolClient } from 'pg';
 import type { Journal } from '@/modules/coaching';
 import { analyticsAsOf } from '@/lib/as-of';
-import { pulseAdvice, type Pulse } from '@/lib/growth-pulse';
+import { liveGoal, pulseAdvice, type Pulse } from '@/lib/growth-pulse';
 
 export async function readPulse(db: PoolClient, j: Journal | null) {
   if (
     !j ||
-    !(await db.query("SELECT to_regprocedure('public.owner_growth_pulse()') IS NOT NULL AS ready")).rows[0]
+    !(await db.query("SELECT to_regprocedure('public.owner_growth_pulse()') IS NOT NULL AND to_regclass('public.revenue_goals') IS NOT NULL AS ready")).rows[0]
       .ready
   )
     return null;
   const f: Pulse = (await db.query('SELECT public.owner_growth_pulse() AS pulse')).rows[0].pulse;
+  return f;
+}
+export function displayPulse(raw: Pulse | null, j: Journal | null, g: GoalStatus) {
+  if (!raw || !j) return null;
+  const f = liveGoal(raw, g, !!j.active);
   return { ...pulseAdvice(f, j, analyticsAsOf()), stamp: f.stamp, slots: f.slots, scanned: f.scanned };
 }
 export function PulseCard({
@@ -20,7 +26,7 @@ export function PulseCard({
   coach = false,
   children,
 }: {
-  value: Awaited<ReturnType<typeof readPulse>>;
+  value: Awaited<ReturnType<typeof displayPulse>>;
   compact?: boolean;
   coach?: boolean;
   children?: React.ReactNode;
@@ -51,7 +57,7 @@ export function PulseCard({
           </small>
           {v.market === 'prices' && (
             <p>
-              <Link href="/competitors">بررسی قیمت رقبا</Link>
+              <FilterLink href="/competitors">بررسی قیمت رقبا</FilterLink>
             </p>
           )}
         </details>
@@ -68,16 +74,16 @@ export function PulseCard({
           flexWrap: 'wrap',
         }}
       >
-        <Link className="btn btn-primary" href={v.href}>
+        <FilterLink className="btn btn-primary" href={v.href}>
           {v.label}
-        </Link>
-        {compact && <Link href="/growth">مسیر رشد من</Link>}
+        </FilterLink>
+        {compact && <FilterLink href="/growth">مسیر رشد من</FilterLink>}
         {v.support &&
           !compact &&
           (coach ? (
-            <Link href="/growth#human">مشورت اختیاری با مربی</Link>
+            <FilterLink href="/growth#human">مشورت اختیاری با مربی</FilterLink>
           ) : (
-            <Link href="/growth#store-memory">بررسی تجربه‌ها</Link>
+            <FilterLink href="/growth#store-memory">بررسی تجربه‌ها</FilterLink>
           ))}
       </div>
       {!compact && (

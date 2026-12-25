@@ -1,3 +1,4 @@
+import { acquisitionTrial } from '@/lib/growth-evidence';
 import Link from 'next/link';
 import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
@@ -45,6 +46,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
   const err = ERR[sp.err ?? ''] ?? null;
   // a channel is judged only on 10+ new customers with spend entered; between 1 and 3 times its cost is not a finding
   const judged = rows.filter((r) => r.channel !== 'unknown' && r.spend > 0 && r.new_customers >= 10 && r.ltv_cac != null && r.avg_clv != null && r.cac != null);
+  const trial=acquisitionTrial(rows);
   const bad = judged.filter((r) => r.ltv_cac! < 1), good = judged.filter((r) => r.ltv_cac! >= 3);
 
   return (
@@ -63,6 +65,11 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
           <Link href="/kpi" className="btn">عددهای مهم</Link>
         </div>
       </header>
+      {owner && <section className="card card-body"><strong>آزمایش جذب مشتری جدید</strong>
+      {!trial.total || trial.missing>trial.total*.4 ? <p>در فروش بعدی از مشتری جدید بپرسید چگونه با فروشگاه آشنا شده است. پیش از مقایسه، منبع حداقل ۶۰٪ مشتریان جدید را ثبت کنید.</p> :
+      trial.source ? <p>برای آزمایش محدود، {CHANNEL_FA[trial.source.channel]} را بررسی کنید. هزینه جذب گذشته {faTomanCompact(trial.source.cac)} برای هر نفر بوده است. در دو گروه مشابه فقط پیشنهاد را تغییر دهید. پیش از شروع سقف هزینه و تاریخ پایان را مشخص کنید.</p> :
+      <p>هنوز کانالی با هزینه ثبت‌شده، دست‌کم ۱۰ مشتری جدید و نسبت ارزش به هزینه جذب حداقل ۳ نداریم. یک کانال را با بودجه محدود آزمایش و هزینه‌اش را همین‌جا ثبت کنید.</p>}
+      <p>در پایان، هزینه هر خریدار جدید و سود پس از هزینه جذب را مقایسه کنید. بدون گروه مقایسه، اثر قطعی مشخص نیست.</p></section>}
 
 
       <Findings id="find-h" empty="برای قضاوت درباره کانال‌ها هنوز داده کافی نیست (دست‌کم ۱۰ مشتری جدید و هزینه ثبت‌شده برای هر کانال).">
@@ -71,14 +78,14 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
             <Finding key={r.channel} tone="bad" title={`${CHANNEL_FA[r.channel]}: بیشتر از ارزشش خرج دارد`}
               data={`${faInt(r.new_customers)} مشتری جدید با ${faTomanCompact(r.spend)} هزینه`}
               analysis={`جذب هر مشتری ${faTomanCompact(r.cac)} خرج داشته، ولی هر مشتری در عمرش حدود ${faTomanCompact(r.avg_clv)} سود می‌دهد.`}
-              action="هزینه این کانال را کم یا قطع کنید"
+              action="ابتدا ثبت منبع و هزینه را بررسی کنید و سقف آزمایشی بگذارید"
               value={`برآورد زیان ${faTomanCompact((r.cac! - r.avg_clv!) * r.new_customers)} در این بازه`} />
           )),
           ...good.map((r) => (
             <Finding key={r.channel} tone="good" title={`${CHANNEL_FA[r.channel]}: سودآور است`}
               data={`${faInt(r.new_customers)} مشتری جدید با ${faTomanCompact(r.spend)} هزینه`}
               analysis={`هر مشتری حدود ${faDec(r.ltv_cac)} برابر هزینه جذبش سود می‌دهد.`}
-              action="بودجه این کانال را بیشتر کنید"
+              action="پیش از افزایش بودجه، اثر یک آزمایش محدود را بسنجید"
               value={`برآورد سود ${faTomanCompact((r.avg_clv! - r.cac!) * r.new_customers)} از مشتری‌های این بازه`} />
           )),
           total.news >= 10 && unknown / total.news >= 0.3 && (

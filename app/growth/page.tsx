@@ -1,4 +1,4 @@
-import {readPulse, PulseCard} from './pulse';
+import {displayPulse,readPulse, PulseCard} from './pulse';
 import { Share } from '../growth/handoff';
 import { cases } from '@/modules/coaching/cases';
 import { ComponentFields } from './components';
@@ -129,7 +129,9 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
   const today = businessToday();
   const data = await withTenant(c, async (db) => {
     const j = await readJournal(db);
-    return j ? { j, pulse:await readPulse(db,j), shared:await cases(db,"owner"), ...(await growthContext(db, j)) } : null;
+    if (!j) return null;
+    const context=await growthContext(db,j);
+    return {j,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
   });
   if (!data)
     return (

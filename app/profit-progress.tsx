@@ -43,7 +43,7 @@ export async function ProfitProgress({ period, owner }: {
         <p>{available ? 'برای این دوره هنوز هدف درآمد فروش تعیین نشده است.' : 'ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.'}</p>
       </>}
       {owner && pace && <div>
-        <b>مانده امروز با تقسیم هدف باقی‌مانده بین {faInt(pace.days)} روز از امروز</b>
+        <b>مانده برنامهٔ امروز تا سقف کسری تجمعی · {faInt(pace.days)} روز با احتساب امروز</b>
         <p>{[pace.sales && 'درآمد ' + faTomanCompact(pace.sales.left), pace.profit && 'سود ' + faTomanCompact(pace.profit.left)].filter(Boolean).join(' · ')}</p>
         <Link href="/growth#daily">برنامه مربی و سهم هر اقدام در جبران فاصله</Link>
       </div>}

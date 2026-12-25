@@ -1,3 +1,5 @@
+import type { GoalStatus } from '../modules/goals';
+import { revenuePath } from './revenue-path.mjs';
 import { adapt, type Signals } from './growth-adaptation.ts';
 import type { Journal } from '../modules/coaching';
 import { barriers } from './coaching.mjs';
@@ -30,6 +32,38 @@ export type Pulse = {
 };
 const fa = (n: number) => Math.round(n).toLocaleString('fa-IR');
 const days = (b: string, a: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+// A cached scan cannot decide today's gap. Reuse the same dated goal and ledger as the dashboard.
+export function liveGoal(f: Pulse, g: GoalStatus, active: boolean): Pulse {
+  if (f.day !== g.as_of) return f;
+  const amount = g.revenue.target ?? g.goal?.target ?? null;
+  const isProfit = g.revenue.target == null;
+  const actual = isProfit ? g.profit_so_far : g.revenue.actual;
+  const path = revenuePath(
+    { actual, target: amount, weights: isProfit ? null : g.revenue.weights },
+    g.days_elapsed,
+    g.days_total,
+  );
+  let cue = f.cue;
+  if (!active) {
+    if (!amount) cue = 'goal';
+    else if (days(g.month_end, f.day) <= 7) cue = 'renew';
+    else if (!actual && (!f.salesCount || f.goalStart !== g.month_start)) cue = 'verify';
+    else if (f.misses >= 2) cue = 'help';
+    else if (f.lastChoice === 'adapt' || f.lastChoice === 'stop') cue = 'alternative';
+    else cue = path?.shortfall ? 'gap' : f.lastChoice === 'repeat' ? 'repeat' : 'start';
+  }
+  return {
+    ...f,
+    amount,
+    actual,
+    isProfit,
+    goalStart: g.month_start,
+    goalEnd: g.month_end,
+    cue,
+    salesCount: actual ? Math.max(f.salesCount, 1) : f.salesCount,
+  };
+}
+
 export function pulseAdvice(f: Pulse, j: Journal, analysisDay: string) {
   const a = j.active,
     p = j.profile,
@@ -221,7 +255,7 @@ export function pulseAdvice(f: Pulse, j: Journal, analysisDay: string) {
     href = '/growth#action-board';
     label = 'مقایسه گزینه‌ها';
   } else if (cue === 'gap') {
-    heading = 'عقب‌ماندگی از سهم زمان گذشته';
+    heading = 'مانده تا سهم پایان امروز';
     text = 'برنامه جبران را پیش از پذیرش با ظرفیت امروز مقایسه کن.';
     href = '/growth#daily';
     label = 'بررسی جبران امروز';

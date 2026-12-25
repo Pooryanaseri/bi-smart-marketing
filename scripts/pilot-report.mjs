@@ -86,6 +86,7 @@ export function markdown(stores, now = new Date()) {
   for (const s of stores) {
     lines.push(`## ${s.name}`, '', `${s.weeks < BAR.weeks ? `هفته ${fa(s.weeks + 1)} از ${fa(BAR.weeks)}` : `${fa(s.weeks)} هفته از شروع`} · اشتراک: ${SUB_FA[s.sub] ?? s.sub} · ${fa(s.products)} کالا · ${fa(s.customers)} مشتری (${fa(s.consenting)} با رضایت پیامک)`, '');
     for (const v of pilotVerdict(s)) lines.push(`- ${v.ok === true ? '✓' : v.ok === false ? '✗' : '…'} ${v.text}${v.todo ? ` ← ${v.todo}` : ''}`);
+    lines.push("- ارزیابی اقتصادی جداگانه لازم است. در بخش سنجش اثر، سود پس از هزینه‌ها را برای کل دوره بررسی کنید. وجود یک کمپین موفق برای تأیید پایلوت کافی نیست.");
     lines.push('');
   }
   return lines.join('\n');

@@ -1,8 +1,10 @@
+import { adapt, type Signals } from './growth-adaptation.ts';
 import type { Journal } from '../modules/coaching';
 import { barriers } from './coaching.mjs';
 import { constraints } from './growth-dialog.ts';
 
 export type Pulse = {
+  signals?: Signals;
   day: string;
   stamp?: string;
   slots?: number;
@@ -42,7 +44,11 @@ export function pulseAdvice(f: Pulse, j: Journal, analysisDay: string) {
     check = '';
   const latest = a?.checks.find((c) => !c.automatic);
   const barrier = latest?.barrier;
-  const support = !!(f.repeatBarrier || f.misses >= 2);
+  const adaptive = f.signals ? adapt(f.signals, j, day, current) : undefined;
+  const support = !!(f.repeatBarrier || f.misses >= 2 || adaptive?.repeat);
+  let strategy = '',
+    suggestedBarrier = '',
+    scheduleLine = '';
   const previous = f.recentCount
     ? 'در ' +
       fa(f.recentCount) +
@@ -100,8 +106,9 @@ export function pulseAdvice(f: Pulse, j: Journal, analysisDay: string) {
         p.minutes === 0 ||
         (kind === 'contacts' && limits.contacts) ||
         (kind === 'addons' && limits.addons);
-      const per =
+      const standard =
         kind === 'contacts' ? (p.contactMinutes ?? 2) : kind === 'addons' ? (p.addonMinutes ?? 1) : 0;
+      const per = Math.max(standard, adaptive?.per ?? 0);
       const cost = kind === 'contacts' ? (p.contactCost ?? 0) : kind === 'addons' ? (p.addonCost ?? 0) : 0;
       const cap = Math.min(
         need,
@@ -132,13 +139,57 @@ export function pulseAdvice(f: Pulse, j: Journal, analysisDay: string) {
           a.unit +
           ' از برنامه را پیگیری می‌کنم.';
       }
-      if (a.confidence < 7)
-        hints.push('اطمینان شروع پایین بود. پیش از گسترش، امکان اجرای یک گام را بررسی کن.');
-      if (barrier && barrier !== 'none' && Object.hasOwn(barriers, barrier))
+      if (adaptive && current && !limited && cap <= 0) {
+        scheduleLine = 'در سقف امروز ظرفیت کافی نیست. زمان یا بودجه فردا را پیش از پذیرش بررسی کن.';
+      }
+      if (adaptive && current && !limited && cap > 0) {
+        const confidence = a.checks.find((c) => c.session)?.session?.confidence ?? a.confidence;
+        const proposed = adaptive.investigate
+          ? 0
+          : Math.min(cap, confidence < 7 || adaptive.barrier || adaptive.smaller ? 1 : cap);
+        const after = left - proposed;
+        scheduleLine =
+          'پیشنهاد امروز · ' +
+          fa(proposed) +
+          ' ' +
+          a.unit +
+          ' از تعهد اصلی' +
+          (remaining > 1
+            ? ' · از فردا روزانه حدود ' + fa(Math.ceil(after / (remaining - 1))) + ' ' + a.unit
+            : after
+              ? ' · ' + fa(after) + ' مورد در معرض عقب‌ماندگی'
+              : '');
+        if (remaining > 1 && per > 0 && Math.ceil(after / (remaining - 1)) * per > (p.minutes ?? 15))
+          scheduleLine += ' · با زمان عادی تیم، تکمیل به‌موقع در خطر است.';
+        if (adaptive.per > standard) scheduleLine += ' · زمان هر واحد با سابقه واقعی تعدیل شد.';
+        if (adaptive.draft) {
+          draft =
+            adaptive.draft + (proposed ? ' سپس ' + fa(proposed) + ' ' + a.unit + ' را امتحان می‌کنم.' : '');
+          strategy = adaptive.strategy;
+          suggestedBarrier = adaptive.barrier;
+          if (['adjust', 'help', 'daily'].includes(cue)) {
+            heading = adaptive.freeze
+              ? 'بازطراحی روش اجرا'
+              : adaptive.change
+                ? 'بازبینی تغییر شرایط فروش'
+                : 'بازبینی مانع اجرا';
+            text = adaptive.next || 'پیش از ادامه، علت شروع نشدن قرارها را بررسی کن.';
+          }
+        } else if (confidence !== a.confidence) {
+          draft =
+            'امروز پس از بررسی ظرفیت، تا ' + fa(proposed) + ' ' + a.unit + ' از برنامه را پیگیری می‌کنم.';
+        }
+      }
+      if ((a.checks.find((c) => c.session)?.session?.confidence ?? a.confidence) < 7)
+        hints.push('آخرین اطمینان ثبت‌شده پایین بود. پیش از گسترش، امکان اجرای یک گام را بررسی کن.');
+      if (!adaptive && barrier && barrier !== 'none' && Object.hasOwn(barriers, barrier))
         hints.push('مانع ثبت‌شده · ' + barriers[barrier].join(' — '));
       check =
         remaining > 1
-          ? support || cue === 'adjust' || a.confidence < 7
+          ? strategy ||
+            support ||
+            cue === 'adjust' ||
+            (a.checks.find((c) => c.session)?.session?.confidence ?? a.confidence) < 7
             ? '1'
             : remaining > 3
               ? '3'
@@ -181,6 +232,18 @@ export function pulseAdvice(f: Pulse, j: Journal, analysisDay: string) {
         : 'از بین پیشنهادهای امروز، یک اقدام قابل اندازه‌گیری انتخاب کن.';
     label = 'شروع جلسه';
   }
+  if (
+    adaptive &&
+    !a &&
+    current &&
+    !['goal', 'renew', 'verify'].includes(cue) &&
+    (adaptive.freeze || adaptive.change)
+  ) {
+    heading = 'پیش از انتخاب روش هفته';
+    text = adaptive.draft;
+    href = '/growth#action-board';
+    label = 'بازبینی گزینه‌ها';
+  }
   if (current && f.amount && f.goalEnd && f.goalStart && f.salesCount) {
     const remaining = days(f.goalEnd, day) + 1;
     const gap = Math.max(0, f.amount - f.actual);
@@ -201,5 +264,21 @@ export function pulseAdvice(f: Pulse, j: Journal, analysisDay: string) {
         ? 'همان مانع دست‌کم دو بار در سه پیگیری اخیر ثبت شد.'
         : 'در مرورهای اخیر دست‌کم دو مورد اجرا ناقص بود یا تصمیم به تغییر یا توقف گرفتی.',
     );
-  return { heading, text, href, label, draft, check, hints, support, cue };
+  return {
+    heading,
+    text,
+    href,
+    label,
+    draft,
+    check,
+    hints,
+    support,
+    cue,
+    strategy,
+    suggestedBarrier,
+    scheduleLine,
+    reasons: adaptive?.notes ?? [],
+    next: adaptive?.next,
+    market: adaptive?.change,
+  };
 }

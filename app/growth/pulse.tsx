@@ -37,6 +37,25 @@ export function PulseCard({
       <strong>مربی رشد · {v.heading}</strong>
       <p>{v.text}</p>
       {children}
+      {v.scheduleLine && <p>{v.scheduleLine}</p>}
+      {!compact && v.next && v.next !== v.text && <p>{v.next}</p>}
+      {!compact && v.reasons.length > 0 && (
+        <details open={!!v.market}>
+          <summary>شواهد فروشگاه و دلیل پیشنهاد</summary>
+          {v.reasons.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          <small>
+            حداکثر ۱۸۰ مرور در یک سال اخیر، با تمرکز بر موضوع جاری یا آخرین موضوع. در پیگیری می‌توانی مانع را
+            اصلاح کنی.
+          </small>
+          {v.market === 'prices' && (
+            <p>
+              <Link href="/competitors">بررسی قیمت رقبا</Link>
+            </p>
+          )}
+        </details>
+      )}
       {!compact && v.draft && <p>پیشنهاد قابل ویرایش · {v.draft}</p>}
       {v.hints.slice(0, compact ? 1 : undefined).map((h) => (
         <p key={h}>{h}</p>

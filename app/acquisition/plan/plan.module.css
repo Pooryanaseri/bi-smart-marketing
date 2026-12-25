@@ -1,0 +1,92 @@
+.wrap {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.wrap > * {
+  min-width: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.grid > * {
+  min-width: 0;
+}
+.wrap label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.wrap input,
+.wrap select,
+.wrap textarea {
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+  min-height: 46px;
+  padding: 9px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #b6cecc);
+  background: var(--bg, #fff);
+  color: inherit;
+}
+.wrap textarea {
+  min-height: 104px;
+}
+.tile,
+.hero {
+  padding: 14px;
+  border: 1px solid #12938540;
+  border-radius: 16px;
+  background: #07988808;
+}
+.hero {
+  background: linear-gradient(115deg, #065752, #0a746d);
+  color: white;
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+}
+.hero h2,
+.hero p,
+.hero a {
+  color: white;
+  margin: 0;
+}
+.hero a {
+  text-decoration: underline;
+}
+.hero b {
+  font-size: 1.18em;
+}
+.wrap summary {
+  cursor: pointer;
+  min-height: 44px;
+  font-weight: 700;
+}
+.wrap p {
+  margin-block: 6px;
+}
+.wrap form {
+  display: grid;
+  gap: 14px;
+}
+.wrap button {
+  white-space: normal;
+  min-height: 44px;
+}
+.wrap progress {
+  width: 100%;
+  accent-color: #00b599;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}

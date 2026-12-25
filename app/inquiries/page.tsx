@@ -70,6 +70,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
         </div>
       </header>
 
+      {owner && <Link className="btn" href="/acquisition/plan#responses">صف پاسخ و آزمایش جذب مشتری</Link>}
       <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
         {[
           // three or more asks before a product counts as lost demand: one or two can be chance

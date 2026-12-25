@@ -8,7 +8,7 @@ import { liveGoal, pulseAdvice, type Pulse } from '@/lib/growth-pulse';
 export async function readPulse(db: PoolClient, j: Journal | null) {
   if (
     !j ||
-    !(await db.query("SELECT to_regprocedure('public.owner_growth_pulse()') IS NOT NULL AS ready")).rows[0]
+    !(await db.query("SELECT to_regprocedure('public.owner_growth_pulse()') IS NOT NULL AND to_regclass('public.revenue_goals') IS NOT NULL AS ready")).rows[0]
       .ready
   )
     return null;

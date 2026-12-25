@@ -38,6 +38,7 @@ export function ResourceFields({ profile: p }: { profile: Profile }) {
         در حالت محتاطانه دست‌کم برابر بیشترین مقدار بین حد انتخابی، یک درصد سود گزینه درآمدی و یک چهارم فروش
         ازدست‌رفته باشد. زمان در تصمیم لحاظ می‌شود و از سود فاکتور کسر نمی‌شود.
       </p>
+      <p>کسری کل دوره را بین روزهای باقی‌مانده تقسیم می‌کنیم. سهم پیشنهادی امروز از فاصله تا هدف تجمعی پایان امروز بیشتر نمی‌شود.</p>
       <div className={css.grid}>
         {fields.map(([name, label, n]) => (
           <label key={name}>
@@ -93,7 +94,7 @@ export function DailyTarget({
   return (
     <section className={'card card-body ' + css.group} id="daily">
       <div className={css.row}>
-        <h2>برنامه جبران امروز</h2>
+        <h2>برنامه امروز</h2>
         <b>
           {faInt(p.days)} روز با امروز تا {faDate(p.end)}
         </b>

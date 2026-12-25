@@ -65,3 +65,23 @@ test('acquisition experiment requires evidence and known sources', () => {
   assert.equal(acquisitionTrial([r, { ...r, channel: 'unknown' }]).source, null);
   assert.equal(acquisitionTrial([{ ...r, new_customers: 9 }]).source, null);
 });
+import { dailyPace } from '../src/lib/growth-target.ts';
+test('no extra sale demanded after meeting weighted cumulative share. Backlogs stay spread out', () => {
+  const weights = weekdaySchedule(Array(12).fill([1, 1, 1, 1, 1, 3, 4]).flat());
+  const g = {
+    as_of: '2026-12-05',
+    month_start: '2026-12-01',
+    month_end: '2027-03-01',
+    days_elapsed: 5,
+    days_total: 91,
+    revenue: { actual: 35e6, target: 900e6, weights },
+  };
+  const x = { today: 0, todayProfit: 0, orders: 0, recent: 0, prior: 0 };
+  assert.equal(dailyPace(g, x).sales.left, 0);
+  assert.equal(dailyPace(g, { ...x, today: 35e6 }).sales.extra, 0);
+  assert.equal(
+    dailyPace({ ...g, revenue: { ...g.revenue, actual: 0 } }, x).sales.left,
+    Math.ceil(900e6 / 87),
+  );
+  assert.equal(dailyPace({ ...g, revenue: { ...g.revenue, actual: 60e6, weights: null } }, x).sales.left, 0);
+});

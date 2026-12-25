@@ -1,4 +1,5 @@
 import type { Outlook, Estimate } from './growth-forecast';
+import { revenuePath } from './revenue-path.mjs';
 import { toman } from './explain.mjs';
 import type { GoalStatus } from '../modules/goals';
 import type { Profile } from '../modules/coaching';
@@ -57,7 +58,7 @@ export type Cycle = Pick<
   | 'days_elapsed'
   | 'profit_so_far'
 > & {
-  revenue: { target: number | null; actual: number };
+  revenue: { weights?: number[] | null; target: number | null; actual: number };
   goal: { target: number } | null;
 };
 export type Limits = {
@@ -124,11 +125,14 @@ function requirement(
   recent: number,
   prior: number,
   forecast?: Estimate | null,
+  scheduled?: number,
 ) {
   if (target == null || !Number.isFinite(target) || target <= 0) return null;
   const remaining = pos(target - actual);
   // Begin with the opening balance. Today's receipts reduce today's quota only once.
-  const quota = pos((target - actual + today) / days);
+  // Spread a backlog across remaining days, but never demand more than
+  // the cumulative shortfall. In particular, do not chase an already met target.
+  const quota = Math.min(pos((target - actual + today) / days), pos((scheduled ?? target) - actual + today));
   const left = pos(quota - today);
   const trusted = forecast && !forecast.weak ? forecast : null;
   const pace = trusted ? Math.max(0, trusted.point) : recent / 7;
@@ -168,6 +172,7 @@ export function dailyPace(g: Cycle, x: Activity, forecast?: Outlook) {
     x.recent,
     x.prior,
     forecast?.sales,
+    revenuePath(g.revenue, g.days_elapsed, g.days_total)?.scheduled,
   );
   const profit = requirement(
     g.goal?.target ?? null,
@@ -177,6 +182,11 @@ export function dailyPace(g: Cycle, x: Activity, forecast?: Outlook) {
     x.recentProfit,
     x.priorProfit,
     forecast?.profit,
+    revenuePath(
+      { actual: g.profit_so_far, target: g.goal?.target ?? null, weights: null },
+      g.days_elapsed,
+      g.days_total,
+    )?.scheduled,
   );
   if (!sales && !profit) return null;
   const ticket = x.orders > 0 && x.recent > 0 ? x.recent / x.orders : 0;

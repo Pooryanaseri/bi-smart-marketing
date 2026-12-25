@@ -1,3 +1,4 @@
+import { readPulse } from './growth/pulse';
 import { dailyPace } from '@/lib/growth-target';
 import { activity } from '@/modules/coaching/target-data';
 import { GrowthBrief } from './growth/brief';
@@ -54,8 +55,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
   const { done, goal } = await searchParams;
-  const main = withTenant(claims, async (db) => ({
-    growth: owner ? await readJournal(db,true) : null,
+  const main = withTenant(claims, async (db) => {
+    const growth = owner ? await readJournal(db, true) : null;
+    return {
+    growth, pulse: await readPulse(db, growth),
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getWeeklySalesComparison(db, asOf),
     items: await getInbox(db, asOf, 'decisions'),
@@ -65,7 +68,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     target: await getDailyTarget(db, asOf),
     // the morning brief (0136) is off until the owner turns it on: offered here, one line, until it is
     briefOn: owner ? Boolean((await db.query<{ on: boolean }>('SELECT owner_notify_enabled AND owner_brief_enabled AS on FROM public.messaging_settings')).rows[0]?.on) : true,
-  }));
+    };
+  });
   // the goal card is the slow part on a large store without a nightly worker (what each tool can add): started at
   // once on its own connection and streamed into its place; the rest of the page does not wait for it
   // (no transaction waits on another while holding its connection: the day plan, which needs the calls, runs after)
@@ -111,7 +115,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
 
-      {owner && <GrowthBrief journal={data.growth}/>}
+      {owner && <GrowthBrief journal={data.growth} pulse={data.pulse}/>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />

@@ -1,3 +1,4 @@
+import {readPulse, PulseCard} from './pulse';
 import { Share } from '../growth/handoff';
 import { cases } from '@/modules/coaching/cases';
 import { ComponentFields } from './components';
@@ -128,7 +129,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
   const today = businessToday();
   const data = await withTenant(c, async (db) => {
     const j = await readJournal(db);
-    return j ? { j, shared:await cases(db,"owner"), ...(await growthContext(db, j)) } : null;
+    return j ? { j, pulse:await readPulse(db,j), shared:await cases(db,"owner"), ...(await growthContext(db, j)) } : null;
   });
   if (!data)
     return (
@@ -164,6 +165,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           امروز
         </Link>
       </header>
+      <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       {s.pace&&<p className="notice">مبنای برنامه · {faInt(s.pace.horizon)} ماهه تا {faDate(s.pace.end)} · <Link href="/goal">{s.pace.choiceVersion?'انتخاب مالک، نسخه '+s.pace.choiceVersion:'انتخاب هدف اصلی'}</Link></p>}
       {Object.entries(a?.groups??{}).map(([k,g])=>g.allocation&&<details key={k} className="card card-body" open>
         <summary>پایلوت {a?.portfolio?.rows.find(r=>r.key===k)?.title} تا {faDate(a!.due)}</summary>
@@ -532,13 +534,14 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
             </p>
           )}
           <Followup
+            draft={data.pulse?.draft} check={data.pulse?.check}
             {...fields}
             today={today}
             deadline={a.due}
             seen={a.checks.map((v) => v.barrier)}
             prior={a.checks.find((v) => v.session)?.session}
             due={
-              reminder?.kind === 'appointment' || reminder?.kind === 'monthly' || reminder?.kind === 'weekly'
+              !!data.pulse?.draft || reminder?.kind === 'appointment' || reminder?.kind === 'monthly' || reminder?.kind === 'weekly'
             }
           />
           <Check
@@ -567,7 +570,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
               ))}
             </details>
           )}
-          <details open={a.done === a.target || today >= a.due}>
+          <details id="pulse-review" open={a.done === a.target || today >= a.due}>
             <summary>مرور نتیجه و بستن برنامه</summary>
             <p>برداشت اولیه · {a.reality}</p>
             <p>انتظار من · {a.expect}</p>
@@ -685,7 +688,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
       <details
         className="card card-body"
         id="human"
-        open={msg === 'ask' || msg === 'revoke' || j.requests.some((q) => q.reply && !q.revoked)}
+        open={data.pulse?.support || msg === 'ask' || msg === 'revoke' || j.requests.some((q) => q.reply && !q.revoked)}
       >
         <summary>
           گفت‌وگو با مربی انسانی · {faInt(j.requests.filter((q) => q.reply && !q.revoked).length)} پاسخ

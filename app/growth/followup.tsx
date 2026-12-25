@@ -13,6 +13,8 @@ export function Followup({
   seen,
   due,
   today,
+  draft,
+  check,
   deadline,
 }: {
   store: string;
@@ -21,6 +23,8 @@ export function Followup({
   seen: string[];
   due: boolean;
   today: string;
+  draft?: string;
+  check?: string;
   deadline: string;
 }) {
   const [barrier, select] = useState('none'),
@@ -28,7 +32,7 @@ export function Followup({
   const [example, write] = useState('');
   const [previous, report] = useState('');
   return (
-    <details open={due} className={css.entry}>
+    <details id="pulse-follow" open={due} className={css.entry}>
       <summary>جلسه کوتاه پیگیری با کیمیاگر</summary>
       <form action={saveGrowth} className={css.form}>
         <Hidden store={store} revision={revision} op="session" />
@@ -95,6 +99,7 @@ export function Followup({
               <span aria-live="polite">{sessionPrompt(seen, barrier, confidence, previous)}</span>
               <input
                 name="next"
+                defaultValue={draft}
                 placeholder="قدم بعدی و زمان انجام آن"
                 required
                 minLength={3}
@@ -104,7 +109,7 @@ export function Followup({
             {today <= deadline && (
               <label>
                 چه وقت دوباره این قرار را بررسی کنیم؟
-                <select name="checkDate">
+                <select name="checkDate" defaultValue={check}>
                   <option value="">هم‌زمان با مرور عادی برنامه</option>
                   {Object.entries(checkDays)
                     .filter(([k]) => plusDays(today, +k) <= deadline)

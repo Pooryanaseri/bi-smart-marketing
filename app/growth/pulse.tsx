@@ -1,0 +1,105 @@
+import Link from 'next/link';
+import type { PoolClient } from 'pg';
+import type { Journal } from '@/modules/coaching';
+import { analyticsAsOf } from '@/lib/as-of';
+import { pulseAdvice, type Pulse } from '@/lib/growth-pulse';
+
+export async function readPulse(db: PoolClient, j: Journal | null) {
+  if (
+    !j ||
+    !(await db.query("SELECT to_regprocedure('public.owner_growth_pulse()') IS NOT NULL AS ready")).rows[0]
+      .ready
+  )
+    return null;
+  const f: Pulse = (await db.query('SELECT public.owner_growth_pulse() AS pulse')).rows[0].pulse;
+  return { ...pulseAdvice(f, j, analyticsAsOf()), stamp: f.stamp, slots: f.slots, scanned: f.scanned };
+}
+export function PulseCard({
+  value: v,
+  compact = false,
+  coach = false,
+  children,
+}: {
+  value: Awaited<ReturnType<typeof readPulse>>;
+  compact?: boolean;
+  coach?: boolean;
+  children?: React.ReactNode;
+}) {
+  if (!v) return null;
+  return (
+    <section
+      className="card card-body"
+      style={{
+        overflowWrap: 'anywhere',
+        borderInlineStart: '4px solid var(--primary,#008678)',
+      }}
+    >
+      <strong>مربی رشد · {v.heading}</strong>
+      <p>{v.text}</p>
+      {children}
+      {!compact && v.draft && <p>پیشنهاد قابل ویرایش · {v.draft}</p>}
+      {v.hints.slice(0, compact ? 1 : undefined).map((h) => (
+        <p key={h}>{h}</p>
+      ))}
+      <div
+        style={{
+          display: 'flex',
+          gap: 12,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+        }}
+      >
+        <Link className="btn btn-primary" href={v.href}>
+          {v.label}
+        </Link>
+        {compact && <Link href="/growth">مسیر رشد من</Link>}
+        {v.support &&
+          !compact &&
+          (coach ? (
+            <Link href="/growth#human">مشورت اختیاری با مربی</Link>
+          ) : (
+            <Link href="/growth#store-memory">بررسی تجربه‌ها</Link>
+          ))}
+      </div>
+      {!compact && (
+        <details>
+          <summary>وضعیت پایش خودکار</summary>
+          {v.slots === undefined ? (
+            <p>هنوز اجرای زمان‌بند ثبت نشده است. در این حالت محاسبه هنگام ورود انجام می‌شود.</p>
+          ) : (
+            <p>
+              در حداکثر هفت روز اخیر، از {v.slots.toLocaleString('fa-IR')} بازه نیم‌ساعته کامل،{' '}
+              {(v.scanned ?? 0).toLocaleString('fa-IR')} بازه پایش شده است.{' '}
+              {v.slots < 48
+                ? 'پس از یک روز درصد پوشش نمایش داده می‌شود.'
+                : 'پوشش ' +
+                  ((v.scanned ?? 0) / v.slots).toLocaleString('fa-IR', {
+                    style: 'percent',
+                    maximumFractionDigits: 1,
+                  }) +
+                  ((v.scanned ?? 0) * 10 > v.slots * 9
+                    ? ' · بالاتر از ۹۰ درصد'
+                    : ' · زمان‌بند سرور را بررسی کنید.')}
+            </p>
+          )}
+          <small>
+            این شاخص فقط اجرای زمان‌بندی را از نخستین پایش می‌سنجد. باز کردن صفحه در آن شمارش نمی‌شود.
+          </small>
+        </details>
+      )}
+      {!compact && (
+        <small>
+          {v.stamp
+            ? 'آخرین پایش خودکار · ' +
+              new Date(v.stamp).toLocaleTimeString('fa-IR', {
+                timeZone: 'Asia/Tehran',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            : 'محاسبه هنگام ورود'}{' '}
+          · پیشنهادها بدون تأیید تو ثبت یا ارسال نمی‌شوند.
+        </small>
+      )}
+    </section>
+  );
+}

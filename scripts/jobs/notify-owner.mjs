@@ -82,8 +82,13 @@ export async function runSeller(client, sellerId, day, { provider, baseUrl, bale
   }
   // 0191: the recovery quota when the goal is under its internal line (never blocks the digest)
   const recovery = recoveryLine(await inTx(async () => (await client.query('SELECT public.goal_recovery_brief($1::date) AS r', [day])).rows[0].r).catch(() => null));
-  const text = digestText(claim.summary, baseUrl, weekLine, false, recovery);
-  const baleText = digestText(claim.summary, baseUrl, weekLine, true, recovery);
+  // No extra send or recipient. Only attach the link to a requested daily brief.
+  const due = claim.summary?.brief && await inTx(async () =>
+    (await client.query('SELECT public.job_growth_due() AS due')).rows[0].due
+  ).catch(() => false);
+  const reminder = due ? '\nمرور رشد آماده است. ' + baseUrl + '/growth' : '';
+  const text = digestText(claim.summary, baseUrl, weekLine, false, recovery) + reminder;
+  const baleText = digestText(claim.summary, baseUrl, weekLine, true, recovery) + reminder;
   // 0136: the owner's Bale chat first when linked (and Bale is on); SMS if Bale fails or there is no chat
   let r = { ok: false, error: 'no channel' }, used = provider;
   if (claim.bale_chat_id && bale) { r = await bale.send({ chatId: claim.bale_chat_id, text: baleText }); used = bale; }

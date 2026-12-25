@@ -42,6 +42,8 @@ CREATE TRIGGER acquisition_replies_seller BEFORE INSERT OR UPDATE ON public.acqu
 
 GRANT INSERT(ends,spec),UPDATE(revision,reach,spent,closed,decision,review) ON public.acquisition_plans TO authenticated;
 GRANT INSERT(plan_id,customer_id) ON public.acquisition_replies TO authenticated;
+CREATE TRIGGER zz_acquisition_plans_support_guard BEFORE INSERT OR UPDATE OR DELETE ON public.acquisition_plans FOR EACH STATEMENT EXECUTE FUNCTION app.guard_support_write();
+CREATE TRIGGER zz_acquisition_replies_support_guard BEFORE INSERT OR UPDATE OR DELETE ON public.acquisition_replies FOR EACH STATEMENT EXECUTE FUNCTION app.guard_support_write();
 CREATE TRIGGER acquisition_plans_audit AFTER INSERT OR UPDATE ON public.acquisition_plans FOR EACH ROW EXECUTE FUNCTION app.audit_row('acquisition_plans','seller_id','revision,reach,spent,ends,closed,decision');
 CREATE OR REPLACE FUNCTION public.storefront_request(p_code text, p_product uuid, p_phone text, p_name text, p_consent boolean, p_ip_hash text DEFAULT NULL)
  RETURNS text

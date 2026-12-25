@@ -491,6 +491,7 @@ export async function growthContext(db: PoolClient, j: Journal) {
     guide.steps.sort((a, b) => Number(b.focus === primaryRow.focus) - Number(a.focus === primaryRow.focus));
   }
   return {
+    activeGoal: g,
     board,
     finalDay,
     manager: primaryRow ? managerCycle(j, j.active?.focus ?? guide.plan.choice, date) : manager,

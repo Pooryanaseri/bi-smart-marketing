@@ -1,4 +1,4 @@
-import { PulseCard, type readPulse } from './pulse';
+import { PulseCard, type displayPulse } from './pulse';
 import { arm } from '@/lib/growth-impact';
 import { schedule } from '@/lib/growth-review';
 import { FilterLink } from '../filter-link';
@@ -13,7 +13,7 @@ export function GrowthBrief({
   pulse,
 }: {
   journal: Journal | null;
-  pulse?: Awaited<ReturnType<typeof readPulse>>;
+  pulse?: Awaited<ReturnType<typeof displayPulse>>;
 }) {
   if (!journal) return null;
   const a = journal.active;

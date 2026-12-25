@@ -19,6 +19,7 @@ export const dynamic = 'force-dynamic';
 const pp = (x: number | string | null) => faSigned(x);
 
 /** Uplift analysis and self-correction (PDF §15 learning loop, §21): what worked for whom, and what to change. */
+import { Economics } from './economics';
 export default async function UpliftPage({ searchParams }: { searchParams: Promise<{ by?: string; view?: string }> }) {
   const claims = await getSessionClaims('/uplift');
   if (!claims) redirect('/');
@@ -137,6 +138,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
               <div className="kpi-note">{faInt(d.hold.marketed)} مشتری بازاریابی‌شده، {faInt(d.hold.holdout)} در کنترل · نتیجه: {VERDICT_FA[d.hold.verdict ?? ''] ?? '—'}</div></div>
           </div>
         )}
+        {owner && d.hold.status==='measured' && <Economics effect={d.hold}/>}
         {owner && (
           <form action={holdoutAction} className="inline-form" style={{ marginBlockStart: 12 }}>
             <label htmlFor="hold-pct">سهم گروه مقایسه همیشگی (۰ تا ۲۰٪؛ ۰ = خاموش)</label>

@@ -1,4 +1,4 @@
-import { readPulse } from './growth/pulse';
+import { displayPulse, readPulse } from './growth/pulse';
 import { dailyPace } from '@/lib/growth-target';
 import { activity } from '@/modules/coaching/target-data';
 import { GrowthBrief } from './growth/brief';
@@ -9,7 +9,7 @@ import type { TenantClaims } from '@/lib/auth';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { faDate, faTomanCompact } from '@/lib/format';
+import { faInt, faDate, faTomanCompact } from '@/lib/format';
 import { getDataQuality } from '@/modules/ingestion';
 import { getWeeklySalesComparison } from '@/modules/profitability';
 import { getInbox } from '@/modules/today';
@@ -115,18 +115,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
 
-      {owner && <GrowthBrief journal={data.growth} pulse={data.pulse}/>}
+      {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
+        <GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />
 
 
       {!data.quality.last_purchase_at && <Link href="/import" className="btn">ورود فایل فروش</Link>}
-      <div id="follow-up">
+      <details id="follow-up" className="home-more" open={!owner || !data.pulse || !!done || waiting>0}>
+        <summary>پیگیری مشتریان ({faInt(data.calls.list.length)}) و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
         <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
-      </div>
       {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}
+      </details>
       <details className="home-more" open={goal ? true : undefined}>
         <summary>برنامهٔ امروز و جزئیات هدف درآمد و سود</summary>
         <Suspense fallback={<GoalWaiting />}>

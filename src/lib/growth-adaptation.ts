@@ -33,8 +33,9 @@ type Cycle = {
   outcome: string;
   checks: Step[];
 };
-type Week = { days: number; n: number; sales: number; profit: number | null };
+type Week = { identified?: number; days: number; n: number; sales: number; profit: number | null };
 export type Signals = {
+  volumeRatio?: number | null;
   records: Cycle[];
   nowWeek?: Week | null;
   priorWeek?: Week | null;
@@ -125,6 +126,43 @@ export function marketSignals(x: Signals) {
           '٪ پایین آمده است. ترکیب کالا و موجودی را بررسی کن.',
       );
     }
+    const ratio = x.volumeRatio;
+    const valid = ratio != null && Number.isFinite(ratio) && ratio >= 0;
+    if (valid)
+      notes.push(
+        'تغییر حجم کالاهای مشترک با قیمت ثابت هفته قبل ' +
+          fa((ratio - 1) * 100) +
+          '٪ است. مقایسه فقط برای اقلام مشترک با پوشش حداقل ۷۰٪ ارزش اقلام هر هفته است.',
+      );
+    if (
+      a.sales > b.sales &&
+      (traffic < 1 || (a.profit != null && b.profit != null && a.profit <= b.profit) || (valid && ratio <= 1))
+    ) {
+      change ||= 'nominal';
+      notes.push(
+        'مبلغ فروش بالاتر رفته اما ' +
+          [
+            traffic < 1 ? 'تعداد فاکتور کمتر شده' : '',
+            a.profit != null && b.profit != null && a.profit <= b.profit ? 'سود افزایش نیافته' : '',
+            valid && ratio <= 1 ? 'حجم اقلام مشترک رشد نکرده' : '',
+          ]
+            .filter(Boolean)
+            .join(' و ') +
+          '. تغییر قیمت و ترکیب کالا را جدا بررسی کن.',
+      );
+    }
+  }
+  if (a && a.n >= 10 && a.identified != null && a.identified >= 0 && a.identified / a.n < 0.6) {
+    change = 'identity';
+    notes.unshift(
+      'فقط ' +
+        fa(a.identified) +
+        ' فاکتور از ' +
+        fa(a.n) +
+        ' فاکتور هفته به مشتری وصل است. برای رسیدن به ۶۰٪ در همین مجموعه، ' +
+        fa(Math.ceil(0.6 * a.n) - a.identified) +
+        ' فاکتور دیگر باید قابل شناسایی باشد. مشتری ساختگی ثبت نکن.',
+    );
   }
   if (price) {
     change ||= 'prices';
@@ -377,15 +415,19 @@ export function adapt(x: Signals, j: Journal, day: string, current: boolean) {
       : behavior.choice ||
         (behavior.smaller ? 'split' : !behavior.explicit && behavior.stuck >= 2 ? 'verify' : '');
   const step =
-    change === 'orders'
-      ? 'امروز ابتدا ساعات فعالیت و تعداد خریداران برگشتی را با هفته قبل مقایسه می‌کنم.'
-      : change === 'basket'
-        ? 'امروز سه فاکتور هم‌گروه را از نظر ترکیب کالا و تخفیف مقایسه می‌کنم.'
-        : change === 'margin'
-          ? 'امروز بهای خرید و تخفیف فاکتورهای کم‌سود را پیش از ادامه بررسی می‌کنم.'
-          : change === 'prices'
-            ? 'امروز قیمت کالاهای یکسان را با توجه به موجودی، هزینه و شیوه پرداخت بررسی می‌کنم.'
-            : '';
+    change === 'identity'
+      ? 'امروز در اولین فروش با رضایت خریدار، مشتری درست را به فاکتور وصل می‌کنم و هفته بعد پوشش را می‌سنجم.'
+      : change === 'nominal'
+        ? 'مقدار فروش اقلام یکسان، بهای جایگزینی و برای فروش اعتباری هزینه تأمین پول و وصول را بررسی می‌کنم.'
+        : change === 'orders'
+          ? 'امروز ابتدا ساعات فعالیت و تعداد خریداران برگشتی را با هفته قبل مقایسه می‌کنم.'
+          : change === 'basket'
+            ? 'امروز سه فاکتور هم‌گروه را از نظر ترکیب کالا و تخفیف مقایسه می‌کنم.'
+            : change === 'margin'
+              ? 'امروز بهای خرید و تخفیف فاکتورهای کم‌سود را پیش از ادامه بررسی می‌کنم.'
+              : change === 'prices'
+                ? 'امروز قیمت کالاهای یکسان را با توجه به موجودی، هزینه و شیوه پرداخت بررسی می‌کنم.'
+                : '';
   const draft = freeze ? actions.switch : step || actions[strategy] || '';
   const proceed = !freeze && !change && ['split', 'delegate'].includes(strategy);
   const investigate = !!draft && !proceed;

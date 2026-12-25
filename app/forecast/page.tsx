@@ -1,3 +1,4 @@
+import { forecastGate } from '@/lib/growth-evidence';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, seesOwnerViews } from '@/lib/auth';
@@ -95,7 +96,8 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
   const shortfalls = d.restock.filter((r) => r.signal !== 'covered');
   const owner = claims.seller_role === 'owner';
   // a forecast is a finding only when its back-test says it is usable (error under 30% of sales)
-  const usable = revChoice?.wape != null && revChoice.wape < 0.3 && rev.length >= 4;
+  const gate=(metric:string)=>forecastGate(asOf,run?.as_of??'',chosen('seller',metric)?.wape,sellerF(metric).map(f=>f.yhat));
+  const usable = !gate('revenue');
 
   return (
     <main className="shell">
@@ -107,14 +109,17 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link></div>
       </header>
 
-      <Findings id="find-h" empty="پیش‌بینی هنوز به دقت کافی نرسیده و خریدی هم لازم نیست.">
+      {run && <section className="card card-body"><strong>اعتبار پیش‌بینی چهار هفته</strong>
+        {['revenue','net_profit','units'].map(m=><p key={m}>{METRIC_FA[m]} · {gate(m) || 'قابل بررسی برای برنامه‌ریزی'} · خطای گذشته {chosen('seller',m)?.wape==null?'نامشخص':faPct(chosen('seller',m)!.wape)}</p>)}
+        <small>برای سری‌هایی با هشدار، پیش از خرید یا تعهد نقدی، سفارش واقعی و موجودی را کنترل کنید. خطای گذشته سقف خطای آینده نیست.</small></section>}
+      <Findings id="find-h"  empty="پیش‌بینی هنوز به دقت کافی نرسیده و خریدی هم لازم نیست.">
         {[
           ...insightCards(d.insights, ['buy_plan'], owner, '/forecast'),
           usable && (
             <Finding key="rev" title="فروش ۴ هفته آینده"
               data={`${faInt(d.actual.length)} هفته فروش گذشته`}
-              analysis={`حدود ${faTomanCompact(sum(rev))} فروش و ${faTomanCompact(sum(profit))} سود خالص؛ معمولاً تا ${faPct(revChoice!.wape)} خطا دارد.`}
-              action="خرید و نقدینگی چهار هفته آینده را با همین عدد برنامه‌ریزی کنید" />
+              analysis={`حدود ${faTomanCompact(sum(rev))} فروش با خطای وزنی ${faPct(revChoice!.wape)} در آزمون گذشته.`}
+              action="پیش از خرید، بازه پیش‌بینی را با موجودی و سفارش‌های قطعی مقایسه کنید" />
           ),
         ]}
       </Findings>
@@ -186,11 +191,11 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         <>
           <Details id="f-h" title="درآمد هفتگی: ۲۶ هفته گذشته و ۱۲ هفته آینده" extra={<><span className="muted">روش: {METHOD_FA[revChoice?.method ?? ''] ?? '—'}</span></>}>
             <div className="kpi-grid">
-              <div className="kpi kpi-tile"><div className="kpi-label">درآمد ۴ هفته آینده</div><div className="kpi-value">{faTomanCompact(sum(rev))}</div>
+              <div className="kpi kpi-tile"><div className="kpi-label">درآمد ۴ هفته آینده</div><div className="kpi-value">{gate('revenue')?'نامطمئن':faTomanCompact(sum(rev))}</div>
                 <div className="kpi-note">بازه ۸۰٪: {faTomanCompact(rev.slice(0, 4).reduce((s, f) => s + f.lo, 0))} تا {faTomanCompact(rev.slice(0, 4).reduce((s, f) => s + f.hi, 0))}</div></div>
-              <div className="kpi kpi-tile"><div className="kpi-label">سود خالص ۴ هفته آینده</div><div className="kpi-value">{faTomanCompact(sum(profit))}</div>
+              <div className="kpi kpi-tile"><div className="kpi-label">سود خالص ۴ هفته آینده</div><div className="kpi-value">{gate('net_profit')?'نامطمئن':faTomanCompact(sum(profit))}</div>
                 <div className="kpi-note">{METHOD_FA[chosen('seller', 'net_profit')?.method ?? ''] ?? ''}</div></div>
-              <div className="kpi kpi-tile"><div className="kpi-label">تعداد فروش ۴ هفته آینده</div><div className="kpi-value">{faInt(Math.round(sum(units)))}</div>
+              <div className="kpi kpi-tile"><div className="kpi-label">تعداد فروش ۴ هفته آینده</div><div className="kpi-value">{gate('units')?'نامطمئن':faInt(Math.round(sum(units)))}</div>
                 <div className="kpi-note">{METHOD_FA[chosen('seller', 'units')?.method ?? ''] ?? ''}</div></div>
               <div className="kpi kpi-tile"><div className="kpi-label">خطای آزمون گذشته</div><div className="kpi-value">{revChoice?.wape == null ? '—' : faPct(revChoice.wape)}</div>
                 <div className="kpi-note">میانگین خطای نسبی پیش‌بینی ۱ تا ۴ هفته از ۸ نقطه شروع اخیر</div></div>

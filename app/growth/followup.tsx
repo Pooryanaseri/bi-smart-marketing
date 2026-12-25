@@ -1,4 +1,5 @@
 'use client';
+import { strategies } from '@/lib/growth-adaptation';
 import { useState } from 'react';
 import { barriers, plusDays } from '@/lib/coaching.mjs';
 import { sessionPrompt, checkDays, followupOutcomes, type ReflectionLog } from '@/lib/growth-review';
@@ -14,6 +15,8 @@ export function Followup({
   due,
   today,
   draft,
+  strategy,
+  suggestedBarrier,
   check,
   deadline,
 }: {
@@ -24,11 +27,15 @@ export function Followup({
   due: boolean;
   today: string;
   draft?: string;
+  strategy?: string;
+  suggestedBarrier?: string;
   check?: string;
   deadline: string;
 }) {
-  const [barrier, select] = useState('none'),
+  const [barrier, select] = useState(suggestedBarrier || 'none'),
     [confidence, rate] = useState(prior?.confidence ?? 7);
+  const [method, choose] = useState(strategy || 'manual');
+  const [nextText, edit] = useState(draft ?? '');
   const [example, write] = useState('');
   const [previous, report] = useState('');
   return (
@@ -74,9 +81,22 @@ export function Followup({
         {example.trim().length >= 3 && (
           <>
             <label>
+              {suggestedBarrier && (
+                <small>
+                  پیشنهاد اولیه از سوابق توست. اگر دیگر صدق نمی‌کند، گزینه درست یا «بدون مانع» را انتخاب کن.
+                </small>
+              )}
               مانع اصلی کدام بود؟ اگر روش کار روشن نیست «ابهام» و اگر آن را بلدی ولی برایت مهم نیست «اولویت یا
               انگیزه پایین» را انتخاب کن.
-              <select name="barrier" value={barrier} onChange={(e) => select(e.target.value)}>
+              <select
+                name="barrier"
+                value={barrier}
+                onChange={(e) => {
+                  select(e.target.value);
+                  choose('manual');
+                  if (nextText === draft) edit('');
+                }}
+              >
                 {Object.entries(barriers).map(([k, [v]]) => (
                   <option value={k} key={k}>
                     {v}
@@ -96,10 +116,28 @@ export function Followup({
               />
             </label>
             <label>
+              شیوه‌ای که برای قرار انتخاب می‌کنی
+              <select
+                name="strategy"
+                value={method}
+                onChange={(e) => {
+                  choose(e.target.value);
+                  if (nextText === draft && e.target.value !== strategy) edit('');
+                }}
+              >
+                {Object.entries(strategies).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               <span aria-live="polite">{sessionPrompt(seen, barrier, confidence, previous)}</span>
               <input
                 name="next"
-                defaultValue={draft}
+                value={nextText}
+                onChange={(e) => edit(e.target.value)}
                 placeholder="قدم بعدی و زمان انجام آن"
                 required
                 minLength={3}

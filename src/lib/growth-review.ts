@@ -51,6 +51,7 @@ export type PathGoal = {
   initial: number | null;
 };
 export type ReflectionLog = {
+  strategy?: string;
   previous?: string;
   due?: string;
   obstacle: string;

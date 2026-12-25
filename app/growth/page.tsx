@@ -535,6 +535,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
           )}
           <Followup
             draft={data.pulse?.draft} check={data.pulse?.check}
+            strategy={data.pulse?.strategy} suggestedBarrier={data.pulse?.suggestedBarrier}
             {...fields}
             today={today}
             deadline={a.due}

@@ -1,5 +1,6 @@
 'use server';
 import { registerGroups, checkGroups } from '@/modules/coaching/cohorts';
+import { strategies } from '@/lib/growth-adaptation';
 import { componentReview } from '@/lib/growth-components';
 import { promiseFor, costConflict, totals, resourceLedger } from '@/lib/growth-outcome';
 import { initiatives } from '@/lib/growth-board';
@@ -454,6 +455,7 @@ export async function saveGrowth(form: FormData) {
                   ? followupDate(businessToday(), active.due, key('checkDate', checkDays))
                   : undefined,
                 obstacle: key('barrier', barriers),
+                strategy: text('strategy') ? key('strategy', strategies) : 'manual',
                 exception: text('exception', 240, 3),
                 next: text('next', 240, 3),
                 confidence: integer('confidence', 1, 10),

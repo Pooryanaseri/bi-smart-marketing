@@ -35,6 +35,7 @@ const NIGHTLY = ['expire-wallet', 'purge-idempotency', 'refresh-analytics', 'ref
  * okExit: exit codes that mean the job ran (default 0); health-check exits 3 when it found problems to report.
  */
 export const TIMETABLE = [
+  { job: 'growth-pulse', every: 30, steps: ['growth-pulse'], attempts: 2, timeout: 12, backoff: 3 },
   { job: 'shop-events', every: 1, steps: ['process-shop-events'], attempts: 1, timeout: 10 },
   { job: 'outbox', every: 1, steps: ['send-outbox'], attempts: 1, timeout: 10 },
   { job: 'competitor-checks', every: 60, steps: ['competitor-checks'], attempts: 1, timeout: 50 },

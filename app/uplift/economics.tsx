@@ -41,7 +41,7 @@ export function Economics({ effect }: { effect: HoldoutEffect }) {
       <output aria-live="polite">
         {result ? (
           <>
-            سود افزایشی برآوردی پس از هزینه‌ها {faTomanCompact(result.value)} · بازه تقریبی ۹۵٪ از{' '}
+            سود اضافه برآوردی پس از هزینه‌ها {faTomanCompact(result.value)} · بازه تقریبی ۹۵٪ از{' '}
             {faTomanCompact(result.low)} تا {faTomanCompact(result.high)} ·{' '}
             {result.status === 'positive'
               ? 'مثبت'

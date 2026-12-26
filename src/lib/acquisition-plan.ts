@@ -13,6 +13,7 @@ export type Inputs = {
   duration: number;
 };
 export type Spec = Inputs & {
+  launch?: { city: string; count: number; complement: string };
   channel: Channel;
   audience: string;
   offer: string;

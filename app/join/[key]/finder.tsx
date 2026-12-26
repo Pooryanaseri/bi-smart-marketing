@@ -1,4 +1,5 @@
 'use client';
+import { useVisit } from './visit';
 import { useState } from 'react';
 import { type Item, type Landing, tools, money, suggestions, split } from '@/modules/hub/guide';
 import css from './join.module.css';
@@ -14,6 +15,7 @@ export function Finder({
   code: string;
   submit: (f: FormData) => Promise<void>;
 }) {
+  const visit = useVisit();
   const [budget, set] = useState(''),
     [query, search] = useState(''),
     [advance, pay] = useState(''),
@@ -131,7 +133,8 @@ export function Finder({
               درخواست راهنمایی برای این کالا
             </button>
             {selected === x.id && (
-              <form action={submit}>
+              <form action={submit} onFocus={visit.open}>
+                <input type="hidden" name="token" value={visit.token} />
                 <input type="hidden" name="key" value={code} />
                 <input type="hidden" name="page" value={landing.id} />
                 <input type="hidden" name="product" value={x.id} />

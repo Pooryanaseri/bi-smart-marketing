@@ -1,3 +1,4 @@
+import { Launch } from './launch';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -53,6 +54,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
   if (!data) return <main className="shell">به‌روزرسانی پایگاه داده برای مرکز جذب لازم است.</main>;
   const {
     store: s,
+    validation,
+    tests,
     pages,
     other,
     trials,
@@ -132,6 +135,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           </a>
         ))}
       </nav>
+      <Launch p={p} day={day} f={stats} report={report} />
       <section id="invite">
         <h2>۱ · دعوت دوستان</h2>
         <p>
@@ -255,6 +259,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                 عنوان
                 <input
                   name="title"
+                  defaultValue={
+                    p?.spec.launch ? p.spec.launch.city + ' · ' + p.spec.audience.slice(0, 25) : undefined
+                  }
                   placeholder="با چه بودجه‌ای دنبال هدیه‌ای؟"
                   required
                   minLength={3}
@@ -262,9 +269,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                 />
               </label>
               <label>
+                عنوان دوم برای آزمایش اختیاری
+                <input
+                  name="alternate"
+                  minLength={3}
+                  maxLength={90}
+                  placeholder="یک عنوان متفاوت برای همان پیشنهاد"
+                />
+              </label>
+              <label>
                 پیشنهاد به مشتری
                 <textarea
                   name="detail"
+                  defaultValue={p?.spec.launch ? p.spec.offer : undefined}
                   placeholder="مبلغی که در نظر داری رو بنویس تا انتخاب‌های مناسب رو ببینی."
                   required
                   minLength={3}
@@ -296,7 +313,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
               </label>
               <label>
                 منبع انتشار
-                <select name="channel">
+                <select name="channel" defaultValue={p?.spec.launch ? 'offline' : undefined}>
                   {Object.entries(CHANNEL_FA)
                     .filter(([k]) => k !== 'unknown')
                     .map(([v, t]) => (
@@ -379,6 +396,41 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             </p>
           ))}
         </details>
+        <details>
+          <summary>از بازدید تا خرید و آزمون عنوان‌ها</summary>
+          <p>
+            بازدید در هر زبانه تا ۲۴ ساعت یک بار شمرده می‌شود. خروج تقریبی یعنی فرم شروع نشده است. ارسال فقط
+            درخواست جدید است. خرید به اولین درخواست ثبت‌شده در آزمایش‌ها تعلق می‌گیرد و فقط بازدیدهای با مهلت
+            کامل بررسی می‌شوند. این آمار با گزارش آخرین تماس جمع نمی‌شود.
+          </p>
+          {!tests.length && <p>هنوز بازدید ثبت نشده است.</p>}
+          {tests.map((t) => (
+            <article key={t.id}>
+              {t.arms.map((a) => (
+                <p key={a.arm}>
+                  <strong>{a.arm === 'a' ? a.title : a.alternate}</strong> · {fa(a.views)} بازدید،{' '}
+                  {fa(a.views - a.forms)} خروج تقریبی، {fa(a.forms)} شروع فرم، {fa(a.sent)} درخواست جدید،{' '}
+                  {fa(a.buyers)} خرید از {fa(a.mature)} بازدید کامل{' '}
+                  {a.mature ? ' (' + fa(Math.round((1000 * a.buyers) / a.mature) / 10) + '٪)' : ''}
+                </p>
+              ))}
+              <p>
+                {t.headline
+                  ? 'عنوان پیشنهادی برای آزمون بعدی «' + t.headline + '»'
+                  : t.arms[0].alternate
+                    ? 'هنوز برتری قابل اتکا نیست. دست‌کم ۵۰ بازدید کامل برای هر عنوان، ۱۰ خرید در مجموع و جدایی بازه‌های ۹۵ درصدی لازم است.'
+                    : 'برای مقایسه، صفحه جدید با دو عنوان بساز.'}
+              </p>
+              <p>
+                {t.arms.some((a) => a.views >= 30 && a.forms * 5 < a.views)
+                  ? 'پیش از افزایش بودجه، تناسب عنوان و نیاز مخاطب را بازبینی کن.'
+                  : t.arms.some((a) => a.forms >= 15 && a.sent * 2 < a.forms)
+                    ? 'بسیاری فرم را نیمه‌کاره رها کرده‌اند. شرایط تماس و موجودی را واضح‌تر توضیح بده.'
+                    : ''}
+              </p>
+            </article>
+          ))}
+        </details>
         {pages.map((x) => (
           <article key={x.id}>
             <strong>
@@ -405,6 +457,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           اثر دارند. امتیاز، احتمال خرید نیست. با ثبت اولین فاکتور معتبر، نام خریدار از فهرست خارج می‌شود.
         </p>
         <Link href="/inquiries">ثبت استعلام، تأیید رضایت و نتیجه تماس</Link>
+        <p>
+          {validation
+            ? 'در آزمون زمانی روی ' +
+              fa(validation.n) +
+              ' درخواست جدیدتر، میانگین خطای مربعی از ' +
+              fa(validation.base) +
+              ' به ' +
+              fa(validation.error) +
+              ' رسید. درصدها برآورد گروه‌های مشابه بر اساس راه تماس و نوع پرسش هستند.'
+            : 'داده کافی یا برتری قابل تأیید نسبت به نرخ پایه نداریم. ترتیب فعلی بر اساس نشانه‌های پیگیری است.'}
+        </p>
+        <form action={change}>
+          <Op op="contact" />
+          <label>
+            هزینه هر پیگیری به تومان
+            <input name="cost" required inputMode="numeric" defaultValue={s.contact_cost} />
+          </label>
+          <button>ثبت هزینه پیگیری</button>
+        </form>
         {!leads.length && <p>درخواست باز از مشتری جدید نداریم.</p>}
         {leads.map((x) => (
           <details key={x.id}>
@@ -422,7 +493,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
               امتیاز اولویت {fa(x.score)} · {fa(x.interest)} درخواست ·{' '}
               {x.consent ? 'رضایت پیامک ثبت شده' : 'بدون اجازه بازاریابی پیامکی'}
             </p>
-            {x.pending && <p>{response(x.stage, x.outcome, x.stock)}</p>}
+            {x.active && (
+              <p>
+                ساعت درخواست به وقت فروشگاه {fa(x.contact_hour)} ·{' '}
+                {x.risk ? 'خطر از دست رفتن به دلیل تأخیر، قیمت یا موجودی' : 'پیگیری در موعد عادی'}
+                {x.outcome === 'too_expensive' ? ' · حساس به قیمت' : ''}
+              </p>
+            )}
+            {x.prediction && (
+              <p>
+                از {fa(x.prediction.size)} مورد مشابه · احتمال خرید تا هفت روز از درخواست{' '}
+                {fa(Math.round(x.prediction.p * 100))}٪ · میانگین خرید {price(x.prediction.value)} · خرید
+                دوباره میان خریداران در ۳۰ روز {fa(Math.round(100 * x.prediction.repeat))}٪ · سود مورد انتظار
+                پس از هزینه تماس {x.prediction.expected == null ? 'نامشخص' : price(x.prediction.expected)}
+              </p>
+            )}
+            {x.active && <p>{response(x.stage, x.outcome, x.stock !== false)}</p>}
             <Link href={'/customers/' + x.customer_id}>پرونده مشتری</Link>
             <form action={change}>
               <Op op="stage" id={x.id} />
@@ -463,8 +549,48 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         <form action={change}>
           <Op op="directory" />
           <label>
+            مخاطب مشترک، با واژه‌های کوتاه
+            <input
+              name="audience"
+              maxLength={90}
+              defaultValue={mine?.audience ?? p?.spec.audience.slice(0, 90)}
+            />
+          </label>
+          <label>
+            ظرفیت ماهانه معرفی یا پذیرش مشتری
+            <input type="number" min={0} max={100000} name="capacity" defaultValue={mine?.capacity ?? ''} />
+          </label>
+          <details>
+            <summary>موقعیت تقریبی محل کسب، اختیاری</summary>
+            <p>
+              با فعال کردن نمایش، مشخصات، مخاطب، ظرفیت و هر دو مختصات با دقت دو رقم اعشار برای مالکان دیگر
+              قابل مشاهده است. برای حذف موقعیت، هر دو را خالی بگذار.
+            </p>
+            <label>
+              عرض جغرافیایی
+              <input name="lat" type="number" step="any" min={-90} max={90} defaultValue={mine?.lat ?? ''} />
+            </label>
+            <label>
+              طول جغرافیایی
+              <input
+                name="lng"
+                type="number"
+                step="any"
+                min={-180}
+                max={180}
+                defaultValue={mine?.lng ?? ''}
+              />
+            </label>
+          </details>
+          <label>
             شهر
-            <input name="city" minLength={2} maxLength={60} required defaultValue={mine?.city} />
+            <input
+              name="city"
+              minLength={2}
+              maxLength={60}
+              required
+              defaultValue={mine?.city ?? p?.spec.launch?.city}
+            />
           </label>
           <label>
             صنف خودت
@@ -484,7 +610,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
               minLength={2}
               maxLength={60}
               required
-              defaultValue={mine?.wanted}
+              defaultValue={mine?.wanted ?? p?.spec.launch?.complement}
               placeholder="مزون عروس"
             />
           </label>
@@ -506,7 +632,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             <p>
               سهم معرف {fa(x.pct)}٪ سود برای ۹۰ روز · هدیه خرید اول {price(x.amount)} با اعتبار ۱۴ روز
             </p>
-            {x.state === 'active' ? (
+            {!x.incoming && x.link && (
+              <form action={change}>
+                <Op op="settlement" id={x.id} />
+                <label>
+                  وضعیت دریافت سهم من
+                  <select name="settlement" defaultValue={x.settlement ?? 'pending'}>
+                    <option value="pending">در انتظار بررسی</option>
+                    <option value="paid">دریافت شد</option>
+                    <option value="late">سررسید گذشته و دریافت نشده</option>
+                  </select>
+                </label>
+                <button>ثبت تجربه تسویه</button>
+              </form>
+            )}
+            {x.state === 'closed' ? (
+              'همکاری پایان یافته'
+            ) : x.state === 'active' ? (
               x.live === false ? (
                 'پیوند متوقف شده'
               ) : (
@@ -528,14 +670,40 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             )}
           </article>
         ))}
+        <Link href="/gifts#partners-h">گزارش فروش و ثبت پرداخت سهم معرف</Link>
+        <p>
+          رتبه بر اساس شهر، صنف مکمل، واژه‌های مشترک مخاطب، ظرفیت اعلامی، فاصله تقریبی و تجربه همین فروشگاه
+          است. سابقه فروش از ده معرفی به بعد در رتبه اثر دارد. وضعیت تسویه را خودتان گزارش می‌کنید.
+        </p>
         {mine?.visible && !others.length && <p>هنوز فروشگاه دیگری خودش را معرفی نکرده است.</p>}
         {others
-          .filter((o) => !deals.some((d) => d.partner === o.seller_id))
+          .filter((o) => !deals.some((d) => d.state !== 'closed' && d.partner === o.seller_id))
           .map((x) => (
             <details key={x.seller_id}>
               <summary>
-                {x.label} · {x.trade} · {x.city}
+                {x.label} · {x.trade} · {x.city} · امتیاز {fa(x.score)}
               </summary>
+              <p>
+                مخاطب {x.audience || 'نامشخص'} · ظرفیت مشترک ماهانه{' '}
+                {x.capacityJoint == null ? 'نامشخص' : fa(x.capacityJoint)} · فاصله{' '}
+                {x.distance == null ? 'نامشخص' : fa(x.distance) + ' کیلومتر'}
+              </p>
+              <p>
+                {x.people
+                  ? fa(x.buyers) +
+                    ' خرید از ' +
+                    fa(x.people) +
+                    ' معرفی قبلی به شما · سود ثبت‌شده پس از سهم معرف ' +
+                    price(x.profit)
+                  : 'سابقه فروش مشترک در این فروشگاه نداریم.'}
+              </p>
+              <p>
+                {x.unsettled
+                  ? 'هشدار، ' + fa(x.unsettled) + ' تسویه عقب‌افتاده را پیش از پیشنهاد بررسی کن.'
+                  : x.settled
+                    ? fa(x.settled) + ' دریافت سهم ثبت‌شده'
+                    : 'هنوز سابقه تسویه نداریم.'}
+              </p>
               <p>
                 دنبال همکاری با {x.wanted} است. شما مشتری معرفی می‌کنی. فروشگاه مقابل بعد از پذیرش، هدیه و سهم
                 شما را می‌پردازد.

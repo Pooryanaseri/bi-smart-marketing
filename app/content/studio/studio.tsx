@@ -29,6 +29,8 @@ type Entry = {
   receipt: string | null;
 };
 type Props = {
+  audience: string;
+  pages: { id: string; title: string; channel: string; category: string; winner: string | null }[];
   store: string;
   day: string;
   products: Product[];
@@ -88,6 +90,8 @@ function encode(canvas: HTMLCanvasElement) {
   );
 }
 export default function Studio({
+  audience,
+  pages,
   store,
   day,
   products,
@@ -156,16 +160,26 @@ export default function Studio({
     variant,
     feature,
   );
+  const [reader, setReader] = useState(audience);
+  const [campaign, setCampaign] = useState('');
+  const compatible = pages.filter(
+    (x) =>
+      (!x.category || x.category === p.category) &&
+      x.channel === (['instagram', 'telegram'].includes(medium) ? medium : 'other'),
+  );
+  const selected = compatible.find((x) => x.id === campaign);
   const slide = { ...slides[i], ...changes[i] },
     text = custom ?? caption;
   const destination = targets[medium];
   const url =
     code && origin
-      ? origin +
-        '/s/' +
-        encodeURIComponent(code) +
-        '?via=' +
-        (['instagram', 'telegram'].includes(medium) ? medium : 'other')
+      ? selected
+        ? origin + '/join/' + encodeURIComponent(code) + '?p=' + selected.id
+        : origin +
+          '/s/' +
+          encodeURIComponent(code) +
+          '?via=' +
+          (['instagram', 'telegram'].includes(medium) ? medium : 'other')
       : '';
   const week = calendar(products, day, event);
   const config = {
@@ -548,6 +562,78 @@ export default function Studio({
                 </button>
               )}
             </div>
+            <label>
+              این متن برای چه کسی است؟
+              <input
+                value={reader}
+                maxLength={100}
+                onChange={(e) => setReader(e.target.value)}
+                placeholder="مثلاً کسانی که به دنبال هدیه تولد هستند"
+              />
+            </label>
+            <label>
+              پیوند مرتبط با کالا و مسیر انتشار
+              <select value={selected?.id ?? ''} onChange={(e) => setCampaign(e.target.value)}>
+                <option value="">ویترین عمومی</option>
+                {compatible.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title}
+                    {x.winner ? ' · عنوان برتر' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {reader.trim() && (
+              <div className={css.row}>
+                {[
+                  [
+                    'نیاز',
+                    'برای ' +
+                      reader.trim() +
+                      '، موقع انتخاب ' +
+                      p.name +
+                      ' کدوم مهم‌تره؟ قیمت، کاربرد یا ظاهر؟',
+                  ],
+                  [
+                    'هدیه',
+                    'برای ' +
+                      reader.trim() +
+                      ' دنبال هدیه‌ای؟ از سلیقه‌شون بگو تا ببینیم ' +
+                      p.name +
+                      ' بهشون میاد یا نه.',
+                  ],
+                  [
+                    'بودجه',
+                    'راهنمای خرید ' +
+                      p.name +
+                      ' برای ' +
+                      reader.trim() +
+                      ' · حدود بودجه‌ت رو بگو تا گزینه‌ها رو با هم بسنجیم.',
+                  ],
+                ].map(([label, hook]) => (
+                  <button
+                    key={label}
+                    onClick={() => {
+                      if (!text.includes(hook)) write(hook + '\n' + text);
+                    }}
+                  >
+                    شروع با {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {selected?.winner && (
+              <>
+                <p>عنوان موفق در آزمایش صفحه · {selected.winner}</p>
+                <button
+                  disabled={text.includes(selected.winner)}
+                  onClick={() => write(selected.winner + '\n' + text)}
+                >
+                  ساخت پیش‌نویس با عنوان برتر
+                </button>
+              </>
+            )}
+            <Link href="/acquisition/hub#landing">ساخت صفحه و بررسی خریدهای هر عنوان</Link>
             {url ? (
               <>
                 <small>
@@ -558,7 +644,7 @@ export default function Studio({
                       : 'ورود از این پیوند در گروه «سایر» ثبت می‌شود.'}
                 </small>
                 <div className={css.row}>
-                  <button onClick={() => copy(url)}>کپی پیوند ویترین</button>
+                  <button onClick={() => copy(url)}>کپی پیوند انتخابی</button>
                   {medium !== 'instagram' && (
                     <button disabled={text.includes(url)} onClick={() => write(text + '\n' + url)}>
                       افزودن پیوند

@@ -1,6 +1,6 @@
 import type { Slide } from '@/modules/studio/copy';
 export const formats = { post: 1350, story: 1920, square: 1080 };
-export const looks = { arc: 'طاق طلایی', page: 'مجله', night: 'تمام‌صفحه' };
+export const looks = { arc: 'طاق طلایی', page: 'مجله', night: 'تمام‌صفحه', medallion: 'شمسه' };
 export const colors = {
   jade: ['#073d39', '#ffeed0', '#f2bf75'],
   berry: ['#582039', '#fff1e0', '#fcae9c'],
@@ -203,6 +203,34 @@ export async function paint(canvas: HTMLCanvasElement, d: Art) {
     c.fillStyle = veil;
     c.fillRect(0, 0, 1080, H);
     stroke(42, 44, 996, H - 88);
+  } else if (d.look === 'medallion') {
+    const y = top + 80,
+      h = bottom - (square ? 368 : 443) - y,
+      r = Math.min(355, h * 0.47),
+      cy = y + h / 2;
+    c.save();
+    c.translate(540, cy);
+    for (let i = 0; i < 32; i++) {
+      c.rotate(Math.PI / 16);
+      c.beginPath();
+      c.moveTo(r, 0);
+      c.bezierCurveTo(r * 1.14, -r * 0.12, r * 1.23, r * 0.04, r * 1.36, 0);
+      c.quadraticCurveTo(r * 1.16, r * 0.16, r, 0);
+      c.strokeStyle = gold + '99';
+      c.lineWidth = 2;
+      c.stroke();
+    }
+    c.restore();
+    c.beginPath();
+    c.arc(540, cy, r, 0, Math.PI * 2);
+    image(540 - r, cy - r, 2 * r, 2 * r);
+    c.beginPath();
+    c.arc(540, cy, r + 6, 0, Math.PI * 2);
+    c.strokeStyle = gold;
+    c.lineWidth = 3;
+    c.stroke();
+    sparkle(540 - r * 1.5, cy, 20);
+    sparkle(540 + r * 1.5, cy, 20);
   } else if (light) {
     const start = top + 100,
       end = bottom - (square ? 366 : 450);

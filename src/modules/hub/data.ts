@@ -1,17 +1,15 @@
 import type { PoolClient } from 'pg';
-import { match, priorities, type Landing } from './guide.ts';
+import { attribution } from './attribution.ts';
+import { match, priorities } from './guide.ts';
 export async function available(db: PoolClient) {
   return !!(await db.query("SELECT to_regclass('public.hub_rules') IS NOT NULL ok")).rows[0].ok;
 }
 const queue = `with open as (
-select distinct on(q.customer_id) q.id,q.customer_id,q.product_id,q.product_text,q.outcome,q.asked,q.created_at,c.code,
-coalesce(h.stage,'needs') stage,coalesce(h.due,(q.created_at at time zone app.business_tz())::date) due,
-c.consent_sms and not c.archived_for_marketing consent,
-count(*) over(partition by q.customer_id) interest
-from public.inquiries q join public.customers c on c.id=q.customer_id left join public.hub_contacts h on h.inquiry_id=q.id
-where q.status='open' and q.outcome<>'bought' and c.erased_at is null and not exists
-(select from public.v_valid_invoices v where v.customer_id=c.id and v.status='completed')
-order by q.customer_id,q.created_at desc,q.id),
+select q.id,q.customer_id,q.product_id,q.product_text,q.outcome,q.asked,q.created_at,c.code,
+f.stage,f.due,f.pending,f.interest,c.consent_sms and not c.archived_for_marketing consent
+from public.v_acquisition_followup f join public.inquiries q on q.id=f.id join public.customers c on c.id=q.customer_id
+where c.erased_at is null and not exists
+(select from public.v_valid_invoices v where v.customer_id=c.id and v.status='completed' and v.purchased_at<=now())),
 ranked as (select o.*,coalesce(p.name,o.product_text,'درخواست راهنمایی') product,
 coalesce((select sum(quantity) from public.inventory_events where product_id=p.id),0)>0 stock,
 case stage when 'ready' then 40 when 'compare' then 25 when 'needs' then 15 else 5 end +
@@ -23,7 +21,7 @@ export async function summary(db: PoolClient, day: string, remaining: number | n
     await db.query(
       queue +
         ` select
- count(*) filter(where due<=$1::date and stage<>'lost')::int due,
+ count(*) filter(where due<=$1::date and pending)::int due,
  count(*) filter(where stage='lost')::int lost,
  (select count(*)::int from public.hub_pages where active and exists(select from public.storefront_settings where enabled)) pages,
  (select count(*)::int from public.hub_deals where state='active') links,
@@ -39,24 +37,11 @@ export async function details(db: PoolClient, day: string, remaining: number | n
   const leads = (
     await db.query(
       queue +
-        ` select *,due::text as next_day from ranked order by (stage='lost'),(due<=$1::date) desc,score desc,due,id`,
+        ` select *,due::text as next_day from ranked order by pending desc,(stage='lost'),(due<=$1::date) desc,score desc,due,id`,
       [day],
     )
   ).rows;
-  const pages = (
-    await db.query<
-      Landing & { active: boolean; requests: number; buyers: number; sale: number }
-    >(`with first_contact as (
-select distinct on (q.customer_id) q.customer_id,r.hub_page,q.created_at
-from public.storefront_requests r join public.inquiries q on q.id=r.inquiry_id join public.customers c on c.id=q.customer_id and c.erased_at is null
-order by q.customer_id,q.created_at,q.id),
-first_sale as (select distinct on(customer_id) customer_id,id,purchased_at,subtotal-discount_amount sale from public.v_valid_invoices
-where status='completed' and purchased_at<=now() and customer_id is not null order by customer_id,purchased_at,id)
-select h.*,count(f.customer_id)::int requests,count(b.id) filter(where b.purchased_at>=f.created_at)::int buyers,
-coalesce(sum(b.sale) filter(where b.purchased_at>=f.created_at),0)::float8 sale
-from public.hub_pages h left join first_contact f on f.hub_page=h.id left join first_sale b on b.customer_id=f.customer_id
-group by h.id order by h.created_at desc`)
-  ).rows;
+  const {pages, other, trials} = await attribution(db);
   const {
     rows: [store],
   } =
@@ -94,5 +79,5 @@ group by c.id,g.code,x.id order by x.created_at desc limit 25`)
 left join public.hub_directory dir on dir.seller_id=case when d.partner=app.current_seller_id() then d.seller_id else d.partner end
 left join public.gift_links g on g.id=d.link where state<>'closed' order by d.created_at desc`)
   ).rows;
-  return { store, leads, hint, pages, categories, invited, mine, others, deals };
+  return { store, leads, hint, pages, other, trials, categories, invited, mine, others, deals };
 }

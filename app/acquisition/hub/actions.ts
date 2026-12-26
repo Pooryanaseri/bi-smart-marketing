@@ -59,10 +59,10 @@ on conflict(seller_id) do update set enabled=true,referee_reward=excluded.refere
       return 'invited' + row.n;
     } else if (op === 'page') {
       await run(
-        `insert into public.hub_pages(title,detail,category,channel,theme,tool)
-select $1,$2,$3,$4,$5,$6 where exists(select from public.storefront_settings where enabled)
+        `insert into public.hub_pages(title,detail,category,channel,theme,tool,window_days)
+select $1,$2,$3,$4,$5,$6,$7::smallint where exists(select from public.storefront_settings where enabled)
 and exists(select from public.products p left join public.product_categories pc on pc.id=p.category_id where p.is_active and p.sale_price>0 and ($3='' or pc.name=$3))`,
-        ['title', 'detail', 'category', 'channel', 'theme', 'tool'].map(v),
+        ['title', 'detail', 'category', 'channel', 'theme', 'tool', 'window_days'].map(v),
       );
     } else if (op === 'toggle') {
       await run('update public.hub_pages set active=$2 where id=$1', [id, v('on') === 'yes']);
@@ -70,7 +70,7 @@ and exists(select from public.products p left join public.product_categories pc 
       const due = v('stage') === 'lost' ? null : v('due') || businessToday();
       await run(
         `insert into public.hub_contacts(inquiry_id,stage,due)
-select q.id,$2,$3::date from public.inquiries q where q.id=$1 and q.status='open' and q.customer_id is not null
+select q.id,$2,$3::date from public.v_acquisition_followup q where q.id=$1 and q.status='open' and q.customer_id is not null
 and not exists(select from public.v_valid_invoices i where i.customer_id=q.customer_id and i.status='completed')
 on conflict(seller_id,inquiry_id) do update set stage=excluded.stage,due=excluded.due,changed=now()`,
         [id, v('stage'), due],
@@ -95,6 +95,8 @@ on conflict(seller_id) do update set city=excluded.city,trade=excluded.trade,wan
     return 'saved';
   }).catch(() => 'error');
   revalidatePath(path);
+  revalidatePath('/acquisition/plan');
+  revalidatePath('/inquiries');
   revalidatePath('/growth');
   redirect(path + '?result=' + state);
 }

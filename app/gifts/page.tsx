@@ -45,6 +45,7 @@ export default async function GiftsPage({ searchParams }: { searchParams: Promis
       <header className="topbar">
         <div>
           <h1>هدیه و استوری</h1>
+          {owner && <Link href="/acquisition/hub">معرفی خودکار و شبکه همکاری</Link>}
           <div className="muted">مشتری، مشتری می‌آورد: فاکتور دیجیتال با هدیه برای دوست، و پیوند هدیه برای استوری · {faInt(v.days)} روز اخیر</div>
         </div>
       </header>

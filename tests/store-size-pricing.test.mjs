@@ -5,7 +5,7 @@ import { asLegacyMember as asClaims } from './legacy-billing.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { seedUuid } from '../scripts/seed.mjs';
+import { SEED_ANCHOR, seedUuid } from '../scripts/seed.mjs';
 import { sizeText } from '../src/lib/billing.mjs';
 import { client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
@@ -15,6 +15,10 @@ before(async () => { db = client(); await db.connect(); });
 after(() => db.end());
 const q1 = async (sql, params) => (await db.query(sql, params)).rows[0];
 const asSuper = async (fn) => { await db.query('RESET ROLE'); try { return await fn(); } finally { await db.query('SET LOCAL ROLE authenticated'); } };
+// Keep the sample purchases inside their original 90-day window. Each legacy test rolls back.
+const recentHistory = () => asSuper(() => db.query(`UPDATE public.invoices SET purchased_at = purchased_at +
+    ((now() AT TIME ZONE 'Asia/Tehran')::date - $2::date) * interval '1 day'
+  WHERE seller_id=$1 AND purchased_at < app.day_start($2::date)`, [A, SEED_ANCHOR]));
 const bands = (medium, large) => asSuper(() => db.query(`UPDATE public.billing_size_bands
   SET min_monthly_invoices = CASE key WHEN 'small' THEN 0 WHEN 'medium' THEN $1::int ELSE $2::int END`, [medium, large]));
 const quote = async (plan, m, code = null) => (await q1('SELECT public.billing_quote($1, $2, $3) AS q', [plan, m, code])).q;
@@ -49,6 +53,7 @@ test('the size is the app\'s own count of the store\'s valid invoices, and only 
 
 test('price = the tier × the size multiplier; locked on the payment with its evidence; the floor under codes', async () => {
   await asClaims(db, ownerOf(A), async () => {
+    await recentHistory();
     await asSuper(() => db.query("UPDATE public.billing_plans SET active = true WHERE key IN ('base', 'support', 'premium')"));
     await bands(1_000_000, 2_000_000);                                                  // everyone small
     const small = await quote('support', 3);
@@ -110,6 +115,7 @@ test('the size line says why, from the count (GR-09)', () => {
 
 test('0181: several purchases in one invoice do not shrink the store — item lines ÷ lines per invoice count when larger', async () => {
   await asClaims(db, ownerOf(A), async () => {
+    await recentHistory();
     const s = (await q1('SELECT app.store_size() AS s')).s;
     const lines = Number((await asSuper(() => q1(`SELECT count(*) AS n FROM public.invoice_items it JOIN public.v_valid_invoices i ON i.id = it.invoice_id
       WHERE it.seller_id = $1 AND i.status = 'completed' AND i.purchased_at >= now() - interval '90 days' AND i.purchased_at < now()`, [A]))).n);
@@ -136,6 +142,7 @@ test('0182: lines per invoice by the store\'s trade (its business profile), else
   assert.deepEqual(Object.keys(seeded).sort(), Object.keys(INDUSTRIES).sort(), 'every trade has a figure');
   assert.deepEqual([seeded.grocery, seeded.wholesale, seeded.jewelry, seeded.fashion], [8, 10, 2, 3]);
   await asClaims(db, ownerOf(A), async () => {
+    await recentHistory();
     await asSuper(() => db.query('DELETE FROM public.business_profiles WHERE seller_id = $1', [A]));
     let s = (await q1('SELECT app.store_size() AS s')).s;
     assert.deepEqual([s.industry, Number(s.lines_per_invoice)], [null, 4]);              // no trade chosen: the general figure

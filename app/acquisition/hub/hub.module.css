@@ -1,0 +1,118 @@
+.hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 860px;
+  margin: auto;
+  gap: 16px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  padding-bottom: 110px;
+}
+.hub header,
+.hub section,
+.hub form,
+.hub article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.hub header,
+.hub section {
+  background: white;
+  border: 1px solid #d5e5e0;
+  padding: clamp(16px, 4vw, 30px);
+  border-radius: 24px;
+  scroll-margin-top: 82px;
+}
+.hub header {
+  background: linear-gradient(125deg, #062e32, #075f56);
+  color: white;
+}
+.hub header a,
+.hub header b {
+  color: #ffdc94;
+}
+.hub h1,
+.hub h2,
+.hub p {
+  margin: 0;
+  color: inherit;
+}
+.hub h1 {
+  font-size: 1.55rem;
+}
+.hub h2 {
+  font-size: 1.22rem;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.metrics span {
+  text-align: center;
+  background: #ffffff12;
+  padding: 10px 3px;
+  border-radius: 14px;
+  font-size: 0.84rem;
+}
+.metrics b {
+  display: block;
+  font-size: 1.45rem;
+}
+.hub nav,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.hub nav a {
+  background: #e2eeea;
+  border-radius: 12px;
+  padding: 8px 13px;
+  text-decoration: none;
+}
+.hub summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.hub article,
+.hub details {
+  border-top: 1px solid #dce8e4;
+  padding-block: 12px;
+}
+.hub form {
+  margin-top: 8px;
+}
+.hub input:not([type='hidden'], [type='checkbox']),
+.hub textarea,
+.hub select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+  background: #f7faf9;
+  border: 1px solid #bfd4ce;
+  border-radius: 12px;
+  padding: 10px;
+}
+.hub button {
+  cursor: pointer;
+  font: inherit;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #085d55;
+  color: white;
+  min-height: 44px;
+}
+.hub input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  vertical-align: middle;
+  accent-color: #08625b;
+  margin-left: 7px;
+}

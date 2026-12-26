@@ -1,0 +1,76 @@
+.jade {
+  --brand: #064740;
+}
+.wine {
+  --brand: #642641;
+}
+.indigo {
+  --brand: #202f60;
+}
+.page {
+  max-width: 680px;
+  margin: auto;
+  padding: 16px 14px 120px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.page header {
+  background: radial-gradient(circle at 0% 85%, #ffcd8426, transparent 58%), var(--brand);
+  color: white;
+  border-radius: 26px;
+  padding: 26px;
+}
+.page header strong {
+  color: #ffe1a0;
+}
+.page h1 {
+  font-size: clamp(23px, 6vw, 34px);
+  line-height: 1.6;
+  color: inherit;
+  margin: 18px 0;
+}
+.box,
+.box article,
+.box form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.box article {
+  background: white;
+  border: 1px solid #dfeae5;
+  border-radius: 22px;
+  padding: 20px;
+  box-shadow: 0 6px 24px #06312b09;
+}
+.box p {
+  margin: 0;
+}
+.box h2 {
+  color: var(--brand);
+  font-size: 21px;
+}
+.box input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  background: white;
+  border-radius: 13px;
+  border: 1px solid #c6d9d3;
+  font: inherit;
+}
+.box button {
+  border: 0;
+  border-radius: 14px;
+  background: var(--brand);
+  padding: 11px;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.box input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  margin-left: 8px;
+  vertical-align: middle;
+}

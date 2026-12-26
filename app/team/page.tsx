@@ -29,6 +29,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
       <header className="topbar">
         <div>
           <h1>تیم</h1>
+          <Link href="/acquisition/hub">تعیین مربی پیامک</Link>
           <div className="muted">چه کسانی می‌توانند وارد این فروشگاه شوند · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
         </div>
         <div className="topbar-actions"><Link href="/settings" className="btn">تنظیمات</Link></div>

@@ -1,0 +1,100 @@
+'use server';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { businessToday, analyticsAsOf } from '@/lib/as-of';
+import { money } from '@/modules/hub/guide';
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+const path = '/acquisition/hub';
+export async function change(f: FormData) {
+  const c = await getSessionClaims(path);
+  if (c?.seller_role !== 'owner') redirect('/');
+  const v = (k: string) => String(f.get(k) ?? '').trim(),
+    op = v('op'),
+    id = v('id');
+  const state = await withTenant(c, async (db) => {
+    const run = async (sql: string, args: unknown[] = []) => {
+      const r = await db.query(sql, args);
+      if (!r.rowCount) throw Error();
+      return r.rows[0];
+    };
+    if (op === 'rewards') {
+      const a = money(v('gift')),
+        b = money(v('reward'));
+      if (!a || !b || v('agree') !== 'on') throw Error();
+      await run(
+        `insert into public.referral_programs(seller_id,enabled,referee_reward,referrer_reward)
+select app.current_seller_id(),true,$1::numeric,$2::numeric where (app.gift_gate(app.current_seller_id(),$1::numeric+$2::numeric)->>'ok')::boolean
+on conflict(seller_id) do update set enabled=true,referee_reward=excluded.referee_reward,referrer_reward=excluded.referrer_reward where referral_programs.referrer_reward_type='wallet'`,
+        [a, b],
+      );
+      await db.query('update public.hub_rules set quota=0,author=app.current_user_id()');
+    } else if (op === 'quota') {
+      const n = money(v('quota'));
+      if (n === null || n > 20 || (n > 0 && (v('agree') !== 'on' || analyticsAsOf() !== businessToday())))
+        throw Error();
+      if (n > 0) {
+        const row = await run(
+          `select referee_reward+referrer_reward cost from public.referral_programs where enabled and referrer_reward_type='wallet' and referee_reward>0 and (app.gift_gate(seller_id,referee_reward+referrer_reward)->>'ok')::boolean`,
+        );
+        if (Number(row.cost) !== Number(v('cost'))) throw Error();
+      }
+      await run(
+        'insert into public.hub_rules(author,quota) values(app.current_user_id(),$1) on conflict(seller_id) do update set quota=excluded.quota,author=excluded.author',
+        [n],
+      );
+    } else if (op === 'coach') {
+      if (id)
+        await run(
+          "select 1 from public.seller_members where user_id=$1 and role='staff' and status='active' and not pos_only",
+          [id],
+        );
+      await run(
+        'insert into public.hub_rules(author,coach) values(app.current_user_id(),$1) on conflict(seller_id) do update set coach=excluded.coach,author=excluded.author',
+        [id || null],
+      );
+    } else if (op === 'invite') {
+      if (analyticsAsOf() !== businessToday()) throw Error();
+      const row = await run('select public.hub_referrals(true) n');
+      return 'invited' + row.n;
+    } else if (op === 'page') {
+      await run(
+        `insert into public.hub_pages(title,detail,category,channel,theme,tool)
+select $1,$2,$3,$4,$5,$6 where exists(select from public.storefront_settings where enabled)
+and exists(select from public.products p left join public.product_categories pc on pc.id=p.category_id where p.is_active and p.sale_price>0 and ($3='' or pc.name=$3))`,
+        ['title', 'detail', 'category', 'channel', 'theme', 'tool'].map(v),
+      );
+    } else if (op === 'toggle') {
+      await run('update public.hub_pages set active=$2 where id=$1', [id, v('on') === 'yes']);
+    } else if (op === 'stage') {
+      const due = v('stage') === 'lost' ? null : v('due') || businessToday();
+      await run(
+        `insert into public.hub_contacts(inquiry_id,stage,due)
+select q.id,$2,$3::date from public.inquiries q where q.id=$1 and q.status='open' and q.customer_id is not null
+and not exists(select from public.v_valid_invoices i where i.customer_id=q.customer_id and i.status='completed')
+on conflict(seller_id,inquiry_id) do update set stage=excluded.stage,due=excluded.due,changed=now()`,
+        [id, v('stage'), due],
+      );
+      if (v('done') === 'on')
+        await run('select public.update_inquiry($1,$2,true)', [id, v('outcome') || null]);
+    } else if (op === 'directory') {
+      await run(
+        `insert into public.hub_directory(label,city,trade,wanted,visible) select name,$1,$2,$3,$4 from public.sellers where id=app.current_seller_id()
+on conflict(seller_id) do update set city=excluded.city,trade=excluded.trade,wanted=excluded.wanted,visible=excluded.visible,label=excluded.label`,
+        [v('city'), v('trade'), v('wanted'), v('visible') === 'on'],
+      );
+    } else if (op === 'propose') {
+      await run('insert into public.hub_deals(partner,pct,amount) values($1,$2,$3)', [
+        id,
+        money(v('pct')),
+        money(v('amount')),
+      ]);
+    } else if (op === 'accept' || op === 'close') {
+      return (await run('select public.hub_decide($1,$2) result', [id, op === 'accept'])).result;
+    } else throw Error();
+    return 'saved';
+  }).catch(() => 'error');
+  revalidatePath(path);
+  revalidatePath('/growth');
+  redirect(path + '?result=' + state);
+}

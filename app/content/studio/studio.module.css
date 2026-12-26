@@ -1,0 +1,243 @@
+.root {
+  --pine: #09534e;
+  --line: #d5e4df;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  max-width: 1120px;
+  margin: auto;
+  line-height: 1.75;
+  color: #153835;
+  overflow-wrap: anywhere;
+}
+.heading,
+.row,
+.tabs,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.heading {
+  justify-content: space-between;
+}
+.heading h1,
+.box h2,
+.box p {
+  margin: 0;
+}
+.heading a {
+  font-size: 0.92rem;
+  color: var(--pine);
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  align-items: start;
+  gap: 18px;
+}
+.stack,
+.box,
+.preview {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.box,
+.preview {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 20px;
+  box-shadow: 0 6px 24px #204a4210;
+}
+.box h2 {
+  font-size: 1.1rem;
+}
+.box small,
+.preview small {
+  font-size: 0.85rem;
+  color: #486962;
+}
+.box summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--pine);
+}
+.box label {
+  min-width: 0;
+  flex: 1;
+  font-size: 0.94rem;
+}
+.box input:not([type='checkbox']),
+.box select,
+.box textarea {
+  margin-top: 5px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  box-sizing: border-box;
+  font-family: inherit;
+  border: 1px solid #c7dad4;
+  background: #fafcfb;
+  border-radius: 12px;
+  padding: 9px;
+  color: #183636;
+  accent-color: var(--pine);
+}
+.box input[type='checkbox'] {
+  width: 21px;
+  height: 21px;
+  accent-color: var(--pine);
+}
+.root button {
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--pine);
+  font: inherit;
+  font-weight: 650;
+  font-size: 0.89rem;
+  cursor: pointer;
+  padding: 7px 12px;
+  min-height: 44px;
+  border-radius: 12px;
+  transition: box-shadow 0.16s;
+}
+.root button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.root button:enabled:hover {
+  box-shadow: 0 0 0 2px #87bcb4;
+}
+.root button.main,
+.root button[aria-pressed='true'] {
+  color: white;
+  background: var(--pine);
+  border-color: transparent;
+}
+.row button {
+  flex: auto;
+}
+.tabs {
+  background: #edf4f1;
+  padding: 4px;
+  border-radius: 16px;
+  gap: 2px;
+}
+.tabs button {
+  background: transparent;
+  flex: 1;
+  border: 0;
+  padding: 4px;
+}
+.preview {
+  position: sticky;
+  top: 82px;
+  text-align: center;
+}
+.mat {
+  background: #e7eee9;
+  border-radius: 13px;
+  padding: 14px;
+}
+.mat canvas {
+  display: block;
+  max-height: 54svh;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  margin: auto;
+  box-shadow: 0 4px 14px #18393326;
+}
+.pair,
+.days {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.days {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  margin-top: 10px;
+}
+.days button {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.box article {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.box article p {
+  white-space: pre-line;
+}
+.notice {
+  position: fixed;
+  inset: auto 50% 100px auto;
+  transform: translateX(50%);
+  z-index: 100;
+  background: #103d39;
+  color: white;
+  padding: 12px 18px;
+  border-radius: 14px;
+  width: max-content;
+  max-width: 85vw;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .root,
+  .grid,
+  .stack {
+    gap: 12px;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .box,
+  .preview {
+    padding: 14px;
+    border-radius: 16px;
+  }
+  .preview {
+    position: static;
+    gap: 9px;
+  }
+  .mat {
+    padding: 9px;
+  }
+  .mat canvas {
+    max-height: 45svh;
+  }
+  .heading h1 {
+    font-size: 1.45rem;
+  }
+  .root button {
+    font-size: 0.85rem;
+  }
+  .tabs button {
+    padding: 2px;
+  }
+  .root {
+    padding-bottom: 100px;
+  }
+}
+.root button.jump {
+  display: none;
+}
+@media (max-width: 760px) {
+  .root button.jump {
+    display: block;
+    position: fixed;
+    left: 16px;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+    background: #064943;
+    color: white;
+    z-index: 10;
+    box-shadow: 0 6px 20px #0002;
+    border-radius: 22px;
+  }
+}

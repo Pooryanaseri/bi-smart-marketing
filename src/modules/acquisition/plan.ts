@@ -1,0 +1,153 @@
+import type { PoolClient } from 'pg';
+import type { Facts, Spec } from '../../lib/acquisition-plan';
+import type { Channel } from './index';
+export type Plan = {
+  id: string;
+  spec: Spec;
+  ends: string;
+  first: string;
+  revision: number;
+  spent: number | null;
+  reach: number | null;
+  days: number;
+  ready: boolean;
+};
+export type Archive = {
+  first: string;
+  decision: string;
+  spec: Spec;
+  review: { buyers: number; sales: number; net: number | null; comment: string; result: string };
+};
+export type Prospect = { id: string; code: string; product: string; arm: 'a' | 'b'; asked: string };
+export type Mix = { channel: Channel | 'unknown'; buyers: number; sales: number; repeat: number };
+export async function installed(db: PoolClient) {
+  return (
+    await db.query(
+      "SELECT to_regclass('public.acquisition_plans') IS NOT NULL AND to_regclass('public.acquisition_replies') IS NOT NULL AS ready",
+    )
+  ).rows[0].ready as boolean;
+}
+export async function currentPlan(db: PoolClient, day: string, lock = false) {
+  return (
+    (
+      await db.query<Plan>(
+        `select id,spec,ends::text,(started at time zone app.business_tz())::date::text as first, revision,
+ spent::float8,reach::float8,greatest(0,ends-$1::date+1) days,$1::date>ends+7 ready
+ from public.acquisition_plans where closed is null limit 1 ${lock ? 'for update' : ''}`,
+        [day],
+      )
+    ).rows[0] ?? null
+  );
+}
+export async function archive(db: PoolClient) {
+  return (
+    await db.query<Archive>(
+      `select (started at time zone app.business_tz())::date::text as first,spec,decision,review from public.acquisition_plans where closed is not null order by closed desc limit 10`,
+    )
+  ).rows;
+}
+// All identified store buyers count toward the goal. The response experiment has a narrower, separate denominator.
+export async function progress(db: PoolClient, id: string) {
+  const sql = `WITH p AS (select id,started,app.day_start(ends+1) z from public.acquisition_plans where id=$1 and closed is null),
+ asks AS MATERIALIZED (select i.* from public.inquiries i,p where i.created_at>=p.started and i.created_at<least(p.z,now())),
+ leads as (select distinct on(i.customer_id) i.customer_id,i.product_id,i.product_text,i.created_at,i.outcome,i.status,i.asked,
+ c.code,case when get_byte(decode(md5(p.id::text||i.customer_id::text),'hex'),0)<128 then 'a' else 'b' end arm
+ from asks i join public.customers c on c.id=i.customer_id cross join p
+ where c.erased_at is null order by i.customer_id,i.created_at,i.id),
+ recent as materialized (
+ select i.id,i.customer_id,i.purchased_at,i.subtotal-i.discount_amount sale,i.net_profit,
+ row_number() over(partition by i.customer_id order by i.purchased_at,i.id) rn
+ from public.v_valid_invoices i,p where i.status='completed' and i.customer_id is not null
+ and i.purchased_at>=p.started and i.purchased_at<least(now(),p.z+interval '7 days')),
+ candidates as (select customer_id from recent union select customer_id from leads),
+ fresh as (select c.customer_id from candidates c,p where not exists(
+ select from public.v_valid_invoices v where v.customer_id=c.customer_id and v.status='completed' and v.purchased_at<p.started)),
+ buyers as materialized (
+ select r.*,case when exists(select from public.invoice_items it where it.invoice_id=r.id)
+ and not exists(select from public.invoice_items it where it.invoice_id=r.id and it.cost_price<=0) then net_profit end gain,
+ coalesce(c.acquisition_channel,case when c.referred_by_customer_id is not null then 'referral' end,'unknown') channel
+ from recent r join fresh using(customer_id) join public.customers c on c.id=r.customer_id where rn=1 and c.erased_at is null),
+ goal as (select b.* from buyers b,p where purchased_at<p.z),
+ trial as materialized (
+ select l.*,b.purchased_at,b.gain,(b.purchased_at<l.created_at+interval '7 days') won,
+ r.customer_id is not null answered,
+ (l.status='open' and l.outcome<>'bought' and b.id is null and r.customer_id is null and now()<l.created_at+interval '7 days') pending
+ from leads l join fresh using(customer_id) cross join p left join buyers b on b.customer_id=l.customer_id
+ left join public.acquisition_replies r on r.customer_id=l.customer_id and r.plan_id=p.id
+ where b.id is null or b.purchased_at>l.created_at),
+ arms as (select arm,count(*) people,count(*) filter(where won) buyers,count(*) filter(where answered) answered,
+ case when count(*) filter(where won and gain is null)=0 then coalesce(sum(gain) filter(where won),0) end gain from trial group by arm),
+ mix as (select channel,count(*) buyers,sum(g.sale) sales,count(r.id) as repeat from goal g cross join p left join recent r on r.customer_id=g.customer_id and r.rn=2 and r.purchased_at<p.z group by channel)
+ select jsonb_build_object('buyers',count(*),'sales',coalesce(sum(sale),0),'gain',case when count(*)=count(gain) then coalesce(sum(gain),0) end,
+ 'costMissing',count(*)-count(gain),'second',coalesce((select sum(repeat) from mix),0),
+ 'anonymous',(select count(*) from asks where customer_id is null),
+ 'mature',(select count(*) from trial where created_at<=now()-interval '7 days'),
+ 'matureBuyers',(select count(*) from trial where won and created_at<=now()-interval '7 days'),
+ 'pipeline',(select count(*) from trial where purchased_at is null and status='open' and created_at>now()-interval '7 days'),
+ 'people',(select count(*) from trial),'converted',(select count(*) from trial where won),
+ 'price',(select count(*) from trial where outcome='too_expensive'),'stock',(select count(*) from trial where outcome='out_of_stock'),
+ 'waiting',(select count(*) from trial where pending),
+ 'a',(select to_jsonb(a) from arms a where arm='a'),'b',(select to_jsonb(a) from arms a where arm='b')) facts,
+ coalesce((select jsonb_agg(x) from (select t.customer_id id,t.code,t.arm,t.asked,coalesce(pr.name,t.product_text) product
+ from trial t left join public.products pr on pr.id=t.product_id where pending order by t.created_at,t.customer_id limit 20)x),'[]') queue,
+ coalesce((select jsonb_agg(m order by buyers desc) from mix m),'[]') mix from goal`;
+  const row = (await db.query<{ facts: Facts; queue: Prospect[]; mix: Mix[] }>(sql, [id])).rows[0];
+  for (const arm of ['a', 'b'] as const) row.facts[arm] ??= { people: 0, buyers: 0, answered: 0, gain: 0 };
+  return row;
+}
+export type Audience = {
+  channel: Channel | 'unknown';
+  category: string;
+  people: number;
+  avg: number;
+  profit: number | null;
+  repeat: number;
+};
+export type Demand = { product: string; people: number; lost: number; price: number; stock: number };
+export async function discovery(db: PoolClient, day: string) {
+  // 90 completed days. First invoice only. A basket is classified by its largest line.
+  const {
+    rows: [result],
+  } = await db.query<{
+    cities: { city: string; people: number; buyers: number }[];
+    audience: Audience[];
+    demand: Demand[];
+    ticket: number | null;
+    unit: number | null;
+    buyers: number;
+  }>(
+    `
+ with ranked as (
+ select i.id,i.customer_id,i.purchased_at,i.subtotal-i.discount_amount sale,i.net_profit,
+ lead(i.id) over(partition by i.customer_id order by i.purchased_at,i.id) next_id,
+ row_number() over(partition by i.customer_id order by i.purchased_at,i.id) rn
+ from public.v_valid_invoices i where status='completed' and customer_id is not null and purchased_at<app.day_start($1::date)),
+ firsts as materialized(
+ select coalesce(c.acquisition_channel,case when c.referred_by_customer_id is not null then 'referral' end,'unknown') channel,
+ coalesce(it.category,'بدون دسته') category, r.sale,case when it.known then r.net_profit end gain,(r.next_id is not null)::int again
+ from ranked r join public.customers c on c.id=r.customer_id
+ left join lateral(select pc.name category,bool_and(t.cost_price>0) over() known from public.invoice_items t
+ left join public.products pr on pr.id=t.product_id left join public.product_categories pc on pc.id=pr.category_id
+ where t.invoice_id=r.id order by t.quantity*t.unit_price desc,t.id limit 1) it on true
+ where r.rn=1 and r.purchased_at>=app.day_start($1::date-90) and c.erased_at is null),
+ cohorts as (select channel,category,count(*) people,round(avg(sale)) avg,case when count(*)=count(gain) then round(avg(gain)) end profit,
+ sum(again) as repeat from firsts group by 1,2 having count(*)>=5 order by profit desc nulls last,people desc,category limit 5),
+ local_interest as (
+ select c.id,btrim(c.city) city,min(i.created_at) asked from public.inquiries i join public.customers c on c.id=i.customer_id
+ where i.created_at>=app.day_start($1::date-90) and i.created_at<app.day_start($1::date-7)
+ and nullif(btrim(c.city),'') is not null and c.erased_at is null group by c.id,c.city),
+ cities as (
+ select l.city,count(*) people,count(*) filter(where first.first_time<l.asked+interval '7 days') buyers from local_interest l
+ left join lateral(select min(v.purchased_at) first_time from public.v_valid_invoices v where v.customer_id=l.id and v.status='completed' and v.purchased_at<app.day_start($1::date)) first on true
+ where first.first_time is null or first.first_time>l.asked group by l.city having count(*)>=5 order by count(*)-count(*) filter(where first.first_time<l.asked+interval '7 days') desc limit 4),
+ requests as (select coalesce(p.name,i.product_text) product,count(*) people,count(*) filter(where status<>'converted' and outcome<>'bought') lost,
+ count(*) filter(where outcome='too_expensive') price,count(*) filter(where outcome='out_of_stock') stock
+ from public.inquiries i left join public.products p on p.id=i.product_id
+ where i.created_at>=app.day_start($1::date-90) and i.created_at<app.day_start($1::date)
+ group by 1 having count(*) filter(where status<>'converted' and outcome<>'bought')>=3 order by lost desc,people desc limit 5)
+ select count(*)::int buyers,round(avg(sale))::float8 ticket,case when count(*)=count(gain) then round(avg(gain))::float8 end unit,
+ coalesce((select jsonb_agg(x) from cities x),'[]') cities,coalesce((select jsonb_agg(x) from cohorts x),'[]') audience,coalesce((select jsonb_agg(x) from requests x),'[]') demand from firsts`,
+    [day],
+  );
+  return result;
+}

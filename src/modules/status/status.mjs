@@ -13,6 +13,7 @@ export const JOBS = {
   'train-uplift': { fa: 'سنجش اثر کمپین‌ها برای هدف‌گیری', when: 'جمعه‌ها ۰۵:۰۰', attempts: 2, lateAfterMin: 8 * 1440 },
   'purge-runs': { fa: 'پاک‌سازی گزارش اجراهای قدیمی', when: 'هر روز ۰۵:۳۰', attempts: 2, lateAfterMin: 26 * 60 },
   'growth-pulse': { fa: 'پایش مربی رشد', when: 'هر ۳۰ دقیقه', attempts: 2, lateAfterMin: 90 },
+  'publish-studio': { fa: 'انتشار محتوای تأییدشده', when: 'هر دقیقه', attempts: 1, lateAfterMin: 15 },
   'freshen-snapshots': { fa: 'به‌روز نگه داشتن خلاصه‌های امروز', when: 'هر ساعت', attempts: 1, lateAfterMin: 180 },
   'health-check': { fa: 'پایش سلامت و هشدار', when: 'هر ساعت', attempts: 1, lateAfterMin: 180 },
 };

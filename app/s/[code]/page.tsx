@@ -1,3 +1,4 @@
+import {isChannel} from '@/modules/acquisition';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { withPublicActions } from '@/lib/db';
@@ -29,14 +30,18 @@ async function want(formData: FormData) {
   const phone = normalizePhone(String(formData.get('phone') ?? ''));
   if (!phone || !UUID.test(product)) redirect(`/s/${code}?state=invalid#form-${product}`);
   const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
-  const s = await withPublicActions(async (db) => (await db.query<{ s: string }>('SELECT public.storefront_request($1, $2, $3, $4, $5, $6) AS s',
-    [code, product, phone, String(formData.get('name') ?? '').slice(0, 80), formData.get('consent') === 'yes', ipKey(ip)])).rows[0].s);
-  redirect(`/s/${code}?state=${s}&p=${product}#top`);
+  const source=String(formData.get('via')??'');
+  const via=isChannel(source)?source:'direct';
+  const s = await withPublicActions(async (db) => {
+    await db.query("SELECT set_config('app.storefront_channel',$1,true)",[via]);
+    return (await db.query<{ s: string }>('SELECT public.storefront_request($1, $2, $3, $4, $5, $6) AS s',
+    [code, product, phone, String(formData.get('name') ?? '').slice(0, 80), formData.get('consent') === 'yes', ipKey(ip)])).rows[0].s; });
+  redirect(`/s/${code}?state=${s}&via=${via}&p=${product}#top`);
 }
 
-export default async function StorefrontPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ state?: string; p?: string }> }) {
+export default async function StorefrontPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ state?: string; p?: string;via?:string }> }) {
   const { code } = await params;
-  const { state, p: asked } = await searchParams;
+  const { state, p: asked,via } = await searchParams;
   const page: Page | null = CODE.test(code)
     ? await withPublicActions(async (db) => (await db.query('SELECT public.storefront_page($1) AS p', [code])).rows[0].p) : null;
   const groups = new Map<string, Item[]>();
@@ -72,6 +77,7 @@ export default async function StorefrontPage({ params, searchParams }: { params:
                     <details>
                       <summary className="btn btn-primary">{x.in_stock ? 'می‌خواهم' : 'وقتی رسید خبرم کنید'}</summary>
                       <form action={want} style={{ display: 'grid', gap: 8, marginBlockStart: 8 }}>
+                        <input type="hidden" name="via" value={typeof via==="string"&&isChannel(via)?via:"direct"} />
                         <input type="hidden" name="code" value={code} />
                         <input type="hidden" name="product" value={x.id} />
                         <label style={{ display: 'grid', gap: 4 }}>شماره همراه<input name="phone" inputMode="tel" dir="ltr" placeholder="09121234567" required /></label>

@@ -66,10 +66,13 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       <header className="topbar">
         <div>
           <h1>استعلام‌ها</h1>
+          <Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>
+          {owner && <Link href="/acquisition/hub">اولویت پیگیری تا اولین خرید</Link>}
           <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
         </div>
       </header>
 
+      {owner && <Link className="btn" href="/acquisition/plan#responses">صف پاسخ و آزمایش جذب مشتری</Link>}
       <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
         {[
           // three or more asks before a product counts as lost demand: one or two can be chance

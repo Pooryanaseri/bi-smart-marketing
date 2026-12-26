@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { outlets, type Route, type Trial, type Offer, createRoute } from './routes.ts';
+import { failed, outlets, type Route, type Trial, type Offer, createRoute } from './routes.ts';
 import { draft, type Issue } from '../studio/brief.ts';
 import type { Product } from '../studio/copy.ts';
 export const stages = {
@@ -91,7 +91,22 @@ export function kit(
       (rows.some((t) => t.pending) ? 15 : 0)
     );
   };
-  const p = [...products].sort((a, b) => score(b) - score(a))[0];
+  const p = products
+    .filter(
+      (p) =>
+        history
+          .filter(
+            (t) =>
+              t.focus_product === p.id &&
+              t.posted_at &&
+              t.days <= 180 &&
+              !t.pending &&
+              t.days >= (t.window_days ?? 14),
+          )
+          .slice(0, 2)
+          .filter(failed).length < 2,
+    )
+    .sort((a, b) => score(b) - score(a))[0];
   if (!p) return null;
   const need = demand.find((x) => x.product === p.name);
   const kind = need?.reason === 'too_expensive' ? 'compare' : need?.reason === 'thinking' ? 'trust' : issue;
@@ -109,7 +124,7 @@ export function kit(
     days,
     brief,
     why: need
-      ? need.total.toLocaleString('fa-IR') + ' درخواست حضوری برای همین کالا'
+      ? need.total.toLocaleString('fa-IR') + ' درخواست بدون خرید برای همین کالا'
       : 'کالای موجود با قیمت بالاتر از بهای ثبت‌شده، برای معرفی بدون تخفیف',
   };
 }

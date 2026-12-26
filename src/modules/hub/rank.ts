@@ -62,6 +62,8 @@ export function estimate(model: ReturnType<typeof validate>, segment: string, co
   };
 }
 export type Lead = {
+  barrier?: import('./commerce.ts').Barrier | null;
+  alternative?: string | null;
   customer_id: string;
   id: string;
   code: string;

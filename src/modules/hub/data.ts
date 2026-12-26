@@ -8,7 +8,7 @@ export async function available(db: PoolClient) {
   return !!(await db.query("SELECT to_regclass('public.hub_rules') IS NOT NULL ok")).rows[0].ok;
 }
 const queue = `with open as (
-select q.id,q.customer_id,q.product_id,q.product_text,q.outcome,q.asked,q.created_at,c.code,q.channel||'/'||q.asked segment,
+select (select h.barrier from public.hub_contacts h where h.inquiry_id=q.id) barrier,q.id,q.customer_id,q.product_id,q.product_text,q.outcome,q.asked,q.created_at,c.code,q.channel||'/'||q.asked segment,
  extract(epoch from now()-q.created_at)/86400 age,extract(hour from q.created_at at time zone app.business_tz())::int contact_hour,
 f.stage,f.due,f.pending,f.interest,c.consent_sms and not c.archived_for_marketing consent
 from public.v_acquisition_followup f join public.inquiries q on q.id=f.id join public.customers c on c.id=q.customer_id
@@ -41,7 +41,10 @@ export async function details(db: PoolClient, day: string, remaining: number | n
   const raw = (
     await db.query<Lead>(
       queue +
-        ` select *,due::text as next_day from ranked order by pending desc,(stage='lost'),(due<=$1::date) desc,score desc,due,id`,
+        ` select *,due::text as next_day,
+ (select b.name||' · '||b.sale_price::text||' تومان' from public.products a join public.products b on b.category_id=a.category_id and b.sale_price<a.sale_price
+ where a.id=ranked.product_id and b.is_active and b.sale_price>b.decision_cost and b.decision_cost>0 and (select sum(quantity) from public.inventory_events e where e.product_id=b.id)>0
+ order by b.sale_price desc,b.id limit 1) alternative from ranked order by pending desc,(stage='lost'),(due<=$1::date) desc,score desc,due,id`,
       [day],
     )
   ).rows;

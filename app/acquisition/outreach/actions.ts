@@ -4,7 +4,8 @@ import { analyticsAsOf, businessToday } from '@/lib/as-of';
 import { withTenant } from '@/lib/db';
 import { integer } from '@/lib/acquisition-plan';
 import { remember, prepare } from '@/modules/hub/hosts';
-import { revise, createRoute, type Route } from '@/modules/hub/routes';
+import { context, share, winner } from '@/modules/hub/commerce';
+import { results, revise, createRoute, type Route } from '@/modules/hub/routes';
 import type { Issue } from '@/modules/studio/brief';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -17,6 +18,16 @@ export async function save(form: FormData) {
   const state = await withTenant(c, async (db) => {
     const op = v('op'),
       id = v('id');
+    if (op === 'withdraw') {
+      await share(db, '');
+      return 'saved#learn';
+    }
+    if (op === 'contribute' && v('consent') === 'yes') {
+      const ctx = await context(db);
+      if (!ctx.trade || ctx.trade === 'other') return 'invalid';
+      await share(db, ctx.trade, winner(await results(db)));
+      return 'saved#learn';
+    }
     if (op === 'host')
       return (await remember(db, id, v('route'), v('outlet'), v('stage'), v('due'), v('note')))
         ? 'saved#hosts'

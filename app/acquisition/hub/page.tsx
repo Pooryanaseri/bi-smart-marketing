@@ -1,3 +1,4 @@
+import { barriers, reply } from '@/modules/hub/commerce';
 import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
 import { Launch } from './launch';
 import Link from 'next/link';
@@ -209,7 +210,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           </p>
         )}
         <p>
-          سقف روزانه فعلی {fa(hint.quota)} نفر · {hint.quota ? 'فعال با بررسی روزانه' : 'خاموش'}
+          اولویت با معرفی موفق قبلی، خرید اخیر و تکرار خرید در روزهای متفاوت است. سقف روزانه فعلی{' '}
+          {fa(hint.quota)} نفر · {hint.quota ? 'فعال با بررسی روزانه' : 'خاموش'}
         </p>
         {safe && (
           <form action={change}>
@@ -520,6 +522,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
               </p>
             )}
             {x.active && <p>{response(x.stage, x.outcome, x.stock !== false)}</p>}
+            {x.active && reply(x, day) && <p>پیش‌نویس پاسخ به همین درخواست · {reply(x, day)}</p>}
             <Link href={'/customers/' + x.customer_id}>پرونده مشتری</Link>
             <form action={change}>
               <Op op="stage" id={x.id} />
@@ -529,6 +532,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                   {Object.entries(stages).map(([v, t]) => (
                     <option key={v} value={v}>
                       {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                مانع خرید
+                <select name="barrier" defaultValue={x.barrier ?? ''}>
+                  <option value="">براساس نتیجه تماس</option>
+                  {Object.entries(barriers).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
                     </option>
                   ))}
                 </select>

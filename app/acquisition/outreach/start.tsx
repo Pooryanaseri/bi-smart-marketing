@@ -1,4 +1,5 @@
 'use client';
+import { integer } from '@/lib/acquisition-plan';
 import { useState } from 'react';
 import { strategies, draft, type Issue } from '@/modules/studio/brief';
 import type { Product } from '@/modules/studio/copy';
@@ -23,6 +24,9 @@ export function Start({
     [issue, set] = useState(initial),
     [route, pick] = useState(channel);
   const p = products.find((x) => x.id === id) ?? products[0];
+  const [town, locate] = useState(city),
+    [amount, reward] = useState(''),
+    [cap, limit] = useState('5');
   const [place, interest] = locations(p.category + ' ' + p.name);
   const copy = draft(issue, p, products, 'instagram', '');
   return (
@@ -65,6 +69,32 @@ export function Start({
         {city ? ' در ' + city : ''} · {interest}
       </p>
       <p>{outlets[route][2]}</p>
+      <details>
+        <summary>پیدا کردن میزبان خارج از کیمیا</summary>
+        <label>
+          شهر یا محله عمومی
+          <input value={town} maxLength={60} onChange={(e) => locate(e.target.value)} />
+        </label>
+        <p>با انتخاب هر گزینه، جست‌وجو در نقشه گوگل باز می‌شود. فقط عبارت صنف و محله را وارد کن.</p>
+        {town.trim() &&
+          place.split(' یا ').map((q) => (
+            <a
+              key={q}
+              className="btn"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={
+                'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q + ' ' + town.trim())
+              }
+            >
+              {q}
+            </a>
+          ))}
+        <p>
+          جایی را انتخاب کن که مخاطب مشترک دارد، رقیب مستقیم نیست و مسئول آن اجازه معرفی داده است. نامش را در
+          ادامه وارد کن.
+        </p>
+      </details>
       <label>
         نام محل یا صفحه برای گزارش خصوصی
         <input
@@ -85,6 +115,44 @@ export function Start({
           ))}
         </select>
       </label>
+      <label>
+        مناسبت یا کاربرد مشخص، اختیاری
+        <input name="occasion" maxLength={45} placeholder="مثلاً هدیه سالگرد ازدواج" />
+      </label>
+      <details>
+        <summary>افزودن هدیه مشتری و سهم همکار خارج از شبکه</summary>
+        <p>
+          برای معرفی خودت سهم را صفر بگذار. اگر همکار عضو کیمیاست از پیشنهاد دوطرفه استفاده کن و برای یک معرفی
+          دو پاداش نساز.
+        </p>
+        <label>
+          اعتبار کیف پول خرید اول، تومان
+          <input inputMode="numeric" name="amount" value={amount} onChange={(e) => reward(e.target.value)} />
+        </label>
+        <label>
+          حداکثر دریافت هدیه، ۱ تا ۱۰۰
+          <input
+            type="number"
+            min="1"
+            max="100"
+            name="cap"
+            value={cap}
+            onChange={(e) => limit(e.target.value)}
+          />
+        </label>
+        <label>
+          سهم توافق‌شده همکار از سود مثبت، ۰ تا ۵۰ درصد
+          <input name="pct" type="number" min={0} max={50} defaultValue={0} />
+        </label>
+        <p>
+          سقف اعتبار هدیه‌ها {((integer(amount, 1e10) ?? 0) * Number(cap)).toLocaleString('fa-IR')} تومان،
+          به‌علاوه سهم همکار از خریدهای ۳۰ روز پس از دریافت هدیه. اعتبار هر هدیه به اندازه بازه انتخابی از
+          زمان دریافت است. پرداخت سهم دستی است.
+        </p>
+        <label>
+          <input type="checkbox" name="confirm" /> مبلغ و سقف هدیه و توافق احتمالی با همکار را تأیید می‌کنم.
+        </label>
+      </details>
       <details>
         <summary>پیش‌نمایش دو عنوان و معیار موفقیت</summary>
         <p>الف · {copy?.title}</p>

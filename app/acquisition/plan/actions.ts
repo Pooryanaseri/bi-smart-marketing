@@ -66,9 +66,9 @@ export async function planAction(form: FormData) {
       }
       if (!plan || get('id') !== plan.id || num('revision') !== plan.revision) return 'stale';
       if (op === 'metrics') {
-        const reach = !get('reach')?null:integer(get('reach'), 1e9),
+        const reach = !get('reach') ? null : integer(get('reach'), 1e9),
           spent = integer(get('spent'));
-        if ((get('reach')&&reach==null)|| spent == null) return 'invalid';
+        if ((get('reach') && reach == null) || spent == null) return 'invalid';
         await db.query(
           'update public.acquisition_plans set reach=$1,spent=$2,revision=revision+1 where id=$3',
           [reach, spent, plan.id],

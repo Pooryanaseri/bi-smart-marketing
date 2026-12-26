@@ -7,7 +7,10 @@ export type Plan = {
   ends: string;
   first: string;
   revision: number;
-  manual:number|null; linked:number;missing:number;spent: number | null;
+  manual: number | null;
+  linked: number;
+  missing: number;
+  spent: number | null;
   reach: number | null;
   days: number;
   ready: boolean;
@@ -18,7 +21,14 @@ export type Archive = {
   spec: Spec;
   review: { buyers: number; sales: number; net: number | null; comment: string; result: string };
 };
-export type Prospect = { inquiry: string; id: string; code: string; product: string; arm: 'a' | 'b'; asked: string };
+export type Prospect = {
+  inquiry: string;
+  id: string;
+  code: string;
+  product: string;
+  arm: 'a' | 'b';
+  asked: string;
+};
 export type Mix = { channel: Channel | 'unknown'; buyers: number; sales: number; repeat: number };
 export async function installed(db: PoolClient) {
   return (

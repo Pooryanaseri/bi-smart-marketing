@@ -66,7 +66,7 @@ export default async function Page({
     return (await db.query('SELECT public.storefront_page($1) page', [key])).rows[0].page as {
       store: string;
       products: Item[];
-      landing: Landing & { alternate?: string };
+      landing: Landing & { alternate?: string; reward?: { code: string; amount: number; days: number } };
     } | null;
   });
   if (!shop?.landing) return <main className="shell">این صفحه در حال حاضر فعال نیست.</main>;
@@ -91,6 +91,18 @@ export default async function Page({
                 ? 'تعداد درخواست‌ها زیاده. کمی بعد دوباره امتحان کن.'
                 : 'شماره و اطلاعات درخواست رو بررسی کن.'}
           </p>
+        )}
+        {l.reward && (
+          <section className="notice">
+            <strong>{Number(l.reward.amount).toLocaleString('fa-IR')} تومان اعتبار خرید اول</strong>
+            <p>
+              برای کسی که قبلاً اینجا خرید نکرده و هدیه نگرفته، تا تکمیل ظرفیت. اعتبار پس از تأیید شماره،{' '}
+              {Number(l.reward.days).toLocaleString('fa-IR')} روز قابل استفاده است.
+            </p>
+            <a className="btn" href={'/g/' + l.reward.code}>
+              بررسی شرایط و دریافت هدیه
+            </a>
+          </section>
         )}
         <Finder
           code={key}

@@ -147,17 +147,14 @@ export function Launch({
                   name={k}
                   inputMode="numeric"
                   required
-                  defaultValue={
-                    ({ budget: 0, duration: 30 } as Record<string, number>)[
-                      k
-                    ]
-                  }
+                  defaultValue={({ budget: 0, duration: 30 } as Record<string, number>)[k]}
                 />
               </label>
             ))}
             <p>
-              اگر هنوز نرخ‌ها را نمی‌دانید، <Link href="/acquisition/outreach">یک مسیر رایگان</Link> را امتحان کنید. سود هر خرید باید از ذخیره ریسک بیشتر باشد. اگر بودجه بالا باشد، هدف مالی ممکن است خریدار بیشتری
-              لازم داشته باشد.
+              اگر هنوز نرخ‌ها را نمی‌دانید، <Link href="/acquisition/outreach">یک مسیر رایگان</Link> را امتحان
+              کنید. سود هر خرید باید از ذخیره ریسک بیشتر باشد. اگر بودجه بالا باشد، هدف مالی ممکن است خریدار
+              بیشتری لازم داشته باشد.
             </p>
             <button>شروع برنامه محلی</button>
           </form>

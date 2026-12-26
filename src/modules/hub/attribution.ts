@@ -45,8 +45,8 @@ export const eligibleTouches =
  left join public.storefront_requests r on r.inquiry_id=q.id left join public.hub_pages h on h.id=r.hub_page
  where q.created_at<=now()
  union all
- select g.customer_id,g.id,g.created_at,null,'gift:'||l.kind,14 from public.gift_claims g
- join public.gift_links l on l.id=g.link_id where g.status='gifted'
+ select g.customer_id,g.id,g.created_at,h.id,coalesce(h.id::text,'gift:'||l.kind),coalesce(h.window_days,14) from public.gift_claims g
+ join public.gift_links l on l.id=g.link_id left join public.hub_pages h on h.incentive=l.id and h.seller_id=g.seller_id where g.status='gifted'
  union all
  select l.customer_id,l.id,l.sent_at,null,'campaign:'||m.id,m.attribution_window_days
  from public.campaign_logs l join public.campaigns m on m.id=l.campaign_id where l.sent_at is not null and l.status not in ('failed','suppressed','queued')

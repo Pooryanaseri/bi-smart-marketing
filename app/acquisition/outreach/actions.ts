@@ -17,6 +17,16 @@ export async function save(form: FormData) {
     const op = v('op'),
       id = v('id');
     if (op === 'create') {
+      const amount = integer(v('amount') || '0', 1e10),
+        cap = integer(v('cap') || '5', 100),
+        pct = integer(v('pct') || '0', 50);
+      if (
+        amount == null ||
+        pct == null ||
+        cap == null ||
+        ((amount || pct) && (!cap || !amount || !v('confirm')))
+      )
+        return 'terms';
       const key = await createRoute(
         db,
         v('product'),
@@ -24,6 +34,7 @@ export async function save(form: FormData) {
         v('route') as Route,
         v('outlet'),
         Number(v('days')),
+        { amount, cap, pct, occasion: v('occasion') },
       );
       return key ? 'created&open=' + key : 'invalid';
     }
@@ -35,7 +46,7 @@ export async function save(form: FormData) {
       op === 'cost'
         ? 'spend=$2,exposure=$3'
         : op === 'posted'
-          ? 'posted_at=coalesce(posted_at,now())'
+          ? 'linked_cost=linked_cost or posted_at is null,cost_plan=case when posted_at is null then (select id from public.acquisition_plans where closed is null and ends>=(now() at time zone app.business_tz())::date limit 1) else cost_plan end,posted_at=coalesce(posted_at,now())'
           : 'active=false';
     const r = await db.query(
       'update public.hub_pages set ' +
@@ -45,7 +56,16 @@ export async function save(form: FormData) {
       op === 'cost' ? [id, spent, exposure] : [id],
     );
     return r.rowCount ? 'saved&open=' + id : 'invalid';
-  }).catch(() => 'invalid');
-  for (const route of [path, '/acquisition/hub', '/content/studio']) revalidatePath(route);
+  }).catch((e) => (e.message === 'margin' ? 'margin' : 'invalid'));
+  for (const route of [
+    path,
+    '/acquisition',
+    '/acquisition/plan',
+    '/growth',
+    '/gifts',
+    '/acquisition/hub',
+    '/content/studio',
+  ])
+    revalidatePath(route);
   redirect(path + '?result=' + state);
 }

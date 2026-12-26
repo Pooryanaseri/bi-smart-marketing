@@ -1,7 +1,7 @@
 
 import Priority from './priority';
-import {readBalance} from '@/modules/acquisition/balance';
-import {getActiveGoal} from '@/modules/goals';
+import {capacityFor,storeGoal} from '@/modules/acquisition/daily';
+
 import {currentPlan,installed} from '@/modules/acquisition/plan';
 import Link from 'next/link';
 import { Details, Finding, Findings } from '../finding';
@@ -42,7 +42,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const asOf = analyticsAsOf();
   const { rows, spend, info } = await withTenant(claims, async (db) => ({
-    info:owner&&await installed(db)?{b:await readBalance(db,asOf,await getActiveGoal(db,asOf)),active:!!(await currentPlan(db,asOf))}:null,rows: await getAcquisitionReport(db, asOf, days), spend: await listSpend(db),
+    info:owner&&await installed(db)?{b:await capacityFor(db,asOf,await storeGoal(db,asOf)),active:!!(await currentPlan(db,asOf))}:null,rows: await getAcquisitionReport(db, asOf, days), spend: await listSpend(db),
   }));
   const total = rows.reduce((a, r) => ({ news: a.news + r.new_customers, spend: a.spend + r.spend }), { news: 0, spend: 0 });
   const unknown = rows.find((r) => r.channel === 'unknown')?.new_customers ?? 0;

@@ -44,7 +44,7 @@ export async function currentPlan(db: PoolClient, day: string, lock = false) {
         `select id,spec,ends::text,(started at time zone app.business_tz())::date::text as first, revision,
  spent::float8 manual, x.linked,x.missing,
  case when spent is not null and x.missing=0 then (spent+x.linked)::float8 end spent,reach::float8,greatest(0,ends-$1::date+1) days,$1::date>ends+7 ready
- from public.acquisition_plans p cross join lateral (select coalesce(sum(h.spend),0)::float8 linked,count(*) filter(where spend is null)::int missing from public.hub_pages h where h.cost_plan=p.id) x where closed is null limit 1 ${lock ? 'for update of p' : ''}`,
+ from public.acquisition_plans p cross join lateral (select coalesce(sum(h.spend+h.creative_cost+h.credit_cost),0)::float8 linked,count(*) filter(where spend is null)::int missing from public.hub_pages h where h.cost_plan=p.id) x where closed is null limit 1 ${lock ? 'for update of p' : ''}`,
         [day],
       )
     ).rows[0] ?? null

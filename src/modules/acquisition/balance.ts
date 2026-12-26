@@ -12,7 +12,14 @@ export function balance(periods: Window[], sales: number | null, profit: number 
     goal == null || goal === 0 ? 0 : capacity == null ? null : Math.max(0, goal - capacity);
   const rest = gap(sales, revenue),
     net = gap(profit, gain);
-  return { revenue, gain, rest, net, covered: rest === 0 && net === 0 && (sales != null || profit != null) };
+  return {
+    hasGoal: sales != null || profit != null,
+    revenue,
+    gain,
+    rest,
+    net,
+    covered: rest === 0 && net === 0 && (sales != null || profit != null),
+  };
 }
 export async function evidence(
   db: PoolClient,
@@ -21,7 +28,7 @@ export async function evidence(
   sales: number | null,
   profit: number | null,
 ) {
-  const days = Math.max(1, Math.min(31, duration));
+  const days = Math.max(1, Math.min(365, duration));
   const periods = (
     await db.query<Window>(
       `with spans as (

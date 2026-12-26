@@ -143,3 +143,116 @@ test('One content change after a weak funnel, no recommendation before pending b
   assert.equal(retry(t), 'friction');
   assert.equal(retry({ ...t, pending: 1 }), null);
 });
+import { assess, economics, revise, verdict } from '../src/modules/hub/routes.ts';
+import { hosts, remember, prepare, kit } from '../src/modules/hub/hosts.ts';
+import { coach } from '../src/lib/acquisition-plan.ts';
+test('Live capacity overrides an old acquisition allocation and open enquiries reduce the daily ask', () => {
+  const s = {
+    ticket: 30000000,
+    revenue: 300000000,
+    profit: 0,
+    unit: 5000000,
+    risk: 500000,
+    budget: 20000000,
+    contact: 5,
+    convert: 20,
+    duration: 30,
+  };
+  const f = {
+    sales: 0,
+    gain: 0,
+    buyers: 0,
+    costMissing: false,
+    waiting: 0,
+    price: 0,
+    stock: 0,
+    people: 0,
+    mature: 0,
+    matureBuyers: 0,
+    anonymous: 0,
+  };
+  const cap = balance(Array(3).fill({ sales: 16000000, profit: 3000000, people: 12 }), 15000000, 2000000);
+  const stop = coach(s, f, 10, 0, 0, cap);
+  assert.equal(stop.daily, 0);
+  assert.equal(stop.views, 0);
+  assert.equal(stop.achieved, false);
+  assert.match(stop.action, /پوشش/);
+  const short = { ...cap, covered: false, rest: 30000000 };
+  assert.equal(coach(s, f, 10, 0, 0, short).liveNeed, 1);
+  assert.equal(coach(s, { ...f, pipeline: 5 }, 10, 0, 0, short).daily, 0);
+  assert.equal(coach(s, f, 10, 0, 0, { ...short, rest: null }).daily, 0);
+});
+test('One bottleneck for report and studio, wait for the real window and avoid double deductions', () => {
+  const t = {
+    active: true,
+    stock: true,
+    posted_at: 'today',
+    days: 30,
+    window_days: 30,
+    views: 100,
+    forms: 18,
+    requests: 4,
+    pending: 0,
+    buyers: 0,
+    spend: 0,
+    gain: 0,
+  };
+  assert.equal(retry(t), 'friction');
+  assert.match(verdict(t), /فرم/);
+  assert.equal(assess({ ...t, days: 2, pending: 12, spend: 1000 }).status, 'pending');
+  assert.equal(assess({ ...t, days: 14 }).status, 'early');
+  const e = economics({
+    ...t,
+    gain: 1000,
+    spend: 100,
+    used: 300,
+    remaining: 50,
+    expired: 40,
+    creative: 50,
+    credit: 10,
+    commission: 80,
+    paid: 50,
+    returnCost: 20,
+  });
+  assert.equal(e.net, 740);
+  assert.equal(e.safe, 690);
+});
+test('Owner host list is private. Permission required, revision is atomic and never copies financial commitments', () =>
+  sandbox(async ({ db, login, one }) => {
+    await one('select public.set_storefront(true,null)');
+    await remember(db, '', 'local', 'مزون آزمایش', 'candidate', '2030-01-01', '');
+    const host = (await hosts(db))[0];
+    const list = await items(db),
+      p = list[0];
+    assert.equal(
+      kit(list, [{ product: p.name, total: 12, reason: 'too_expensive' }], 'trust', []).kind,
+      'compare',
+    );
+    assert.equal(await prepare(db, host.id, p.id, 'trust', 7), null);
+    await login(b);
+    assert.equal((await hosts(db)).length, 0);
+    await one("select set_config('request.jwt.claims',$1,true)", [JSON.stringify(tenant(a))]);
+    assert.equal((await hosts(db)).length, 0);
+    await login(a);
+    await remember(db, host.id, '', '', 'agreed', '', '');
+    const id = await prepare(db, host.id, p.id, 'trust', 7, { amount: 1, pct: 2, cap: 2, occasion: 'عروسی' });
+    await one(
+      "update public.hub_pages set posted_at=now()-interval '10 days',spend=10,creative_cost=10,credit_cost=5 where id=$1",
+      [id],
+    );
+    await asRole(db, 'none', () =>
+      db.query(
+        "insert into public.hub_visits(page,seller_id,token,started,arm,source_key) select $1,$2,gen_random_uuid(),now()-interval '8 days','a','local' from generate_series(1,35)",
+        [id, a],
+      ),
+    );
+    const next = await revise(db, id);
+    assert.ok(next);
+    assert.equal(await revise(db, id), null);
+    const rows = await results(db);
+    const newer = rows.find((t) => t.id === next);
+    assert.equal(newer.prior_route, id);
+    assert.equal(newer.incentive, null);
+    assert.equal(newer.posted_at, null);
+    assert.equal(rows.find((t) => t.id === id).active, false);
+  }));

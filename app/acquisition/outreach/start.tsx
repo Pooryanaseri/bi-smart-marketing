@@ -12,6 +12,8 @@ export function Start({
   channel,
   city,
   peer,
+  host,
+  days,
 }: {
   products: Product[];
   product: string;
@@ -19,6 +21,8 @@ export function Start({
   channel: Route;
   city: string;
   peer: string;
+  host?: { label: string; id: string };
+  days?: number;
 }) {
   const [id, select] = useState(product),
     [issue, set] = useState(initial),
@@ -31,6 +35,7 @@ export function Start({
   const copy = draft(issue, p, products, 'instagram', '');
   return (
     <form action={save}>
+      {host && <input type="hidden" name="host" value={host.id} />}
       <input type="hidden" name="op" value="create" />
       <label>
         کالای قابل عرضه
@@ -54,7 +59,7 @@ export function Start({
       </label>
       <label>
         مسیر دسترسی به مخاطب تازه
-        <select name="route" value={route} onChange={(e) => pick(e.target.value as Route)}>
+        <select name="route" disabled={!!host} value={route} onChange={(e) => pick(e.target.value as Route)}>
           {Object.entries(outlets).map(([k, v]) => (
             <option key={k} value={k}>
               {v[0]}
@@ -99,6 +104,8 @@ export function Start({
         نام محل یا صفحه برای گزارش خصوصی
         <input
           name="outlet"
+          readOnly={!!host}
+          defaultValue={host?.label}
           required
           minLength={2}
           maxLength={80}
@@ -107,7 +114,7 @@ export function Start({
       </label>
       <label>
         ماندن اثر هر درخواست در گزارش خرید
-        <select name="days" defaultValue="14">
+        <select name="days" defaultValue={days ?? 14}>
           {[7, 14, 30].map((x) => (
             <option value={x} key={x}>
               {x.toLocaleString('fa-IR')} روز

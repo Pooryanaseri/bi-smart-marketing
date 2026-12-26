@@ -5,7 +5,7 @@ export default function Priority({
   info: b,
   active = false,
 }: {
-  info: Awaited<ReturnType<typeof evidence>>;
+  info: Awaited<ReturnType<typeof evidence>> & { hold?: string };
   active?: boolean;
 }) {
   const top = b.counter[0],
@@ -16,11 +16,13 @@ export default function Priority({
       ? ['نتیجه برنامه جاری و مانده بودجه را ببین', '/acquisition/plan#record']
       : b.covered
         ? ['فعلاً تبلیغ تازه لازم به نظر نمی‌رسد. مشتریان فعلی را بررسی کن', '/customers']
-        : top && top.total >= 3 && top.reason === 'out_of_stock'
-          ? ['پیش از تبلیغ، جایگزین موجود برای ' + top.product + ' پیدا کن', '/content/studio']
-          : b.revenue == null || b.rest == null || b.net == null || (!b.rest && !b.net)
-            ? ['ابتدا خریدهای تکراری و مشتریان آماده بازگشت را بررسی کن', '/customers']
-            : ['برای فاصله باقی‌مانده یک محل معرفی انتخاب کن', '/acquisition/outreach'];
+        : b.hold
+          ? [b.hold, '/acquisition/outreach']
+          : top && top.total >= 3 && top.reason === 'out_of_stock'
+            ? ['پیش از تبلیغ، جایگزین موجود برای ' + top.product + ' پیدا کن', '/content/studio']
+            : b.revenue == null || b.rest == null || b.net == null || (!b.rest && !b.net)
+              ? ['ابتدا خریدهای تکراری و مشتریان آماده بازگشت را بررسی کن', '/customers']
+              : ['برای فاصله باقی‌مانده یک محل معرفی انتخاب کن', '/acquisition/outreach'];
   return (
     <section className="card card-body">
       <h2>اولویت امروز فروشگاه</h2>

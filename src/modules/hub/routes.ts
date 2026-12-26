@@ -49,6 +49,18 @@ export function locations(product: string) {
 }
 export type Offer = { amount: number; cap: number; pct: number; occasion: string };
 export type Trial = {
+  prior_route?: string | null;
+  window_days?: number;
+  submitted?: number;
+  creative?: number;
+  credit?: number;
+  paid?: number;
+  used?: number;
+  remaining?: number;
+  expired?: number;
+  returnCost?: number;
+  returns?: number;
+  unverified?: boolean;
   incentive?: string | null;
   max_rewards?: number;
   reward?: number;
@@ -79,40 +91,74 @@ export type Trial = {
   brief: Issue;
   newcomers: number;
 };
-export function verdict(t: Trial) {
-  if (!t.active) return 'مسیر متوقف شده است. خریدهای مربوط به درخواست‌های قبلی همچنان بررسی می‌شوند.';
-  if (!t.stock) return 'کالای اصلی در دسترس نیست. انتشار را متوقف کن و گزینه موجود انتخاب کن.';
-  if (!t.posted_at) return 'پیوند اختصاصی را یک‌بار در محل تعیین‌شده منتشر کن و ثبت انتشار را بزن.';
-  if (t.gain == null) return 'بهای کالای فروش‌رفته کامل نیست. پیش از هر هزینه تازه آن را بررسی کن.';
-  if (t.spend == null) return 'هزینه واقعی را ثبت کن. اگر رایگان بوده صفر وارد کن.';
-  if (t.incentive && t.issued && t.gain <= t.spend + Number(t.commission ?? 0) + Number(t.reward) * t.issued)
-    return 'هزینه و تعهد هدیه را با سود بررسی کن. فعلاً بودجه را بیشتر نکن.';
-  if (t.spend > t.gain)
-    return 'سود ثبت‌شده هزینه را پوشش نداده است. هزینه تازه را متوقف کن و نتیجه درخواست‌های باز را پیگیری کن.';
-  if (t.exposure && t.exposure >= 30 && !t.views)
-    return 'هیچ بازدید ثبت نشده. ابتدا پیوند را روی موبایل دیگری باز کن و بعد محل نمایش را تغییر بده.';
-  if (t.views >= 30 && t.forms < 0.2 * t.views)
-    return 'عنوان یا پیشنهاد را عوض کن. محل انتشار را ثابت نگه دار.';
-  if (t.forms >= 15 && t.requests < t.forms * 0.5)
-    return 'مخاطب فرم را شروع می‌کند. مسیر تماس و توضیح فروشگاه را بازبینی کن.';
-  if (!t.requests)
-    return t.days >= 7
-      ? 'هفت روز بدون درخواست. محل دیگری را با پیوند تازه امتحان کن.'
-      : 'از مسئول محل بخواه نمایش راهنما را تأیید کند. هزینه اضافه نکن.';
-  if (t.pending) return 'هنوز فرصت خرید باز است. از بخش پیگیری به درخواست‌های سررسیدشده پاسخ بده.';
-  if (!t.buyers) return 'خرید اول ثبت نشد. دلیل نخریدن را بپرس و پیش از تکرار، پیشنهاد را تغییر بده.';
-  if (t.newcomers === 0)
-    return 'خریداران قبلاً پرونده داشتند. برای رسیدن به افراد تازه، محل معرفی را تغییر بده.';
-  return t.buyers >= 5 && t.gain > t.spend
-    ? 'فقط یک آزمون هم‌اندازه در محل دوم تکرار کن. افزایش بودجه هنوز توجیه نشده است.'
-    : 'شواهد محدود است. آزمایش را بدون افزایش هزینه ادامه بده.';
+export function economics(t: Trial) {
+  const cost = t.spend == null ? null : t.spend + (t.creative ?? 0) + (t.credit ?? 0) + (t.returnCost ?? 0);
+  const share = Math.max(t.commission ?? 0, t.paid ?? 0);
+  // Completed invoice profit already reflects wallet deductions. Outstanding credits are exposure only.
+  const net = t.gain == null || cost == null || t.unverified ? null : t.gain - cost - share;
+  const reserved = t.remaining ?? (t.issued ?? 0) * (t.reward ?? 0);
+  return { cost, share, net, reserved, safe: net == null ? null : net - reserved };
 }
-export function retry(t: Trial): Issue | null {
-  if (!t.active || !t.stock || !t.posted_at || t.pending || t.spend == null || t.gain == null) return null;
-  if (t.forms >= 15 && t.requests < t.forms / 2) return 'friction';
-  if (t.views >= 30 && t.forms < t.views / 5) return 'attention';
-  if (t.requests >= 3 && !t.buyers) return t.brief === 'trust' ? 'compare' : 'trust';
-  return null;
+export function assess(t: Trial) {
+  const e = economics(t),
+    wait = t.window_days ?? 7;
+  const result = (status: string, message: string, issue: Issue | null = null) => ({
+    status,
+    message,
+    issue,
+  });
+  if (!t.active)
+    return result('closed', 'مسیر متوقف شده است. خریدهای مربوط به درخواست‌های قبلی همچنان بررسی می‌شوند.');
+  if (!t.stock)
+    return result('stock', 'کالای اصلی در دسترس نیست. انتشار را متوقف کن و گزینه موجود انتخاب کن.');
+  if (!t.posted_at)
+    return result('ready', 'پیوند اختصاصی را یک بار در محل تعیین‌شده منتشر کن و ثبت انتشار را بزن.');
+  if (t.gain == null || t.unverified)
+    return result(
+      'unknown',
+      'بهای کالا یا اطلاعات مالی هدیه و تسویه کامل نیست. پیش از هزینه بیشتر آن را بررسی کن.',
+    );
+  if (t.spend == null) return result('cost', 'هزینه واقعی را ثبت کن. اگر رایگان بوده صفر وارد کن.');
+  if (t.pending)
+    return result(
+      'pending',
+      'هنوز ' +
+        t.pending.toLocaleString('fa-IR') +
+        ' متقاضی در مهلت خریدند. پیگیری کن و تا روشن شدن نتیجه هزینه را بیشتر نکن.',
+    );
+  if (t.exposure && t.exposure >= 30 && !t.views)
+    return result('link', 'لینک و محل نمایش را با یک گوشی دیگر بررسی کن.');
+  if (t.days < wait)
+    return result(
+      'early',
+      'برای ارزیابی ' +
+        (wait - t.days).toLocaleString('fa-IR') +
+        ' روز دیگر زمان بده. فعلاً بودجه را بیشتر نکن.',
+    );
+  const stop = e.safe != null && e.safe < 0 ? 'هزینه تازه را متوقف کن. ' : '';
+  if (t.forms >= 15 && (t.submitted ?? t.requests) < t.forms / 2)
+    return result('fix', stop + 'مسیر تماس و توضیح فرم را اصلاح کن. عنوان را فعلاً ثابت نگه دار.', 'friction');
+  if (t.views >= 30 && t.forms < 0.2 * t.views)
+    return result('fix', stop + 'عنوان یا پیشنهاد را عوض کن. محل انتشار را ثابت نگه دار.', 'attention');
+  if (!t.requests) return result('move', stop + 'درخواست نرسیده است. محل دیگری را با پیوند تازه امتحان کن.');
+  if (!t.buyers)
+    return result(
+      'fix',
+      stop + 'علت نخریدن را بپرس و فقط یک تغییر در پیشنهاد امتحان کن.',
+      t.brief === 'trust' ? 'compare' : 'trust',
+    );
+  if (stop) return result('loss', stop + 'هزینه، تعهدهای باز و سهم همکار را مرور کن.');
+  if (t.newcomers === 0)
+    return result('move', 'خریداران قبلاً پرونده داشتند. برای رسیدن به افراد تازه، محل معرفی را تغییر بده.');
+  return t.buyers >= 5 && Number(e.safe) > 0
+    ? result('repeat', 'فقط یک آزمون هم‌اندازه در محل دوم تکرار کن. افزایش بودجه هنوز توجیه نشده است.')
+    : result('wait', 'شواهد محدود است. آزمایش را بدون افزایش هزینه ادامه بده.');
+}
+export function retry(t: Trial) {
+  return assess(t).issue;
+}
+export function verdict(t: Trial) {
+  return assess(t).message;
 }
 export function recommend(history: Trial[], hasPartner: boolean) {
   const routes: Route[] = hasPartner
@@ -120,25 +166,13 @@ export function recommend(history: Trial[], hasPartner: boolean) {
     : ['local', 'community', 'search', 'social', 'partner'];
   const results = routes.map((route) => {
     const rows = history.filter((x) => x.route === route && x.posted_at);
-    const mature = rows.filter((x) => x.days >= 7 && !x.pending && x.spend != null && x.gain != null);
-    const net = mature.reduce(
-      (sum, t) =>
-        sum +
-        Number(t.gain) -
-        Number(t.spend) -
-        Number(t.commission ?? 0) -
-        Number(t.issued ?? 0) * Number(t.reward ?? 0),
-      0,
+    const mature = rows.filter(
+      (t) => t.days >= (t.window_days ?? 7) && !t.pending && economics(t).safe != null && t.stock,
     );
+    const net = mature.reduce((sum, t) => sum + Number(economics(t).safe), 0);
     const fresh = mature.reduce((sum, t) => sum + t.newcomers, 0);
-    const last = rows[0];
     const avoid =
-      last &&
-      ((last.spend != null &&
-        last.gain != null &&
-        last.gain <
-          last.spend + Number(last.commission ?? 0) + Number(last.issued ?? 0) * Number(last.reward ?? 0)) ||
-        (last.days >= 7 && !last.requests));
+      rows.length && ['loss', 'move', 'stock', 'fix', 'unknown', 'link'].includes(assess(rows[0]).status);
     const weight = avoid ? -2 : net > 0 && fresh >= 5 ? 2 : rows.length ? 0 : 1;
     return { route, weight, net, fresh };
   });
@@ -160,6 +194,7 @@ export async function createRoute(
   outlet: string,
   windowDays: number,
   offer?: Offer,
+  previous?: string,
 ) {
   if (
     !Object.hasOwn(strategies, issue) ||
@@ -224,8 +259,8 @@ export async function createRoute(
   const id =
     (
       await db.query(
-        `insert into public.hub_pages(title,alternate,detail,category,channel,theme,tool,window_days,route,outlet,brief,focus_product,incentive,max_rewards,occasion)
- select $1,$2,$3,$4,$5,'jade',$6,$7,$8,$9,$10,$11,$12,$13,$14 where exists(select from public.storefront_settings where enabled)
+        `insert into public.hub_pages(title,alternate,detail,category,channel,theme,tool,window_days,route,outlet,brief,focus_product,incentive,max_rewards,occasion,prior_route)
+ select $1,$2,$3,$4,$5,'jade',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15 where exists(select from public.storefront_settings where enabled)
  on conflict do nothing returning id`,
         [
           brief.title,
@@ -242,6 +277,7 @@ export async function createRoute(
           gift,
           gift ? offer?.cap : null,
           occasion || null,
+          previous ?? null,
         ],
       )
     ).rows[0]?.id ?? null;
@@ -262,8 +298,8 @@ export async function results(db: PoolClient) {
  asks as (select t.page,count(distinct t.customer_id)::int requests,
  count(distinct t.customer_id) filter(where s.purchased_at is null and t.stamp+make_interval(days=>t.days)>now())::int pending
  from touches t left join sale s using(customer_id) where t.page is not null and (s.purchased_at is null or s.purchased_at>=t.stamp) group by t.page),
- visits as (select page,count(*)::int views,count(*) filter(where opened)::int forms from public.hub_visits group by page)
- select h.incentive,h.max_rewards,h.occasion,h.cost_plan,h.linked_cost,l.gift_amount::float8 reward,l.commission_pct::float8 pct,
+ visits as (select page,count(inquiry_id)::int submitted,count(*)::int views,count(*) filter(where opened)::int forms from public.hub_visits group by page)
+ select h.prior_route,h.window_days,h.creative_cost::float8 creative,h.credit_cost::float8 credit,coalesce(v.submitted,0) submitted,h.incentive,h.max_rewards,h.occasion,h.cost_plan,h.linked_cost,l.gift_amount::float8 reward,l.commission_pct::float8 pct,
  (select count(*)::int from public.gift_claims g where g.link_id=h.incentive and g.status='gifted') issued,
  h.id,h.route,h.outlet,h.brief,h.active,h.posted_at::text,h.focus_product,h.title,h.spend::float8,h.exposure,
  floor(extract(epoch from now()-h.posted_at)/86400)::int days,coalesce(e.sales,0) sales,coalesce(e.newcomers,0) newcomers,
@@ -275,13 +311,69 @@ export async function results(db: PoolClient) {
     )
   ).rows;
 
+  await reconcile(db, trials);
   if (!trials.some((t) => t.pct)) return trials;
   const payments = (await db.query('select public.partner_report() payments')).rows[0].payments as {
     id: string;
     commission: number;
+    paid: number;
   }[];
   return trials.map((t) => ({
     ...t,
+    paid: payments.find((x) => x.id === t.incentive)?.paid ?? 0,
     commission: payments.find((x) => x.id === t.incentive)?.commission ?? 0,
   }));
+}
+async function reconcile(db: PoolClient, trials: Trial[]) {
+  if (!trials.length) return;
+  const ledger = await db.query(`with lots as (
+ select h.id page,g.id,lot.id lot,lot.amount,lot.remaining_amount,lot.expires_at,
+ coalesce((select sum(case when t.transaction_type='debit' then a.amount when t.transaction_type='reversal' and t.direction=1 then -a.amount else 0 end)
+ from public.wallet_allocations a join public.wallet_transactions t on t.id=a.transaction_id
+ where a.credit_transaction_id=lot.id),0) used
+ from public.hub_pages h join public.gift_claims g on g.link_id=h.incentive and g.status='gifted'
+ left join public.wallet_transactions lot on lot.source_entity_id=g.id and lot.source_entity_type='system' and lot.transaction_type='credit'
+ ), totals as (select page,bool_or(lot is null or used<0 or used>amount) unverified,
+ sum(used)::float8 used, sum(case when expires_at>now() then remaining_amount else 0 end)::float8 remaining,
+ sum(case when expires_at<=now() then greatest(0,amount-used) else 0 end)::float8 expired from lots group by page),
+ touch as (
+ select r.hub_page page,q.customer_id,q.created_at stamp from public.storefront_requests r join public.inquiries q on q.id=r.inquiry_id where r.hub_page is not null
+ union all select h.id,g.customer_id,g.created_at from public.hub_pages h join public.gift_claims g on g.link_id=h.incentive and g.status='gifted'
+ ), back as (
+ select distinct on(i.id) t.page,i.id,i.total_amount,i.payment_method from public.v_valid_invoices i join touch t on i.customer_id=t.customer_id
+ join public.hub_pages h on h.id=t.page where i.status='returned' and i.purchased_at>=t.stamp and i.purchased_at<t.stamp+make_interval(days=>h.window_days)
+ order by i.id,t.stamp desc,t.page
+ ), refunds as (
+ select page,count(*)::int returns,sum(coalesce(a.ship_cost_per_order,0)+coalesce(a.return_cost_per_order,0)+case when payment_method='online' then round(total_amount*coalesce(a.payment_fee_pct,0)/100) else 0 end)::float8 as "returnCost",
+ bool_or(a.return_cost_per_order is null or a.ship_cost_per_order is null) incomplete from back left join public.analytics_settings a on a.seller_id=app.current_seller_id() group by page)
+ select page,coalesce(unverified,false) or coalesce(incomplete,false) unverified,used,remaining,expired,returns,"returnCost" from totals full join refunds using(page)`);
+  const index = new Map(ledger.rows.map((r) => [r.page, r]));
+  for (const t of trials) Object.assign(t, index.get(t.id) ?? {});
+}
+
+export async function revise(db: PoolClient, id: string) {
+  const page = (
+    await db.query(
+      'select id from public.hub_pages where id=$1 and active and route is not null for update',
+      [id],
+    )
+  ).rows[0];
+  if (!page) return null;
+  const old = (await results(db)).find((t) => t.id === id);
+  if (!old) return null;
+  const issue = retry(old);
+  if (!issue) return null;
+  await db.query('update public.hub_pages set active=false where id=$1', [id]);
+  const next = await createRoute(
+    db,
+    old.focus_product,
+    issue,
+    old.route,
+    old.outlet,
+    old.window_days ?? 14,
+    { amount: 0, pct: 0, cap: 0, occasion: old.occasion ?? '' },
+    id,
+  );
+  if (!next) throw Error('revision failed');
+  return next;
 }

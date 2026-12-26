@@ -30,7 +30,7 @@ export function Launch({
             {n(report.today)} استعلام تازه لازم است. سقف هزینه امروز {n(report.daily)} تومان است.
           </p>
           <p>{report.action}</p>
-          {p.days > 0 && !report.achieved && (
+          {p.days > 0 && !report.paused && !report.achieved && (
             <p>
               <b>
                 کار روز {n(p.spec.duration - p.days + 1)} در {a.city} ·{' '}

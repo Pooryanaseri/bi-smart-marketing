@@ -1,0 +1,42 @@
+.box {
+  border: 1px solid #16857c55;
+  border-inline-start: 4px solid #16857c;
+  border-radius: 16px;
+  padding: clamp(12px, 3vw, 22px);
+  margin-block: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  background: var(--card, #fff);
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.box :is(h2, p) {
+  margin: 0;
+}
+.box h2 {
+  font-size: 1.06rem;
+}
+.box summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+.box :is(a, button) {
+  min-height: 44px;
+  white-space: normal;
+  height: auto;
+  max-width: 100%;
+}
+.box form,
+.results {
+  display: grid;
+  gap: 6px;
+}
+.results {
+  border-block-start: 1px solid #16857c44;
+  padding-block-start: 10px;
+}
+.results a {
+  display: flex;
+  align-items: center;
+}

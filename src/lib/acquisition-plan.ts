@@ -139,7 +139,23 @@ export function compare(a: Arm, b: Arm, finished: boolean) {
     ' نرخ خرید بالاتر و سود ثبت‌شده بیشتری برای هر نفر داشته است. با هزینه مشابه در دوره بعد دوباره آزمایش کنید.'
   );
 }
-export function coach(spec: Spec, f: Facts, days: number, reach: number | null, spent: number | null) {
+export type Capacity = {
+  hasGoal: boolean;
+  covered: boolean;
+  rest: number | null;
+  net: number | null;
+  anchor?: string;
+  waiting?: number;
+  hold?: string;
+};
+export function coach(
+  spec: Spec,
+  f: Facts,
+  days: number,
+  reach: number | null,
+  spent: number | null,
+  capacity?: Capacity,
+) {
   const t = targets(spec)!;
   const cash = spent == null ? null : Math.max(0, spec.budget - spent);
   const net = spent == null || f.costMissing || f.gain == null ? null : f.gain - spent - f.buyers * spec.risk;
@@ -152,7 +168,24 @@ export function coach(spec: Spec, f: Facts, days: number, reach: number | null, 
     Math.ceil((profitGap ?? 0) / t.margin),
   );
   const achieved = outstanding === 0 && profitGap === 0 && spent != null && spent <= spec.budget;
-  const leads = Math.ceil((outstanding * 100) / spec.convert);
+  // The original target remains auditable. Only today's effort is recomputed.
+  const changed = !!(capacity?.anchor && spec.anchor && capacity.anchor !== spec.anchor);
+  const unknown = !!capacity?.hasGoal && (capacity.rest == null || capacity.net == null);
+  const pause = changed
+    ? 'هدف یا دوره عوض شده است. پیش از هزینه بیشتر برنامه را بازبینی کن.'
+    : capacity?.covered
+      ? 'با برآورد فعلی، هدف فروشگاه پوشش دارد. هزینه جذب تازه را متوقف کن و خریدهای واقعی را پیگیری کن.'
+      : unknown
+        ? 'سابقه خرید تکراری یا بهای کالا کافی نیست. تا بررسی ظرفیت مشتریان فعلی، هزینه جدید پیشنهاد نمی‌شود.'
+        : (capacity?.hold ?? '');
+  const liveNeed =
+    capacity?.hasGoal && !pause
+      ? Math.min(
+          outstanding,
+          Math.max(Math.ceil((capacity.rest ?? 0) / spec.ticket), Math.ceil((capacity.net ?? 0) / t.margin)),
+        )
+      : outstanding;
+  const leads = pause ? 0 : Math.ceil((liveNeed * 100) / spec.convert);
   const needed = Math.max(0, leads - (f.pipeline ?? f.waiting));
   const today = days > 0 ? Math.ceil(needed / days) : 0;
   const weakConversion = f.mature >= 10 && f.matureBuyers * 100 < f.mature * spec.convert;
@@ -202,14 +235,20 @@ export function coach(spec: Spec, f: Facts, days: number, reach: number | null, 
     fa(revenueGap) +
     ' تومان · کسری سود ' +
     (profitGap == null ? 'نامشخص' : fa(profitGap) + ' تومان');
-  const action = next();
-  const forecast = achieved
-    ? 'هر سه هدف در محدوده بودجه پوشش داده شد.'
-    : (spent != null && spent > spec.budget ? 'بودجه رعایت نشده است. ' : '') +
-      (outstanding
-        ? 'با فرض میانگین برنامه و بدون هزینه تازه، دست‌کم ' + fa(outstanding) + ' خرید اول دیگر لازم است. '
-        : '') +
-      (profitGap == null ? 'تا تکمیل هزینه‌ها، تحقق هدف قابل تأیید نیست.' : '');
+  const waiting = Math.max(f.waiting, capacity?.waiting ?? 0);
+  const action =
+    waiting && days > 0
+      ? 'اول به ' + fa(waiting) + ' درخواست سررسیدشده پاسخ بده. فعلاً تبلیغ جدید شروع نکن.'
+      : pause || next();
+  const forecast =
+    pause ||
+    (achieved
+      ? 'هر سه هدف در محدوده بودجه پوشش داده شد.'
+      : (spent != null && spent > spec.budget ? 'بودجه رعایت نشده است. ' : '') +
+        (liveNeed
+          ? 'با فرض میانگین برنامه و بدون هزینه تازه، دست‌کم ' + fa(liveNeed) + ' خرید اول دیگر لازم است. '
+          : '') +
+        (profitGap == null ? 'تا تکمیل هزینه‌ها، تحقق هدف قابل تأیید نیست.' : ''));
   return {
     buyerGap,
     revenueGap,
@@ -223,6 +262,11 @@ export function coach(spec: Spec, f: Facts, days: number, reach: number | null, 
     today,
     views: Math.ceil((today * 100) / spec.contact),
     action,
-    daily: canSpend && today && !f.waiting && f.price < 3 && f.stock < 3 ? Math.floor(cash! / days) : 0,
+    paused: !!pause || !!waiting || !days || achieved,
+    liveNeed: pause ? 0 : liveNeed,
+    daily:
+      !pause && !waiting && canSpend && today && !f.waiting && f.price < 3 && f.stock < 3
+        ? Math.floor(cash! / days)
+        : 0,
   };
 }

@@ -165,7 +165,7 @@ export async function share(db: PoolClient, trade: string, vote?: Vote) {
       [trade, vote?.route ?? null, vote?.approach ?? null],
     );
 }
-export type Item = Product & { margin?: number; companion?: string | null; joint?: number };
+export type Item = Product & { margin?: number; companion?: string | null; joint?: number | null };
 export function offer(p: Item, list: Item[], avg: number, issue: Issue) {
   const pair = list
     .filter(

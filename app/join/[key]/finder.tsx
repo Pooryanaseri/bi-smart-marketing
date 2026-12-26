@@ -27,6 +27,10 @@ export function Finder({
   const n = money(budget),
     invalid = budget.trim() !== '' && (!n || n < 1);
   const result = invalid ? [] : suggestions(items, n, query);
+  if (landing.focus && !budget && !query) {
+    const index = result.findIndex((x) => x.id === landing.focus && x.in_stock);
+    if (index > 0) result.unshift(...result.splice(index, 1));
+  }
   const splitMode = tool === 'split';
   const gift = tool === 'gift';
   const compared = result.filter((x) => compare.includes(x.id));

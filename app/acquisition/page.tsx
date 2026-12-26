@@ -67,6 +67,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
       </header>
       {owner && <section className="card card-body">
         <h2>از هدف فروش تا اولین خرید</h2>
+        <Link href="/acquisition/outreach">آزمایش جذب مخاطب تازه</Link>
         <p>مخاطب را انتخاب کنید، هزینه را بین کانال‌ها تقسیم کنید و دو پاسخ مختلف را تا اولین خرید بسنجید.</p>
         <Link className="btn btn-primary" href="/acquisition/plan">برنامه جذب مشتری و توسعه بازار</Link>
       </section>}

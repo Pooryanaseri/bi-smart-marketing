@@ -20,7 +20,7 @@ const results: Record<string, string> = {
   closed: 'همکاری بسته شد.',
   active: 'همکاری فعال و پیوند ساخته شد.',
   stale: 'درخواست تغییر کرده یا دسترسی کافی نیست.',
-  margin: 'این هدیه از کنترل سود عبور نکرد.',
+  margin: 'ظرفیت دو طرف یا سود پس از هدیه و سهم معرف کافی نیست. پیشنهاد را با شرایط تازه بررسی کنید.',
   error: 'ثبت نشد. مقدارها، مجوز، تکراری نبودن درخواست و سود هدیه را بررسی کن.',
 };
 function Op({ op, id }: { op: string; id?: string }) {
@@ -111,6 +111,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         ) : (
           <p>با تعیین هدف، فاصله تا درآمد و سود مورد نظر اینجا نمایش داده می‌شود.</p>
         )}
+        <Link href="/acquisition/outreach">یافتن مخاطب تازه و بررسی نتیجه هر محل</Link>
         <Link href="/acquisition/plan">برنامه جذب و سنجش نتیجه</Link>
       </header>
       {result && (
@@ -632,6 +633,41 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             <p>
               سهم معرف {fa(x.pct)}٪ سود برای ۹۰ روز · هدیه خرید اول {price(x.amount)} با اعتبار ۱۴ روز
             </p>
+            {x.gift_limit == null && <p>همکاری قدیمی، بدون سقف تعداد هدیه.</p>}
+            {x.placement && <p>روش معرفی پیشنهادی · {x.placement}</p>}
+            {x.gift_limit != null && (
+              <p>
+                هدیه صادرشده {fa(x.issued)} از {fa(x.gift_limit)} · حداکثر اعتبار هدیه‌ها{' '}
+                {price(Number(x.amount) * x.gift_limit)}، جدا از سهم معرف. بعد از تکمیل ظرفیت، هدیه جدید صادر
+                نمی‌شود.
+              </p>
+            )}
+            {x.incoming && x.state === 'pending' && x.gift_limit != null && (
+              <p>
+                با فرض میانگین سود قبلی فروشگاه، پس از سهم معرف و کل هدیه هر خرید حدود{' '}
+                {x.basis == null ? 'نامشخص' : price(Math.floor((x.basis * (100 - x.pct)) / 100 - x.amount))}{' '}
+                باقی می‌ماند. این تخمین تضمین فروش نیست.
+              </p>
+            )}
+            {x.incoming && x.link && x.people != null && (
+              <details>
+                <summary>
+                  نتیجه همکاری · {fa(x.buyers)} خریدار از {fa(x.people)} معرفی
+                </summary>
+                سود ثبت‌شده پس از سهم معرف {price(x.net_profit - x.commission)} · پرداخت ثبت‌شده{' '}
+                {price(x.paid)} · مانده سهم {price(Math.max(0, x.commission - x.paid))}
+                <p>
+                  {x.commission > x.paid
+                    ? 'ابتدا مانده سهم را بررسی کن.'
+                    : x.buyers > 0 && x.net_profit <= x.commission
+                      ? 'همکاری را پیش از پذیرش مشتری بیشتر بازبینی کن.'
+                      : x.people === 0
+                        ? 'از معرف بخواه پیوند اختصاصی را در محل توافق‌شده قرار دهد.'
+                        : 'پیش از تکرار، هزینه هدیه‌های مصرف‌شده و هزینه اجرا را با سود مقایسه کن.'}
+                </p>
+                <Link href="/gifts#partners-h">مشاهده حساب و ثبت پرداخت</Link>
+              </details>
+            )}
             {!x.incoming && x.link && (
               <form action={change}>
                 <Op op="settlement" id={x.id} />
@@ -649,10 +685,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             {x.state === 'closed' ? (
               'همکاری پایان یافته'
             ) : x.state === 'active' ? (
-              x.live === false ? (
+              x.live === false || (x.gift_limit != null && x.issued >= x.gift_limit) ? (
                 'پیوند متوقف شده'
               ) : (
-                <Share path={'/g/' + x.code} />
+                <Share
+                  path={'/g/' + x.code}
+                  message={
+                    'اگه اولین باره از ' +
+                    (x.incoming ? s.name : (x.label ?? 'این فروشگاه')) +
+                    ' خرید می‌کنی، می‌تونی شرایط هدیه ' +
+                    fa(x.amount) +
+                    ' تومانی رو اینجا ببینی. قبل از خرید، فعال بودن هدیه رو بررسی کن.'
+                  }
+                />
               )
             ) : x.incoming ? (
               <form action={change}>
@@ -662,7 +707,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             ) : (
               'در انتظار پذیرش'
             )}
-            {(x.incoming || x.state === 'pending') && (
+            {x.state !== 'closed' && (x.incoming || x.state === 'pending') && (
               <form action={change}>
                 <Op op="close" id={x.id} />
                 <button>{x.state === 'active' ? 'پایان همکاری و توقف پیوند' : 'رد یا پس گرفتن'}</button>
@@ -708,18 +753,52 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                 دنبال همکاری با {x.wanted} است. شما مشتری معرفی می‌کنی. فروشگاه مقابل بعد از پذیرش، هدیه و سهم
                 شما را می‌پردازد.
               </p>
-              <form action={change}>
-                <Op op="propose" id={x.seller_id} />
-                <label>
-                  درصد پیشنهادی از سود
-                  <input name="pct" type="number" required min={1} max={50} />
-                </label>
-                <label>
-                  هدیه مشتری به تومان
-                  <input inputMode="numeric" name="amount" required />
-                </label>
-                <button>پیشنهاد همکاری</button>
-              </form>
+              {x.overlap.length > 0 && <p>نیاز مشترک · {x.overlap.join('، ')}</p>}
+              {x.capacityJoint === 0 || x.capacity === 0 || mine?.capacity === 0 || x.unsettled > 0 ? (
+                <p>پیشنهاد تازه را تا بررسی ظرفیت یا تسویه متوقف کن.</p>
+              ) : (
+                <form action={change}>
+                  <label>
+                    برنامه مشترک قابل ویرایش، برای طرف مقابل نمایش داده می‌شود
+                    <textarea
+                      name="placement"
+                      minLength={3}
+                      maxLength={140}
+                      required
+                      defaultValue={(
+                        'معرفی ' +
+                        x.trade +
+                        ' به مشتریان ' +
+                        (mine?.trade ?? 'ما') +
+                        ' در ' +
+                        x.city +
+                        ' با نمایش رمزینه در محل؛ پس از یک هفته، تعداد معرفی و خرید را بررسی کنیم.'
+                      ).slice(0, 140)}
+                    />
+                  </label>
+                  <label>
+                    سقف تعداد هدیه آزمایشی
+                    <input
+                      type="number"
+                      name="limit"
+                      min={1}
+                      max={Math.min(100, x.capacity ?? 100, mine?.capacity ?? 100)}
+                      required
+                      defaultValue={Math.min(5, x.capacity ?? 5, mine?.capacity ?? 5)}
+                    />
+                  </label>
+                  <Op op="propose" id={x.seller_id} />
+                  <label>
+                    درصد پیشنهادی از سود
+                    <input name="pct" type="number" required min={1} max={50} />
+                  </label>
+                  <label>
+                    هدیه مشتری به تومان
+                    <input inputMode="numeric" name="amount" required />
+                  </label>
+                  <button>پیشنهاد همکاری</button>
+                </form>
+              )}
             </details>
           ))}
         <Link href="/gifts">سنجش عملکرد و ثبت تسویه با معرف</Link>

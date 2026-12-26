@@ -31,15 +31,13 @@ export function lift(x: Trial) {
 
 // Count each source once per buyer. Tie-breaking uses the recording ID, never the invoice amount.
 const sales = `with sale as materialized (
-select distinct on(v.customer_id) v.customer_id,v.purchased_at,v.subtotal-v.discount_amount amount
+select distinct on(v.customer_id) v.customer_id,v.purchased_at,v.id invoice,v.net_profit,v.subtotal-v.discount_amount amount
 from public.v_valid_invoices v join public.customers c on c.id=v.customer_id and c.erased_at is null
 where v.status='completed' and v.purchased_at<=now() order by v.customer_id,v.purchased_at,v.id)`;
 
-export async function attribution(db: PoolClient) {
-  const [report] = (
-    await db.query<{ pages: Page[]; other: Credit[] }>(
-      sales +
-        `,
+export const eligibleTouches =
+  sales +
+  `,
  touches as materialized (
  select q.customer_id,q.id,q.created_at stamp,h.id page,
  coalesce(h.id::text,r.touch_channel,q.channel) source,coalesce(h.window_days,14) days
@@ -57,7 +55,13 @@ export async function attribution(db: PoolClient) {
  row_number() over(partition by t.customer_id order by stamp desc,id desc) last_rank
  from touches t join sale s using(customer_id)
  where stamp<=s.purchased_at and s.purchased_at<stamp+make_interval(days=>days)
- ), unique_sources as (
+ )`;
+
+export async function attribution(db: PoolClient) {
+  const [report] = (
+    await db.query<{ pages: Page[]; other: Credit[] }>(
+      eligibleTouches +
+        `, unique_sources as (
  select customer_id,source,amount,bool_or(first_rank=1) initial,bool_or(last_rank=1) final,
  count(*) over(partition by customer_id) parts from eligible group by customer_id,source,amount
  ), credits as (

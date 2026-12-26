@@ -1,4 +1,4 @@
-import {FilterLink} from "../filter-link";
+import { FilterLink } from '../filter-link';
 import Link from 'next/link';
 import type { TenantClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';

@@ -209,6 +209,20 @@ export async function createRoute(
   if (!p) return null;
   const brief = draft(issue, p, choices, 'instagram', '');
   if (!brief) return null;
+  if (previous) {
+    const prior = (
+      await db.query('select title,alternate,detail from public.hub_pages where id=$1', [previous])
+    ).rows[0];
+    if (!prior) return null;
+    if (issue === 'friction') {
+      brief.title = prior.title;
+      brief.alternate = prior.alternate;
+      if (prior.detail.includes(brief.body))
+        brief.body = 'شماره‌ت برای پاسخ به همین درخواسته. دریافت پیام تبلیغاتی رو خودت انتخاب می‌کنی.';
+    } else if (issue === 'attention' && prior.title === brief.title) {
+      [brief.title, brief.alternate] = [brief.alternate, brief.title];
+    }
+  }
   const occasion = offer?.occasion.trim() || '';
   if (occasion.length > 45) return null;
   let gift = null;

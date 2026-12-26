@@ -242,15 +242,18 @@ test('Owner host list is private. Permission required, revision is atomic and ne
     );
     await asRole(db, 'none', () =>
       db.query(
-        "insert into public.hub_visits(page,seller_id,token,started,arm,source_key) select $1,$2,gen_random_uuid(),now()-interval '8 days','a','local' from generate_series(1,35)",
+        "insert into public.hub_visits(page,seller_id,token,started,arm,source_key,opened) select $1,$2,gen_random_uuid(),now()-interval '8 days','a','local',true from generate_series(1,35)",
         [id, a],
       ),
     );
+    const original = (await results(db)).find((t) => t.id === id);
     const next = await revise(db, id);
     assert.ok(next);
     assert.equal(await revise(db, id), null);
     const rows = await results(db);
     const newer = rows.find((t) => t.id === next);
+    assert.equal(newer.title, original.title);
+    assert.equal(newer.brief, 'friction');
     assert.equal(newer.prior_route, id);
     assert.equal(newer.incentive, null);
     assert.equal(newer.posted_at, null);

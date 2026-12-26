@@ -1,4 +1,5 @@
 'use client';
+import { offer } from '@/modules/hub/commerce';
 import { integer } from '@/lib/acquisition-plan';
 import { useState } from 'react';
 import { strategies, draft, type Issue } from '@/modules/studio/brief';
@@ -14,6 +15,8 @@ export function Start({
   peer,
   host,
   days,
+  average,
+  focus,
 }: {
   products: Product[];
   product: string;
@@ -23,23 +26,35 @@ export function Start({
   peer: string;
   host?: { label: string; id: string };
   days?: number;
+  average: number;
+  focus: string;
 }) {
   const [id, select] = useState(product),
     [issue, set] = useState(initial),
     [route, pick] = useState(channel);
   const p = products.find((x) => x.id === id) ?? products[0];
   const [town, locate] = useState(city),
+    [pct, commission] = useState('0'),
     [amount, reward] = useState(''),
     [cap, limit] = useState('5');
   const [place, interest] = locations(p.category + ' ' + p.name);
-  const copy = draft(issue, p, products, 'instagram', '');
+  const deal = offer(p, products, average, issue);
+  const copy = draft(issue, p, products, 'instagram', focus);
   return (
     <form action={save}>
       {host && <input type="hidden" name="host" value={host.id} />}
       <input type="hidden" name="op" value="create" />
       <label>
         کالای قابل عرضه
-        <select name="product" value={p.id} onChange={(e) => select(e.target.value)}>
+        <select
+          name="product"
+          value={p.id}
+          onChange={(e) => {
+            select(e.target.value);
+            reward('');
+            limit('5');
+          }}
+        >
           {products.map((x) => (
             <option key={x.id} value={x.id}>
               {x.name} · {x.price.toLocaleString('fa-IR')} تومان
@@ -122,6 +137,8 @@ export function Start({
           ))}
         </select>
       </label>
+      <p>{deal.text}</p>
+      {focus && <p>{focus}</p>}
       <label>
         مناسبت یا کاربرد مشخص، اختیاری
         <input name="occasion" maxLength={45} placeholder="مثلاً هدیه سالگرد ازدواج" />
@@ -132,6 +149,26 @@ export function Start({
           برای معرفی خودت سهم را صفر بگذار. اگر همکار عضو کیمیاست از پیشنهاد دوطرفه استفاده کن و برای یک معرفی
           دو پاداش نساز.
         </p>
+        {deal.gift > 0 ? (
+          <>
+            <p>
+              برای آزمون محدود، حداکثر یک‌دهمِ رقم کوچک‌تر میان حاشیه کالا و میانگین سود خرید · پیش از تأیید
+              هزینه‌های دیگر را بررسی کن.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                reward(String(deal.gift));
+                limit(String(deal.cap));
+              }}
+            >
+              درج پیشنهاد {deal.gift.toLocaleString('fa-IR')} تومان برای {deal.cap.toLocaleString('fa-IR')}{' '}
+              نفر
+            </button>
+          </>
+        ) : (
+          <p>با شرایط فعلی، معرفی بدون هدیه پیشنهاد می‌شود.</p>
+        )}
         <label>
           اعتبار کیف پول خرید اول، تومان
           <input inputMode="numeric" name="amount" value={amount} onChange={(e) => reward(e.target.value)} />
@@ -149,7 +186,14 @@ export function Start({
         </label>
         <label>
           سهم توافق‌شده همکار از سود مثبت، ۰ تا ۵۰ درصد
-          <input name="pct" type="number" min={0} max={50} defaultValue={0} />
+          <input
+            name="pct"
+            type="number"
+            min={0}
+            max={50}
+            value={pct}
+            onChange={(e) => commission(e.target.value)}
+          />
         </label>
         <p>
           سقف اعتبار هدیه‌ها {((integer(amount, 1e10) ?? 0) * Number(cap)).toLocaleString('fa-IR')} تومان،
@@ -157,7 +201,8 @@ export function Start({
           زمان دریافت است. پرداخت سهم دستی است.
         </p>
         <label>
-          <input type="checkbox" name="confirm" /> مبلغ و سقف هدیه و توافق احتمالی با همکار را تأیید می‌کنم.
+          <input key={JSON.stringify([p.id, amount, cap, route, pct])} type="checkbox" name="confirm" /> مبلغ
+          و سقف هدیه و توافق احتمالی با همکار را تأیید می‌کنم.
         </label>
       </details>
       <details>

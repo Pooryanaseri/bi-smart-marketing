@@ -49,6 +49,9 @@ export function locations(product: string) {
 }
 export type Offer = { amount: number; cap: number; pct: number; occasion: string };
 export type Trial = {
+  repeats?: number;
+  mature90?: number;
+  repeatProfit?: number | null;
   prior_route?: string | null;
   window_days?: number;
   submitted?: number;
@@ -160,7 +163,21 @@ export function retry(t: Trial) {
 export function verdict(t: Trial) {
   return assess(t).message;
 }
-export function recommend(history: Trial[], hasPartner: boolean) {
+export function value90(t: Trial) {
+  const net = economics(t).safe;
+  return t.buyers > 0 && t.buyers === t.mature90 && !t.pending && t.repeatProfit != null && net != null
+    ? net + t.repeatProfit
+    : null;
+}
+export function failed(t: Trial) {
+  return (
+    !!t.posted_at &&
+    t.days >= (t.window_days ?? 14) &&
+    !t.pending &&
+    ((economics(t).safe ?? 0) < 0 || (!t.newcomers && t.views >= 30))
+  );
+}
+export function recommend(history: Trial[], hasPartner: boolean, preferred?: Route) {
   const routes: Route[] = hasPartner
     ? ['partner', 'local', 'community', 'social', 'search']
     : ['local', 'community', 'search', 'social', 'partner'];
@@ -171,19 +188,39 @@ export function recommend(history: Trial[], hasPartner: boolean) {
     );
     const net = mature.reduce((sum, t) => sum + Number(economics(t).safe), 0);
     const fresh = mature.reduce((sum, t) => sum + t.newcomers, 0);
+    const value = mature.filter((t) => value90(t) != null);
+    const long = value.reduce((s, t) => s + Number(value90(t)), 0);
+    const people = value.reduce((s, t) => s + t.buyers, 0);
+    const failures = rows
+      .filter((t) => t.days <= 180 && t.days >= (t.window_days ?? 14) && !t.pending)
+      .slice(0, 2);
+    const blocked = failures.length === 2 && failures.every(failed);
     const avoid =
-      rows.length && ['loss', 'move', 'stock', 'fix', 'unknown', 'link'].includes(assess(rows[0]).status);
+      blocked ||
+      (rows.length && ['loss', 'move', 'stock', 'fix', 'unknown', 'link'].includes(assess(rows[0]).status));
     const weight = avoid ? -2 : net > 0 && fresh >= 5 ? 2 : rows.length ? 0 : 1;
-    return { route, weight, net, fresh };
+    return { route, weight, net, fresh, blocked, perBuyer: people >= 5 ? long / people : null };
   });
-  return results.sort((a, b) => b.weight - a.weight || b.fresh - a.fresh)[0];
+  return results.sort(
+    (a, b) =>
+      b.weight - a.weight ||
+      (a.weight === 2 && b.perBuyer != null && a.perBuyer != null ? b.perBuyer - a.perBuyer : 0) ||
+      b.fresh - a.fresh ||
+      Number(b.route === preferred) - Number(a.route === preferred),
+  )[0];
 }
 export async function items(db: PoolClient) {
   return (
-    await db.query<Product>(`with visible as (select id,name,sale_price,category_id,decision_cost from public.products where is_active and sale_price>0 order by name limit 300)
- select p.id,p.name,p.sale_price::float8 price,coalesce(pc.name,'') category,sum(i.quantity)::float8 stock,0 sold
- from visible p join public.inventory_events i on i.product_id=p.id left join public.product_categories pc on pc.id=p.category_id
- where p.decision_cost>0 and p.sale_price>p.decision_cost group by p.id,p.name,p.sale_price,pc.name having sum(i.quantity)>0 order by p.name,p.id`)
+    await db.query<
+      Product & { margin: number; companion: string | null; joint: number | null }
+    >(`with visible as (select id,name,sale_price,category_id,decision_cost from public.products where is_active and sale_price>0 order by name,id limit 300),
+ basket as materialized (select distinct it.invoice_id,it.product_id from public.v_valid_invoices v join public.invoice_items it on it.invoice_id=v.id join visible p on p.id=it.product_id
+ where v.status='completed' and v.purchased_at between now()-interval '90 days' and now()),
+ pairs as (select distinct on(a.product_id) a.product_id,b.product_id companion,count(*)::int joint from basket a join basket b on b.invoice_id=a.invoice_id and b.product_id<>a.product_id
+ group by a.product_id,b.product_id having count(*)>=3 order by a.product_id,count(*) desc,b.product_id)
+ select p.id,p.name,pairs.companion,pairs.joint,(p.sale_price-p.decision_cost)::float8 margin,p.sale_price::float8 price,coalesce(pc.name,'') category,sum(i.quantity)::float8 stock,0 sold
+ from visible p left join pairs on pairs.product_id=p.id join public.inventory_events i on i.product_id=p.id left join public.product_categories pc on pc.id=p.category_id
+ where p.decision_cost>0 and p.sale_price>p.decision_cost group by p.id,p.name,pairs.companion,pairs.joint,p.sale_price,p.decision_cost,pc.name having sum(i.quantity)>0 order by p.name,p.id`)
   ).rows;
 }
 export async function createRoute(
@@ -303,6 +340,14 @@ export async function results(db: PoolClient) {
     await db.query<Trial>(
       eligibleTouches +
         `,
+ follow as (select e.page,s.customer_id,s.purchased_at<=now()-interval '90 days' mature,
+ count(v.id)>0 repeated,case when count(v.id)=0 then 0 when bool_and(v.net_profit is not null and exists(select from public.invoice_items it where it.invoice_id=v.id)
+ and not exists(select from public.invoice_items it where it.invoice_id=v.id and coalesce(it.cost_price,0)<=0)) then sum(v.net_profit) end extra
+ from eligible e join sale s using(customer_id) left join public.v_valid_invoices v on v.customer_id=s.customer_id and v.status='completed'
+ and (v.purchased_at,v.id)>(s.purchased_at,s.invoice) and v.purchased_at<s.purchased_at+interval '90 days' and v.purchased_at<=now()
+ where e.last_rank=1 and e.page is not null group by e.page,s.customer_id,s.purchased_at),
+ retention as (select page,count(*) filter(where mature)::int mature90,count(*) filter(where mature and repeated)::int repeats,
+ case when bool_and(extra is not null) then sum(extra)::float8 end extra from follow group by page),
  earned as (select e.page,count(*)::int buyers,count(*) filter(where c.created_at>=h.created_at and c.created_at<=e.stamp)::int newcomers,
  sum(s.amount)::float8 sales,
  case when bool_and(s.net_profit is not null and exists(select from public.invoice_items it where it.invoice_id=s.invoice)
@@ -313,14 +358,14 @@ export async function results(db: PoolClient) {
  count(distinct t.customer_id) filter(where s.purchased_at is null and t.stamp+make_interval(days=>t.days)>now())::int pending
  from touches t left join sale s using(customer_id) where t.page is not null and (s.purchased_at is null or s.purchased_at>=t.stamp) group by t.page),
  visits as (select page,count(inquiry_id)::int submitted,count(*)::int views,count(*) filter(where opened)::int forms from public.hub_visits group by page)
- select h.prior_route,h.window_days,h.creative_cost::float8 creative,h.credit_cost::float8 credit,coalesce(v.submitted,0) submitted,h.incentive,h.max_rewards,h.occasion,h.cost_plan,h.linked_cost,l.gift_amount::float8 reward,l.commission_pct::float8 pct,
+ select r.mature90,r.repeats,r.extra "repeatProfit",h.prior_route,h.window_days,h.creative_cost::float8 creative,h.credit_cost::float8 credit,coalesce(v.submitted,0) submitted,h.incentive,h.max_rewards,h.occasion,h.cost_plan,h.linked_cost,l.gift_amount::float8 reward,l.commission_pct::float8 pct,
  (select count(*)::int from public.gift_claims g where g.link_id=h.incentive and g.status='gifted') issued,
  h.id,h.route,h.outlet,h.brief,h.active,h.posted_at::text,h.focus_product,h.title,h.spend::float8,h.exposure,
  floor(extract(epoch from now()-h.posted_at)/86400)::int days,coalesce(e.sales,0) sales,coalesce(e.newcomers,0) newcomers,
  case when e.buyers is null then 0 else e.gain end gain,coalesce(e.buyers,0) buyers,
  coalesce(a.requests,0) requests,coalesce(a.pending,0) pending,coalesce(v.views,0) views,coalesce(v.forms,0) forms,
  exists(select from public.products p where p.id=h.focus_product and p.is_active and p.sale_price>p.decision_cost and p.decision_cost>0 and (select sum(quantity) from public.inventory_events i where i.product_id=p.id)>0) stock
- from public.hub_pages h left join public.gift_links l on l.id=h.incentive left join earned e on e.page=h.id left join asks a on a.page=h.id left join visits v on v.page=h.id
+ from public.hub_pages h left join public.gift_links l on l.id=h.incentive left join retention r on r.page=h.id left join earned e on e.page=h.id left join asks a on a.page=h.id left join visits v on v.page=h.id
  where h.route is not null order by h.created_at desc,h.id`,
     )
   ).rows;
@@ -365,6 +410,18 @@ async function reconcile(db: PoolClient, trials: Trial[]) {
   for (const t of trials) Object.assign(t, index.get(t.id) ?? {});
 }
 
+export function exhausted(old: Trial, history: Trial[]) {
+  const finished = history.filter(
+    (t) =>
+      t.route === old.route &&
+      t.focus_product === old.focus_product &&
+      t.posted_at &&
+      t.days <= 180 &&
+      !t.pending &&
+      t.days >= (t.window_days ?? 14),
+  );
+  return failed(old) && finished.length >= 2 && finished.slice(0, 2).every(failed);
+}
 export async function revise(db: PoolClient, id: string) {
   const page = (
     await db.query(
@@ -373,8 +430,10 @@ export async function revise(db: PoolClient, id: string) {
     )
   ).rows[0];
   if (!page) return null;
-  const old = (await results(db)).find((t) => t.id === id);
+  const history = await results(db);
+  const old = history.find((t) => t.id === id);
   if (!old) return null;
+  if (exhausted(old, history)) return null;
   const issue = retry(old);
   if (!issue) return null;
   await db.query('update public.hub_pages set active=false where id=$1', [id]);

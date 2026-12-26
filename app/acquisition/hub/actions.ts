@@ -74,11 +74,11 @@ and exists(select from public.products p left join public.product_categories pc 
     } else if (op === 'stage') {
       const due = v('stage') === 'lost' ? null : v('due') || businessToday();
       await run(
-        `insert into public.hub_contacts(inquiry_id,stage,due)
-select q.id,$2,$3::date from public.v_acquisition_followup q where q.id=$1 and q.status='open' and q.customer_id is not null
+        `insert into public.hub_contacts(inquiry_id,stage,due,barrier)
+select q.id,$2,$3::date,$4 from public.v_acquisition_followup q where q.id=$1 and q.status='open' and q.customer_id is not null
 and not exists(select from public.v_valid_invoices i where i.customer_id=q.customer_id and i.status='completed')
-on conflict(seller_id,inquiry_id) do update set stage=excluded.stage,due=excluded.due,changed=now()`,
-        [id, v('stage'), due],
+on conflict(seller_id,inquiry_id) do update set barrier=excluded.barrier,stage=excluded.stage,due=excluded.due,changed=now()`,
+        [id, v('stage'), due, v('barrier') || null],
       );
       if (v('done') === 'on')
         await run('select public.update_inquiry($1,$2,true)', [id, v('outcome') || null]);

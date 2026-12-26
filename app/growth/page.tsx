@@ -1,3 +1,4 @@
+import {insight,opportunities} from '@/modules/hub/commerce';
 import Priority from '../acquisition/priority';
 import {capacityFor,storeGoal} from '@/modules/acquisition/daily';
 
@@ -142,7 +143,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
     const cap=context.snapshot.asOf===today&&await hubReady(db)?await capacityFor(db,today,await storeGoal(db,today)):null;
 const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,plan.reach,plan.spent,cap):null;
     const hub=context.snapshot.asOf===today&&await hubReady(db)?await hubSummary(db,today,acquisition?.outstanding??null):null;
-    return {j,acquisition,hub,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
+    return {j,acquisition,hub,market:hub&&cap&&!cap.covered&&!cap.waiting&&!cap.hold?insight(await opportunities(db)):null,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
   });
   if (!data)
     return (
@@ -181,7 +182,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       <section className="card card-body">
         {data.balance&&<Priority info={data.balance}/>}{data.acquisition && <><strong>اقدام جذب امروز</strong><p>{data.acquisition.action}</p><p>{data.acquisition.gaps}</p>{data.acquisition.action!==data.acquisition.forecast&&<p>{data.acquisition.forecast}</p>}</>}
-        {data.hub&&<p> <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link> · <Link href="/acquisition/outreach">یافتن مخاطب تازه</Link></p>}
+        {data.market&&<p>{data.market}</p>}{data.hub&&<p> <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link> · <Link href="/acquisition/outreach">یافتن مخاطب تازه</Link></p>}
         <Link href="/acquisition/plan">{data.acquisition?'پیگیری برنامه جذب و خرید اول':'تبدیل سهم هدف فروش به برنامه جذب مشتری'}</Link>
       </section>
       {s.pace&&<p className="notice">مبنای برنامه · {faInt(s.pace.horizon)} ماهه تا {faDate(s.pace.end)} · <Link href="/goal">{s.pace.choiceVersion?'انتخاب مالک، نسخه '+s.pace.choiceVersion:'انتخاب هدف اصلی'}</Link></p>}

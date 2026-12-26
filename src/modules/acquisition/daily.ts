@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { getActiveGoal, getGoalHistory } from '@/modules/goals';
 import { horizonFacts } from '@/lib/goal-realism.mjs';
 import { readBalance } from './balance';
-import { assess, results, type Trial } from '../hub/routes';
+import { exhausted, assess, results, type Trial } from '../hub/routes';
 import { coach } from '@/lib/acquisition-plan';
 import { currentPlan, progress } from './plan';
 
@@ -35,9 +35,14 @@ export async function capacityFor(
   rows?: Trial[],
 ) {
   const b = await readBalance(db, day, g);
-  const t = mainTrial(rows ?? (await results(db)));
+  const history = rows ?? (await results(db));
+  const t = mainTrial(history);
   const hold =
-    t && !['ready', 'repeat'].includes(assess(t).status) ? t.outlet + ' · ' + assess(t).message : '';
+    t && exhausted(t, history)
+      ? 'دو تلاش ناموفق ثبت شده. این مسیر را متوقف کن و محل معرفی را تغییر بده.'
+      : t && !['ready', 'repeat'].includes(assess(t).status)
+        ? t.outlet + ' · ' + assess(t).message
+        : '';
   return {
     ...b,
     waiting: b.rates.waiting,

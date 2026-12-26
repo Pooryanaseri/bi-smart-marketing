@@ -6,7 +6,8 @@ import { businessToday } from '@/lib/as-of';
 import { faInt as n, faToman as money } from '@/lib/format';
 import { daily, mainTrial } from '@/modules/acquisition/daily';
 import { hosts, readyHost, kit } from '@/modules/hub/hosts';
-import { results, items, economics, assess } from '@/modules/hub/routes';
+import { context, opportunities, tailor, insight, offer } from '@/modules/hub/commerce';
+import { exhausted, results, items, economics, assess } from '@/modules/hub/routes';
 import { signals } from '@/modules/hub/signals';
 import type { getActiveGoal } from '@/modules/goals';
 import { save } from './outreach/actions';
@@ -27,9 +28,9 @@ export async function AcquisitionToday({
     if (!(await db.query("select to_regclass('public.outreach_hosts') ok")).rows[0].ok) return null;
     const rows = await results(db);
     const { b, report, p } = await daily(db, day, goal, rows);
-    const list = await hosts(db),
-      host = readyHost(list, rows);
-    const due = list.find((x) => x.due && x.due <= day && ['candidate', 'asked'].includes(x.stage));
+    const places = await hosts(db),
+      host = readyHost(places, rows);
+    const due = places.find((x) => x.due && x.due <= day && ['candidate', 'asked'].includes(x.stage));
     const shop = (
       await db.query(
         'select s.name,f.code from public.sellers s left join public.storefront_settings f on s.id=f.seller_id and f.enabled where s.id=app.current_seller_id()',
@@ -37,8 +38,14 @@ export async function AcquisitionToday({
     ).rows[0];
     const primary = mainTrial(rows);
     const ready = !b.covered && !b.waiting && !b.hold && !report?.paused && !due && shop?.code && !primary;
-    const pack = ready ? kit(await items(db), b.counter, (await signals(db)).issue, rows) : null;
-    return { rows, b, p, report, host, due, shop, primary, pack };
+    const needs = ready ? await opportunities(db) : [],
+      list = ready ? await items(db) : [];
+    const ctx = ready ? await context(db) : null;
+    const pack = ctx
+      ? tailor(kit(list, needs, (await signals(db)).issue, rows), ctx, list, needs, rows)
+      : null;
+    const suggestion = pack && ctx ? offer(pack.p, list, ctx.average, pack.kind) : null;
+    return { rows, b, p, report, host, due, shop, primary, pack, suggestion, needs };
   }).catch((e) => {
     console.error('Acquisition overview unavailable', e.code);
     return undefined;
@@ -50,7 +57,7 @@ export async function AcquisitionToday({
         گزارش جذب آماده نشد. <FilterLink href="/acquisition">بررسی گزارش فروشگاه</FilterLink>
       </p>
     );
-  const { rows, b, p, report, host, due, shop, primary: t, pack } = info;
+  const { rows, b, p, report, host, due, shop, primary: t, pack, suggestion, needs } = info;
   const linked = rows.filter((x) => x.posted_at && (!p || x.cost_plan === p.id));
   const total = linked.reduce((a, x) => a + x.buyers, 0);
   const net =
@@ -70,7 +77,7 @@ export async function AcquisitionToday({
       : report?.paused && !b.hold
         ? [report.action, '/acquisition/plan', 'مرور برنامه']
         : t && decision
-          ? [t.outlet + ' · ' + decision.message, visit, 'بررسی و اقدام']
+          ? [exhausted(t, rows) ? b.hold : t.outlet + ' · ' + decision.message, visit, 'بررسی و اقدام']
           : due
             ? [
                 'هماهنگی با ' + due.label + ' به موعد پیگیری رسیده است.',
@@ -83,7 +90,13 @@ export async function AcquisitionToday({
                 ? [
                     (report?.action ?? 'بدون هزینه تازه شروع کن.') + ' ' + pack.p.name + ' · ' + pack.why,
                     host
-                      ? '/acquisition/outreach?host=' + host.id + '#start'
+                      ? '/acquisition/outreach?host=' +
+                        host.id +
+                        '&product=' +
+                        pack.p.id +
+                        '&issue=' +
+                        pack.kind +
+                        '#start'
                       : '/acquisition/outreach?product=' + pack.p.id + '&issue=' + pack.kind + '#start',
                     'بررسی و ویرایش پیشنهاد',
                   ]
@@ -103,9 +116,11 @@ export async function AcquisitionToday({
         </p>
       )}
       {report && <small>سقف پیشنهادی هزینه تازه امروز · {money(report.daily)}</small>}
+      {insight(needs) && <small>{insight(needs)}</small>}
       {pack && (
         <details open>
           <summary>پیشنهاد آماده · {pack.brief.title}</summary>
+          <p>{suggestion?.text}</p>
           <p style={{ whiteSpace: 'pre-line' }}>{pack.brief.caption}</p>
           <details>
             <summary>سه قاب استوری</summary>

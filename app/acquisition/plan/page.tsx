@@ -254,6 +254,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     <main className={'shell ' + css.wrap}>
       <header>
         <h1>برنامه جذب مشتری و توسعه بازار</h1>
+          <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link>
         <nav className={css.links}>
           <Link href="/acquisition">تحلیل کانال‌ها</Link>
           <Link href="/growth">مربی رشد</Link>

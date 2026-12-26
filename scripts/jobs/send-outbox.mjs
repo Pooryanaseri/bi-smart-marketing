@@ -55,9 +55,10 @@ export async function runOutbox({ client, provider, now = new Date().toISOString
       const withLink = await asTenant(client, sellerId, async () =>
         (await client.query('SELECT public.store_click_url() IS NOT NULL AS l')).rows[0].l);
       await asTenant(client, sellerId, () => client.query('SELECT public.note_sms_footer($1)', [sentText('', baseUrl, withLink).length]));
-      batch = await asTenant(client, sellerId, async () =>
-        (await client.query('SELECT * FROM public.claim_outbox_batch($1, $2::timestamptz)', [limit, now])).rows
-      );
+      batch = await asTenant(client, sellerId, async () => {
+        await client.query("SELECT set_config('app.hub_origin',$1,true)", [String(baseUrl ?? '').replace(/\/$/, '')]);
+        return (await client.query('SELECT * FROM public.claim_outbox_batch($1, $2::timestamptz)', [limit, now])).rows;
+      });
       // each message's own short link code, when the store set a destination (0095)
       const codes = batch.length ? await asTenant(client, sellerId, async () => (await client.query(
         'SELECT log_id, link_code, click_url FROM public.message_link_codes($1::uuid[])', [batch.map((m) => m.log_id)])).rows) : [];

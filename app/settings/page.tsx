@@ -175,6 +175,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </section>
 
       <section className="section" aria-labelledby="msg-h">
+        <Link href="/settings/coach-copy">بازنویسی پیامک جذب با مربی رشد</Link>
         <div className="section-head"><h2 id="msg-h">متن پیام‌ها</h2><span className="muted">به زبان خود فروشگاه</span></div>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 10 }}>
           <p className="muted" style={{ margin: 0 }}>

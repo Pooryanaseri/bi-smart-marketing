@@ -1,5 +1,6 @@
 import {currentPlan,installed,progress} from '@/modules/acquisition/plan';
-import {coach as acquisitionCoach} from '@/lib/acquisition-plan';
+import {summary as hubSummary,available as hubReady} from '@/modules/hub/data';
+import {coach as acquisitionCoach, targets as acquisitionTargets} from '@/lib/acquisition-plan';
 import {displayPulse,readPulse, PulseCard} from './pulse';
 import { Share } from '../growth/handoff';
 import { cases } from '@/modules/coaching/cases';
@@ -134,8 +135,11 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
     if (!j) return null;
     const context=await growthContext(db,j);
     const plan=await installed(db)?await currentPlan(db,today):null;
-    const acquisition=plan&&context.snapshot.asOf===today?acquisitionCoach(plan.spec,(await progress(db,plan.id)).facts,plan.days,plan.reach,plan.spent):null;
-    return {j,acquisition,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
+    const facts=plan&&context.snapshot.asOf===today?(await progress(db,plan.id)).facts:null;
+    const acquisition=plan&&facts?acquisitionCoach(plan.spec,facts,plan.days,plan.reach,plan.spent):null;
+    const goal=plan?acquisitionTargets(plan.spec):null;
+    const hub=context.snapshot.asOf===today&&await hubReady(db)?await hubSummary(db,today,goal&&facts?Math.max(0,goal.buyers-facts.buyers):null):null;
+    return {j,acquisition,hub,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
   });
   if (!data)
     return (
@@ -174,6 +178,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       <section className="card card-body">
         {data.acquisition && <><strong>اقدام جذب امروز</strong><p>{data.acquisition.action}</p></>}
+        {data.hub&&<p>{data.hub.action} <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link></p>}
         <Link href="/acquisition/plan">{data.acquisition?'پیگیری برنامه جذب و خرید اول':'تبدیل سهم هدف فروش به برنامه جذب مشتری'}</Link>
       </section>
       {s.pace&&<p className="notice">مبنای برنامه · {faInt(s.pace.horizon)} ماهه تا {faDate(s.pace.end)} · <Link href="/goal">{s.pace.choiceVersion?'انتخاب مالک، نسخه '+s.pace.choiceVersion:'انتخاب هدف اصلی'}</Link></p>}

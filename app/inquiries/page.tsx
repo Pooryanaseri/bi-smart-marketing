@@ -66,6 +66,8 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       <header className="topbar">
         <div>
           <h1>استعلام‌ها</h1>
+          <Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>
+          {owner && <Link href="/acquisition/hub">اولویت پیگیری تا اولین خرید</Link>}
           <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
         </div>
       </header>

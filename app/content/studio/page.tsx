@@ -12,12 +12,12 @@ export const dynamic = 'force-dynamic';
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ product?: string; page?: string }>;
+  searchParams: Promise<{ product?: string; page?: string; revision?: string }>;
 }) {
   const c = await getSessionClaims('/content/studio');
   if (c?.seller_role !== 'owner') redirect('/');
   const day = analyticsAsOf(),
-    { product, page } = await searchParams;
+    { product, page, revision } = await searchParams;
   const info = await withTenant(c, async (db) => {
     const store = (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0].name;
     const products = (
@@ -66,13 +66,21 @@ export default async function Page({
         id: string;
         focus_product: string | null;
         brief: string | null;
+        occasion: string | null;
         title: string;
         category: string;
         channel: string;
       }>(
-        'select id,focus_product,brief,title,category,channel from public.hub_pages where active order by created_at desc',
+        'select id,focus_product,brief,occasion,title,category,channel from public.hub_pages where active order by created_at desc',
       )
-    ).rows.map((x) => ({ ...x, winner: winners.get(x.id) ?? null }));
+    ).rows.map((x) => ({
+      ...x,
+      brief:
+        x.id === page && revision && ['compare', 'friction', 'attention', 'trust'].includes(revision)
+          ? revision
+          : x.brief,
+      winner: winners.get(x.id) ?? null,
+    }));
     return {
       signal: await signals(db),
       audience,

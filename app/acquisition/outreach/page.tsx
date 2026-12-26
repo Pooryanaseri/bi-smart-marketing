@@ -1,10 +1,14 @@
+import { hosts, kit } from '@/modules/hub/hosts';
+import { economics } from '@/modules/hub/routes';
+import { Directory } from './hosts';
+import { mainTrial } from '@/modules/acquisition/daily';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { businessToday, analyticsAsOf } from '@/lib/as-of';
 import { signals } from '@/modules/hub/signals';
-import { items, outlets, recommend, results, verdict, type Trial } from '@/modules/hub/routes';
+import { items, outlets, retry, recommend, results, verdict, type Trial } from '@/modules/hub/routes';
 import { partners } from '@/modules/hub/partners';
 import { strategies, type Issue } from '@/modules/studio/brief';
 import { save } from './actions';
@@ -15,17 +19,18 @@ const n = (x: number) => Number(x).toLocaleString('fa-IR');
 export default async function Outreach({
   searchParams,
 }: {
-  searchParams: Promise<{ product?: string; issue?: string; result?: string; open?: string }>;
+  searchParams: Promise<{ host?: string; product?: string; issue?: string; result?: string; open?: string }>;
 }) {
   const c = await getSessionClaims('/acquisition/outreach');
   if (c?.seller_role !== 'owner') redirect('/');
   const search = await searchParams;
-  const { data, store, list, signal, network } = await withTenant(c, async (db) => ({
+  const { data, store, list, signal, network, places } = await withTenant(c, async (db) => ({
     store: (
       await db.query(
         'select s.name,f.enabled,f.code from public.sellers s left join public.storefront_settings f on f.seller_id=s.id where s.id=app.current_seller_id()',
       )
     ).rows[0],
+    places: await hosts(db),
     data: await results(db),
     list: await items(db),
     signal: await signals(db),
@@ -39,11 +44,16 @@ export default async function Outreach({
       x.capacity !== 0 &&
       network.mine?.capacity !== 0,
   );
+  const host = places.find((x) => x.id === search.host && x.stage === 'agreed');
+  const pack = kit(list, [], signal.issue, data);
   const next = recommend(data, !!prospect);
-  const primary = data.find((t) => t.active),
+  const primary = mainTrial(data),
     readOnly = analyticsAsOf() !== businessToday();
   const product =
-    list.find((x) => x.id === search.product) ?? list.find((x) => x.category === signal.category) ?? list[0];
+    list.find((x) => x.id === search.product) ??
+    list.find((x) => x.category === signal.category) ??
+    pack?.p ??
+    list[0];
   const issue =
     search.issue && Object.hasOwn(strategies, search.issue) ? (search.issue as Issue) : signal.issue;
   return (
@@ -64,28 +74,38 @@ export default async function Outreach({
       </header>
       {search.result && (
         <p role="status" className="notice">
-          {search.result === 'created'
-            ? 'صفحه ساخته شد. هنوز منتشر نکرده‌ای.'
-            : search.result === 'saved'
-              ? 'گزارش به‌روز شد.'
-              : readOnly
-                ? 'در تاریخ آزمایشی فقط مشاهده فعال است.'
-                : 'ثبت نشد. تکراری نبودن محل، موجودی، هزینه و فعال بودن ویترین را بررسی کن.'}
+          {search.result === 'margin'
+            ? 'هدیه و سهم از حاشیه کالا یا سود معمول بیشتر است یا سابقه کافی نیست. مبلغ را کم کن یا بدون هدیه شروع کن.'
+            : search.result === 'terms'
+              ? 'مبلغ هدیه، سقف و تأیید توافق را بررسی کن.'
+              : search.result === 'created'
+                ? 'صفحه ساخته شد. هنوز منتشر نکرده‌ای.'
+                : search.result === 'saved'
+                  ? 'گزارش به‌روز شد.'
+                  : readOnly
+                    ? 'در تاریخ آزمایشی فقط مشاهده فعال است.'
+                    : 'ثبت نشد. تکراری نبودن محل، موجودی، هزینه و فعال بودن ویترین را بررسی کن.'}
         </p>
       )}
-      <section>
-        <h2>یک آزمایش با یک محل مشخص</h2>
+      <Directory list={places} history={data} day={businessToday()} readOnly={readOnly} />
+      <section id="start">
+        <h2>معرفی در یک محل یا صفحه</h2>
+        <p>
+          برای کارت یا انتشار یک‌طرفه اینجا شروع کن. برای همکاری دوطرفه با فروشگاه عضو کیمیا،{' '}
+          <Link href="/acquisition/hub#partners">پیشنهاد مشترک</Link> بفرست. برای هر محل فقط یک مسیر فعال نگه
+          دار.
+        </p>
         {!store.enabled ? (
           <Link href="/inquiries#shop-h">فعال کردن ویترین</Link>
         ) : !product ? (
           <Link href="/inquiries#shop-h">بررسی ویترین و کالاهای قابل عرضه</Link>
         ) : (
           !readOnly && (
-            <details open={!primary || !!search.product}>
+            <details open={!primary || !!search.product || !!host}>
               <summary>
                 {next.weight < 0
                   ? 'مسیرهای قبلی نیاز به بازبینی دارند'
-                  : 'پیشنهاد · ' + outlets[next.route][0]}
+                  : 'پیشنهاد · ' + outlets[host?.route ?? next.route][0]}
               </summary>
               <p>
                 {next.weight === 2
@@ -106,7 +126,9 @@ export default async function Outreach({
                 products={list}
                 product={product.id}
                 initial={issue}
-                channel={next.route}
+                channel={host?.route ?? next.route}
+                host={host}
+                days={kit([product], [], issue, data)?.days}
                 city={signal.city ?? network.mine?.city ?? ''}
                 peer={prospect?.label ?? ''}
               />
@@ -126,6 +148,7 @@ export default async function Outreach({
             <Report
               key={t.id}
               t={t}
+              previous={data.find((r) => r.id === t.prior_route)}
               code={store.enabled ? store.code : null}
               store={store.name}
               open={search.open ? search.open === t.id : t.id === primary?.id}
@@ -138,6 +161,7 @@ export default async function Outreach({
   );
 }
 function Report({
+  previous,
   t,
   code,
   store,
@@ -145,13 +169,19 @@ function Report({
   readOnly,
 }: {
   t: Trial;
+  previous?: Trial;
   code: string | null;
   store: string;
   open: boolean;
   readOnly: boolean;
 }) {
+  const fix = retry(t),
+    ledger = economics(t);
   const message =
-    store + ' · راهنمای انتخاب و قیمت‌ها رو اینجا ببین. اگه خواستی، می‌تونی درخواست راهنمایی ثبت کنی.';
+    store +
+    (t.occasion ? ' · برای ' + t.occasion : '') +
+    (t.incentive ? ' · امکان بررسی اعتبار خرید اول تا تکمیل ظرفیت' : '') +
+    ' · راهنمای انتخاب و قیمت‌ها رو اینجا ببین. اگه خواستی، می‌تونی درخواست راهنمایی ثبت کنی.';
   return (
     <details id={'t' + t.id} open={open}>
       <summary>
@@ -161,14 +191,41 @@ function Report({
       <p>
         <b>{verdict(t)}</b>
       </p>
+      {previous && (
+        <p>
+          نسخه قبلی در همین محل · {n(previous.views)} بازدید، {n(previous.requests)} متقاضی و{' '}
+          {n(previous.buyers)} خرید اول. اختلاف دو دوره به‌تنهایی اثر تغییر متن را ثابت نمی‌کند.
+        </p>
+      )}
+      {t.incentive && (
+        <p>
+          اعتبار هر نفر {n(Number(t.reward))} تومان · دریافت {n(Number(t.issued))} از{' '}
+          {n(Number(t.max_rewards))} · سهم همکار {n(Number(t.pct ?? 0))}٪ ·{' '}
+          <Link href="/gifts#partners-h">صورت‌حساب و تسویه</Link>
+          <br />
+          ارزش اعتبارهای صادرشده {n(Number(t.issued) * Number(t.reward))} تومان · سهم محاسبه‌شده همکار در دوره
+          قرارداد {n(Number(t.commission ?? 0))} تومان. این ارقام ممکن است مربوط به خریدهای بعدی هم باشند.
+        </p>
+      )}
       {t.active && t.stock && code && (
         <>
           <p>{outlets[t.route][2]}</p>
           <Share
             path={'/join/' + code + '?p=' + t.id}
             message={message}
-            card={{ store, title: 'راهنمای انتخاب و قیمت امروز' }}
+            card={{
+              store,
+              title: t.occasion ? 'راهنمای انتخاب برای ' + t.occasion : 'راهنمای انتخاب و قیمت امروز',
+            }}
           />
+          {fix && (
+            <p>
+              فقط متن را تغییر بده و محل را ثابت نگه دار.{' '}
+              <Link href={'/content/studio?page=' + t.id + '&revision=' + fix}>
+                ساخت نسخه اصلاحی · {strategies[fix][0]}
+              </Link>
+            </p>
+          )}
           <Link href={'/content/studio?page=' + t.id}>ساخت طرح و متن برای همین مسیر</Link>
           <details>
             <summary>متن پیشنهادی مذاکره با میزبان</summary>
@@ -199,23 +256,76 @@ function Report({
       <p>
         {t.gain == null || t.spend == null
           ? 'برای محاسبه مانده، هزینه و بهای کالا لازم است.'
-          : 'سود ثبت‌شده پس از هزینه این مسیر ' +
+          : 'سود فاکتورهای اول منهای تبلیغ، پیش از تطبیق هدیه و سهم همکار ' +
             n(t.gain - t.spend) +
             ' تومان' +
             (t.buyers ? ' · هزینه به ازای خریدار اول ' + n(Math.round(t.spend / t.buyers)) + ' تومان' : '')}
       </p>
+      <details>
+        <summary>مانده و تعهدهای این مسیر</summary>
+        <p>
+          اعتبار مصرف‌شده {n(t.used ?? 0)} · منقضی {n(t.expired ?? 0)} · باز {n(ledger.reserved)} تومان.
+          اعتبار مصرف‌شده روی فاکتور، قبلاً از سود کسر شده است.
+        </p>
+        <p>
+          سهم محاسبه‌شده {n(t.commission ?? 0)} · پرداخت‌شده {n(t.paid ?? 0)} · مانده تسویه{' '}
+          {n((t.commission ?? 0) - (t.paid ?? 0))} تومان
+        </p>
+        <p>
+          {n(t.returns ?? 0)} مرجوعی مرتبط · برآورد هزینه بازگشت و ارسال {n(t.returnCost ?? 0)} تومان
+        </p>
+        <p>
+          {ledger.net == null
+            ? 'اطلاعات برای محاسبه مانده کافی نیست.'
+            : 'مانده محافظه‌کارانه خرید اول پس از هزینه‌ها و بزرگ‌تر از سهم محاسبه‌شده یا پرداختی، ' +
+              n(ledger.net) +
+              ' تومان. با فرض مصرف همه اعتبارهای باز ' +
+              n(ledger.safe!) +
+              ' تومان.'}
+        </p>
+        <small>
+          این برآورد ممکن است سهم خریدهای بعدی را هم منظور کند. هزینه‌های محلی و سهم همکار را دوباره در هزینه
+          تبلیغ وارد نکن.
+        </small>
+      </details>
+      {fix && !readOnly && (
+        <form action={save}>
+          <input name="id" type="hidden" value={t.id} />
+          <small>
+            صفحه قبلی و صدور هدیه جدید از آن متوقف می‌شود. اعتبارهای صادرشده و تسویه قبلی حفظ می‌شوند. پیوند
+            جدید بدون هدیه است و باید جایگزین شود.
+          </small>
+          <button name="op" value="revise">
+            توقف نسخه قبلی و ساخت نسخه اصلاحی
+          </button>
+        </form>
+      )}
       {t.posted_at && !readOnly && (
         <form action={save}>
           <input name="id" type="hidden" value={t.id} />
           <label>
-            کل هزینه این محل تا امروز، تومان
+            فقط هزینه انتشار تا امروز، تومان
             <input inputMode="numeric" name="spend" required defaultValue={t.spend ?? ''} />
+          </label>
+          <label>
+            هزینه تولید محتوا، تومان
+            <input inputMode="numeric" name="creative" defaultValue={t.creative ?? 0} />
+          </label>
+          <label>
+            هزینه تأمین مالی خارج از فاکتور، بدون ریسک منظورشده در برنامه
+            <input inputMode="numeric" name="credit" defaultValue={t.credit ?? 0} />
           </label>
           <label>
             مخاطبان این محل، در صورت اطلاع
             <input inputMode="numeric" name="exposure" defaultValue={t.exposure ?? ''} />
           </label>
-          <small>این مبلغ گزارش جداگانه است. در مجموع برنامه جذب، آن را فقط یک بار منظور کن.</small>
+          <small>
+            {' '}
+            {t.linked_cost ? 'در گزارش کانال منظور می‌شود. ' : 'مسیر قدیمی با گزارش جداگانه. '}
+            {t.cost_plan
+              ? 'به برنامه زمان انتشار متصل است. دوباره در هزینه‌های دیگر برنامه وارد نکن.'
+              : 'به برنامه‌ای متصل نیست. در صورت نیاز در گزارش برنامه لحاظ کن.'}
+          </small>
           <button name="op" value="cost">
             ثبت و بررسی نتیجه
           </button>

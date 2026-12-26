@@ -1,3 +1,4 @@
+import {AcquisitionToday} from './acquisition/today';
 import { displayPulse, readPulse } from './growth/pulse';
 import { dailyPace } from '@/lib/growth-target';
 import { activity } from '@/modules/coaching/target-data';
@@ -117,6 +118,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/>)}</Suspense>}
+      {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />

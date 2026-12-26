@@ -95,7 +95,13 @@ export function draft(
       'با چه بودجه‌ای انتخاب کنیم؟',
       'فرق دو انتخاب کجاست؟',
       pair
-        ? 'برای مقایسه، ' + clean(pair.name) + ' با قیمت ' + amount(pair.price) + ' رو هم ببین.'
+        ? 'برای مقایسه، ' +
+          clean(pair.name) +
+          ' با قیمت ' +
+          amount(pair.price) +
+          ' رو هم ببین. اختلاف قیمت دو مدل ' +
+          amount(p.price - pair.price) +
+          ' است.'
         : 'قبل از تصمیم، ' + query + ' رو بپرس.',
       'حدود بودجه‌ت رو بگو',
     ],

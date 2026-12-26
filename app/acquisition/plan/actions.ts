@@ -1,4 +1,5 @@
 'use server';
+import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
@@ -66,9 +67,9 @@ export async function planAction(form: FormData) {
       }
       if (!plan || get('id') !== plan.id || num('revision') !== plan.revision) return 'stale';
       if (op === 'metrics') {
-        const reach = integer(get('reach'), 1e9),
+        const reach = !get('reach') ? null : integer(get('reach'), 1e9),
           spent = integer(get('spent'));
-        if (reach == null || spent == null) return 'invalid';
+        if ((get('reach') && reach == null) || spent == null) return 'invalid';
         await db.query(
           'update public.acquisition_plans set reach=$1,spent=$2,revision=revision+1 where id=$3',
           [reach, spent, plan.id],
@@ -96,9 +97,17 @@ export async function planAction(form: FormData) {
         (decision !== 'stop' && (!plan.ready || plan.spent == null))
       )
         return 'invalid';
-      const report = coach(plan.spec, facts, plan.days, plan.reach, plan.spent);
+      const cap = await capacityFor(db, day, await storeGoal(db, day));
+      const report = coach(plan.spec, facts, plan.days, plan.reach, plan.spent, cap);
       const result = compare(facts.a, facts.b, plan.ready);
-      if (decision === 'repeat' && (report.net == null || (plan.spent ?? 0) > plan.spec.budget))
+      if (
+        decision === 'repeat' &&
+        (cap.covered ||
+          cap.hold ||
+          report.net == null ||
+          report.net <= 0 ||
+          (plan.spent ?? 0) > plan.spec.budget)
+      )
         return 'invalid';
       const review = {
         ...facts,

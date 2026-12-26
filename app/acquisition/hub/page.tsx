@@ -1,3 +1,4 @@
+import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
 import { Launch } from './launch';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -41,9 +42,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     const p = await currentPlan(db, day),
       goal = p ? targets(p.spec) : null;
     const stats = p ? (await progress(db, p.id)).facts : null;
-    const report = p && stats ? coach(p.spec, stats, p.days, p.reach, p.spent) : null;
+    const cap = await capacityFor(db, day, await storeGoal(db, day));
+    const report = p && stats ? coach(p.spec, stats, p.days, p.reach, p.spent, cap) : null;
     return {
-      ...(await details(db, day, report?.outstanding ?? null)),
+      ...(await details(db, day, report?.liveNeed ?? null)),
+      cap,
       team: (await listTeam(db)).filter((t) => t.status === 'active' && t.role === 'staff' && !t.pos_only),
       p,
       goal,
@@ -79,7 +82,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       <header>
         <Link href="/growth">مربی رشد</Link>
         <h1>از معرفی تا اولین خرید</h1>
-        <p>{report?.action ?? hint.action}</p>
+        <p>
+          {report?.action ??
+            (data.cap.waiting
+              ? hint.action
+              : data.cap.covered
+                ? 'با برآورد فعلی هدف پوشش دارد. تبلیغ تازه را متوقف کن.'
+                : data.cap.hold || hint.action)}
+        </p>
         <div className={css.metrics}>
           <span>
             <b>{fa(hint.due)}</b>پیگیری امروز در کل فروشگاه

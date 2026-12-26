@@ -1,4 +1,8 @@
 
+import Priority from './priority';
+import {capacityFor,storeGoal} from '@/modules/acquisition/daily';
+
+import {currentPlan,installed} from '@/modules/acquisition/plan';
 import Link from 'next/link';
 import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
@@ -37,8 +41,8 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const asOf = analyticsAsOf();
-  const { rows, spend } = await withTenant(claims, async (db) => ({
-    rows: await getAcquisitionReport(db, asOf, days), spend: await listSpend(db),
+  const { rows, spend, info } = await withTenant(claims, async (db) => ({
+    info:owner&&await installed(db)?{b:await capacityFor(db,asOf,await storeGoal(db,asOf)),active:!!(await currentPlan(db,asOf))}:null,rows: await getAcquisitionReport(db, asOf, days), spend: await listSpend(db),
   }));
   const total = rows.reduce((a, r) => ({ news: a.news + r.new_customers, spend: a.spend + r.spend }), { news: 0, spend: 0 });
   const unknown = rows.find((r) => r.channel === 'unknown')?.new_customers ?? 0;
@@ -66,7 +70,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
         </div>
       </header>
       {owner && <section className="card card-body">
-        <h2>از هدف فروش تا اولین خرید</h2>
+        {info&&<Priority info={info.b} active={info.active}/>}<h2>از هدف فروش تا اولین خرید</h2>
         <Link href="/acquisition/outreach">آزمایش جذب مخاطب تازه</Link>
         <p>مخاطب را انتخاب کنید، هزینه را بین کانال‌ها تقسیم کنید و دو پاسخ مختلف را تا اولین خرید بسنجید.</p>
         <Link className="btn btn-primary" href="/acquisition/plan">برنامه جذب مشتری و توسعه بازار</Link>
@@ -122,7 +126,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
           </tbody>
         </table></div></div>
         <p className="muted">
-          هزینه جذب هر مشتری = هزینه جذب ÷ مشتریان جدید. هزینه = مبلغ‌هایی که پایین ثبت می‌کنید (به نسبت روزهای مشترک با بازه) + پاداش‌های برنامه معرفی.
+          هزینه جذب هر مشتری = هزینه جذب ÷ مشتریان جدید. هزینه محل‌های جدید را فقط در گزارش هر محل ثبت کنید. مبلغ آن‌ها در تاریخ انتشار خودکار وارد این گزارش می‌شود. برای مسیرهای قدیمی، روش قبلی حفظ شده است. سایر هزینه‌ها = مبلغ‌هایی که پایین ثبت می‌کنید (به نسبت روزهای مشترک با بازه) + پاداش‌های برنامه معرفی.
           ارزش عمر مشتری با سود واقعی پس از هزینه‌های خدمت‌رسانی است (<Link href="/settings#cost-h">تنظیم هزینه‌ها</Link>).
           قاعده سرانگشتی: ارزش ÷ هزینه جذب از ۳ به بالا سودآور، ۱ تا ۳ مرزی، زیر ۱ زیان‌ده. «برگشت هزینه» سهمی از هزینه جذب است که سود واقعی این مشتریان تا امروز جبران کرده.
           {unknown > 0 && ` منبع ${faInt(unknown)} مشتری جدید نامعلوم است: ستون «کانال جذب» یا utm_source را در فایل ورود مشتری بگذارید، یا در صفحه هر مشتری اصلاح کنید؛ سفارش‌های ووکامرس منبع را خودشان می‌آورند.`}
@@ -130,7 +134,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
       </Details>
 
       <section className="section" aria-labelledby="spend-h">
-        <div className="section-head"><h2 id="spend-h">هزینه جذب هر ماه</h2></div>
+        <div className="section-head"><h2 id="spend-h">سایر هزینه‌های جذب هر ماه</h2></div>
         <div className="card"><div className="card-body">
           {err && <p className="notice danger-notice" role="alert">{err}</p>}
           {sp.ok === 'spend' && <p className="notice" role="status">ثبت شد.</p>}

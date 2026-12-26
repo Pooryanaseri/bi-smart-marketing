@@ -1,3 +1,6 @@
+import Priority from '../acquisition/priority';
+import {capacityFor,storeGoal} from '@/modules/acquisition/daily';
+
 import {currentPlan,installed,progress} from '@/modules/acquisition/plan';
 import {summary as hubSummary,available as hubReady} from '@/modules/hub/data';
 import {coach as acquisitionCoach} from '@/lib/acquisition-plan';
@@ -136,9 +139,10 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
     const context=await growthContext(db,j);
     const plan=await installed(db)?await currentPlan(db,today):null;
     const facts=plan&&context.snapshot.asOf===today?(await progress(db,plan.id)).facts:null;
-    const acquisition=plan&&facts?acquisitionCoach(plan.spec,facts,plan.days,plan.reach,plan.spent):null;
+    const cap=context.snapshot.asOf===today&&await hubReady(db)?await capacityFor(db,today,await storeGoal(db,today)):null;
+const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,plan.reach,plan.spent,cap):null;
     const hub=context.snapshot.asOf===today&&await hubReady(db)?await hubSummary(db,today,acquisition?.outstanding??null):null;
-    return {j,acquisition,hub,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
+    return {j,acquisition,hub,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
   });
   if (!data)
     return (
@@ -176,8 +180,8 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
       </header>
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       <section className="card card-body">
-        {data.acquisition && <><strong>اقدام جذب امروز</strong><p>{data.acquisition.action}</p><p>{data.acquisition.gaps}</p><p>{data.acquisition.forecast}</p></>}
-        {data.hub&&<p>{!data.acquisition && data.hub.action} <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link> · <Link href="/acquisition/outreach">یافتن مخاطب تازه</Link></p>}
+        {data.balance&&<Priority info={data.balance}/>}{data.acquisition && <><strong>اقدام جذب امروز</strong><p>{data.acquisition.action}</p><p>{data.acquisition.gaps}</p>{data.acquisition.action!==data.acquisition.forecast&&<p>{data.acquisition.forecast}</p>}</>}
+        {data.hub&&<p> <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link> · <Link href="/acquisition/outreach">یافتن مخاطب تازه</Link></p>}
         <Link href="/acquisition/plan">{data.acquisition?'پیگیری برنامه جذب و خرید اول':'تبدیل سهم هدف فروش به برنامه جذب مشتری'}</Link>
       </section>
       {s.pace&&<p className="notice">مبنای برنامه · {faInt(s.pace.horizon)} ماهه تا {faDate(s.pace.end)} · <Link href="/goal">{s.pace.choiceVersion?'انتخاب مالک، نسخه '+s.pace.choiceVersion:'انتخاب هدف اصلی'}</Link></p>}

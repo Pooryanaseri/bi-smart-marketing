@@ -1,0 +1,59 @@
+import type { PoolClient } from 'pg';
+import { getActiveGoal, getGoalHistory } from '@/modules/goals';
+import { horizonFacts } from '@/lib/goal-realism.mjs';
+import { readBalance } from './balance';
+import { assess, results, type Trial } from '../hub/routes';
+import { coach } from '@/lib/acquisition-plan';
+import { currentPlan, progress } from './plan';
+
+export async function storeGoal(db: PoolClient, day: string) {
+  return getActiveGoal(db, day, horizonFacts(await getGoalHistory(db, day)).recommended);
+}
+export function mainTrial(rows: Trial[]) {
+  const order = [
+    'unknown',
+    'cost',
+    'stock',
+    'loss',
+    'pending',
+    'link',
+    'fix',
+    'early',
+    'ready',
+    'move',
+    'wait',
+    'repeat',
+  ];
+  return rows
+    .filter((x) => x.active)
+    .sort((a, b) => order.indexOf(assess(a).status) - order.indexOf(assess(b).status))[0];
+}
+export async function capacityFor(
+  db: PoolClient,
+  day: string,
+  g: Awaited<ReturnType<typeof getActiveGoal>>,
+  rows?: Trial[],
+) {
+  const b = await readBalance(db, day, g);
+  const t = mainTrial(rows ?? (await results(db)));
+  const hold =
+    t && !['ready', 'repeat'].includes(assess(t).status) ? t.outlet + ' · ' + assess(t).message : '';
+  return {
+    ...b,
+    waiting: b.rates.waiting,
+    anchor: [g.month_start, g.month_end, g.revenue.target, g.goal?.target].join('/'),
+    hold,
+  };
+}
+export async function daily(
+  db: PoolClient,
+  day: string,
+  goal: Awaited<ReturnType<typeof getActiveGoal>>,
+  rows: Trial[],
+) {
+  const b = await capacityFor(db, day, goal, rows);
+  const p = await currentPlan(db, day);
+  const facts = p ? (await progress(db, p.id)).facts : null;
+  const report = p && facts ? coach(p.spec, facts, p.days, p.reach, p.spent, b) : null;
+  return { b, p, facts, report };
+}

@@ -1,3 +1,5 @@
+import Priority from '../priority';
+import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
 import { getStorefront } from '@/modules/storefront';
 import { Publish } from './publish';
 import Link from 'next/link';
@@ -9,7 +11,7 @@ import { faDate, faInt as n, faPct as pct, faToman as money } from '@/lib/format
 import { CHANNELS, CHANNEL_FA as titles, getAcquisitionReport } from '@/modules/acquisition';
 import { ASKED_FA } from '@/modules/inquiries';
 import { currentPlan, installed, archive, progress, discovery, type Plan } from '@/modules/acquisition/plan';
-import { getActiveGoal } from '@/modules/goals';
+
 import { coach, allocation, compare, targets } from '@/lib/acquisition-plan';
 import { Setup } from './setup';
 import { planAction } from './actions';
@@ -33,11 +35,21 @@ function Hidden({ p, day }: { p: Plan; day: string }) {
     </>
   );
 }
-function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof progress>>; day: string }) {
+function Running({
+  p,
+  data,
+  day,
+  capacity,
+}: {
+  capacity: import('@/lib/acquisition-plan').Capacity;
+  p: Plan;
+  data: Awaited<ReturnType<typeof progress>>;
+  day: string;
+}) {
   const { spec: s, reach, spent, days } = p;
   const { facts: f, queue, mix } = data;
   const t = targets(s)!;
-  const c = coach(s, f, days, reach, spent);
+  const c = coach(s, f, days, reach, spent, capacity);
   const result = compare(f.a, f.b, p.ready);
   return (
     <>
@@ -46,7 +58,7 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
           مربی جذب · {titles[s.channel]} · {n(days)} روز برای جذب
         </span>
         <h2>{c.action}</h2>
-        {!!days && (
+        {!!days && !c.paused && (
           <span>
             نیاز روزانه با فرض‌های برنامه · {n(c.views)} مخاطب و {n(c.today)} استعلام تازه · {n(f.waiting)}{' '}
             پاسخ در صف
@@ -61,7 +73,7 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         <span>
           {n(f.buyers)} از {n(t.buyers)} خریدار · {c.gaps}
         </span>
-        <span>{c.forecast}</span>
+        {c.action !== c.forecast && <span>{c.forecast}</span>}
         <div className={css.links}>
           <a href={f.waiting ? '#responses' : '#record'}>{f.waiting ? 'مشاهده صف پاسخ' : 'ثبت عملکرد'}</a>
           <Link href="/inquiries#new-h">ثبت استعلام</Link>
@@ -75,7 +87,7 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         </p>
         <div className={css.grid}>
           {[
-            ['مخاطب گزارش‌شده', n(reach) + ' از ' + n(t.reach)],
+            ['مخاطب گزارش‌شده', (reach == null ? 'نامشخص' : n(reach)) + ' از ' + n(t.reach)],
             ['استعلام‌کننده جدید و شناخته‌شده', n(f.people) + ' از ' + n(t.leads)],
             ['خرید تا هفت روز پس از استعلام', n(f.converted) + ' از ' + n(f.people)],
             ['نرخ خرید با فرصت کامل هفت‌روزه', f.mature ? pct(f.matureBuyers / f.mature) : 'هنوز زود است'],
@@ -117,23 +129,32 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         </details>
       </section>
       <section id="record" className="card card-body">
-        <h2>گزارش تبلیغات خارج از کیمیا</h2>
+        <h2>هزینه و دسترسی برنامه</h2>
+        <p>
+          هزینه محل‌های متصل {money(p.linked)} · {n(p.missing)} محل بدون مبلغ. برای مسیر رایگان، صفر ثبت کن.{' '}
+          <Link href="/acquisition/outreach">بررسی محل‌ها</Link>
+        </p>
         <form action={planAction}>
           <Hidden p={p} day={day} />
           <input type="hidden" name="op" value="metrics" />
           <div className={css.grid}>
             <label>
               مجموع مخاطبان از شروع
-              <input required name="reach" inputMode="numeric" defaultValue={reach ?? ''} />
+              <input
+                placeholder="اگر نامعلوم است خالی بگذارید"
+                name="reach"
+                inputMode="numeric"
+                defaultValue={reach ?? ''}
+              />
             </label>
             <label>
-              کل هزینه تا این لحظه به تومان
-              <input required name="spent" inputMode="numeric" defaultValue={spent ?? ''} />
+              سایر هزینه‌ها تا امروز، بدون محل‌های متصل، به تومان
+              <input required name="spent" inputMode="numeric" defaultValue={p.manual ?? ''} />
             </label>
           </div>
           <small>
-            جمع کل را جایگزین کنید. هر هزینه را فقط یک بار حساب کنید. این عدد به هزینه ماهانه کانال اضافه
-            نمی‌شود. هزینه ریسک و تخفیف ثبت‌شده روی فاکتور را دوباره وارد نکنید.
+            جمع سایر هزینه‌ها را جایگزین کنید. اگر ندارید صفر بزنید. هر هزینه را فقط یک بار حساب کنید. این عدد
+            به هزینه ماهانه کانال اضافه نمی‌شود. هزینه ریسک و تخفیف ثبت‌شده روی فاکتور را دوباره وارد نکنید.
           </small>
           <button className="btn btn-primary">ذخیره و محاسبه دوباره</button>
         </form>
@@ -226,12 +247,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     { result } = await searchParams;
   const info = await withTenant(claims, async (db) => {
     if (!(await installed(db))) return null;
-    const p = await currentPlan(db, day);
+    const p = await currentPlan(db, day),
+      goal = await storeGoal(db, day);
     return {
       p,
       live: p ? await progress(db, p.id) : null,
       history: await archive(db),
-      goal: await getActiveGoal(db, day),
+      goal,
+      balance: await capacityFor(db, day, goal),
       shop: await getStorefront(db),
       market: await discovery(db, day),
       rows: await getAcquisitionReport(db, day, 90),
@@ -259,6 +282,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const { known, split } = allocation(eligible, 0);
   const primary = m.audience.find((a) => a.profit != null && a.profit > 0);
   const anchor = [g.month_start, g.month_end, g.revenue.target, g.goal?.target].join('/');
+  const capacity = info.balance;
+  const decision = p && info.live ? coach(p.spec, info.live.facts, p.days, p.reach, p.spent, capacity) : null;
   return (
     <main className={'shell ' + css.wrap}>
       <header>
@@ -285,12 +310,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </p>
         )}
       </div>
+      {!p && <Priority info={info.balance} />}
       {day !== businessToday() ? (
         <p>در تاریخ آزمایشی فقط مرور اطلاعات فعال است.</p>
       ) : p && info.live ? (
-        <Running p={p} data={info.live} day={day} />
+        <Running capacity={capacity} p={p} data={info.live} day={day} />
       ) : null}
-      {p && p.days > 0 && (
+      {p && p.days > 0 && decision && !decision.paused && (
         <Publish
           audience={p.spec.audience}
           channel={p.spec.channel}
@@ -298,15 +324,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           labels={titles}
           channels={CHANNELS}
           split={
-            allocation(
-              eligible,
-              Math.max(
-                0,
-                info.live && coach(p.spec, info.live.facts, p.days, p.reach, p.spent).daily
-                  ? p.spec.budget - (p.spent ?? p.spec.budget)
-                  : 0,
-              ),
-            ).split
+            allocation(eligible, Math.max(0, decision.daily ? p.spec.budget - (p.spent ?? p.spec.budget) : 0))
+              .split
           }
         />
       )}
@@ -377,30 +396,46 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             خودتان وارد کنید. کانال پیشنهادی به حداقل ۱۰ مشتری، پوشش منبع ۶۰٪، بازگشت هزینه ثبت‌شده و ارزش
             برآوردی حداقل سه برابر هزینه نیاز دارد.
           </p>
-          <Setup
-            sales={sales}
-            profit={profit}
-            day={day}
-            anchor={anchor}
-            rows={eligible}
-            labels={titles}
-            channels={CHANNELS}
-            initial={split[0]?.channel ?? 'direct'}
-            defaultAudience={
-              primary && primary.category !== 'بدون دسته' ? 'خریداران ' + primary.category : ''
+          <p>
+            ۹۰ روز · {n(info.balance.rates.sent)} درخواست از {n(info.balance.rates.views)} بازدید صفحه و{' '}
+            {n(info.balance.rates.won)} خرید اول از {n(info.balance.rates.leads)} متقاضی شناسایی‌شده با فرصت
+            هفت‌روزه. این دو نرخ مربوط به دو جامعه متفاوت‌اند. بازدید معادل مخاطب یکتا نیست.
+          </p>
+          <p>
+            درصدها نمونه فروشگاه‌اند. اگر خالی‌اند، برای جمع‌آوری اطلاعات{' '}
+            <Link href="/acquisition/outreach">از یک محل بدون هدیه شروع کنید</Link>. هیچ نرخی را حدس نزنید.
+          </p>
+          <details
+            open={
+              (!info.balance.covered && info.balance.contact > 0 && info.balance.convert > 0) || undefined
             }
-            base={{
-              revenue: -1,
-              profit: 0,
-              ticket: m.buyers >= 10 ? (m.ticket ?? -1) : -1,
-              unit: m.buyers >= 10 && m.unit && m.unit > 0 ? m.unit : -1,
-              risk: 0,
-              budget: 0,
-              duration: Math.min(30, g.days_total - g.days_elapsed + 1),
-              contact: 5,
-              convert: 20,
-            }}
-          />
+          >
+            <summary>تنظیم برنامه جذب با اختیار مالک</summary>
+            <Setup
+              sales={sales}
+              profit={profit}
+              day={day}
+              anchor={anchor}
+              rows={eligible}
+              labels={titles}
+              channels={CHANNELS}
+              initial={split[0]?.channel ?? 'direct'}
+              defaultAudience={
+                primary && primary.category !== 'بدون دسته' ? 'خریداران ' + primary.category : ''
+              }
+              base={{
+                revenue: sales == null ? 0 : (info.balance.rest ?? -1),
+                profit: info.balance.net ?? -1,
+                ticket: m.buyers >= 10 ? (m.ticket ?? -1) : -1,
+                unit: m.buyers >= 10 && m.unit && m.unit > 0 ? m.unit : -1,
+                risk: -1,
+                budget: 0,
+                duration: Math.min(90, info.balance.days),
+                contact: info.balance.contact,
+                convert: info.balance.convert,
+              }}
+            />
+          </details>
         </>
       )}
       {!!history.length && (

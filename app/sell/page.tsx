@@ -1,3 +1,4 @@
+import Missed from '../sell/missed';
 import { Suspense } from 'react';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
@@ -51,6 +52,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
         </p>
       )}
 
+      {claims.seller_role!=='support' && <Missed products={products}/>}
       {products.length === 0 ? (
         <p className="notice">هنوز کالایی تعریف نشده است. {owner ? 'اولین کالا را از پایین اضافه کنید، یا فهرست را از ' : 'از مالک بخواهید کالاها را اضافه کند ('}<Link href="/import">ورود داده</Link>{owner ? ' وارد کنید.' : ').'}</p>
       ) : (

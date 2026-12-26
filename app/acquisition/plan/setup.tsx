@@ -43,7 +43,7 @@ export function Setup({
   const [values, set] = useState<Record<string, string>>(
     Object.fromEntries(Object.entries(base).map(([k, v]) => [k, v < 0 ? '' : String(v)])),
   );
-  const [share, setShare] = useState('25');
+  const [share, setShare] = useState('');
   const fraction = integer(share, 100);
   const numbers = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, integer(v) ?? -1])) as Inputs;
   const t = targets(numbers),
@@ -73,7 +73,7 @@ export function Setup({
       {(!!sales || !!profit) && (
         <div className={css.tile}>
           <label>
-            درصد پیشنهادی از مانده هدف فروشگاه
+            جایگزینی اختیاری برآورد با درصد دلخواه از کل مانده هدف
             <input inputMode="numeric" value={share} onChange={(e) => setShare(e.target.value)} />
           </label>
           <button
@@ -111,8 +111,9 @@ export function Setup({
         ))}
       </div>
       <small>
-        درصدهای اولیه فرض آزمایشی‌اند. درصدها را عدد صحیح از ۱ تا ۱۰۰ وارد کنید. سود هر خرید باید از هزینه
-        اعتبار بیشتر باشد.
+        برآورد اولیه برای مدت باقی‌مانده هدف است. اگر مدت یا کانال را تغییر دادید، مبلغ‌ها و نرخ‌ها را بازبینی
+        کنید. هزینه ریسک را برای فروش نقدی بدون ریسک صفر بگذارید. درصدها را عدد صحیح از ۱ تا ۱۰۰ وارد کنید.
+        سود هر خرید باید از هزینه اعتبار بیشتر باشد.
       </small>
       <section aria-live="polite" className={css.hero}>
         {t ? (

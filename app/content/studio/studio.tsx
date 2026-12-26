@@ -36,6 +36,7 @@ type Props = {
   pages: {
     id: string;
     brief: string | null;
+    occasion?: string | null;
     focus_product: string | null;
     title: string;
     channel: string;
@@ -204,7 +205,14 @@ export default function Studio({
           '?via=' +
           (['instagram', 'telegram'].includes(medium) ? medium : 'other')
       : '';
-  const brief = draft(issue, p, products, medium, feature, !!variant);
+  const brief = draft(
+    issue,
+    p,
+    products,
+    medium,
+    [selected?.occasion ? 'برای ' + selected.occasion : '', feature].filter(Boolean).join(' · '),
+    !!variant,
+  );
   function applyBrief(storyMode: boolean) {
     if (!brief) return;
     change(() => {
@@ -400,6 +408,7 @@ export default function Studio({
           <>
             <p>
               {brief.title} · {brief.body}
+              {selected?.occasion && <strong> · {selected.occasion}</strong>}
             </p>
             <div className={css.row}>
               <button className={css.main} onClick={() => applyBrief(false)}>

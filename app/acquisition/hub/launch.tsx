@@ -30,7 +30,7 @@ export function Launch({
             {n(report.today)} استعلام تازه لازم است. سقف هزینه امروز {n(report.daily)} تومان است.
           </p>
           <p>{report.action}</p>
-          {p.days > 0 && !report.achieved && (
+          {p.days > 0 && !report.paused && !report.achieved && (
             <p>
               <b>
                 کار روز {n(p.spec.duration - p.days + 1)} در {a.city} ·{' '}
@@ -147,17 +147,14 @@ export function Launch({
                   name={k}
                   inputMode="numeric"
                   required
-                  defaultValue={
-                    ({ risk: 0, budget: 0, duration: 30, contact: 5, convert: 20 } as Record<string, number>)[
-                      k
-                    ]
-                  }
+                  defaultValue={({ budget: 0, duration: 30 } as Record<string, number>)[k]}
                 />
               </label>
             ))}
             <p>
-              سود هر خرید باید از ذخیره ریسک بیشتر باشد. اگر بودجه بالا باشد، هدف مالی ممکن است خریدار بیشتری
-              لازم داشته باشد.
+              اگر هنوز نرخ‌ها را نمی‌دانید، <Link href="/acquisition/outreach">یک مسیر رایگان</Link> را امتحان
+              کنید. سود هر خرید باید از ذخیره ریسک بیشتر باشد. اگر بودجه بالا باشد، هدف مالی ممکن است خریدار
+              بیشتری لازم داشته باشد.
             </p>
             <button>شروع برنامه محلی</button>
           </form>

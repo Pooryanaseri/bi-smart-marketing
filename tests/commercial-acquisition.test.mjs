@@ -96,17 +96,20 @@ test('Owner participation is voluntary, excludes self, requires five matching vo
       assert.ok((await items(db))[0].margin > 0);
       const trade = ctx.trade === 'other' ? 'jewelry' : ctx.trade;
       const read = async () => (await db.query('select public.acquisition_peers() as p')).rows[0].p;
-      const add = async (n) =>
+      const demo = (await db.query('select is_demo from public.sellers where id=app.current_seller_id()'))
+        .rows[0].is_demo;
+      const add = async (n, mode = demo) =>
         asRole(db, 'none', async () => {
           await db.query("select set_config('request.jwt.claims','{}',true)");
           await db.query(
-            `with sellers as (insert into public.sellers(id,name) select gen_random_uuid(),'Test' from generate_series(1,$1::int) returning id) insert into public.acquisition_votes(seller_id,trade,route,approach) select id,$2,'local','guide' from sellers`,
-            [n, trade],
+            `with sellers as (insert into public.sellers(id,name) select gen_random_uuid(),'Test' from generate_series(1,$1::int) returning id) insert into public.acquisition_votes(seller_id,demo,trade,route,approach) select id,$3,$2,'local','guide' from sellers`,
+            [n, trade, mode],
           );
           await db.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify(ownerOf(a))]);
         });
       await share(db, trade, winner([t]));
       await add(4);
+      await add(2, !demo);
       assert.equal(await read(), null);
       await add(1);
       assert.deepEqual(await read(), { route: 'local', approach: 'guide' });

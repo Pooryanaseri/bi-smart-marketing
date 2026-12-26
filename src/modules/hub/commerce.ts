@@ -160,11 +160,10 @@ export function winner(history: Trial[]) {
 export async function share(db: PoolClient, trade: string, vote?: Vote) {
   await db.query('delete from public.acquisition_votes');
   if (trade && trade !== 'other')
-    await db.query('insert into public.acquisition_votes(trade,route,approach) values($1,$2,$3)', [
-      trade,
-      vote?.route ?? null,
-      vote?.approach ?? null,
-    ]);
+    await db.query(
+      'insert into public.acquisition_votes(demo,trade,route,approach) select is_demo,$1,$2,$3 from public.sellers where id=app.current_seller_id()',
+      [trade, vote?.route ?? null, vote?.approach ?? null],
+    );
 }
 export type Item = Product & { margin?: number; companion?: string | null; joint?: number };
 export function offer(p: Item, list: Item[], avg: number, issue: Issue) {

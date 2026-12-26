@@ -3,24 +3,24 @@ ALTER TABLE public.hub_contacts ADD COLUMN barrier text CHECK(barrier IN ('budge
 GRANT INSERT(barrier),UPDATE(barrier) ON public.hub_contacts TO authenticated;
 CREATE TABLE public.acquisition_votes(
  seller_id uuid PRIMARY KEY DEFAULT app.current_seller_id() REFERENCES public.sellers(id) ON DELETE CASCADE,
- trade text NOT NULL CHECK(length(trade) between 1 and 60),
+ demo boolean not null default false, trade text NOT NULL CHECK(length(trade) between 1 and 60),
  route text CHECK(route IN ('partner','local','social','community','search')),
  approach text CHECK(approach in ('gift','guide')),
  shared_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE public.acquisition_votes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.acquisition_votes FROM PUBLIC,authenticated,anon,app_worker,app_definer,app_public_actions;
-GRANT SELECT,DELETE,INSERT(trade,route,approach),UPDATE(trade,route,approach) ON public.acquisition_votes TO authenticated;
+GRANT SELECT,DELETE,INSERT(demo,trade,route,approach) ON public.acquisition_votes TO authenticated;
 GRANT SELECT ON public.acquisition_votes TO app_definer;
 CREATE POLICY vote_read ON public.acquisition_votes FOR SELECT TO app_definer USING(true);
 CREATE POLICY vote_owner ON public.acquisition_votes FOR ALL TO authenticated USING(seller_id=(SELECT app.current_seller_id()) AND (SELECT app.claimed_membership_role())='owner') WITH CHECK(seller_id=(SELECT app.current_seller_id()) AND (SELECT app.claimed_membership_role())='owner' AND EXISTS(
  SELECT FROM public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()
- AND coalesce(b.industry_key,s.industry)=acquisition_votes.trade AND acquisition_votes.trade<>'other'));
+ AND s.is_demo=acquisition_votes.demo AND coalesce(b.industry_key,s.industry)=acquisition_votes.trade AND acquisition_votes.trade<>'other'));
 CREATE TRIGGER vote_guard BEFORE INSERT OR UPDATE OR DELETE ON public.acquisition_votes FOR EACH STATEMENT EXECUTE FUNCTION app.guard_support_write();
 CREATE TRIGGER vote_tenant BEFORE INSERT OR UPDATE ON public.acquisition_votes FOR EACH ROW EXECUTE FUNCTION app.enforce_seller_id();
 GRANT CREATE ON SCHEMA public TO app_definer;
 CREATE FUNCTION public.acquisition_peers() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT jsonb_build_object('route',v.route,'approach',v.approach)
- FROM public.acquisition_votes me JOIN public.acquisition_votes v ON v.trade=me.trade AND v.seller_id<>me.seller_id
+ FROM public.acquisition_votes me JOIN public.acquisition_votes v ON v.demo=me.demo AND v.trade=me.trade AND v.seller_id<>me.seller_id
  WHERE me.seller_id=app.current_seller_id() AND app.current_seller_role()='owner'
  AND me.shared_at>now()-interval '90 days' AND v.shared_at>now()-interval '90 days'
  AND v.route is not null and v.approach is not null

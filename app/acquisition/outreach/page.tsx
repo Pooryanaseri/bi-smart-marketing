@@ -74,7 +74,9 @@ export default async function Outreach({
           {!store.enabled
             ? 'برای نمایش کالا و دریافت درخواست، اول ویترین را فعال کن.'
             : primary
-              ? verdict(primary)
+              ? exhausted(primary, data)
+                ? cap.hold
+                : verdict(primary)
               : !product
                 ? 'ابتدا موجودی، قیمت فروش و بهای کالا را بررسی کن.'
                 : signal.reason}
@@ -153,18 +155,22 @@ export default async function Outreach({
           !readOnly && (
             <details open={!primary || !!search.product || !!host}>
               <summary>
-                {next.weight < 0
-                  ? 'مسیرهای قبلی نیاز به بازبینی دارند'
-                  : 'پیشنهاد · ' + outlets[host?.route ?? next.route][0]}
+                {!pack
+                  ? 'بازبینی دستی کالا پس از توقف پیشنهاد خودکار'
+                  : next.weight < 0
+                    ? 'مسیرهای قبلی نیاز به بازبینی دارند'
+                    : 'پیشنهاد · ' + outlets[host?.route ?? next.route][0]}
               </summary>
               <p>
-                {next.weight === 2
-                  ? 'در آزمون‌های دارای مهلت کامل، ' +
-                    n(next.fresh) +
-                    ' خریدار با پرونده تازه و مانده مثبت ثبت شده. تکرار را محدود نگه دار.'
-                  : next.weight < 0
-                    ? 'بدون هزینه تازه پیشنهاد را تغییر بده.'
-                    : 'این انتخاب برای شناخت بازار است. تا ثبت نتیجه، بودجه تبلیغ تازه اضافه نکن.'}
+                {!pack
+                  ? 'مسیرهای قبلی ناموفق بوده‌اند. تا تغییر شرایط، پیشنهاد تکراری نساز.'
+                  : next.weight === 2
+                    ? 'در آزمون‌های دارای مهلت کامل، ' +
+                      n(next.fresh) +
+                      ' خریدار با پرونده تازه و مانده مثبت ثبت شده. تکرار را محدود نگه دار.'
+                    : next.weight < 0
+                      ? 'بدون هزینه تازه پیشنهاد را تغییر بده.'
+                      : 'این انتخاب برای شناخت بازار است. تا ثبت نتیجه، بودجه تبلیغ تازه اضافه نکن.'}
               </p>
               {signal.city && (
                 <p>
@@ -178,7 +184,7 @@ export default async function Outreach({
                 initial={issue}
                 channel={host?.route ?? next.route}
                 host={host}
-                average={cap.covered || cap.hold || cap.waiting || next.weight < 0 ? 0 : ctx.average}
+                average={!pack || cap.covered || cap.hold || cap.waiting || next.weight < 0 ? 0 : ctx.average}
                 focus={ctx.focus}
                 days={tailor(kit([product], needs, issue, data), ctx, list, needs, data)?.days ?? ctx.days}
                 city={signal.city ?? network.mine?.city ?? ''}

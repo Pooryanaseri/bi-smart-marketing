@@ -3,7 +3,7 @@
 
 CREATE OR REPLACE FUNCTION public.acquisition_peers() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT jsonb_build_object('route',v.route,'approach',v.approach)
- FROM public.acquisition_votes me JOIN public.acquisition_votes v ON v.trade=me.trade AND v.seller_id<>me.seller_id
+ FROM public.acquisition_votes me JOIN public.acquisition_votes v ON v.demo=me.demo AND v.trade=me.trade AND v.seller_id<>me.seller_id
  WHERE me.seller_id=app.current_seller_id() AND app.current_seller_role()='owner'
  AND me.shared_at>now()-interval '90 days' AND v.shared_at>now()-interval '90 days'
  AND v.route is not null and v.approach is not null

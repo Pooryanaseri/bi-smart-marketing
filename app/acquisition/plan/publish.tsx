@@ -29,6 +29,7 @@ export function Publish({
   return (
     <details className="card card-body">
       <summary>دعوت از مخاطب و پیوند اختصاصی هر کانال</summary>
+      <Link href="/content/studio">ساخت تصویر و متن برای این برنامه</Link>
       <p>مخاطب برنامه · {audience}</p>
       {split.map((x) => (
         <p key={x.channel}>

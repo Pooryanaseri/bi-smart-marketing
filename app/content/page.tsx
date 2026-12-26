@@ -38,6 +38,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           <div className="muted">پیشنهادی که مشتری نمی‌تواند رد کند و هنوز سود بیشتری می‌گذارد؛ و متن آماده هر روز هفته از داده خود فروشگاه</div>
         </div>
       </header>
+      {claims.seller_role === "owner" && <Link className="btn btn-primary" href={cp ? "/content/studio?product="+cp : "/content/studio"}>استودیوی محتوا · طراحی پست و استوری</Link>}
       {sp.proposed && <p className="notice" role="status">پیشنهاد ثبت شد و در «سبد و بسته» منتظر تأیید مالک است. پس از تأیید، تخفیفش در فروش اعمال و نتیجه‌اش سنجیده می‌شود.</p>}
 
       <section aria-labelledby="offer-h" style={{ display: 'grid', gap: 12 }}>

@@ -1,3 +1,5 @@
+import Priority from '../priority';
+import {readBalance} from '@/modules/acquisition/balance';
 import { getStorefront } from '@/modules/storefront';
 import { Publish } from './publish';
 import Link from 'next/link';
@@ -75,7 +77,7 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         </p>
         <div className={css.grid}>
           {[
-            ['مخاطب گزارش‌شده', n(reach) + ' از ' + n(t.reach)],
+            ['مخاطب گزارش‌شده', (reach==null?'نامشخص':n(reach)) + ' از ' + n(t.reach)],
             ['استعلام‌کننده جدید و شناخته‌شده', n(f.people) + ' از ' + n(t.leads)],
             ['خرید تا هفت روز پس از استعلام', n(f.converted) + ' از ' + n(f.people)],
             ['نرخ خرید با فرصت کامل هفت‌روزه', f.mature ? pct(f.matureBuyers / f.mature) : 'هنوز زود است'],
@@ -117,22 +119,23 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         </details>
       </section>
       <section id="record" className="card card-body">
-        <h2>گزارش تبلیغات خارج از کیمیا</h2>
+        <h2>هزینه و دسترسی برنامه</h2>
+<p>هزینه محل‌های متصل {money(p.linked)} · {n(p.missing)} محل بدون مبلغ. برای مسیر رایگان، صفر ثبت کن. <Link href="/acquisition/outreach">بررسی محل‌ها</Link></p>
         <form action={planAction}>
           <Hidden p={p} day={day} />
           <input type="hidden" name="op" value="metrics" />
           <div className={css.grid}>
             <label>
               مجموع مخاطبان از شروع
-              <input required name="reach" inputMode="numeric" defaultValue={reach ?? ''} />
+              <input placeholder="اگر نامعلوم است خالی بگذارید" name="reach" inputMode="numeric" defaultValue={reach ?? ''} />
             </label>
             <label>
-              کل هزینه تا این لحظه به تومان
-              <input required name="spent" inputMode="numeric" defaultValue={spent ?? ''} />
+              سایر هزینه‌ها تا امروز، بدون محل‌های متصل، به تومان
+              <input required name="spent" inputMode="numeric" defaultValue={p.manual ?? ''} />
             </label>
           </div>
           <small>
-            جمع کل را جایگزین کنید. هر هزینه را فقط یک بار حساب کنید. این عدد به هزینه ماهانه کانال اضافه
+            جمع سایر هزینه‌ها را جایگزین کنید. اگر ندارید صفر بزنید. هر هزینه را فقط یک بار حساب کنید. این عدد به هزینه ماهانه کانال اضافه
             نمی‌شود. هزینه ریسک و تخفیف ثبت‌شده روی فاکتور را دوباره وارد نکنید.
           </small>
           <button className="btn btn-primary">ذخیره و محاسبه دوباره</button>
@@ -226,12 +229,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     { result } = await searchParams;
   const info = await withTenant(claims, async (db) => {
     if (!(await installed(db))) return null;
-    const p = await currentPlan(db, day);
+    const p = await currentPlan(db, day), goal=await getActiveGoal(db,day);
     return {
       p,
       live: p ? await progress(db, p.id) : null,
       history: await archive(db),
-      goal: await getActiveGoal(db, day),
+      goal, balance:await readBalance(db,day,goal),
       shop: await getStorefront(db),
       market: await discovery(db, day),
       rows: await getAcquisitionReport(db, day, 90),
@@ -285,6 +288,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </p>
         )}
       </div>
+      <Priority info={info.balance} active={!!p}/>
       {day !== businessToday() ? (
         <p>در تاریخ آزمایشی فقط مرور اطلاعات فعال است.</p>
       ) : p && info.live ? (
@@ -377,7 +381,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             خودتان وارد کنید. کانال پیشنهادی به حداقل ۱۰ مشتری، پوشش منبع ۶۰٪، بازگشت هزینه ثبت‌شده و ارزش
             برآوردی حداقل سه برابر هزینه نیاز دارد.
           </p>
-          <Setup
+          <p>۹۰ روز · {n(info.balance.rates.sent)} درخواست از {n(info.balance.rates.views)} بازدید صفحه و {n(info.balance.rates.won)} خرید اول از {n(info.balance.rates.leads)} متقاضی شناسایی‌شده با فرصت هفت‌روزه. این دو نرخ مربوط به دو جامعه متفاوت‌اند. بازدید معادل مخاطب یکتا نیست.</p>
+<p>درصدها نمونه فروشگاه‌اند. اگر خالی‌اند، برای جمع‌آوری اطلاعات <Link href="/acquisition/outreach">از یک محل بدون هدیه شروع کنید</Link>. هیچ نرخی را حدس نزنید.</p>
+<details open={(!info.balance.covered&&info.balance.contact>0&&info.balance.convert>0)||undefined}><summary>تنظیم برنامه جذب با اختیار مالک</summary><Setup
             sales={sales}
             profit={profit}
             day={day}
@@ -390,17 +396,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               primary && primary.category !== 'بدون دسته' ? 'خریداران ' + primary.category : ''
             }
             base={{
-              revenue: -1,
-              profit: 0,
+              revenue: sales==null?0:info.balance.rest??-1,
+              profit: info.balance.net??-1,
               ticket: m.buyers >= 10 ? (m.ticket ?? -1) : -1,
               unit: m.buyers >= 10 && m.unit && m.unit > 0 ? m.unit : -1,
-              risk: 0,
+              risk: -1,
               budget: 0,
-              duration: Math.min(30, g.days_total - g.days_elapsed + 1),
-              contact: 5,
-              convert: 20,
+              duration: info.balance.days,contact: info.balance.contact,convert:info.balance.convert,
             }}
-          />
+          /></details>
         </>
       )}
       {!!history.length && (

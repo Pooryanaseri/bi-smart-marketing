@@ -7,7 +7,7 @@ export type Plan = {
   ends: string;
   first: string;
   revision: number;
-  spent: number | null;
+  manual:number|null; linked:number;missing:number;spent: number | null;
   reach: number | null;
   days: number;
   ready: boolean;
@@ -32,8 +32,9 @@ export async function currentPlan(db: PoolClient, day: string, lock = false) {
     (
       await db.query<Plan>(
         `select id,spec,ends::text,(started at time zone app.business_tz())::date::text as first, revision,
- spent::float8,reach::float8,greatest(0,ends-$1::date+1) days,$1::date>ends+7 ready
- from public.acquisition_plans where closed is null limit 1 ${lock ? 'for update' : ''}`,
+ spent::float8 manual, x.linked,x.missing,
+ case when spent is not null and x.missing=0 then (spent+x.linked)::float8 end spent,reach::float8,greatest(0,ends-$1::date+1) days,$1::date>ends+7 ready
+ from public.acquisition_plans p cross join lateral (select coalesce(sum(h.spend),0)::float8 linked,count(*) filter(where spend is null)::int missing from public.hub_pages h where h.cost_plan=p.id) x where closed is null limit 1 ${lock ? 'for update of p' : ''}`,
         [day],
       )
     ).rows[0] ?? null
@@ -84,7 +85,7 @@ export async function progress(db: PoolClient, id: string) {
  mix as (select channel,count(*) buyers,sum(g.sale) sales,count(r.id) as repeat from goal g cross join p left join recent r on r.customer_id=g.customer_id and r.rn=2 and r.purchased_at<p.z group by channel)
  select jsonb_build_object('buyers',count(*),'sales',coalesce(sum(sale),0),'gain',case when count(*)=count(gain) then coalesce(sum(gain),0) end,
  'costMissing',count(*)-count(gain),'second',coalesce((select sum(repeat) from mix),0),
- 'anonymous',(select count(*) from asks where customer_id is null),
+ 'anonymous',(select count(*) from asks where customer_id is null and channel<>'in_store'),
  'mature',(select count(*) from trial where created_at<=now()-interval '7 days'),
  'matureBuyers',(select count(*) from trial where won and created_at<=now()-interval '7 days'),
  'pipeline',(select count(*) from trial where pipeline),

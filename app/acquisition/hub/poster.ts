@@ -23,11 +23,11 @@ export async function poster(url: string, store: string, title: string) {
   }
   c.textAlign = 'center';
   c.direction = 'rtl';
-  function label(text: string, y: number, size: number, color: string) {
+  const label = (text: string, y: number, size: number, color: string) => {
     c.fillStyle = color;
     c.font = 'bold ' + size + 'px Tahoma, Arial, sans-serif';
     c.fillText(text, 874, y, 1420);
-  }
+  };
   label(store, 272, 74, '#ffdea6');
   label(title, 502, 102, '#ffffff');
   label('دوربین گوشی رو روی این کد بگیر', 653, 57, '#fff5db');

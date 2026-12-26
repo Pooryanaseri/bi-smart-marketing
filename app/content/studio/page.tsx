@@ -1,3 +1,4 @@
+import { signals } from '@/modules/hub/signals';
 import { experiments } from '@/modules/hub/experiment';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -8,11 +9,15 @@ import { redirect } from 'next/navigation';
 import type { Product } from '@/modules/studio/copy';
 import Studio from './studio';
 export const dynamic = 'force-dynamic';
-export default async function Page({ searchParams }: { searchParams: Promise<{ product?: string }> }) {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ product?: string; page?: string }>;
+}) {
   const c = await getSessionClaims('/content/studio');
   if (c?.seller_role !== 'owner') redirect('/');
   const day = analyticsAsOf(),
-    { product } = await searchParams;
+    { product, page } = await searchParams;
   const info = await withTenant(c, async (db) => {
     const store = (await db.query('SELECT name FROM public.sellers LIMIT 1')).rows[0].name;
     const products = (
@@ -57,11 +62,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       ).rows[0]?.audience ?? '';
     const winners = new Map((await experiments(db)).filter((t) => t.headline).map((t) => [t.id, t.headline]));
     const pages = (
-      await db.query<{ id: string; title: string; category: string; channel: string }>(
-        'select id,title,category,channel from public.hub_pages where active order by created_at desc',
+      await db.query<{
+        id: string;
+        focus_product: string | null;
+        brief: string | null;
+        title: string;
+        category: string;
+        channel: string;
+      }>(
+        'select id,focus_product,brief,title,category,channel from public.hub_pages where active order by created_at desc',
       )
     ).rows.map((x) => ({ ...x, winner: winners.get(x.id) ?? null }));
     return {
+      signal: await signals(db),
       audience,
       pages,
       store,
@@ -76,7 +89,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     <Studio
       {...info}
       day={day}
-      initial={product ?? ''}
+      initialPage={page ?? ''}
+      initial={info.pages.find((x) => x.id === page)?.focus_product ?? product ?? ''}
       targets={info.enabled ? destinations(c.seller_id) : {}}
     />
   );

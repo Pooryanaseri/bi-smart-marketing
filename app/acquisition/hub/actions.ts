@@ -103,11 +103,14 @@ on conflict(seller_id) do update set city=excluded.city,trade=excluded.trade,wan
         ],
       );
     } else if (op === 'propose') {
-      await run('insert into public.hub_deals(partner,pct,amount) values($1,$2,$3)', [
-        id,
-        money(v('pct')),
-        money(v('amount')),
-      ]);
+      const limit = money(v('limit'));
+      if (!limit || limit > 100 || v('placement').length < 3) throw Error();
+      await run(
+        `insert into public.hub_deals(partner,pct,amount,gift_limit,placement)
+       select $1,$2,$3,$4,$5 where not exists(select from public.hub_deals where seller_id=app.current_seller_id() and partner=$1 and settlement='late')
+       and not exists(select from public.hub_directory where seller_id in (app.current_seller_id(),$1) and capacity<$4)`,
+        [id, money(v('pct')), money(v('amount')), limit, v('placement')],
+      );
     } else if (op === 'accept' || op === 'close') {
       return (await run('select public.hub_decide($1,$2) result', [id, op === 'accept'])).result;
     } else throw Error();

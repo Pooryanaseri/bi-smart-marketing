@@ -68,9 +68,15 @@ group by c.id,g.code,x.id order by x.created_at desc limit 25`)
   ).rows;
   const { mine, others } = await partners(db, store.id);
   const deals = (
-    await db.query(`select d.*,d.partner=app.current_seller_id() incoming,dir.label,g.active live from public.hub_deals d
+    await db.query(`select d.*,d.partner=app.current_seller_id() incoming,dir.label,g.active live,
+ m.people,m.buyers,m.net_profit,m.commission,m.paid,
+ case when d.state='pending' and d.partner=app.current_seller_id() then
+ (app.gift_gate(d.partner,ceil(d.amount*100::numeric/(100-d.pct)))->>'avg_profit')::float8 end basis
+ from public.hub_deals d
+ left join jsonb_to_recordset(public.partner_report()) as m(id uuid,people int,buyers int,net_profit float8,commission float8,paid float8)
+ on m.id=d.link and d.partner=app.current_seller_id()
 left join public.hub_directory dir on dir.seller_id=case when d.partner=app.current_seller_id() then d.seller_id else d.partner end
-left join public.gift_links g on g.id=d.link where state<>'closed' or (d.link is not null and d.seller_id=app.current_seller_id()) order by d.created_at desc`)
+left join public.gift_links g on g.id=d.link where state<>'closed' or d.link is not null order by d.created_at desc`)
   ).rows;
   return {
     store,

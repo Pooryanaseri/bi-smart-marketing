@@ -1,4 +1,5 @@
 'use client';
+import { draft, strategies, type Issue } from '@/modules/studio/brief';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -29,8 +30,18 @@ type Entry = {
   receipt: string | null;
 };
 type Props = {
+  signal: { issue: Issue; reason: string; category: string | null };
+  initialPage: string;
   audience: string;
-  pages: { id: string; title: string; channel: string; category: string; winner: string | null }[];
+  pages: {
+    id: string;
+    brief: string | null;
+    focus_product: string | null;
+    title: string;
+    channel: string;
+    category: string;
+    winner: string | null;
+  }[];
   store: string;
   day: string;
   products: Product[];
@@ -90,6 +101,8 @@ function encode(canvas: HTMLCanvasElement) {
   );
 }
 export default function Studio({
+  signal,
+  initialPage,
   audience,
   pages,
   store,
@@ -103,6 +116,11 @@ export default function Studio({
   targets,
 }: Props) {
   const router = useRouter();
+  const linked = pages.find((x) => x.id === initialPage);
+  const [issue, setIssue] = useState<Issue>(
+    linked?.brief && Object.hasOwn(strategies, linked.brief) ? (linked.brief as Issue) : signal.issue,
+  );
+  const [paired, pair] = useState(false);
   const [feature, describe] = useState(''),
     [mini, collapse] = useState(false);
   const preview = useRef<HTMLElement>(null);
@@ -115,9 +133,12 @@ export default function Studio({
   }, []);
   const [p, select] = useState<Product>(
     products.find((x) => x.id === initial) ??
+      products.find(
+        (x) => signal.category && x.category === signal.category && Number(x.stock) > 0 && x.price > 0,
+      ) ??
       products[0] ?? { name: 'نام کالا', id: '', category: '', price: 0, stock: null, sold: 0 },
   );
-  const [medium, channel] = useState<Medium>('instagram'),
+  const [medium, channel] = useState<Medium>(linked?.channel === 'telegram' ? 'telegram' : 'instagram'),
     [intent, angle] = useState<Intent>('discover'),
     [voice, tone] = useState<Voice>('warm');
   const [brand, rename] = useState(store),
@@ -161,11 +182,13 @@ export default function Studio({
     feature,
   );
   const [reader, setReader] = useState(audience);
-  const [campaign, setCampaign] = useState('');
+  const [campaign, setCampaign] = useState(initialPage);
   const compatible = pages.filter(
     (x) =>
+      (!x.focus_product || x.focus_product === p.id) &&
       (!x.category || x.category === p.category) &&
-      x.channel === (['instagram', 'telegram'].includes(medium) ? medium : 'other'),
+      (x.channel === (['instagram', 'telegram'].includes(medium) ? medium : 'other') ||
+        (x.id === initialPage && ['offline', 'organic_search'].includes(x.channel))),
   );
   const selected = compatible.find((x) => x.id === campaign);
   const slide = { ...slides[i], ...changes[i] },
@@ -181,6 +204,19 @@ export default function Studio({
           '?via=' +
           (['instagram', 'telegram'].includes(medium) ? medium : 'other')
       : '';
+  const brief = draft(issue, p, products, medium, feature, !!variant);
+  function applyBrief(storyMode: boolean) {
+    if (!brief) return;
+    change(() => {
+      write(brief.caption);
+      pair(!!brief.pair);
+      size(storyMode ? 'story' : 'post');
+      style(issue === 'compare' ? 'page' : issue === 'attention' ? 'medallion' : 'arc');
+      color(issue === 'trust' ? 'blue' : issue === 'attention' ? 'berry' : 'jade');
+      toggle(false);
+      edit(Object.fromEntries(brief.slides.map((s, k) => [k, s])));
+    });
+  }
   const week = calendar(products, day, event);
   const config = {
     ...slide,
@@ -224,6 +260,7 @@ export default function Studio({
       !window.confirm('متن‌های ویرایش‌شده با پیشنهاد تازه جایگزین شوند؟')
     )
       return;
+    pair(false);
     write(null);
     edit({});
     frame(0);
@@ -288,6 +325,8 @@ export default function Studio({
   }
   const ready = rendered === 'ok' && !!brand.trim() && !!slide.headline.trim() && !!slide.cta.trim();
   const valid =
+    !paired &&
+    (!selected || !['offline', 'organic_search'].includes(selected.channel)) &&
     !!destination &&
     ready &&
     !!text.trim() &&
@@ -339,6 +378,49 @@ export default function Studio({
         </div>
         <Link href="/acquisition/plan">برنامه جذب مشتری</Link>
       </header>
+      <section className={css.box}>
+        <h2>پیشنهاد بر اساس رفتار مشتری</h2>
+        <p>
+          {signal.reason} {strategies[signal.issue][1]}.
+        </p>
+        <small>
+          براساس ۳۰ روز بازدید و ۳۰ روز استعلام با فرصت کامل هفت‌روزه در کل فروشگاه. این آمار مربوط به یک
+          کالای خاص نیست.
+        </small>
+        {choice(
+          'موضوع پیش‌نویس',
+          Object.fromEntries(keys(strategies).map((k) => [k, strategies[k][0]])) as Record<Issue, string>,
+          issue,
+          setIssue,
+        )}
+        <p>
+          کالا · {p.name} · معیار نتیجه · {strategies[issue][2]}
+        </p>
+        {brief ? (
+          <>
+            <p>
+              {brief.title} · {brief.body}
+            </p>
+            <div className={css.row}>
+              <button className={css.main} onClick={() => applyBrief(false)}>
+                ساخت پست و متن
+              </button>
+              <button onClick={() => applyBrief(true)}>ساخت سه قاب استوری</button>
+            </div>
+            {paired && (
+              <small>
+                دو کالا در این متن هستند. قبل از انتشار دستی، قیمت و موجودی هر دو را بررسی کن. انتشار زمان‌دار
+                این نسخه خاموش است.
+              </small>
+            )}
+          </>
+        ) : (
+          <p>برای ساخت پیشنهاد، یک کالای موجود و قیمت‌دار انتخاب کن.</p>
+        )}
+        <Link href={'/acquisition/outreach?product=' + p.id + '&issue=' + issue}>
+          ساخت پیوند اختصاصی و سنجش خرید اول
+        </Link>
+      </section>
       <details className={css.box}>
         <summary>پیشنهاد ۷ روز آینده · براساس موجودی و فروش ۳۰ روز گذشته</summary>
         <p>کالاهای موجود به ترتیب تعداد فاکتور، سپس نام کالا. انتخاب هر روز فقط طرح را می‌سازد.</p>
@@ -634,6 +716,11 @@ export default function Studio({
               </>
             )}
             <Link href="/acquisition/hub#landing">ساخت صفحه و بررسی خریدهای هر عنوان</Link>
+            {selected && ['offline', 'organic_search'].includes(selected.channel) && (
+              <small>
+                پیوند ویژه همان محل است. برای انتشار در رسانه دیگر، پیوند جدا بساز تا منبع خریدار اشتباه نشود.
+              </small>
+            )}
             {url ? (
               <>
                 <small>

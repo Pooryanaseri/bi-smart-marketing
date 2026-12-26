@@ -35,6 +35,7 @@ export type Topic = keyof typeof topics;
 export type Tool = keyof typeof tools;
 export type Item = { id: string; name: string; price: number; in_stock: boolean; category: string | null };
 export type Landing = {
+  focus?: string | null;
   id: string;
   title: string;
   detail: string;
@@ -80,8 +81,7 @@ export function match(
   return (eq(a.city, b.city) ? 1 : 0) + (eq(a.wanted, b.trade) ? 2 : 0) + (eq(b.wanted, a.trade) ? 2 : 0);
 }
 export function response(stage: string, outcome: string, stock: boolean) {
-  if (!stock)
-    return 'قبل از قول تحویل، موجودی را بررسی کن و در صورت تمایل مشتری جایگزین پیشنهاد بده.';
+  if (!stock) return 'قبل از قول تحویل، موجودی را بررسی کن و در صورت تمایل مشتری جایگزین پیشنهاد بده.';
   if (outcome === 'too_expensive')
     return 'چه بازه قیمتی برات مناسبه؟ می‌تونیم گزینه‌های نزدیک به بودجه‌ت رو کنار هم ببینیم.';
   if (stage === 'ready') return 'برای نهایی کردن انتخابت، درباره تحویل یا نحوه خرید سوالی داری؟';

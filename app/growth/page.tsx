@@ -177,7 +177,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       <section className="card card-body">
         {data.acquisition && <><strong>اقدام جذب امروز</strong><p>{data.acquisition.action}</p><p>{data.acquisition.gaps}</p><p>{data.acquisition.forecast}</p></>}
-        {data.hub&&<p>{!data.acquisition && data.hub.action} <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link></p>}
+        {data.hub&&<p>{!data.acquisition && data.hub.action} <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link> · <Link href="/acquisition/outreach">یافتن مخاطب تازه</Link></p>}
         <Link href="/acquisition/plan">{data.acquisition?'پیگیری برنامه جذب و خرید اول':'تبدیل سهم هدف فروش به برنامه جذب مشتری'}</Link>
       </section>
       {s.pace&&<p className="notice">مبنای برنامه · {faInt(s.pace.horizon)} ماهه تا {faDate(s.pace.end)} · <Link href="/goal">{s.pace.choiceVersion?'انتخاب مالک، نسخه '+s.pace.choiceVersion:'انتخاب هدف اصلی'}</Link></p>}

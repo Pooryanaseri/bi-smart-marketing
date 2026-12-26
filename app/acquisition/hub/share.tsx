@@ -1,7 +1,16 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { poster } from './poster';
 import QRCode from 'qrcode-terminal/vendor/QRCode';
-export default function Share({ path }: { path: string }) {
+export default function Share({
+  path,
+  message,
+  card,
+}: {
+  path: string;
+  message?: string;
+  card?: { store: string; title: string };
+}) {
   const [url, set] = useState(''),
     [qr, draw] = useState(''),
     [done, copy] = useState(false);
@@ -33,6 +42,36 @@ export default function Share({ path }: { path: string }) {
   }
   return (
     <div className="inline-form">
+      {card && url && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() =>
+            poster(url, card.store, card.title).catch(() =>
+              window.alert('ساخت کارت ممکن نشد. رمزینه را جدا ذخیره کن.'),
+            )
+          }
+        >
+          دریافت کارت چاپی با رمزینه
+        </button>
+      )}
+      {message && (
+        <button
+          type="button"
+          className="btn"
+          onClick={async () => {
+            const text = message + '\n' + url;
+            try {
+              await navigator.clipboard.writeText(text);
+              copy(true);
+            } catch {
+              window.prompt('دعوت و پیوند', text);
+            }
+          }}
+        >
+          کپی دعوت همراه پیوند
+        </button>
+      )}
       <a href={path} target="_blank" rel="noreferrer">
         دیدن صفحه
       </a>

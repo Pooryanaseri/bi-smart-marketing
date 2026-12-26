@@ -18,7 +18,7 @@ export type Archive = {
   spec: Spec;
   review: { buyers: number; sales: number; net: number | null; comment: string; result: string };
 };
-export type Prospect = { id: string; code: string; product: string; arm: 'a' | 'b'; asked: string };
+export type Prospect = { inquiry: string; id: string; code: string; product: string; arm: 'a' | 'b'; asked: string };
 export type Mix = { channel: Channel | 'unknown'; buyers: number; sales: number; repeat: number };
 export async function installed(db: PoolClient) {
   return (
@@ -49,7 +49,7 @@ export async function archive(db: PoolClient) {
 // All identified store buyers count toward the goal. The response experiment has a narrower, separate denominator.
 export async function progress(db: PoolClient, id: string) {
   const sql = `WITH p AS (select id,started,app.day_start(ends+1) z from public.acquisition_plans where id=$1 and closed is null),
- asks AS MATERIALIZED (select i.* from public.inquiries i,p where i.created_at>=p.started and i.created_at<least(p.z,now())),
+ asks AS MATERIALIZED (select i.* from public.inquiries i,p where i.created_at>=p.started and i.created_at<p.z and i.created_at<=now()),
  leads as (select distinct on(i.customer_id) i.customer_id,i.product_id,i.product_text,i.created_at,i.outcome,i.status,i.asked,
  c.code,case when get_byte(decode(md5(p.id::text||i.customer_id::text),'hex'),0)<128 then 'a' else 'b' end arm
  from asks i join public.customers c on c.id=i.customer_id cross join p
@@ -58,7 +58,7 @@ export async function progress(db: PoolClient, id: string) {
  select i.id,i.customer_id,i.purchased_at,i.subtotal-i.discount_amount sale,i.net_profit,
  row_number() over(partition by i.customer_id order by i.purchased_at,i.id) rn
  from public.v_valid_invoices i,p where i.status='completed' and i.customer_id is not null
- and i.purchased_at>=p.started and i.purchased_at<least(now(),p.z+interval '7 days')),
+ and i.purchased_at>=p.started and i.purchased_at<=now() and i.purchased_at<p.z+interval '7 days'),
  candidates as (select customer_id from recent union select customer_id from leads),
  fresh as (select c.customer_id from candidates c,p where not exists(
  select from public.v_valid_invoices v where v.customer_id=c.customer_id and v.status='completed' and v.purchased_at<p.started)),
@@ -70,11 +70,15 @@ export async function progress(db: PoolClient, id: string) {
  goal as (select b.* from buyers b,p where purchased_at<p.z),
  trial as materialized (
  select l.*,b.purchased_at,b.gain,(b.purchased_at<l.created_at+interval '7 days') won,
- r.customer_id is not null answered,
- (l.status='open' and l.outcome<>'bought' and b.id is null and r.customer_id is null and now()<l.created_at+interval '7 days') pending
+ (r.customer_id is not null and r.created_at<l.created_at+interval '7 days') answered,
+ f.id inquiry,q.product_id current_product,q.product_text current_text,q.asked current_asked,f.due,
+ (f.stage<>'lost' and f.due<=(now() at time zone app.business_tz())::date and b.id is null and (now()<f.created_at+interval '7 days' or f.scheduled is not null) and now()<p.z+interval '7 days') pipeline,
+ (f.pending and f.due<=(now() at time zone app.business_tz())::date and b.id is null and (now()<f.created_at+interval '7 days' or f.scheduled is not null) and now()<p.z+interval '7 days') pending
  from leads l join fresh using(customer_id) cross join p left join buyers b on b.customer_id=l.customer_id
+ left join public.v_acquisition_followup f on f.customer_id=l.customer_id and f.created_at<p.z
+ left join public.inquiries q on q.id=f.id
  left join public.acquisition_replies r on r.customer_id=l.customer_id and r.plan_id=p.id
- where b.id is null or b.purchased_at>l.created_at),
+ where b.id is null or b.purchased_at>=l.created_at),
  arms as (select arm,count(*) people,count(*) filter(where won) buyers,count(*) filter(where answered) answered,
  case when count(*) filter(where won and gain is null)=0 then coalesce(sum(gain) filter(where won),0) end gain from trial group by arm),
  mix as (select channel,count(*) buyers,sum(g.sale) sales,count(r.id) as repeat from goal g cross join p left join recent r on r.customer_id=g.customer_id and r.rn=2 and r.purchased_at<p.z group by channel)
@@ -83,13 +87,13 @@ export async function progress(db: PoolClient, id: string) {
  'anonymous',(select count(*) from asks where customer_id is null),
  'mature',(select count(*) from trial where created_at<=now()-interval '7 days'),
  'matureBuyers',(select count(*) from trial where won and created_at<=now()-interval '7 days'),
- 'pipeline',(select count(*) from trial where purchased_at is null and status='open' and created_at>now()-interval '7 days'),
+ 'pipeline',(select count(*) from trial where pipeline),
  'people',(select count(*) from trial),'converted',(select count(*) from trial where won),
  'price',(select count(*) from trial where outcome='too_expensive'),'stock',(select count(*) from trial where outcome='out_of_stock'),
  'waiting',(select count(*) from trial where pending),
  'a',(select to_jsonb(a) from arms a where arm='a'),'b',(select to_jsonb(a) from arms a where arm='b')) facts,
- coalesce((select jsonb_agg(x) from (select t.customer_id id,t.code,t.arm,t.asked,coalesce(pr.name,t.product_text) product
- from trial t left join public.products pr on pr.id=t.product_id where pending order by t.created_at,t.customer_id limit 20)x),'[]') queue,
+ coalesce((select jsonb_agg(x) from (select t.customer_id id,t.code,t.inquiry,t.arm,t.current_asked asked,coalesce(pr.name,t.current_text) product
+ from trial t left join public.products pr on pr.id=t.current_product where pending order by t.due,t.created_at,t.customer_id limit 20)x),'[]') queue,
  coalesce((select jsonb_agg(m order by buyers desc) from mix m),'[]') mix from goal`;
   const row = (await db.query<{ facts: Facts; queue: Prospect[]; mix: Mix[] }>(sql, [id])).rows[0];
   for (const arm of ['a', 'b'] as const) row.facts[arm] ??= { people: 0, buyers: 0, answered: 0, gain: 0 };

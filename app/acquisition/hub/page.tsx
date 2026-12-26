@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { listTeam } from '@/modules/team';
 import { currentPlan, progress } from '@/modules/acquisition/plan';
-import { targets } from '@/lib/acquisition-plan';
+import { coach, targets } from '@/lib/acquisition-plan';
 import { CHANNEL_FA, type Channel } from '@/modules/acquisition';
 import { available, details } from '@/modules/hub/data';
 import { tools, stages, response } from '@/modules/hub/guide';
@@ -40,20 +40,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     const p = await currentPlan(db, day),
       goal = p ? targets(p.spec) : null;
     const stats = p ? (await progress(db, p.id)).facts : null;
-    const left = goal && stats ? Math.max(0, goal.buyers - stats.buyers) : null;
+    const report = p && stats ? coach(p.spec, stats, p.days, p.reach, p.spent) : null;
     return {
-      ...(await details(db, day, left)),
+      ...(await details(db, day, report?.outstanding ?? null)),
       team: (await listTeam(db)).filter((t) => t.status === 'active' && t.role === 'staff' && !t.pos_only),
       p,
       goal,
       stats,
-      left,
+      report,
     };
   });
   if (!data) return <main className="shell">به‌روزرسانی پایگاه داده برای مرکز جذب لازم است.</main>;
   const {
     store: s,
     pages,
+    other,
+    trials,
     hint,
     team,
     mine,
@@ -63,7 +65,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     goal,
     stats,
     p,
-    left,
+    report,
     invited,
     categories,
   } = data;
@@ -74,10 +76,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       <header>
         <Link href="/growth">مربی رشد</Link>
         <h1>از معرفی تا اولین خرید</h1>
-        <p>{hint.action}</p>
+        <p>{report?.action ?? hint.action}</p>
         <div className={css.metrics}>
           <span>
-            <b>{fa(hint.due)}</b>پیگیری امروز
+            <b>{fa(hint.due)}</b>پیگیری امروز در کل فروشگاه
           </span>
           <span>
             <b>{fa(hint.pages)}</b>صفحه فعال
@@ -86,20 +88,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             <b>{fa(hint.links)}</b>همکاری فعال
           </span>
         </div>
-        {goal && stats && p ? (
+        {goal && stats && p && report ? (
           <>
             <p>
-              خرید اول {fa(stats.buyers)} از {fa(goal.buyers)} · مانده {fa(left ?? 0)} نفر · درآمد خرید اول{' '}
-              {price(stats.sales)} از {price(p.spec.revenue)}
+              خرید اول {fa(stats.buyers)} از {fa(goal.buyers)} · درآمد خرید اول {price(stats.sales)} از{' '}
+              {price(p.spec.revenue)}
             </p>
             <p>
-              {stats.gain === null || p.spent === null
+              {report.net === null
                 ? 'برای محاسبه سود پس از جذب، بهای کالا و هزینه واقعی جذب لازم است.'
-                : 'سود خرید اول پس از هزینه ثبت‌شده ' +
-                  price(stats.gain - p.spent) +
+                : 'سود خرید اول پس از هزینه جذب و ذخیره ریسک ' +
+                  price(report.net) +
                   ' از ' +
                   price(p.spec.profit)}
             </p>
+            <p>{report.gaps}</p>
+            <p>{report.forecast}</p>
           </>
         ) : (
           <p>با تعیین هدف، فاصله تا درآمد و سود مورد نظر اینجا نمایش داده می‌شود.</p>
@@ -268,6 +272,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                 />
               </label>
               <label>
+                چند روز بعد از درخواست، خرید به این صفحه مرتبط باشد؟
+                <input type="number" name="window_days" defaultValue={14} min={1} max={90} required />
+              </label>
+              <label>
                 ابزار رایگان
                 <select name="tool">
                   {Object.entries(tools).map(([v, t]) => (
@@ -312,16 +320,74 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         )}
         <Link href="/content/studio">طراحی محتوای انتشار</Link>
         <p>
-          هر نفر فقط به اولین درخواست ویترینش نسبت داده می‌شود. خرید، اولین فاکتور معتبر پس از آن درخواست است.
-          جمع این اعداد را به آمار کل اضافه نکن.
+          هر نفر در هر صفحه یک بار شمرده می‌شود. از میان تماس‌های معتبر پیش از اولین فاکتور، مبلغ کامل به
+          آخرین تماس می‌رسد. در روش سهم برابر، همان مبلغ بین مسیرهای متفاوت تقسیم می‌شود. این دو عدد را جمع
+          نکنید. برای استعلام عادی و هدیه ۱۴ روز و برای پیام ارسالی، مهلت همان کارزار ملاک است. هم‌زمانی
+          به‌تنهایی اثر تبلیغ را ثابت نمی‌کند.
         </p>
+        <details>
+          <summary>سایر مسیرهای خرید اول</summary>
+          {!other.length && <p>خرید مرتبط دیگری ثبت نشده است.</p>}
+          {other.map((x) => (
+            <p key={x.source}>
+              {x.source.startsWith('campaign:')
+                ? 'کارزار ' + x.label
+                : x.source.startsWith('gift:')
+                  ? x.source === 'gift:friend'
+                    ? 'معرفی دوست'
+                    : 'هدیه ' + x.source.slice(5)
+                  : (CHANNEL_FA[x.source as Channel] ??
+                    (
+                      {
+                        website: 'ویترین',
+                        phone: 'تلفن',
+                        in_store: 'حضوری',
+                        instagram_dm: 'پیام اینستاگرام',
+                      } as Record<string, string>
+                    )[x.source] ??
+                    x.source)}{' '}
+              · اولین تماس {fa(x.firsts)} · آخرین تماس {fa(x.buyers)} خرید به ارزش {price(x.sale)} · نقش کمکی{' '}
+              {fa(x.assists)} · سهم برابر {price(Math.round(x.shared))}
+            </p>
+          ))}
+        </details>
+        <details>
+          <summary>چند خرید اول احتمالاً به خاطر پیام بوده است؟</summary>
+          <p>
+            در ۲۰ کارزار اخیر دارای مشتری بدون خرید قبلی، کل گروه هدف را حتی اگر پیام نرسیده باشد با گروه بدون
+            پیام مقایسه می‌کنیم. اختلاف نرخ‌ها یک برآورد است. هم‌پوشانی بازه‌های ۹۵ درصدی را نامطمئن در نظر
+            می‌گیریم.
+          </p>
+          {!trials.length && <p>هنوز گروه قابل بررسی وجود ندارد.</p>}
+          {trials.map((x, i) => (
+            <p key={i}>
+              {x.name} · هدف {fa(x.bt)} خرید از {fa(x.nt)} · شاهد {fa(x.bc)} از {fa(x.nc)} ·{' '}
+              {!x.mature ? (
+                'مهلت خرید تمام نشده است.'
+              ) : !x.clean ? (
+                'تخصیص یا ارسال قابل تأیید نیست.'
+              ) : !x.effect ? (
+                'حداقل ۳۰ نفر در هر گروه لازم است.'
+              ) : (
+                <>
+                  نرخ پایه {fa(x.effect.baseline * 100)}٪ · اختلاف {fa(x.effect.delta * 100)} واحد درصد ·{' '}
+                  {x.effect.clear
+                    ? 'تفاوت برآوردی در گروه هدف ' + fa(Math.round(x.effect.delta * x.nt)) + ' خرید'
+                    : 'تفاوت نامطمئن است.'}
+                </>
+              )}
+            </p>
+          ))}
+        </details>
         {pages.map((x) => (
           <article key={x.id}>
             <strong>
               {x.title} · {CHANNEL_FA[x.channel as Channel]}
             </strong>
             <p>
-              {fa(x.requests)} درخواست یکتا · {fa(x.buyers)} خرید اول · {price(x.sale)}
+              مهلت {fa(x.window_days)} روز · {fa(x.requests)} درخواست یکتا · اولین تماس {fa(x.firsts)} · آخرین
+              تماس {fa(x.buyers)} خرید اول به ارزش {price(x.sale)} · نقش کمکی در {fa(x.assists)} خرید · سهم
+              برابر {price(Math.round(x.shared))}
             </p>
             {s.enabled && x.active && <Share path={'/join/' + s.code + '?p=' + x.id} />}
             <form action={change}>
@@ -344,13 +410,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           <details key={x.id}>
             <summary>
               {x.code} · {x.product} · {stages[x.stage as keyof typeof stages]} ·{' '}
-              {x.stage === 'lost' ? 'انصراف' : x.next_day <= day ? 'موعد پیگیری' : x.next_day}
+              {x.stage === 'lost'
+                ? 'انصراف'
+                : !x.pending
+                  ? 'پیگیری شد'
+                  : x.next_day <= day
+                    ? 'موعد پیگیری'
+                    : x.next_day}
             </summary>
             <p>
               امتیاز اولویت {fa(x.score)} · {fa(x.interest)} درخواست ·{' '}
               {x.consent ? 'رضایت پیامک ثبت شده' : 'بدون اجازه بازاریابی پیامکی'}
             </p>
-            {x.stage !== 'lost' && <p>{response(x.stage, x.outcome, x.stock)}</p>}
+            {x.pending && <p>{response(x.stage, x.outcome, x.stock)}</p>}
             <Link href={'/customers/' + x.customer_id}>پرونده مشتری</Link>
             <form action={change}>
               <Op op="stage" id={x.id} />

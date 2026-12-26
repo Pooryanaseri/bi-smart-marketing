@@ -67,12 +67,13 @@ export async function planAction(form: FormData) {
       }
       const { queue, facts } = await progress(db, plan.id);
       if (op === 'answer') {
-        const person = queue.find((x) => x.id === get('person'));
+        const person = queue.find((x) => x.id === get('person') && x.inquiry === get('inquiry'));
         if (!person) return 'stale';
         await db.query(
           'insert into public.acquisition_replies(plan_id,customer_id) values($1,$2) on conflict do nothing',
           [plan.id, person.id],
         );
+        await db.query('select public.update_inquiry($1,null,true)', [person.inquiry]);
         return 'answered';
       }
       const decision = get('decision'),
@@ -87,7 +88,18 @@ export async function planAction(form: FormData) {
         return 'invalid';
       const report = coach(plan.spec, facts, plan.days, plan.reach, plan.spent);
       const result = compare(facts.a, facts.b, plan.ready);
-      const review = { ...facts, net: report.net, result, comment };
+      if (decision === 'repeat' && (report.net == null || (plan.spent ?? 0) > plan.spec.budget))
+        return 'invalid';
+      const review = {
+        ...facts,
+        achieved: report.achieved,
+        buyerGap: report.buyerGap,
+        revenueGap: report.revenueGap,
+        profitGap: report.profitGap,
+        net: report.net,
+        result,
+        comment,
+      };
       await db.query(
         'update public.acquisition_plans set closed=now(),decision=$1,review=$2,revision=revision+1 where id=$3',
         [decision, review, plan.id],
@@ -96,6 +108,8 @@ export async function planAction(form: FormData) {
     });
     revalidatePath(path);
     revalidatePath('/growth');
+    revalidatePath('/acquisition/hub');
+    revalidatePath('/inquiries');
     revalidatePath('/acquisition');
     redirect(path + '?result=' + outcome + (outcome === 'answered' ? '#responses' : ''));
   });

@@ -59,9 +59,9 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         </span>
         <progress aria-label="پیشرفت تعداد خریداران" value={Math.min(f.buyers, t.buyers)} max={t.buyers} />
         <span>
-          {n(f.buyers)} از {n(t.buyers)} خریدار · برای پوشش هدف‌ها حدود {n(c.outstanding)} خرید اول دیگر لازم
-          است.
+          {n(f.buyers)} از {n(t.buyers)} خریدار · {c.gaps}
         </span>
+        <span>{c.forecast}</span>
         <div className={css.links}>
           <a href={f.waiting ? '#responses' : '#record'}>{f.waiting ? 'مشاهده صف پاسخ' : 'ثبت عملکرد'}</a>
           <Link href="/inquiries#new-h">ثبت استعلام</Link>
@@ -102,7 +102,7 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         </p>
         {f.costMissing > 0 && <p>بهای کالا در {n(f.costMissing)} خرید اول ناقص است. سود فعلاً نامشخص است.</p>}
         <details>
-          <summary>خریداران هر کانال و فرض‌های آغاز</summary>
+          <summary>منبع آشنایی اولیه خریداران و فرض‌های آغاز</summary>
           {mix.map((x) => (
             <p key={x.channel}>
               {titles[x.channel]} · {n(x.buyers)} خرید اول به ارزش {money(x.sales)} · {n(x.repeat)} خرید دوم
@@ -145,11 +145,12 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
           آزمایش شیوه پاسخ را می‌سنجد. فقط در مسیر مجاز و با رعایت رضایت مشتری پاسخ دهید. اینجا فقط اجرای
           واقعی را ثبت کنید.
         </p>
-        {!queue.length && <p>استعلام باز و قابل پیگیری با شناسه مشتری در هفت روز اخیر ندارید.</p>}
+        {!queue.length && <p>در این برنامه درخواست تازه یا زمان‌بندی‌شده برای امروز ندارید.</p>}
         {queue.map((q) => (
           <form key={q.id} className={css.tile} action={planAction}>
             <Hidden p={p} day={day} />
             <input type="hidden" name="op" value="answer" />
+            <input type="hidden" name="inquiry" value={q.inquiry} />
             <input type="hidden" name="person" value={q.id} />
             <Link href={'/customers/' + q.id}>
               پرونده {q.code} · {q.product} · {ASKED_FA[q.asked as keyof typeof ASKED_FA]}
@@ -177,8 +178,9 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
         </div>
         <p>{result}</p>
         <small>
-          همه افراد تخصیص‌یافته، حتی بدون پاسخ، شمرده می‌شوند. تا هفت روز پس از پایان جذب برای تکمیل خریدها
-          صبر کنید. اختلاف نرخ خرید با بازه‌های ۹۵٪ و سود قبل از هزینه تبلیغ بررسی می‌شود.
+          مقایسه دو پاسخ، اثر پیام نسبت به ندادن پیام را نمی‌سنجد. همه افراد تخصیص‌یافته، حتی بدون پاسخ، شمرده
+          می‌شوند. تا هفت روز پس از پایان جذب برای تکمیل خریدها صبر کنید. اختلاف نرخ خرید با بازه‌های ۹۵٪ و
+          سود قبل از هزینه تبلیغ بررسی می‌شود.
         </small>
         <details>
           <summary>جمع‌بندی و بستن برنامه</summary>
@@ -189,7 +191,14 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
               تصمیم
               <select name="decision">
                 {Object.entries(decisions).map(([v, label]) => (
-                  <option key={v} value={v} disabled={v !== 'stop' && (!p.ready || spent == null)}>
+                  <option
+                    key={v}
+                    value={v}
+                    disabled={
+                      (v !== 'stop' && (!p.ready || spent == null)) ||
+                      (v === 'repeat' && (c.net == null || (spent ?? 0) > s.budget))
+                    }
+                  >
                     {label}
                   </option>
                 ))}
@@ -201,7 +210,7 @@ function Running({ p, data, day }: { p: Plan; data: Awaited<ReturnType<typeof pr
             </label>
             <p>
               توقف زودهنگام نتیجه را با داده‌های فعلی می‌بندد. برای تکرار یا تغییر روش، بازه مقایسه باید تمام
-              شده و هزینه ثبت شده باشد.
+              شده و هزینه ثبت شده باشد. برای تکرار محدود باید سود مشخص باشد و هزینه از بودجه فراتر نرود.
             </p>
             <button className="btn">ثبت نهایی و بستن برنامه</button>
           </form>
@@ -254,7 +263,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     <main className={'shell ' + css.wrap}>
       <header>
         <h1>برنامه جذب مشتری و توسعه بازار</h1>
-          <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link>
+        <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link>
         <nav className={css.links}>
           <Link href="/acquisition">تحلیل کانال‌ها</Link>
           <Link href="/growth">مربی رشد</Link>

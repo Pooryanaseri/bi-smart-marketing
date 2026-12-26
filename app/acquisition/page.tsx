@@ -71,6 +71,7 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
         <Link className="btn btn-primary" href="/acquisition/plan">برنامه جذب مشتری و توسعه بازار</Link>
       </section>}
 
+      <p>کانال‌ها بر اساس منبع آشنایی ثبت‌شده مقایسه می‌شوند. برای بررسی تماس‌های بعدی و مقایسه با گروه بدون پیام، <Link href="/acquisition/hub">مرکز جذب</Link> را ببینید.</p>
       <Findings id="find-h" empty="برای قضاوت درباره کانال‌ها هنوز داده کافی نیست (دست‌کم ۱۰ مشتری جدید و هزینه ثبت‌شده برای هر کانال).">
         {[
           ...bad.map((r) => (

@@ -112,7 +112,7 @@ export function allocation(rows: AcquisitionRow[], cash: number) {
   }));
   return { known, split, reserve: cash - split.reduce((n, r) => n + r.amount, 0) };
 }
-function wilson(n: number, k: number) {
+export function wilson(n: number, k: number) {
   const z = 1.96,
     q = k / n,
     r = 1 + (z * z) / n,
@@ -141,13 +141,16 @@ export function compare(a: Arm, b: Arm, finished: boolean) {
 export function coach(spec: Spec, f: Facts, days: number, reach: number | null, spent: number | null) {
   const t = targets(spec)!;
   const cash = spent == null ? null : Math.max(0, spec.budget - spent);
-  const net = spent == null || f.gain == null ? null : f.gain - spent - f.buyers * spec.risk;
+  const net = spent == null || f.costMissing || f.gain == null ? null : f.gain - spent - f.buyers * spec.risk;
+  const buyerGap = Math.max(0, t.buyers - f.buyers);
+  const revenueGap = Math.max(0, spec.revenue - f.sales);
+  const profitGap = net == null ? null : Math.max(0, spec.profit - net);
   const outstanding = Math.max(
-    0,
-    t.buyers - f.buyers,
-    Math.ceil((spec.revenue - f.sales) / spec.ticket),
-    net == null ? 0 : Math.ceil((spec.profit - net) / t.margin),
+    buyerGap,
+    Math.ceil(revenueGap / spec.ticket),
+    Math.ceil((profitGap ?? 0) / t.margin),
   );
+  const achieved = outstanding === 0 && profitGap === 0 && spent != null && spent <= spec.budget;
   const leads = Math.ceil((outstanding * 100) / spec.convert);
   const needed = Math.max(0, leads - (f.pipeline ?? f.waiting));
   const today = days > 0 ? Math.ceil(needed / days) : 0;
@@ -157,6 +160,8 @@ export function coach(spec: Spec, f: Facts, days: number, reach: number | null, 
   const canSpend =
     days > 0 &&
     outstanding > 0 &&
+    reach != null &&
+    net != null &&
     cash != null &&
     cash > 0 &&
     !f.costMissing &&
@@ -167,12 +172,13 @@ export function coach(spec: Spec, f: Facts, days: number, reach: number | null, 
     if (!days) return 'بازه جذب تمام شد. نتیجه و هزینه‌ها را بازبینی کنید.';
     if (spent != null && spent > spec.budget)
       return 'بودجه رد شده است. هزینه تازه را متوقف و مبالغ را بررسی کنید.';
-    if (f.costMissing) return 'بهای خرید ناقص است. ابتدا هزینه کالاهای اولین خرید را تکمیل کنید.';
+    if (f.costMissing || f.gain == null)
+      return 'بهای خرید ناقص است. ابتدا هزینه کالاهای اولین خرید را تکمیل کنید.';
     if (missing) return 'استعلام‌های بدون شناسه زیادند. با رضایت خریدار، درخواست را به پرونده درست وصل کنید.';
     if (f.waiting) return 'ابتدا استعلام‌های باز را با پاسخ تعیین‌شده پیگیری کنید.';
     if (spent === null || reach === null)
       return 'امروز میزان دسترسی و هزینه واقعی را وارد کنید. اگر هزینه‌ای نداشتید صفر بگذارید.';
-    if (!outstanding) return 'هدف عددی پوشش داده شد. پیش از هزینه بیشتر، سود و خرید دوم را بررسی کنید.';
+    if (achieved) return 'هدف تعداد، درآمد و سود خرید اول در محدوده بودجه محقق شد. خرید دوم را بررسی کنید.';
     if (f.stock >= 3 && f.stock >= f.price)
       return 'کالای ناموجود را از تبلیغ کنار بگذارید یا جایگزین موجود معرفی کنید.';
     if (f.price >= 3) return 'پیش از تخفیف، قیمت نهایی و مزیت قابل اثبات را روشن کنید.';
@@ -185,8 +191,29 @@ export function coach(spec: Spec, f: Facts, days: number, reach: number | null, 
     if (!today) return 'استعلام‌های در جریان برای هدف فعلی کفایت می‌کنند. نتیجه خریدها را پیگیری کنید.';
     return 'پیشنهاد امروز را در کانال منتخب با سقف هزینه روزانه منتشر کنید و درخواست‌ها را ثبت کنید.';
   }
+  const fa = (n: number) => n.toLocaleString('fa-IR');
+  const gaps =
+    'کسری تعداد ' +
+    fa(buyerGap) +
+    ' نفر · کسری درآمد ' +
+    fa(revenueGap) +
+    ' تومان · کسری سود ' +
+    (profitGap == null ? 'نامشخص' : fa(profitGap) + ' تومان');
   const action = next();
+  const forecast = achieved
+    ? 'هر سه هدف در محدوده بودجه پوشش داده شد.'
+    : (spent != null && spent > spec.budget ? 'بودجه رعایت نشده است. ' : '') +
+      (outstanding
+        ? 'با فرض میانگین برنامه و بدون هزینه تازه، دست‌کم ' + fa(outstanding) + ' خرید اول دیگر لازم است. '
+        : '') +
+      (profitGap == null ? 'تا تکمیل هزینه‌ها، تحقق هدف قابل تأیید نیست.' : '');
   return {
+    buyerGap,
+    revenueGap,
+    profitGap,
+    achieved,
+    gaps,
+    forecast,
     cash,
     net,
     outstanding,

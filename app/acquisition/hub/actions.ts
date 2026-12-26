@@ -18,7 +18,12 @@ export async function change(f: FormData) {
       if (!r.rowCount) throw Error();
       return r.rows[0];
     };
-    if (op === 'rewards') {
+    if (op === 'contact') {
+      await run(
+        'insert into public.hub_rules(contact_cost) values($1) on conflict(seller_id) do update set contact_cost=excluded.contact_cost,author=app.current_user_id()',
+        [money(v('cost'))],
+      );
+    } else if (op === 'rewards') {
       const a = money(v('gift')),
         b = money(v('reward'));
       if (!a || !b || v('agree') !== 'on') throw Error();
@@ -59,10 +64,10 @@ on conflict(seller_id) do update set enabled=true,referee_reward=excluded.refere
       return 'invited' + row.n;
     } else if (op === 'page') {
       await run(
-        `insert into public.hub_pages(title,detail,category,channel,theme,tool,window_days)
-select $1,$2,$3,$4,$5,$6,$7::smallint where exists(select from public.storefront_settings where enabled)
+        `insert into public.hub_pages(title,detail,category,channel,theme,tool,window_days,alternate)
+select $1,$2,$3,$4,$5,$6,$7::smallint,nullif($8,'') where exists(select from public.storefront_settings where enabled)
 and exists(select from public.products p left join public.product_categories pc on pc.id=p.category_id where p.is_active and p.sale_price>0 and ($3='' or pc.name=$3))`,
-        ['title', 'detail', 'category', 'channel', 'theme', 'tool', 'window_days'].map(v),
+        ['title', 'detail', 'category', 'channel', 'theme', 'tool', 'window_days', 'alternate'].map(v),
       );
     } else if (op === 'toggle') {
       await run('update public.hub_pages set active=$2 where id=$1', [id, v('on') === 'yes']);
@@ -77,11 +82,25 @@ on conflict(seller_id,inquiry_id) do update set stage=excluded.stage,due=exclude
       );
       if (v('done') === 'on')
         await run('select public.update_inquiry($1,$2,true)', [id, v('outcome') || null]);
+    } else if (op === 'settlement') {
+      await run(
+        'update public.hub_deals set settlement=$2 where id=$1 and seller_id=app.current_seller_id() and link is not null',
+        [id, v('settlement')],
+      );
     } else if (op === 'directory') {
       await run(
-        `insert into public.hub_directory(label,city,trade,wanted,visible) select name,$1,$2,$3,$4 from public.sellers where id=app.current_seller_id()
-on conflict(seller_id) do update set city=excluded.city,trade=excluded.trade,wanted=excluded.wanted,visible=excluded.visible,label=excluded.label`,
-        [v('city'), v('trade'), v('wanted'), v('visible') === 'on'],
+        `insert into public.hub_directory(label,city,trade,wanted,visible,audience,capacity,lat,lng) select name,$1,$2,$3,$4,$5,$6,$7,$8 from public.sellers where id=app.current_seller_id()
+on conflict(seller_id) do update set city=excluded.city,trade=excluded.trade,wanted=excluded.wanted,visible=excluded.visible,audience=excluded.audience,capacity=excluded.capacity,lat=excluded.lat,lng=excluded.lng,label=excluded.label`,
+        [
+          v('city'),
+          v('trade'),
+          v('wanted'),
+          v('visible') === 'on',
+          v('audience'),
+          v('capacity') || null,
+          v('lat') || null,
+          v('lng') || null,
+        ],
       );
     } else if (op === 'propose') {
       await run('insert into public.hub_deals(partner,pct,amount) values($1,$2,$3)', [

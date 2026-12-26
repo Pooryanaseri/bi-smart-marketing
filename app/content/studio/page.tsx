@@ -1,3 +1,4 @@
+import { experiments } from '@/modules/hub/experiment';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf, businessToday } from '@/lib/as-of';
@@ -48,7 +49,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           )
         ).rows
       : [];
+    const audience =
+      (
+        await db.query(
+          "select spec->>'audience' audience from public.acquisition_plans where closed is null limit 1",
+        )
+      ).rows[0]?.audience ?? '';
+    const winners = new Map((await experiments(db)).filter((t) => t.headline).map((t) => [t.id, t.headline]));
+    const pages = (
+      await db.query<{ id: string; title: string; category: string; channel: string }>(
+        'select id,title,category,channel from public.hub_pages where active order by created_at desc',
+      )
+    ).rows.map((x) => ({ ...x, winner: winners.get(x.id) ?? null }));
     return {
+      audience,
+      pages,
       store,
       products,
       event,

@@ -21,7 +21,7 @@ export async function planAction(form: FormData) {
     const outcome = await withTenant(claims, async (db) => {
       if (day !== analyticsAsOf() || day !== get('day') || !(await installed(db))) return 'stale';
       const plan = await currentPlan(db, day, true);
-      if (op === 'start') {
+      if (op === 'start' || op === 'launch') {
         if (plan) return 'stale';
         const channel = get('channel');
         if (!isChannel(channel)) return 'invalid';
@@ -41,6 +41,16 @@ export async function planAction(form: FormData) {
           contact: num('contact'),
           convert: num('convert'),
         };
+        if (op === 'launch') {
+          const count = num('count'),
+            city = get('city'),
+            complement = get('complement');
+          if (![10, 50, 100].includes(count) || [city, complement].some((x) => x.length < 2 || x.length > 60))
+            return 'invalid';
+          spec.launch = { city, count, complement };
+          spec.revenue = count * spec.ticket;
+          spec.profit = Math.max(0, count * (spec.unit - spec.risk) - spec.budget);
+        }
         if (
           !targets(spec) ||
           [spec.audience, spec.offer, spec.alternative].some((x) => x.length < 3 || x.length > 240) ||
@@ -111,6 +121,7 @@ export async function planAction(form: FormData) {
     revalidatePath('/acquisition/hub');
     revalidatePath('/inquiries');
     revalidatePath('/acquisition');
+    if (op === 'launch' && outcome === 'started') redirect('/acquisition/hub#launch');
     redirect(path + '?result=' + outcome + (outcome === 'answered' ? '#responses' : ''));
   });
 }

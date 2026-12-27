@@ -1,10 +1,19 @@
 'use client';
-import { useActionState } from 'react';
+import { useActionState, useEffect, useRef } from 'react';
 import { missed } from './missed-action';
 export default function Missed({ products }: { products: { id: string; name: string }[] }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const reveal = () => {
+      if (location.hash === '#missed' && box.current) box.current.open = true;
+    };
+    reveal();
+    window.addEventListener('hashchange', reveal);
+    return () => window.removeEventListener('hashchange', reveal);
+  }, []);
   const [msg, action, pending] = useActionState(missed, '');
   return (
-    <details className="card card-body">
+    <details id="missed" className="card card-body" ref={box}>
       <summary>مشتری نخرید؟ ثبت سریع درخواست</summary>
       <form action={action} style={{ display: 'grid', gap: 10 }}>
         <small>بدون شماره و نام مشتری · هر تقاضا را یک بار ثبت کنید. اتصال اینترنت لازم است.</small>

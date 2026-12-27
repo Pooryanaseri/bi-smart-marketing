@@ -1,0 +1,259 @@
+import type { PoolClient } from 'pg';
+import type { Model } from './adaptive';
+import type { Limits } from '../../lib/growth-target';
+
+export const trades = {
+  fashion: 'پوشاک',
+  grocery: 'مواد غذایی',
+  beauty: 'آرایشگاه',
+  cafe: 'کافه و رستوران',
+  gold: 'طلا و جواهر',
+  home: 'مبلمان',
+  service: 'خدمات',
+  project: 'پروژه‌ای',
+  credit: 'فروش اقساطی',
+  other: 'سایر',
+};
+export const concerns = {
+  unsure: 'فعلاً نمی‌دانم',
+  reach: 'مشتری کم دارم',
+  convert: 'می‌آیند ولی نمی‌خرند',
+  return: 'برنمی‌گردند',
+  margin: 'سود کم است',
+};
+export const tasks = {
+  listen: [
+    'از یک مراجعه‌کننده بپرس «چی مدنظرت بود که پیدا نکردی؟» اگر نخرید، دلیلش را در صندوق بزن.',
+    1,
+    '/sell#missed',
+    'ثبت درخواست',
+  ],
+  source: [
+    'از یک خریدار بپرس «از کجا با ما آشنا شدی؟» اگر پرونده دارد، منبع جذب را آنجا ثبت کن.',
+    1,
+    '/customers',
+    'پرونده مشتری',
+  ],
+  display: [
+    'یک نمونه از کار یا کالایت را همراه قیمت و راه سفارش جایی بگذار که رهگذر یا بازدیدکننده ببیند.',
+    3,
+    '/inquiries',
+    'ثبت درخواست جدید',
+  ],
+  offer: [
+    'اگر قیمت مانع بود، یک گزینه ارزان‌تر با تفاوت مشخص نشان بده. قبل از تخفیف نظر مشتری را بپرس.',
+    1,
+    '/sell#missed',
+    'ثبت نتیجه مراجعه',
+  ],
+  margin: [
+    'بهای خرید یک قلم پرفروش را با آخرین فاکتور تأمین‌کننده مقایسه کن. اگر فرق دارد بهای جدید را ثبت کن.',
+    3,
+    '/products',
+    'بررسی کالاها',
+  ],
+  review: [
+    'یک درخواست قبلی را نگاه کن. برای مانع خرید آن یک راه‌حل کم‌هزینه انتخاب کن.',
+    3,
+    '/inquiries',
+    'دیدن درخواست‌ها',
+  ],
+  record: [
+    'فروش بعدی را همان موقع در صندوق ثبت کن. اگر هنوز کالا نداری از همان صفحه اضافه کن.',
+    1,
+    '/sell',
+    'ثبت فروش',
+  ],
+  visit: [
+    'موقع تسویه، زمان مناسب مراجعه بعدی را از مشتری بپرس و فقط با موافقت او قرار بگذار.',
+    1,
+    '/inquiries',
+    'ثبت درخواست',
+  ],
+  partner: [
+    'یک همکار مکمل پیدا کن و برای معرفی دوطرفه، یک پیشنهاد بدون هزینه آماده کن.',
+    5,
+    '/acquisition/outreach',
+    'برنامه معرفی',
+  ],
+  stock: [
+    'یک مورد ناموجود را پیدا کن. قبل از خرید موجودی، ببین یک جایگزین موجود نیاز مشتری را برطرف می‌کند؟',
+    1,
+    '/sell#missed',
+    'ثبت کالای درخواستی',
+  ],
+  quote: [
+    'از مشتری مردد بپرس چه زمانی تصمیم می‌گیرد. موعد توافق‌شده را کنار درخواستش ثبت کن.',
+    1,
+    '/acquisition/hub#leads',
+    'دیدن پیگیری‌ها',
+  ],
+} as const;
+type Key = keyof typeof tasks;
+type Trade = keyof typeof trades;
+type Pref = { trade: Trade; concern: keyof typeof concerns; minutes: number };
+type Event = { age: number; task: Key; result: 'done' | 'later' | 'blocked' };
+const kits: Record<Trade, [Key, string]> = {
+  fashion: [
+    'listen',
+    'اگر خرید نکرد، بپرس «سایز مناسب نبود یا مدلش؟» سایز یا مدل را در نام کالای درخواستی بنویس.',
+  ],
+  grocery: [
+    'stock',
+    'اولین کالایی را که خواستند و نداشتی در صندوق ثبت کن. فعلاً برای یک درخواست خرید عمده نکن.',
+  ],
+  beauty: ['visit', 'بعد از خدمت، یک زمان خالی برای نوبت بعد پیشنهاد بده و فقط با موافقت مشتری ثبت کن.'],
+  cafe: ['source', 'از اولین مهمان تازه بپرس چه چیزی باعث شد امروز اینجا را انتخاب کند.'],
+  gold: [
+    'quote',
+    'از کسی که قیمت گرفت بپرس «برای تصمیم، وزن کمتر کمکت می‌کنه یا دیدن مدل دیگه؟» درخواست را ثبت کن.',
+  ],
+  home: ['quote', 'از یک مشتری مردد ابعاد فضا و زمان تصمیم را بپرس و کنار درخواستش ثبت کن.'],
+  service: ['quote', 'برای یک برآورد قیمت، زمان مورد انتظار انجام کار را بپرس و ثبت کن.'],
+  project: ['quote', 'برای یک درخواست، زمان تصمیم و قدم بعدی را با مشتری مشخص کن.'],
+  credit: [
+    'listen',
+    'اگر خرید قطعی نشد بپرس «مبلغ پیش‌پرداخت سخت بود یا قسط ماهانه؟» دلیل را کنار درخواست ثبت کن.',
+  ],
+  other: ['listen', tasks.listen[0]],
+};
+function known(m: Model): Trade {
+  const s = m.trade ?? '';
+  if (Object.hasOwn(trades, s) && s !== 'other') return s as Trade;
+  for (const [key, re] of [
+    ['gold', /طلا|جواهر|jewel/],
+    ['fashion', /پوشاک|لباس/],
+    ['home', /مبل|furniture/],
+    ['credit', /اقساط/],
+    ['beauty', /آرایشگاه/],
+    ['cafe', /کافه|رستوران/],
+    ['grocery', /سوپر|خواربار/],
+    ['service', /خدمات/],
+  ] as const)
+    if (re.test(s)) return key;
+  return m.mode === 'project' ? 'project' : 'other';
+}
+type Facts = {
+  days: number;
+  orders: number;
+  leads: number;
+  followed: number;
+  stock: number;
+  price: number;
+  age: number;
+  today: number;
+};
+export function firstMonth(
+  m: Model,
+  f: Facts,
+  pref: Pref | undefined,
+  events: Event[],
+  limits: Limits,
+  hasGoal: boolean,
+) {
+  // Never force a mature store back through onboarding after a quiet month.
+  if (
+    (m.orders >= 12 && m.span >= 7 && (f.days >= 7 || m.span > 30)) ||
+    (!m.thin && m.orders > 0 && m.span >= 30)
+  )
+    return null;
+  const fixed = known(m);
+  const trade = fixed === 'other' ? (pref?.trade ?? fixed) : fixed;
+  const concern = pref?.concern ?? 'unsure';
+  const time = Math.min(pref?.minutes ?? 3, limits.minutes ?? Infinity);
+  const age = Math.max(f.age, Math.min(m.span, 30));
+  const slow =
+    ['project', 'rare', 'once'].includes(m.mode) || ['project', 'home', 'gold', 'credit'].includes(trade);
+  const [first, copy] = kits[trade];
+  const stage =
+    age < 3
+      ? 'شناخت مشتری'
+      : age < 7
+        ? 'ثبت فروش و تقاضا'
+        : age < 14
+          ? 'آزمون جذب'
+          : age < 21
+            ? 'پیگیری فرصت‌ها'
+            : age < 30
+              ? 'مرور نتیجه'
+              : 'ادامه با داده محدود';
+  const priority: Key[] = [];
+  if (f.stock >= 2 && f.stock > f.price) priority.push('stock');
+  if (f.price >= 2 && f.price > f.stock) priority.push('offer');
+  if (age >= 21 && f.leads) priority.push('review');
+  if (age >= 14 && f.leads > f.followed) priority.push('quote');
+  if (age >= 7 && age < 14) priority.push('display', 'partner', 'source');
+  if (age >= 3 && age < 7 && !f.today) priority.push('record');
+  if (concern === 'reach') priority.push('display', 'source');
+  if (concern === 'margin') priority.push('margin');
+  if (concern === 'return') priority.push(slow ? 'source' : 'visit');
+  if (concern === 'convert') priority.push(slow ? 'quote' : 'listen');
+  priority.push(first, 'record', 'source', 'listen', 'display', 'partner');
+  const today = events.find((x) => x.age === 0);
+  const key = today
+    ? undefined
+    : priority.find(
+        (k) =>
+          tasks[k][1] <= time &&
+          (!limits.contacts || ['record', 'margin', 'display', 'review', 'stock'].includes(k)) &&
+          !(k === 'record' && f.today) &&
+          !events.some((e) => e.task === k && e.age <= (e.result === 'blocked' ? 7 : 2)),
+      );
+  const action = key
+    ? {
+        key,
+        text: key === first ? copy : tasks[key][0],
+        minutes: tasks[key][1],
+        href: tasks[key][2],
+        label: tasks[key][3],
+      }
+    : null;
+  return {
+    action,
+    today,
+    stage,
+    trade,
+    fixed,
+    concern,
+    minutes: pref?.minutes ?? 3,
+    f,
+    hasGoal,
+    ready: f.days >= 7 && f.orders >= 10,
+    done: events.filter((x) => x.age < 30 && x.result === 'done').length,
+    help: events.filter((x) => x.age < 7 && x.result === 'blocked').length >= 2,
+  };
+}
+export async function readStart(db: PoolClient, day: string, m: Model, limits: Limits, goal: boolean) {
+  if (m.orders >= 12 && m.span > 30) return null;
+  const log = (
+    await db.query<Event & Pref>(
+      'select trade,concern,minutes,task,result,$1::date-day age from public.first_month where seller_id=app.current_seller_id() and day<=$1 order by day desc',
+      [day],
+    )
+  ).rows;
+  const f = (
+    await db.query<Facts>(
+      `
+ with sales as (select (purchased_at at time zone app.business_tz())::date d from public.v_valid_invoices
+ where seller_id=app.current_seller_id() and status='completed' and purchased_at>=app.day_start($1::date-29)
+ and purchased_at<app.day_start($1::date+1) and purchased_at<=now()),
+ asks as (select outcome,followed_up_at,created_at from public.inquiries where seller_id=app.current_seller_id()
+ and created_at>=app.day_start($1::date-29) and created_at<app.day_start($1::date+1) and created_at<=now())
+ select (select count(distinct d)::int from sales) days,(select count(*)::int from sales) orders,
+ (select count(*)::int from sales where d=$1::date) today,
+ count(*)::int leads,count(followed_up_at)::int followed,
+ count(*) filter(where outcome='out_of_stock')::int stock,count(*) filter(where outcome='too_expensive')::int price,
+ coalesce($1::date-(min(created_at) at time zone app.business_tz())::date,0) age from asks`,
+      [day],
+    )
+  ).rows[0];
+  f.age = Math.max(f.age, log.at(-1)?.age ?? 0);
+  return firstMonth(
+    m,
+    f,
+    log.find((x) => x.concern),
+    log.filter((x) => x.task),
+    limits,
+    goal,
+  );
+}

@@ -118,11 +118,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </header>
 
       {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
-      <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
+      {owner && !data.quality.last_purchase_at && !goal ? <details className="home-more"><summary>هدف مالی دلخواه و وضعیت فروش</summary>
+        <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
-
-
+      </details> : <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
+        <ProfitProgress period={goalPeriod} owner={owner} />
+      </Suspense>}
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}

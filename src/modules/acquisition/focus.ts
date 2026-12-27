@@ -1,3 +1,4 @@
+import { readStart } from './first-month.ts';
 import { todayContext, lead, observed as receipts, personal, type Obstacle } from './shop-floor.ts';
 import type { Limits } from '../../lib/growth-target';
 import type { PoolClient } from 'pg';
@@ -188,6 +189,8 @@ export async function focus(
     )
   ).rows;
   const context = await todayContext(db, day);
+  const start = !plan && !b.waiting && !b.hold && !b.rates.near && !steps.some(s=>s.age===0)
+    ? await readStart(db,day,m,context.limits,b.hasGoal) : null;
   const calls = ['frequent', 'regular'].includes(m.mode)
     ? (
         await db.query(
@@ -244,6 +247,7 @@ export async function focus(
       )
     ).rows[0].age ?? 0;
   return {
+    start,
     waiting: b.waiting,
     hold: b.hold,
     day,

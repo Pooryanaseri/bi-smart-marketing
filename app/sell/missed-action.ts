@@ -35,7 +35,7 @@ export async function missed(_: string, form: FormData) {
   } catch {
     return 'ثبت تأیید نشد. اتصال و فهرست استعلام‌ها را بررسی کنید.';
   }
-  for (const path of ['/acquisition', '/acquisition/plan', '/inquiries', '/content/studio'])
+  for (const path of ['/', '/growth', '/acquisition', '/acquisition/plan', '/inquiries', '/content/studio'])
     revalidatePath(path);
   return 'ثبت شد. هیچ فاکتور یا پیامکی ایجاد نشد.';
 }

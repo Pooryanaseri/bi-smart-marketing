@@ -1,3 +1,4 @@
+import {FirstMonth} from './first-month';
 import QuickWork from './quick-work';
 import { obstacles } from '@/modules/acquisition/shop-floor';
 import Link from 'next/link';
@@ -41,6 +42,7 @@ export function Focus({
   data: Awaited<ReturnType<typeof focus>>;
 }) {
   const { day, first, others, seen, history, m, rates, windowDays, steps, age } = data;
+  if(data.start && day===businessToday() && day===analyticsAsOf())return <FirstMonth data={data.start} store={data.store} day={day}/>;
   const reminders = (
     <>
       {data.waiting > 0 && first?.key !== 'due' && (

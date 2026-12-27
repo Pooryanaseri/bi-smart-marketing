@@ -21,13 +21,15 @@ export async function planAction(form: FormData) {
     const op = get('op');
     const outcome = await withTenant(claims, async (db) => {
       if (day !== analyticsAsOf() || day !== get('day') || !(await installed(db))) return 'stale';
-      const plan = await currentPlan(db, day, true);
+      const starting = op === 'start' || op === 'launch';
+      if (!starting && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(get('id'))) return 'invalid';
+      const plan = await currentPlan(db, day, true, starting ? null : get('id'));
       if (op === 'start' || op === 'launch') {
         if (plan) return 'stale';
         const channel = get('channel');
         if (!isChannel(channel)) return 'invalid';
         const spec: Spec = {
-          measureDays: (await db.query("select app.purchase_window($1::date) w",[day])).rows[0].w,
+          measureDays: (await db.query('select app.purchase_window($1::date) w', [day])).rows[0].w,
           channel,
           anchor: get('anchor'),
           audience: get('audience'),
@@ -60,6 +62,10 @@ export async function planAction(form: FormData) {
           spec.anchor.length > 80
         )
           return 'invalid';
+        await db.query(
+          'update public.acquisition_plans set tracking=true,revision=revision+1 where closed is null and not tracking and ends<$1::date',
+          [day],
+        );
         const added = await db.query(
           'insert into public.acquisition_plans(ends,spec) values($1::date+($2::int-1),$3) on conflict do nothing',
           [day, spec.duration, spec],
@@ -105,6 +111,9 @@ export async function planAction(form: FormData) {
         decision === 'repeat' &&
         (cap.covered ||
           cap.hold ||
+          !facts.matched ||
+          report.sourceNet == null ||
+          report.sourceNet <= 0 ||
           report.net == null ||
           report.net <= 0 ||
           (plan.spent ?? 0) > plan.spec.budget)
@@ -112,6 +121,10 @@ export async function planAction(form: FormData) {
         return 'invalid';
       const review = {
         ...facts,
+        sourceNet: report.sourceNet,
+        ready: plan.ready,
+        spent: plan.spent,
+        measureDays: plan.windowDays,
         achieved: report.achieved,
         buyerGap: report.buyerGap,
         revenueGap: report.revenueGap,
@@ -126,12 +139,20 @@ export async function planAction(form: FormData) {
       );
       return 'closed';
     });
+    revalidatePath('/');
+    revalidatePath('/value');
     revalidatePath(path);
     revalidatePath('/growth');
     revalidatePath('/acquisition/hub');
     revalidatePath('/inquiries');
     revalidatePath('/acquisition');
     if (op === 'launch' && outcome === 'started') redirect('/acquisition/hub#launch');
-    redirect(path + '?result=' + outcome + (outcome === 'answered' ? '#responses' : ''));
+    redirect(
+      path +
+        '?result=' +
+        outcome +
+        (['saved', 'answered'].includes(outcome) ? '&plan=' + get('id') : '') +
+        (outcome === 'answered' ? '#responses' : ''),
+    );
   });
 }

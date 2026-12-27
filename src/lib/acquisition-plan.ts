@@ -13,7 +13,7 @@ export type Inputs = {
   duration: number;
 };
 export type Spec = Inputs & {
-  measureDays?:number;
+  measureDays?: number;
   launch?: { city: string; count: number; complement: string };
   channel: Channel;
   audience: string;
@@ -29,6 +29,11 @@ export type Facts = {
   sales: number;
   gain: number | null;
   second: number;
+  storeBuyers: number;
+  storeSales: number;
+  late: number;
+  matched: number;
+  matchedGain: number | null;
   converted: number;
   mature: number;
   matureBuyers: number;
@@ -160,6 +165,8 @@ export function coach(
   const t = targets(spec)!;
   const cash = spent == null ? null : Math.max(0, spec.budget - spent);
   const net = spent == null || f.costMissing || f.gain == null ? null : f.gain - spent - f.buyers * spec.risk;
+  const sourceNet =
+    spent == null || f.matchedGain == null ? null : f.matchedGain - spent - f.matched * spec.risk;
   const buyerGap = Math.max(0, t.buyers - f.buyers);
   const revenueGap = Math.max(0, spec.revenue - f.sales);
   const profitGap = net == null ? null : Math.max(0, spec.profit - net);
@@ -204,7 +211,10 @@ export function coach(
     !weakConversion &&
     !weakContact;
   function next() {
-    if (!days) return 'بازه جذب تمام شد. نتیجه و هزینه‌ها را بازبینی کنید.';
+    if (!days)
+      return f.waiting
+        ? 'جذب تمام شد. پاسخ‌های سررسیدشده را پیگیری کن.'
+        : 'جذب تمام شد. خریدهای دیرهنگام تا پایان فرصت هر نفر محاسبه می‌شوند.';
     if (spent != null && spent > spec.budget)
       return 'بودجه رد شده است. هزینه تازه را متوقف و مبالغ را بررسی کنید.';
     if (f.costMissing || f.gain == null)
@@ -251,6 +261,7 @@ export function coach(
           : '') +
         (profitGap == null ? 'تا تکمیل هزینه‌ها، تحقق هدف قابل تأیید نیست.' : ''));
   return {
+    sourceNet,
     buyerGap,
     revenueGap,
     profitGap,

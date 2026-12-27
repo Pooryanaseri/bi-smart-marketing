@@ -149,6 +149,8 @@ export async function operatorAppErrors(db: PoolClient, hours = 24): Promise<App
 
 /** 0198: the stores, as the operator sees them; a store made from /admin; its supporter; its trial. */
 export interface OperatorStore {
+  service_terms?: Record<string,{starts:number;renewals:number}> | null;
+  service_minutes?: Record<string,number> | null;
   own_store?: boolean; term_months?: number | null;
   id: string; name: string; industry: string | null; city: string | null; status: string; created_at: string; is_demo: boolean;
   state: SubscriptionState['state']; ends_at: string | null; made_by_operator: 'trial' | 'managed' | null;

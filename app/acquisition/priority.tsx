@@ -14,30 +14,40 @@ export default function Priority({
     ? ['اول به ' + n(r.waiting) + ' متقاضی سررسیدشده پاسخ بده', '/acquisition/hub#leads']
     : active
       ? ['نتیجه برنامه جاری و مانده بودجه را ببین', '/acquisition/plan#record']
-      : b.covered
-        ? ['فعلاً تبلیغ تازه لازم به نظر نمی‌رسد. مشتریان فعلی را بررسی کن', '/customers']
-        : b.hold
-          ? [b.hold, '/acquisition/outreach']
-          : top && top.total >= 3 && top.reason === 'out_of_stock'
-            ? ['پیش از تبلیغ، جایگزین موجود برای ' + top.product + ' پیدا کن', '/content/studio']
-            : b.revenue == null || b.rest == null || b.net == null || (!b.rest && !b.net)
-              ? ['ابتدا خریدهای تکراری و مشتریان آماده بازگشت را بررسی کن', '/customers']
-              : ['برای فاصله باقی‌مانده یک محل معرفی انتخاب کن', '/acquisition/outreach'];
+      : b.covered && b.individual
+        ? ['هدف پوشش دارد. هزینه‌ها و خریدها را بررسی کن', '/value']
+        : b.covered
+          ? ['فعلاً تبلیغ تازه لازم به نظر نمی‌رسد. مشتریان فعلی را بررسی کن', '/customers']
+          : b.hold
+            ? [b.hold, '/acquisition/outreach']
+            : top && top.total >= 3 && top.reason === 'out_of_stock'
+              ? ['پیش از تبلیغ، جایگزین موجود برای ' + top.product + ' پیدا کن', '/content/studio']
+              : b.individual
+                ? ['ابتدا مبلغ و موعد تصمیم متقاضیان را بررسی کن', '/acquisition/hub#leads']
+                : b.revenue == null || b.rest == null || b.net == null || (!b.rest && !b.net)
+                  ? ['ابتدا خریدهای تکراری و مشتریان آماده بازگشت را بررسی کن', '/customers']
+                  : ['برای فاصله باقی‌مانده یک محل معرفی انتخاب کن', '/acquisition/outreach'];
   return (
     <section className="card card-body">
       <h2>اولویت امروز فروشگاه</h2>
       <Link className="btn btn-primary" style={{ whiteSpace: 'normal', height: 'auto' }} href={href}>
         {action}
       </Link>
-      <p>
-        برآورد از مشتریان قبلی در {n(b.days)} روز آینده · فروش {money(b.revenue)} · سود {money(b.gain)}
-      </p>
-      {b.revenue == null ? (
-        <p>سابقه تکرار خرید کافی نیست. سهم جذب را صفر یا کل مانده فرض نکنید.</p>
+      {b.individual ? (
+        <p>در این الگو خرید تکراری را از مانده هدف کم نمی‌کنیم. تا ثبت فاکتور، مبلغ مذاکره فروش نیست.</p>
       ) : (
-        <p>
-          فاصله پس از این برآورد برای اهداف تعیین‌شده · فروش {money(b.rest)} · سود {money(b.net)}
-        </p>
+        <>
+          <p>
+            برآورد از مشتریان قبلی در {n(b.days)} روز آینده · فروش {money(b.revenue)} · سود {money(b.gain)}
+          </p>
+          {b.revenue == null ? (
+            <p>سابقه تکرار خرید کافی نیست. سهم جذب را صفر یا کل مانده فرض نکنید.</p>
+          ) : (
+            <p>
+              فاصله پس از این برآورد برای اهداف تعیین‌شده · فروش {money(b.rest)} · سود {money(b.net)}
+            </p>
+          )}
+        </>
       )}
       {top && (
         <p>

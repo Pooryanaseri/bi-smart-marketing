@@ -1,5 +1,5 @@
-import {Focus} from '../../focus';
-import {focus} from '@/modules/acquisition/focus';
+import { Focus } from '../../focus';
+import { focus } from '@/modules/acquisition/focus';
 import Priority from '../priority';
 import { Adaptive } from '../adaptive';
 import { model, pipeline } from '@/modules/acquisition/adaptive';
@@ -14,7 +14,15 @@ import { withTenant } from '@/lib/db';
 import { faDate, faInt as n, faPct as pct, faToman as money } from '@/lib/format';
 import { CHANNELS, CHANNEL_FA as titles, getAcquisitionReport } from '@/modules/acquisition';
 import { ASKED_FA } from '@/modules/inquiries';
-import { currentPlan, installed, archive, progress, discovery, type Plan } from '@/modules/acquisition/plan';
+import {
+  trackingPlans,
+  currentPlan,
+  installed,
+  archive,
+  progress,
+  discovery,
+  type Plan,
+} from '@/modules/acquisition/plan';
 
 import { coach, allocation, compare, targets } from '@/lib/acquisition-plan';
 import { Setup } from './setup';
@@ -59,7 +67,8 @@ function Running({
     <>
       <section className={css.hero}>
         <span>
-          مربی جذب · {titles[s.channel]} · {n(days)} روز برای جذب
+          از {faDate(p.first)} تا {faDate(p.ends)} · فرصت خرید هر نفر {n(p.windowDays)} روز · مربی جذب ·{' '}
+          {titles[s.channel]} · {n(days)} روز برای جذب
         </span>
         <h2>{c.action}</h2>
         {!!days && !c.paused && (
@@ -93,10 +102,14 @@ function Running({
           {[
             ['مخاطب گزارش‌شده', (reach == null ? 'نامشخص' : n(reach)) + ' از ' + n(t.reach)],
             ['استعلام‌کننده جدید و شناخته‌شده', n(f.people) + ' از ' + n(t.leads)],
-            ['خرید تا '+n(p.windowDays)+' روز پس از استعلام', n(f.converted) + ' از ' + n(f.people)],
+            ['خرید تا ' + n(p.windowDays) + ' روز پس از استعلام', n(f.converted) + ' از ' + n(f.people)],
             ['نرخ خرید با فرصت کامل خرید', f.mature ? pct(f.matureBuyers / f.mature) : 'هنوز زود است'],
             ['درخواست باز در انتظار خرید', n(f.pipeline)],
-            ['خریدار جدید کل فروشگاه', n(f.buyers) + ' از ' + n(t.buyers)],
+            ['خرید اول کل فروشگاه در دوره اجرا', n(f.storeBuyers) + ' · ' + money(f.storeSales)],
+            ['خرید دیرهنگام در مهلت برنامه', n(f.late)],
+            ['خرید با پیوند برنامه یا منبع همسان', n(f.matched)],
+            ['مانده این خریدها پس از هزینه برنامه', money(c.sourceNet)],
+            ['خریداران گروه استعلام برنامه', n(f.buyers) + ' از ' + n(t.buyers)],
             ['فروش فاکتورهای اول', money(f.sales) + ' از ' + money(s.revenue)],
             ['خرید دوم در دوره', n(f.second)],
             ['سود برآوردی پس از هزینه‌ها', money(c.net) + ' از ' + money(s.profit)],
@@ -113,8 +126,9 @@ function Running({
           ))}
         </div>
         <p>
-          خریداران کل فروشگاه شامل افراد بدون استعلام هم هستند. اعداد فروش و سود، اثر قطعی تبلیغ را نشان
-          نمی‌دهند. {n(f.anonymous)} استعلام بدون شناسه از مقایسه کنار گذاشته شد.
+          فروش کل فروشگاه جداست. فقط اولین خرید در مهلت نخستین استعلام واجد شرایط به یک برنامه می‌رسد. خرید
+          دیرهنگام را دوباره جمع نکنید. تطابق منبع به‌تنهایی اثبات اثر نیست. اعداد فروش و سود، اثر قطعی تبلیغ
+          را نشان نمی‌دهند. {n(f.anonymous)} استعلام بدون شناسه از مقایسه کنار گذاشته شد.
         </p>
         {f.costMissing > 0 && <p>بهای کالا در {n(f.costMissing)} خرید اول ناقص است. سود فعلاً نامشخص است.</p>}
         <details>
@@ -204,8 +218,8 @@ function Running({
         <p>{result}</p>
         <small>
           مقایسه دو پاسخ، اثر پیام نسبت به ندادن پیام را نمی‌سنجد. همه افراد تخصیص‌یافته، حتی بدون پاسخ، شمرده
-          می‌شوند. تا {n(p.windowDays)} روز پس از پایان جذب برای تکمیل خریدها صبر کنید. اختلاف نرخ خرید با بازه‌های ۹۵٪ و
-          سود قبل از هزینه تبلیغ بررسی می‌شود.
+          می‌شوند. تا {n(p.windowDays)} روز پس از پایان جذب برای تکمیل خریدها صبر کنید. اختلاف نرخ خرید با
+          بازه‌های ۹۵٪ و سود قبل از هزینه تبلیغ بررسی می‌شود.
         </small>
         <details>
           <summary>جمع‌بندی و بستن برنامه</summary>
@@ -221,7 +235,12 @@ function Running({
                     value={v}
                     disabled={
                       (v !== 'stop' && (!p.ready || spent == null)) ||
-                      (v === 'repeat' && (c.net == null || (spent ?? 0) > s.budget))
+                      (v === 'repeat' &&
+                        (!f.matched ||
+                          c.sourceNet == null ||
+                          c.sourceNet <= 0 ||
+                          c.net == null ||
+                          (spent ?? 0) > s.budget))
                     }
                   >
                     {label}
@@ -235,7 +254,8 @@ function Running({
             </label>
             <p>
               توقف زودهنگام نتیجه را با داده‌های فعلی می‌بندد. برای تکرار یا تغییر روش، بازه مقایسه باید تمام
-              شده و هزینه ثبت شده باشد. برای تکرار محدود باید سود مشخص باشد و هزینه از بودجه فراتر نرود.
+              شده و هزینه ثبت شده باشد. برای تکرار محدود، مانده کل گروه و خریدهای با منبع همسان باید مثبت
+              باشند و هزینه از بودجه فراتر نرود.
             </p>
             <button className="btn">ثبت نهایی و بستن برنامه</button>
           </form>
@@ -244,19 +264,34 @@ function Running({
     </>
   );
 }
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
+export default async function PlanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ result?: string; plan?: string }>;
+}) {
   const claims = await getSessionClaims('/acquisition/plan');
   if (claims?.seller_role !== 'owner') redirect('/');
   const day = analyticsAsOf(),
-    { result } = await searchParams;
+    { result, plan: selected } = await searchParams;
   const info = await withTenant(claims, async (db) => {
     if (!(await installed(db))) return null;
-    const p = await currentPlan(db, day),
+    const pending = await trackingPlans(db, day);
+    const p = await currentPlan(db, day, false, pending.find((x) => x.id === selected)?.id ?? null),
       goal = await storeGoal(db, day);
-    const adaptive=await model(db,day),balance=await capacityFor(db,day,goal),live=p?await progress(db,p.id):null;
+    const adaptive = await model(db, day),
+      balance = await capacityFor(db, day, goal),
+      live = p ? await progress(db, p.id) : null;
     return {
-      priority:await focus(db,day,adaptive,balance,p&&live?coach(p.spec,live.facts,p.days,p.reach,p.spent,balance).action:null),
-      p,live,
+      priority: await focus(
+        db,
+        day,
+        adaptive,
+        balance,
+        p && live ? coach(p.spec, live.facts, p.days, p.reach, p.spent, balance).action : null,
+      ),
+      pending,
+      p,
+      live,
       history: await archive(db),
       goal,
       adaptive,
@@ -303,7 +338,30 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <Link href="/goal">هدف فروشگاه</Link>
         </nav>
       </header>
-      <Focus data={info.priority}/>
+      {info.pending.length > 0 && (
+        <section className="card card-body">
+          <h2>پیگیری برنامه‌های قبلی</h2>
+          <p>
+            تا پایان فرصت خرید، فاکتورهای جدید خودکار بررسی می‌شوند. برای شروع برنامه بعدی لازم نیست قبلی را
+            ببندید.
+          </p>
+          <form>
+            <label>
+              انتخاب برنامه
+              <select name="plan" defaultValue={selected ?? ''}>
+                <option value="">برنامه جاری یا شروع برنامه جدید</option>
+                {info.pending.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {titles[x.channel]} · {faDate(x.first)} · {x.ready ? 'آماده ارزیابی' : 'در انتظار خرید'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn">نمایش برنامه</button>
+          </form>
+        </section>
+      )}
+      {(!p || p.days > 0) && <Focus data={info.priority} />}
       {result && Object.hasOwn(notices, result) && (
         <p role="status" className="notice">
           {notices[result]}
@@ -319,7 +377,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         )}
       </div>
       <Adaptive m={info.adaptive} p={info.pipeline} gap={sales} />
-      {!p && <Priority info={info.balance} />}
+      {!p && (
+        <details>
+          <summary>ظرفیت مشتریان و شواهد برنامه</summary>
+          <Priority info={info.balance} />
+        </details>
+      )}
       {day !== businessToday() ? (
         <p>در تاریخ آزمایشی فقط مرور اطلاعات فعال است.</p>
       ) : p && info.live ? (
@@ -374,11 +437,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           ))}
           <h3>فرصت‌های محلی</h3>
           {m.cities.length === 0 && (
-            <p>هنوز شهری با پنج متقاضی جدید دارای شهر ثبت‌شده و {n(info.balance.windowDays)} روز فرصت خرید نداریم.</p>
+            <p>
+              هنوز شهری با پنج متقاضی جدید دارای شهر ثبت‌شده و {n(info.balance.windowDays)} روز فرصت خرید
+              نداریم.
+            </p>
           )}
           {m.cities.map((x) => (
             <p key={x.city}>
-              {x.city} · از {n(x.people)} متقاضی تازه، {n(x.buyers)} نفر طی {n(info.balance.windowDays)} روز خرید کردند.{' '}
+              {x.city} · از {n(x.people)} متقاضی تازه، {n(x.buyers)} نفر طی {n(info.balance.windowDays)} روز
+              خرید کردند.{' '}
               {x.people > x.buyers ? 'هزینه ارسال و امکان تحویل را در یک پیشنهاد محلی بررسی کنید.' : ''}
             </p>
           ))}
@@ -408,7 +475,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <p>
             ۹۰ روز · {n(info.balance.rates.sent)} درخواست از {n(info.balance.rates.views)} بازدید صفحه و{' '}
             {n(info.balance.rates.won)} خرید اول از {n(info.balance.rates.leads)} متقاضی شناسایی‌شده با فرصت
-            {n(info.balance.windowDays)} روزه. این دو نرخ مربوط به دو جامعه متفاوت‌اند. بازدید معادل مخاطب یکتا نیست.
+            {n(info.balance.windowDays)} روزه. این دو نرخ مربوط به دو جامعه متفاوت‌اند. بازدید معادل مخاطب
+            یکتا نیست.
           </p>
           <p>
             درصدها نمونه فروشگاه‌اند. اگر خالی‌اند، برای جمع‌آوری اطلاعات{' '}

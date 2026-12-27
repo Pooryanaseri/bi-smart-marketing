@@ -71,17 +71,36 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
     ).rows;
     const stats = (
       await db.query(
-        `select seller_id,count(distinct day) days,count(*) filter(where result='helpful') useful,count(*) filter(where result='blocked') blocked,min(day) filter(where result='helpful')::text first from public.growth_steps where seller_id=any($2::uuid[]) and day>=$1::date and day<$1::date+interval '1 month' group by seller_id`,
+        `select seller_id,count(distinct day) filter(where day>=$1::date)::int days,
+        count(distinct day) filter(where day>=$1::date-28 and day<$1::date)::int previous_days,
+        min(day) filter(where result='helpful')-min(day) as delay,
+        count(*) filter(where day>=$1::date and result='helpful') useful,
+        count(*) filter(where day>=$1::date and result='blocked') blocked,
+        min(day) filter(where day>=$1::date and result='helpful')::text first from public.growth_steps where seller_id=any($2::uuid[]) and day<$1::date+interval '1 month' group by seller_id`,
         [month + '-01', ids],
       )
     ).rows;
-    return { stores, rows, stats };
+    const metrics = stores.map((s) => {
+      const h = stats.find((x) => x.seller_id === s.id);
+      return {
+        store_id: s.id,
+        minutes: s.service_minutes?.[month] ?? null,
+        starts: s.service_terms?.[month]?.starts ?? 0,
+        renewals: s.service_terms?.[month]?.renewals ?? 0,
+        active_days: h?.days ?? 0,
+        previous_days: h?.previous_days ?? 0,
+        delay: h?.delay ?? null,
+      };
+    });
+    return { stores, rows, stats, metrics };
   });
   if (!data) notFound();
-  const { stores, rows, stats } = data,
+  const { stores, rows, stats, metrics } = data,
+    cohort = metrics.filter((m) => rows.some((r) => r.pilot && r.store_id === m.store_id)),
+    delays = cohort.flatMap((m) => (m.delay == null ? [] : [m.delay])),
     p = portfolio(rows),
     pilot = rows.filter((r) => r.pilot),
-    pilotStats = stats.filter((s) => pilot.some((r) => r.store_id === s.seller_id));
+    pilotStats = stats.filter((s) => s.days > 0 && pilot.some((r) => r.store_id === s.seller_id));
   return (
     <main className="shell">
       <h1>اقتصاد اشتراک و پایلوت</h1>
@@ -124,15 +143,29 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
             ))}
           </>
         )}
+        <p>
+          شروع تمدید بر اساس دوره‌های ثبت‌شده در این ماه · {n(metrics.filter((m) => m.renewals > 0).length)}{' '}
+          فروشگاه. تاریخ شروع دوره ملاک است و با روز دریافت پول ممکن است تفاوت داشته باشد.
+        </p>
         <h2>پایلوت · {n(pilot.length)} فروشگاه</h2>
         <p>
-          {n(pilotStats.length)} فروشگاه با ثبت اقدام · {n(pilotStats.filter((s) => s.first).length)} با گزارش
-          مفید مالک · {n(pilot.filter((s) => s.renewal === 'renewed').length)} تمدید. این اعداد اثر قطعی بر
-          فروش را نشان نمی‌دهند.
+          {n(cohort.filter((m) => m.previous_days && m.active_days).length)} فروشگاه با ثبت در ۲۸ روز قبل و
+          ماه انتخابی ·{' '}
+          {delays.length
+            ? 'میانگین زمان از اولین ثبت تا اولین گزارش مفید ' +
+              n(delays.reduce((a, b) => a + b, 0) / delays.length) +
+              ' روز برای ' +
+              n(delays.length) +
+              ' فروشگاه'
+            : 'زمان اولین گزارش مفید نامشخص'}{' '}
+          ·{n(pilotStats.length)} فروشگاه با ثبت اقدام · {n(pilotStats.filter((s) => s.first).length)} با
+          گزارش مفید مالک · {n(pilot.filter((s) => s.renewal === 'renewed').length)} تمدید. این اعداد اثر قطعی
+          بر فروش را نشان نمی‌دهند.
         </p>
       </section>
       {stores.map((s) => {
         const r = rows.find((x) => x.store_id === s.id),
+          measured = metrics.find((m) => m.store_id === s.id),
           a = stats.find((x) => x.seller_id === s.id);
         const left = s.ends_at
           ? Math.ceil((Date.parse(s.ends_at) - Date.parse(businessToday())) / 86400000)
@@ -152,6 +185,12 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
               ماه انتخابی · {n(a?.days ?? 0)} روز ثبت · {n(a?.blocked ?? 0)} مانع · {n(a?.useful ?? 0)} گزارش
               مفید {a?.first && ' · اولین گزارش مفید ماه ' + faDate(a.first)}
             </p>
+            <p>
+              زمان حضور پشتیبان در بازدیدهای بسته‌شده ·{' '}
+              {measured?.minutes == null ? 'ثبت نشده' : n(measured.minutes) + ' دقیقه'} · شروع تمدید{' '}
+              {n(measured?.renewals ?? 0)} بار
+            </p>
+            <p>زمان حضور لزوماً زمان کار نیست. قبل از ذخیره، تماس‌ها و زمان واقعی را بررسی کن.</p>
             <form action={save}>
               <input type="hidden" name="store" value={s.id} />
               <input type="hidden" name="query" value={q} />
@@ -169,12 +208,23 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
               {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
                 <label key={k}>
                   {fields[k]}
-                  <input required name={k} inputMode="numeric" defaultValue={r?.[k] ?? ''} />
+                  <input
+                    required
+                    name={k}
+                    inputMode="numeric"
+                    defaultValue={r?.[k] ?? (k === 'minutes' ? (measured?.minutes ?? '') : '')}
+                  />
                 </label>
               ))}
               <label>
                 وضعیت ماه
-                <select name="renewal" required defaultValue={r?.renewal ?? ''}>
+                <select
+                  name="renewal"
+                  required
+                  defaultValue={
+                    r?.renewal ?? (measured?.renewals ? 'renewed' : measured?.starts ? 'new' : '')
+                  }
+                >
                   <option value="">انتخاب کنید</option>
                   {Object.entries(types).map(([v, l]) => (
                     <option key={v} value={v}>

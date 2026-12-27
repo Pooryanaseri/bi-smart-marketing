@@ -39,7 +39,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   return (
     <main className="shell">
       <header className="topbar">
-        <div><h1>مدیریت سرویس</h1><div className="muted">ثبت و تمدید اشتراک فقط توسط مدیر اپ انجام می‌شود. پرداخت خارج از کیمیاست.</div></div>
+        <div><h1>مدیریت سرویس</h1><Link href="/admin/pilot" className="btn">اقتصاد اشتراک و پایلوت</Link><div className="muted">ثبت و تمدید اشتراک فقط توسط مدیر اپ انجام می‌شود. پرداخت خارج از کیمیاست.</div></div>
       </header>
       <Link className="btn btn-primary" href="/kimia-team">مدیریت تیم کیمیا</Link>{' '}
       <Link className="btn" href="/oversight">پایش عملکرد، شکایات و تعیین سرپرست</Link>

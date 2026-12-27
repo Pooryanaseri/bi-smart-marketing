@@ -28,6 +28,7 @@ export async function evidence(
   sales: number | null,
   profit: number | null,
 ) {
+  const windowDays = Number((await db.query('select app.purchase_window($1::date) w',[day])).rows[0].w);
   const days = Math.max(1, Math.min(365, duration));
   const periods = (
     await db.query<Window>(
@@ -50,14 +51,14 @@ export async function evidence(
       `with cohort as (
  select distinct on(q.customer_id) q.customer_id,q.created_at t
  from public.inquiries q join public.customers c on c.id=q.customer_id and c.erased_at is null
- where q.created_at>=app.day_start($1::date-97) and q.created_at<app.day_start($1::date-7)
+ where q.created_at>=app.day_start($1::date-90-$2::int) and q.created_at<app.day_start($1::date-$2::int)
  order by q.customer_id,q.created_at), orders as (select customer_id,min(purchased_at) b from public.v_valid_invoices where status='completed' and purchased_at<app.day_start($1::date) group by customer_id)
- select count(*)::int leads,count(*) filter(where b<t+interval '7 days')::int won,
+ select count(*)::int leads,count(*) filter(where b<t+make_interval(days=>$2::int))::int won,
  (select count(distinct f.customer_id)::int from public.v_acquisition_followup f where f.pending and f.due<=$1::date and f.stage<>'lost' and not exists(select from public.v_valid_invoices v where v.customer_id=f.customer_id and v.status='completed' and v.purchased_at<=now())) waiting,
  (select count(*)::int from public.hub_visits where started>=app.day_start($1::date-90) and started<app.day_start($1::date)) views,
  (select count(inquiry_id)::int from public.hub_visits where started>=app.day_start($1::date-90) and started<app.day_start($1::date)) sent
  from cohort left join orders using(customer_id) where b is null or b>=t`,
-      [day],
+      [day,windowDays],
     )
   ).rows[0];
   const ratio = (n: number, d: number, min: number) =>
@@ -72,7 +73,7 @@ export async function evidence(
     ...balance(periods, sales, profit),
     periods,
     days,
-    rates,
+    windowDays, rates,
     counter,
     contact: ratio(rates.sent, rates.views, 30),
     convert: ratio(rates.won, rates.leads, 15),

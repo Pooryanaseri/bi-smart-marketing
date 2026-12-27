@@ -1132,9 +1132,11 @@ async function winbackAction_() {
   if (!claims) redirect('/');
   const r = await withTenant(claims, async (db) => {
     const store = (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? 'فروشگاه';
+    if (['once','rare','project'].includes((await db.query("select app.growth_model($1::date)->>'mode' mode",[analyticsAsOf()])).rows[0].mode)) return null;
     return prepareWinback(db, store);
   });
   revalidatePath('/');
+  if(!r) redirect('/acquisition/hub#leads');
   redirect(`/?done=${r.duplicate ? 'winback_waiting' : 'winback_ready'}#dec-h`);
 }
 

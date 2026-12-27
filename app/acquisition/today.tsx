@@ -1,3 +1,5 @@
+import {Focus} from '../focus';
+import {focus} from '@/modules/acquisition/focus';
 import { model, acquisitionFirst, approach, modes } from '@/modules/acquisition/adaptive';
 import { FilterLink } from '../filter-link';
 import Link from 'next/link';
@@ -47,7 +49,7 @@ export async function AcquisitionToday({
       ? tailor(kit(list, needs, (await signals(db)).issue, rows), ctx, list, needs, rows)
       : null;
     const suggestion = pack && ctx ? offer(pack.p, list, ctx.average, pack.kind) : null;
-    return { adaptive, rows, b, p, report, host, due, shop, primary, pack, suggestion, needs };
+    return { priority:await focus(db,day,adaptive,b,report?.action??null),adaptive, rows, b, p, report, host, due, shop, primary, pack, suggestion, needs };
   }).catch((e) => {
     console.error('Acquisition overview unavailable', e.code);
     return undefined;
@@ -113,6 +115,7 @@ export async function AcquisitionToday({
                     'بررسی برنامه',
                   ];
   return (
+    <><Focus data={info.priority}/><details className="home-more"><summary>جزئیات جذب، انتشار و هزینه‌ها</summary>
     <section className={css.box} aria-label="اقدام جذب امروز">
       <h2>جذب مشتری امروز</h2>
       <small>
@@ -187,6 +190,6 @@ export async function AcquisitionToday({
         </small>
         <Link href="/acquisition/outreach">جزئیات هر محل</Link>
       </div>
-    </section>
+    </section></details></>
   );
 }

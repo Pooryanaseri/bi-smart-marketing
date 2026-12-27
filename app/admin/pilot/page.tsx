@@ -1,0 +1,197 @@
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { businessToday } from '@/lib/as-of';
+import { faDate, faInt as n, faToman } from '@/lib/format';
+import { amOperator, operatorStores } from '@/modules/billing';
+import { portfolio, amount, type Ledger } from '@/lib/commercial';
+import { toLatinDigits } from '@/lib/digits.mjs';
+const types = { new: 'اشتراک اول', ongoing: 'در دوره', renewed: 'تمدید', lost: 'عدم تمدید' };
+const fields = {
+  earned: 'سهم درآمد اشتراک این ماه',
+  marketing: 'هزینه جذب فروشگاه',
+  other_cost: 'سایر هزینه‌ها',
+  minutes: 'دقیقه پشتیبانی',
+  hourly: 'هزینه هر ساعت',
+};
+function period(v: string) {
+  return /^20\d\d-(0[1-9]|1[0-2])$/.test(v) && v <= businessToday().slice(0, 7) ? v : null;
+}
+async function save(f: FormData) {
+  'use server';
+  const c = await getSessionClaims('/admin/pilot');
+  if (!c) redirect('/');
+  const get = (k: string) => String(f.get(k) ?? '').trim();
+  const month = period(get('period')),
+    id = get('store'),
+    agent = get('agent'),
+    renewal = get('renewal');
+  const values = Object.keys(fields).map((k) =>
+    amount(get(k), k === 'minutes' ? 44640 : k === 'hourly' ? 1e9 : 1e12),
+  );
+  if (!month || !agent || agent.length > 60 || !Object.hasOwn(types, renewal) || values.includes(null))
+    redirect('/admin/pilot?invalid=1');
+  const ok = await withTenant(c, async (db) => {
+    if (
+      !(await amOperator(db)) ||
+      !(await operatorStores(db, get('query') || null)).some((s) => s.id === id && !s.is_demo)
+    )
+      return false;
+    await db.query(
+      `insert into public.service_months(store_id,period,agent,earned,marketing,other_cost,minutes,hourly,renewal,pilot)
+values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict(store_id,period) do update set agent=excluded.agent,earned=excluded.earned,marketing=excluded.marketing,other_cost=excluded.other_cost,minutes=excluded.minutes,hourly=excluded.hourly,renewal=excluded.renewal,pilot=excluded.pilot`,
+      [id, month + '-01', agent, ...values, renewal, get('pilot') === 'on'],
+    );
+    return true;
+  });
+  if (!ok) notFound();
+  redirect(
+    '/admin/pilot?' + new URLSearchParams({ month, q: get('query'), saved: '1', hours: get('hours') }),
+  );
+}
+export default async function Pilot({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const c = await getSessionClaims('/admin/pilot');
+  if (!c) redirect('/');
+  const sp = await searchParams,
+    month = period(String(sp.month)) ?? businessToday().slice(0, 7),
+    q = String(sp.q ?? '')
+      .trim()
+      .slice(0, 80),
+    hours = amount(toLatinDigits(sp.hours), 744);
+  const data = await withTenant(c, async (db) => {
+    if (!(await amOperator(db))) return null;
+    const stores = (await operatorStores(db, q || null)).filter((s) => !s.is_demo);
+    const ids = stores.map((s) => s.id);
+    const rows = (
+      await db.query<Ledger>(
+        'select * from public.service_months where period=$1 and store_id=any($2::uuid[])',
+        [month + '-01', ids],
+      )
+    ).rows;
+    const stats = (
+      await db.query(
+        `select seller_id,count(distinct day) days,count(*) filter(where result='helpful') useful,count(*) filter(where result='blocked') blocked,min(day) filter(where result='helpful')::text first from public.growth_steps where seller_id=any($2::uuid[]) and day>=$1::date and day<$1::date+interval '1 month' group by seller_id`,
+        [month + '-01', ids],
+      )
+    ).rows;
+    return { stores, rows, stats };
+  });
+  if (!data) notFound();
+  const { stores, rows, stats } = data,
+    p = portfolio(rows),
+    pilot = rows.filter((r) => r.pilot),
+    pilotStats = stats.filter((s) => pilot.some((r) => r.store_id === s.seller_id));
+  return (
+    <main className="shell">
+      <h1>اقتصاد اشتراک و پایلوت</h1>
+      <Link href="/admin">مدیریت سرویس</Link>
+      {sp.invalid && <p role="alert">ماه و مقادیر صحیح غیرمنفی را بررسی کنید.</p>}
+      {sp.saved && <p role="status">اطلاعات ماه ذخیره شد.</p>}
+      <form>
+        <label>
+          ماه میلادی
+          <input type="month" name="month" defaultValue={month} />
+        </label>
+        <label>
+          جستجوی فروشگاه
+          <input name="q" maxLength={80} defaultValue={q} />
+        </label>
+        <label>
+          ظرفیت ماهانه هر پشتیبان به ساعت
+          <input inputMode="numeric" name="hours" defaultValue={hours ?? ''} />
+        </label>
+        <button className="btn">نمایش</button>
+      </form>
+      <section className="card card-body">
+        <h2>
+          پوشش ثبت · {n(rows.length)} از {n(stores.length)} فروشگاه
+        </h2>
+        <p>
+          فقط نتایج همین فهرست، حداکثر ۲۰۰ مورد، بدون فروشگاه نمونه. برای ماه جاری ارقام تا امروز را ثبت کنید.
+          مبالغ تومان هستند. پرداخت خارج از اپ انجام می‌شود.
+        </p>
+        {rows.length > 0 && (
+          <>
+            <p>
+              درآمد {faToman(p.earned)} · هزینه {faToman(p.cost)} · مانده {faToman(p.net)} · تمدید{' '}
+              {p.due ? n(p.renewed) + ' از ' + n(p.due) + ' تصمیم قطعی' : 'بدون تصمیم قطعی'}
+            </p>
+            {Array.from(p.loads).map(([name, min]) => (
+              <p key={name}>
+                {name} · {n(min)} دقیقه {hours != null && min > hours * 60 ? ' · بیش از ظرفیت ثبت‌شده' : ''}
+              </p>
+            ))}
+          </>
+        )}
+        <h2>پایلوت · {n(pilot.length)} فروشگاه</h2>
+        <p>
+          {n(pilotStats.length)} فروشگاه با ثبت اقدام · {n(pilotStats.filter((s) => s.first).length)} با گزارش
+          مفید مالک · {n(pilot.filter((s) => s.renewal === 'renewed').length)} تمدید. این اعداد اثر قطعی بر
+          فروش را نشان نمی‌دهند.
+        </p>
+      </section>
+      {stores.map((s) => {
+        const r = rows.find((x) => x.store_id === s.id),
+          a = stats.find((x) => x.seller_id === s.id);
+        const left = s.ends_at
+          ? Math.ceil((Date.parse(s.ends_at) - Date.parse(businessToday())) / 86400000)
+          : null;
+        return (
+          <details className="card card-body" key={s.id}>
+            <summary>
+              {s.name} · {r ? faToman(portfolio([r]).net) : 'هزینه نامشخص'}
+              {!s.invoices_30d ? ' · بدون فاکتور در ۳۰ روز اخیر' : ''}
+              {left != null && left <= 14 ? ' · بررسی پایان دوره' : ''}
+            </summary>
+            <p>
+              وضعیت فعلی · {n(s.invoices_30d)} فاکتور در ۳۰ روز اخیر · پایان دوره{' '}
+              {s.ends_at ? faDate(s.ends_at) : 'نامشخص'}
+            </p>
+            <p>
+              ماه انتخابی · {n(a?.days ?? 0)} روز ثبت · {n(a?.blocked ?? 0)} مانع · {n(a?.useful ?? 0)} گزارش
+              مفید {a?.first && ' · اولین گزارش مفید ماه ' + faDate(a.first)}
+            </p>
+            <form action={save}>
+              <input type="hidden" name="store" value={s.id} />
+              <input type="hidden" name="query" value={q} />
+              <input type="hidden" name="period" value={month} />
+              <input type="hidden" name="hours" value={hours ?? ''} />
+              <label>
+                شناسه ثابت پشتیبان
+                <input
+                  required
+                  maxLength={60}
+                  name="agent"
+                  defaultValue={r?.agent ?? s.support?.name ?? ''}
+                />
+              </label>
+              {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
+                <label key={k}>
+                  {fields[k]}
+                  <input required name={k} inputMode="numeric" defaultValue={r?.[k] ?? ''} />
+                </label>
+              ))}
+              <label>
+                وضعیت ماه
+                <select name="renewal" required defaultValue={r?.renewal ?? ''}>
+                  <option value="">انتخاب کنید</option>
+                  {Object.entries(types).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input name="pilot" type="checkbox" defaultChecked={r?.pilot} />
+                عضو پایلوت این ماه
+              </label>
+              <button className="btn btn-primary">ذخیره {month}</button>
+            </form>
+          </details>
+        );
+      })}
+    </main>
+  );
+}

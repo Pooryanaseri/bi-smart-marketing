@@ -27,6 +27,7 @@ export async function planAction(form: FormData) {
         const channel = get('channel');
         if (!isChannel(channel)) return 'invalid';
         const spec: Spec = {
+          measureDays: (await db.query("select app.purchase_window($1::date) w",[day])).rows[0].w,
           channel,
           anchor: get('anchor'),
           audience: get('audience'),

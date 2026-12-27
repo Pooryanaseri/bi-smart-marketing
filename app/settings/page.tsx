@@ -1,3 +1,5 @@
+import {model,acquisitionFirst} from '@/modules/acquisition/adaptive';
+import {analyticsAsOf} from '@/lib/as-of';
 import { saveLoyaltyRules } from './loyalty-action';
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
@@ -39,10 +41,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const owner = claims.seller_role === 'owner';
   // 0186: the business profile, message wording and unreachable numbers: the owner or a supporter the owner allowed
   const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));
-  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store, rules } = await withTenant(claims, async (db) => {
+  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store, rules, adaptive } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
-      rules: (await db.query(`SELECT lp.toman_per_point, lp.point_value_toman, lp.min_redeem_points,
+      adaptive:owner?await model(db,analyticsAsOf()):null,rules: (await db.query(`SELECT lp.toman_per_point, lp.point_value_toman, lp.min_redeem_points,
           to_jsonb(lp)->>'max_points_per_invoice' AS max_points_per_invoice,
           to_jsonb(lp)->>'max_discount_per_invoice' AS max_discount_per_invoice,
           (SELECT count(*) = 2 FROM pg_catalog.pg_attribute
@@ -73,6 +75,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </header>
 
       <section className="section" id="loyalty-rules" aria-labelledby="loyalty-title">
+        {adaptive&&<p>{acquisitionFirst(adaptive)?'پاداش را به معرفی منجر به خرید معتبر وصل کن و سقف هزینه را پیش از فعال‌سازی بررسی کن.':'پاداش بازگشت را با فاصله خرید و حاشیه سود مقایسه کن.'} <Link href="/acquisition/hub#invite">بررسی تنظیمات و ارزش معرف‌ها</Link></p>}
         <div className="section-head"><h2 id="loyalty-title">قوانین امتیاز و تخفیف</h2></div>
         <form className="card card-body" action={saveLoyaltyRules}>
           {!rules.ready && <p className="notice" role="status">ویرایش قوانین باشگاه پس از به‌روزرسانی پایگاه داده فعال می‌شود.</p>}

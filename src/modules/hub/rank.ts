@@ -62,6 +62,11 @@ export function estimate(model: ReturnType<typeof validate>, segment: string, co
   };
 }
 export type Lead = {
+  budget?: number | null;
+  deal?: number | null;
+  decision?: string | null;
+  proposal?: string | null;
+  occasion?: keyof typeof import('../acquisition/adaptive.ts').occasions | null;
   barrier?: import('./commerce.ts').Barrier | null;
   alternative?: string | null;
   customer_id: string;
@@ -80,9 +85,11 @@ export type Lead = {
   pending: boolean;
   next_day: string;
 };
-export async function rank(db: PoolClient, leads: Lead[], day: string, cost: number) {
-  const rows = (
-    await db.query<History>(`with first_ask as (
+export async function rank(db: PoolClient, leads: Lead[], day: string, cost: number, longCycle = false) {
+  const rows = longCycle
+    ? []
+    : (
+        await db.query<History>(`with first_ask as (
  select distinct on(q.customer_id) q.customer_id,q.channel||'/'||q.asked segment,q.created_at
  from public.inquiries q join public.customers c on c.id=q.customer_id and c.erased_at is null
  order by q.customer_id,q.created_at,q.id),
@@ -97,11 +104,11 @@ export async function rank(db: PoolClient, leads: Lead[], day: string, cost: num
  from first_ask q left join invoices i on i.customer_id=q.customer_id and i.rn=1
  where q.created_at between now()-interval '395 days' and now()-interval '30 days'
  and (i.id is null or i.purchased_at>=q.created_at) order by q.created_at`)
-  ).rows;
-  const model = validate(rows);
+      ).rows;
+  const model = longCycle ? null : validate(rows);
   const enriched = leads.map((x) => {
     const overdue = x.next_day < day,
-      active = x.pending && x.next_day <= day;
+      active = x.stage !== 'lost' && x.pending && x.next_day <= day;
     const prediction =
       active && Number(x.interest) === 1 && Number(x.age) >= 0 && Number(x.age) < 7
         ? estimate(model, x.segment, cost)
@@ -109,6 +116,8 @@ export async function rank(db: PoolClient, leads: Lead[], day: string, cost: num
     const risk = overdue || x.outcome === 'too_expensive' || x.stock === false;
     const score =
       Number(x.score) +
+      (x.decision && x.decision <= day ? 15 : 0) +
+      (x.deal && x.budget ? (x.deal <= x.budget ? 5 : -5) : 0) +
       (risk ? 5 : 0) +
       (prediction
         ? Math.round(30 * prediction.p) +
@@ -120,7 +129,15 @@ export async function rank(db: PoolClient, leads: Lead[], day: string, cost: num
     return { ...x, score, prediction, risk, active };
   });
   return {
-    leads: enriched.sort((a, b) => Number(b.active) - Number(a.active) || (a.active ? b.score - a.score : 0)),
+    leads: enriched.sort(
+      (a, b) =>
+        Number(b.active) - Number(a.active) ||
+        (a.active
+          ? b.score - a.score ||
+            (a.decision ?? '9999').localeCompare(b.decision ?? '9999') ||
+            Number(b.deal ?? 0) - Number(a.deal ?? 0)
+          : 0),
+    ),
     validation: model ? { n: model.n, error: model.error, base: model.base } : null,
   };
 }

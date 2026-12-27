@@ -1,3 +1,12 @@
+import {
+  model,
+  modes,
+  occasions,
+  pipeline,
+  advocates,
+  acquisitionFirst,
+} from '@/modules/acquisition/adaptive';
+import { Adaptive } from '../adaptive';
 import { barriers, reply } from '@/modules/hub/commerce';
 import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
 import { Launch } from './launch';
@@ -43,11 +52,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     const p = await currentPlan(db, day),
       goal = p ? targets(p.spec) : null;
     const stats = p ? (await progress(db, p.id)).facts : null;
-    const cap = await capacityFor(db, day, await storeGoal(db, day));
+    const adaptive = await model(db, day);
+    const target = await storeGoal(db, day);
+    const cap = await capacityFor(db, day, target);
     const report = p && stats ? coach(p.spec, stats, p.days, p.reach, p.spent, cap) : null;
     return {
-      ...(await details(db, day, report?.liveNeed ?? null)),
+      ...(await details(db, day, report?.liveNeed ?? null, acquisitionFirst(adaptive))),
       cap,
+      adaptive,
+      pipeline: await pipeline(db, day, target.month_end),
+      advocates: await advocates(db, day),
       team: (await listTeam(db)).filter((t) => t.status === 'active' && t.role === 'staff' && !t.pos_only),
       p,
       goal,
@@ -148,7 +162,76 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         ))}
       </nav>
       <Launch p={p} day={day} f={stats} report={report} />
+      <section id="model">
+        <Adaptive m={data.adaptive} p={data.pipeline} hub />
+        <form action={change}>
+          <Op op="model" />
+          <label>
+            ماهیت فروش
+            <select name="mode" defaultValue={data.adaptive.manual ?? ''}>
+              <option value="">تشخیص خودکار</option>
+              {Object.entries(modes)
+                .filter(([k]) => k !== 'cold')
+                .map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <small>
+            اگر هر قرارداد یا رویداد یک‌بار اتفاق می‌افتد، نوع فروش را مشخص کن. در حالت پروژه‌ای و یک‌باره
+            پیشنهاد جدید برای بازگرداندن خریدار قبلی تولید نمی‌شود.
+          </small>
+          <button>ذخیره مسیر رشد</button>
+        </form>
+      </section>
       <section id="invite">
+        {s.allow_single ? (
+          <form action={change}>
+            <Op op="single" />
+            <p>معرف تک‌خرید با تأیید مالک فعال است.</p>
+            <button>بازگشت به شرط خرید تکراری</button>
+          </form>
+        ) : data.adaptive.manual &&
+          acquisitionFirst(data.adaptive) &&
+          s.referral &&
+          s.min_referrer_orders === 2 ? (
+          <details>
+            <summary>پذیرش معرف با یک خرید معتبر</summary>
+            <form action={change}>
+              <Op op="single" />
+              <input type="hidden" name="single" value="yes" />
+              <p>
+                خرید باید حداقل {price(s.minimum)} باشد و مهلت {fa(Math.max(1, s.hold_days))} روزه گذشته باشد.
+                شرایط رضایت و کنترل تقلب برقرار می‌ماند. تغییر این گزینه دعوت روزانه را تا تنظیم دوباره سهمیه
+                خاموش می‌کند. ذخیره دوباره مسیر رشد این اجازه را لغو می‌کند.
+              </p>
+              <label>
+                <input required name="agree" type="checkbox" />
+                شرط یک خرید را برای معرفی و پاداش‌های فعلی تأیید می‌کنم.
+              </label>
+              <button>تأیید شرط یک خرید</button>
+            </form>
+          </details>
+        ) : null}
+        {data.advocates.length > 0 && (
+          <details>
+            <summary>ارزش معرف‌ها در ۳۶۵ روز اخیر</summary>
+            {data.advocates.map((a) => (
+              <p key={a.code}>
+                {a.code} · {fa(a.n)} معرفی پاداش‌گرفته · {fa(a.repeat)} خریدار با خرید مجدد · سود خرید خود فرد{' '}
+                {a.direct == null ? 'نامشخص' : price(a.direct)} · سود خرید معرفی‌شده‌ها{' '}
+                {a.introduced == null ? 'نامشخص' : price(a.introduced)} · اعتبار صادرشده برای دو طرف{' '}
+                {price(a.wallet)} · {fa(a.points)} امتیاز
+              </p>
+            ))}
+            <small>
+              تا ۱۰ معرف اول · سود فاکتورها و پاداش صادرشده جدا هستند. اعتبار مصرف‌شده را دوباره از سود کم
+              نکن. این ارقام فروش افزوده را اثبات نمی‌کنند.
+            </small>
+          </details>
+        )}
         <h2>۱ · دعوت دوستان</h2>
         <p>
           مشتری راضی با خرید تکراری و اجازه پیامک در اولویت است. شکایت حل‌نشده، نشانه تقلب، گروه شاهد و دعوت
@@ -490,10 +573,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           <button>ثبت هزینه پیگیری</button>
         </form>
         {!leads.length && <p>درخواست باز از مشتری جدید نداریم.</p>}
-        {leads.map((x) => (
-          <details key={x.id}>
+        {leads.map((x, i) => (
+          <details key={x.id} open={i === 0 && x.active && acquisitionFirst(data.adaptive)}>
             <summary>
-              {x.code} · {x.product} · {stages[x.stage as keyof typeof stages]} ·{' '}
+              {x.code} · {x.product} · {x.deal ? price(x.deal) + ' · ' : ''}
+              {stages[x.stage as keyof typeof stages]} ·{' '}
               {x.stage === 'lost'
                 ? 'انصراف'
                 : !x.pending
@@ -513,7 +597,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                 {x.outcome === 'too_expensive' ? ' · حساس به قیمت' : ''}
               </p>
             )}
-            {x.prediction && (
+            {x.occasion && (
+              <p>
+                برای {occasions[x.occasion]}، زمان تحویل و بودجه را پیش از پیشنهاد هماهنگ کن. اطلاعات شخصی را
+                به همکار نده.
+              </p>
+            )}
+            {x.deal && x.budget && x.deal > x.budget ? (
+              <p>
+                پیشنهاد {price(x.deal - x.budget)} بالاتر از بودجه است.{' '}
+                {x.alternative ?? 'گزینه ساده‌تر را بررسی کن.'}
+              </p>
+            ) : null}
+            {x.prediction && x.deal && !acquisitionFirst(data.adaptive) ? (
+              <p>
+                برآورد مشروط هفت‌روزه با فرض فروش به مبلغ پیشنهاد ·{' '}
+                {price(Math.round(x.prediction.p * x.deal))} · در فروش قطعی منظور نمی‌شود.
+              </p>
+            ) : null}
+            {x.prediction && !acquisitionFirst(data.adaptive) && (
               <p>
                 از {fa(x.prediction.size)} مورد مشابه · احتمال خرید تا هفت روز از درخواست{' '}
                 {fa(Math.round(x.prediction.p * 100))}٪ · میانگین خرید {price(x.prediction.value)} · خرید
@@ -526,6 +628,40 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             <Link href={'/customers/' + x.customer_id}>پرونده مشتری</Link>
             <form action={change}>
               <Op op="stage" id={x.id} />
+              <details>
+                <summary>ارزش معامله، زمان تصمیم و مناسبت</summary>
+                <label>
+                  بودجه اعلامی مشتری، تومان
+                  <input inputMode="numeric" name="budget" defaultValue={x.budget ?? ''} />
+                </label>
+                <label>
+                  ارزش پیشنهادی معامله، تومان
+                  <input inputMode="numeric" name="deal" defaultValue={x.deal ?? ''} />
+                </label>
+                <label>
+                  زمان احتمالی تصمیم، تا ۳۸۵ روز از درخواست
+                  <input type="date" name="decision" defaultValue={x.decision ?? ''} />
+                </label>
+                <label>
+                  پیشنهاد ارائه‌شده، بدون اطلاعات شخصی
+                  <input name="proposal" maxLength={120} defaultValue={x.proposal ?? ''} />
+                </label>
+                <label>
+                  مناسبت اختیاری
+                  <select name="occasion" defaultValue={x.occasion ?? ''}>
+                    <option value="">بدون مناسبت</option>
+                    {Object.entries(occasions).map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <input type="checkbox" name="voluntary" value="yes" defaultChecked={!!x.occasion} /> مشتری
+                  مناسبت را داوطلبانه برای همین درخواست گفته است.
+                </label>
+              </details>
               <label>
                 مرحله
                 <select name="stage" defaultValue={x.stage}>
@@ -570,6 +706,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         ))}
       </section>
       <section id="partners">
+        {acquisitionFirst(data.adaptive) && (
+          <p>
+            یک همکار مکمل برای معرفی با رضایت دو طرف انتخاب کن. به‌جای فرستادن شماره مشتری، پیوند معرفی را در
+            اختیار خود مشتری بگذار.
+          </p>
+        )}
         <h2>۴ · همکاری با فروشگاه‌ها</h2>
         <form action={change}>
           <Op op="directory" />

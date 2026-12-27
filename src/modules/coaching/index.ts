@@ -27,6 +27,7 @@ import { constraints, parseLimits } from '@/lib/growth-dialog';
 import type { Limits } from '@/lib/growth-target';
 import { getGoalRestock } from '@/modules/goals/restock';
 import { getDecisionInputs } from '@/modules/goals/decision-review';
+import { model, acquisitionFirst, approach } from '../acquisition/adaptive.ts';
 import { choosePortfolio } from '@/lib/goal-portfolio.mjs';
 import type { Observation, PathGoal, ReflectionLog } from '@/lib/growth-review';
 import { plusDays } from '@/lib/coaching.mjs';
@@ -285,10 +286,17 @@ export async function dayResult(db: PoolClient, a: Plan) {
 export async function growthContext(db: PoolClient, j: Journal) {
   const { snapshot, diagnosis, w, g, daily } = await evidence(db, j.profile.zeroWeeks);
   const date = snapshot.asOf;
-  const { recording, execution, costs } = (await db.query<{
-    recording: GoalRecording | null; execution: GoalExecution | null; costs: GoalCosts | null;
-  }>(`SELECT public.goal_recording($1::date) AS recording, public.goal_execution($1::date) AS execution,
-      public.goal_costs($2::date, $3::date, $1::date) AS costs`, [date, g.month_start, g.month_end])).rows[0];
+  const { recording, execution, costs } = (
+    await db.query<{
+      recording: GoalRecording | null;
+      execution: GoalExecution | null;
+      costs: GoalCosts | null;
+    }>(
+      `SELECT public.goal_recording($1::date) AS recording, public.goal_execution($1::date) AS execution,
+      public.goal_costs($2::date, $3::date, $1::date) AS costs`,
+      [date, g.month_start, g.month_end],
+    )
+  ).rows[0];
   const overview = await getCustomerOverview(db, date, null, false);
   const customers = {
     total: overview.total,
@@ -338,6 +346,13 @@ export async function growthContext(db: PoolClient, j: Journal) {
   const pace = snapshot.pace;
   const learned = interpret(memoryOf(j), date, j.profile);
   const { blocked, caps, preferred, caution } = learned;
+  const adaptive = await model(db, date);
+  const individual = acquisitionFirst(adaptive);
+  if (individual && !blocked.includes('contacts')) blocked.push('contacts');
+  if (individual && !j.active && guide.plan.choice === 'orders') {
+    guide.plan.choice = 'market';
+    guide.reason = approach(adaptive);
+  }
   const report = quality(j, date);
   for (const k of ['contacts', 'addons'] as Work[]) {
     if (report.pause.has(k) && !blocked.includes(k)) blocked.push(k);
@@ -490,7 +505,12 @@ export async function growthContext(db: PoolClient, j: Journal) {
     guide.reason = 'اولویت مقایسه هفتگی · ' + primaryRow.title + '، مشروط به کنترل مفروضات و تأیید مدیر.';
     guide.steps.sort((a, b) => Number(b.focus === primaryRow.focus) - Number(a.focus === primaryRow.focus));
   }
+  if (individual && !j.active && guide.plan.choice === 'orders') {
+    guide.plan.choice = 'market';
+    guide.reason = approach(adaptive);
+  }
   return {
+    adaptive,
     activeGoal: g,
     board,
     finalDay,

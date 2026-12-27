@@ -31,6 +31,19 @@ const words = (s: string) =>
       .split(/[\s،,‌]+/)
       .filter((x) => x.length > 1),
   );
+export function complement(a: string, b: string) {
+  const groups = [
+    [/طلا|جواهر|مزون|آتلیه|تالار|آرایشگاه|گل.فروش/, /طلا|جواهر|مزون|آتلیه|تالار|آرایشگاه|گل.فروش/],
+    [
+      /املاک|کابینت|معمار|مبل|دکور|پرده|فرش|اسباب|لوازم خانگی/,
+      /املاک|کابینت|معمار|مبل|دکور|پرده|فرش|اسباب|لوازم خانگی/,
+    ],
+    [/خودرو|ماشین/, /بیمه|لوازم یدکی|خدمات خودرو/],
+  ];
+  return (
+    a.trim() !== b.trim() && groups.some(([x, y]) => (x.test(a) && y.test(b)) || (x.test(b) && y.test(a)))
+  );
+}
 export function partnership(a: Profile, b: Profile, history: RecordRow[]) {
   const rows = history.filter((x) => x.peer === b.seller_id),
     measured = rows.filter((x) => x.measured);
@@ -59,6 +72,7 @@ export function partnership(a: Profile, b: Profile, history: RecordRow[]) {
       );
   const capacity = a.capacity == null || b.capacity == null ? null : Math.min(a.capacity, b.capacity);
   const score =
+    (complement(a.trade, b.trade) && !unsettled && capacity !== 0 && profit >= 0 ? 8 : 0) +
     match(a, b) * 6 +
     Math.min(15, overlap.length * 5) +
     (distance == null ? 0 : distance <= 5 ? 10 : distance <= 30 ? 5 : 0) +

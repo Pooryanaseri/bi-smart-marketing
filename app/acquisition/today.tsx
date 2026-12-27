@@ -1,3 +1,4 @@
+import { model, acquisitionFirst, approach, modes } from '@/modules/acquisition/adaptive';
 import { FilterLink } from '../filter-link';
 import Link from 'next/link';
 import type { TenantClaims } from '@/lib/auth';
@@ -26,6 +27,7 @@ export async function AcquisitionToday({
   if (day !== businessToday() || claims.seller_role !== 'owner') return null;
   const info = await withTenant(claims, async (db) => {
     if (!(await db.query("select to_regclass('public.outreach_hosts') ok")).rows[0].ok) return null;
+    const adaptive = await model(db, day);
     const rows = await results(db);
     const { b, report, p } = await daily(db, day, goal, rows);
     const places = await hosts(db),
@@ -45,7 +47,7 @@ export async function AcquisitionToday({
       ? tailor(kit(list, needs, (await signals(db)).issue, rows), ctx, list, needs, rows)
       : null;
     const suggestion = pack && ctx ? offer(pack.p, list, ctx.average, pack.kind) : null;
-    return { rows, b, p, report, host, due, shop, primary, pack, suggestion, needs };
+    return { adaptive, rows, b, p, report, host, due, shop, primary, pack, suggestion, needs };
   }).catch((e) => {
     console.error('Acquisition overview unavailable', e.code);
     return undefined;
@@ -70,9 +72,11 @@ export async function AcquisitionToday({
     ? ['اول به ' + n(b.waiting) + ' متقاضی سررسیدشده پاسخ بده.', '/acquisition/hub#leads', 'دیدن صف پاسخ']
     : b.covered
       ? [
-          'فعلاً هزینه جذب تازه لازم به نظر نمی‌رسد. خریدهای مشتریان فعلی را بررسی کن.',
-          '/customers',
-          'دیدن مشتریان',
+          acquisitionFirst(info.adaptive)
+            ? 'فعلاً هزینه تازه نکن. پیش از اتکا به خریدهای قبلی، فرصت‌های واقعی را بررسی کن.'
+            : 'فعلاً هزینه جذب تازه لازم به نظر نمی‌رسد. خریدهای مشتریان فعلی را بررسی کن.',
+          acquisitionFirst(info.adaptive) ? '/acquisition/hub#leads' : '/customers',
+          acquisitionFirst(info.adaptive) ? 'بررسی فرصت‌ها' : 'دیدن مشتریان',
         ]
       : report?.paused && !b.hold
         ? [report.action, '/acquisition/plan', 'مرور برنامه']
@@ -101,13 +105,19 @@ export async function AcquisitionToday({
                     'بررسی و ویرایش پیشنهاد',
                   ]
                 : [
-                    report?.action ?? 'ابتدا موجودی و بهای کالا را بررسی کن.',
+                    report?.action ??
+                      (!info.adaptive.orders
+                        ? approach(info.adaptive)
+                        : 'ابتدا موجودی و بهای کالا را بررسی کن.'),
                     '/acquisition/plan',
                     'بررسی برنامه',
                   ];
   return (
     <section className={css.box} aria-label="اقدام جذب امروز">
       <h2>جذب مشتری امروز</h2>
+      <small>
+        {modes[info.adaptive.mode]} · <Link href="/acquisition/hub#model">تنظیم مسیر رشد</Link>
+      </small>
       <strong>{action}</strong>
       {b.hasGoal && (
         <p>

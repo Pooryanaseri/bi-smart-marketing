@@ -29,7 +29,7 @@ export async function ProfitProgress({ period, owner }: {
             aria-valuenow={bar} aria-valuetext={pct(percent)}>
             <span style={{ inlineSize: `${bar}%` }} />
           </div>
-          <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : path.shortfall === 0 ? 'به سهم فروش تا پایان امروز رسیده‌اید' : 'عقب‌ماندگی از برنامه تجمعی تا پایان امروز: ' + faTomanCompact(path.shortfall)}</b>
+          <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : path.shortfall === 0 ? 'به سهم فروش تا پایان امروز رسیده‌اید' : 'تا سهم فروش امروز مانده ' + faTomanCompact(path.shortfall)}</b>
             <span>{pct(s.time_pct)} از دوره گذشته · {faInt(s.days_left)} روز مانده</span></div>
           <dl className={styles.figures}>
             <div><dt>درآمد فروش ثبت‌شده</dt><dd>{faTomanCompact(actual)}</dd></div>
@@ -42,8 +42,9 @@ export async function ProfitProgress({ period, owner }: {
         <div className={styles.summary}><strong>{faTomanCompact(actual)}</strong><span>درآمد فروش ثبت‌شده در دوره</span></div>
         <p>{available ? 'برای این دوره هنوز هدف درآمد فروش تعیین نشده است.' : 'ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.'}</p>
       </>}
+      <details><summary>جزئیات هدف و راه‌های جبران</summary>
       {owner && pace && <div>
-        <b>مانده برنامهٔ امروز تا سقف کسری تجمعی · {faInt(pace.days)} روز با احتساب امروز</b>
+        <b>برای جبران عقب‌ماندگی فروش · {faInt(pace.days)} روز با احتساب امروز</b>
         <p>{[pace.sales && 'درآمد ' + faTomanCompact(pace.sales.left), pace.profit && 'سود ' + faTomanCompact(pace.profit.left)].filter(Boolean).join(' · ')}</p>
         <Link href="/growth#daily">برنامه مربی و سهم هر اقدام در جبران فاصله</Link>
       </div>}
@@ -54,6 +55,6 @@ export async function ProfitProgress({ period, owner }: {
         <p>سود ثبت‌شده {faTomanCompact(s.profit_so_far)}{s.goal ? <> از هدف {faTomanCompact(s.goal.target)} · {pct(s.achieved_pct)} تحقق</> : ' · هدف سود تعیین نشده است'}</p>
         {covered !== null && covered < 100 && <p>بهای خرید همهٔ اقلام برای {pct(covered)} مبلغ فروش ثبت شده است.</p>}
       </details>
-    </section>
+    </details></section>
   );
 }

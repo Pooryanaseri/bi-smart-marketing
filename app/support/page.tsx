@@ -68,7 +68,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         <Watch />
       </header>
       <div id="coach-cases">{live.map(d=><Cases key={d.store.seller_id} store={d.store} rows={d.shared}/>)}</div>
-      {live.some(d=>d.questions!==null)&&<section className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
+      {live.some(d=>d.questions?.length)&&<section className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
         {live.map(d=>d.questions?.map(q=><form key={q.id} action={saveGrowth} className="card card-body">
          <strong>{d.store.name} · {faDate(q.sent)}</strong><p style={{overflowWrap:'anywhere'}}>{q.question}</p>
          <input type="hidden" name="store" value={d.store.seller_id}/><input type="hidden" name="op" value="reply"/><input type="hidden" name="id" value={q.id}/>
@@ -80,15 +80,17 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       {live.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست، یا مالک از بخش تیم فروشگاه، باید کسب‌وکار را به شما تخصیص دهد.</p>}
       {portfolio===null&&<p className="notice">برای فعال شدن داشبورد جامع و یادآوری‌ها، Migration جدید را نصب کنید. امکانات قبلی در دسترس هستند.</p>}
       {portfolio!==null&&<>
-        <StatTiles items={[
+        <h2>امروز {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه نیاز به راهبری دارند</h2>
+        <details><summary>وضعیت همه فروشگاه‌ها</summary><StatTiles items={[
           ['کسب‌وکارهای تحت پوشش',live.length],['نیازمند اقدام فوری',summaries.filter(s=>s.signal.priority===3).length],['کارهای باز مجاز',open],['کارهای امروز من',summaries.reduce((n,s)=>n+Number(s.agents[0]?.todayDone??0),0)],['پیگیری‌های سررسیدشده',summaries.reduce((n,s)=>n+Number(s.due??0),0)],['اشتراک رو به پایان',summaries.filter(s=>s.signal.renewal).length]
         ]}/>
         <p className="muted">اولویت بر مبنای هشدار واقعی، فاصله از مسیر درآمد، پیگیری و اشتراک است؛ رشد ناشی از اقدام تضمین یا برآورد نشده است. اطلاعات محدودشده توسط مالک در محاسبات لحاظ نمی‌شود.</p>
-        <PortfolioFilter entries={summaries.map(s=>({id:s.id,name:s.name,search:s.name,priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:false,supervisors:[],card:<StoreCard s={s} open={s.d.tasks.tasks.filter(t=>!t.done).length}>
+        </details><PortfolioFilter exceptions entries={summaries.map(s=>({id:s.id,name:s.name,search:s.name,priority:s.d.questions?.length?3:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:false,supervisors:[],card:<StoreCard s={s} open={s.d.tasks.tasks.filter(t=>!t.done).length}>
+          {s.signal.priority>=2&&<p><strong>گام راهبری · </strong>{s.signal.reasons.some(r=>r.key==='case')?'اول وضعیت پرونده باز را روشن کن.':s.signal.reasons.some(r=>r.key==='due')?'نتیجه قول قبلی را از مالک بپرس.':s.signal.behind?'مانع فروش را از مالک بپرس و فقط یک اقدام با موعد مشخص توافق کن.':s.signal.renewal?'با مالک وضعیت ادامه همکاری را روشن کن.':'کار فوری را با مالک مرور کن.'}</p>}
           <TypeLink d={s.d}/>
           <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار</button>{s.signal.behind&&permitted(s.d.blocked,'/goal')&&<button className="btn" name="destination" value="/goal">نقشه جبران درآمد</button>}</form>
-          {s.d.tasks.tasks.some(t=>!t.done)&&<div className="portfolio-next"><strong>اقدام بعدی پیشنهادی</strong><p>{[...s.d.tasks.tasks].filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0].action}</p></div>}
-          <details open={s.signal.priority===3}><summary>اقدامات و پیگیری‌های فروشگاه</summary><StoreTasks d={s.d} rate={rate}/></details>
+          {s.d.tasks.tasks.some(t=>!t.done)&&<div className="portfolio-next"><strong>موضوع گفتگو با مالک</strong><p>{[...s.d.tasks.tasks].filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0].action}</p></div>}
+          <details><summary>اقدامات و پیگیری‌های فروشگاه</summary><StoreTasks d={s.d} rate={rate}/></details>
           {s.tasksVisible&&<Followups s={s}/>}
         </StoreCard>}))}/>
       </>}

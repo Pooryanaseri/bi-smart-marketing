@@ -16,7 +16,7 @@ export function Adaptive({
   return (
     <details className="card card-body" open={hub || !!p?.due}>
       <summary>
-        <strong>مسیر رشد · {modes[m.mode]}</strong> · {m.manual ? 'انتخاب مالک' : 'تشخیص خودکار'}
+        <strong>مسیر رشد · {modes[m.mode]}</strong> · {m.manual ? 'انتخاب دستی' : 'تشخیص خودکار'}
       </summary>
       <p>
         {p?.due
@@ -37,7 +37,7 @@ export function Adaptive({
           )}
           {p.typical != null && (
             <p>
-              میانه بودجه اعلام‌شده برای {n(p.budgets)} متقاضی · {money(p.typical)}. گزینه موجود را در محدوده
+              بودجه معمول برای {n(p.budgets)} متقاضی · {money(p.typical)}. گزینه موجود را در محدوده
               بودجه هر فرد بررسی کن.
             </p>
           )}

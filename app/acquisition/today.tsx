@@ -71,7 +71,7 @@ export async function AcquisitionToday({
   const visit = t ? '/acquisition/outreach?open=' + t.id + '#t' + t.id : '/acquisition/outreach';
   const decision = t ? assess(t) : null;
   const [action, href, cta] = b.waiting
-    ? ['اول به ' + n(b.waiting) + ' متقاضی سررسیدشده پاسخ بده.', '/acquisition/hub#leads', 'دیدن صف پاسخ']
+    ? ['اول به ' + n(b.waiting) + ' مشتری که منتظرند جواب بده.', '/acquisition/hub#leads', 'دیدن صف پاسخ']
     : b.covered
       ? [
           acquisitionFirst(info.adaptive)
@@ -115,7 +115,7 @@ export async function AcquisitionToday({
                     'بررسی برنامه',
                   ];
   return (
-    <><Focus data={info.priority}/><details className="home-more"><summary>جزئیات جذب، انتشار و هزینه‌ها</summary>
+    <><Focus data={info.priority} next={['start','trial'].includes(info.priority.first.key)?{href,cta}:undefined}/><details className="home-more"><summary>جزئیات جذب، انتشار و هزینه‌ها</summary>
     <section className={css.box} aria-label="اقدام جذب امروز">
       <h2>جذب مشتری امروز</h2>
       <small>

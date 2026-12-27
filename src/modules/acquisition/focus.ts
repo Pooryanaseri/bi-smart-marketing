@@ -169,7 +169,12 @@ export async function focus(
   ).rows;
   const context = await todayContext(db, day);
   const calls = ['frequent', 'regular'].includes(m.mode)
-    ? (await db.query('select count(*)::int n from public.call_list($1,5)', [day])).rows[0].n
+    ? (
+        await db.query(
+          'select count(*)::int n from public.call_list($1,5) f join public.customers c on c.id=f.customer_id where c.consent_sms',
+          [day],
+        )
+      ).rows[0].n
     : 0;
   const performance = (
     await db.query(
@@ -224,7 +229,13 @@ export async function focus(
     inPlan: !!plan,
     request: first.key === 'due' && !plan ? await lead(db, day) : null,
     customer: first.key === 'return' ? await personal(db, day, context.name) : null,
-    obstacle: steps.find((s) => s.age <= 2 && s.result === 'blocked')?.obstacle,
+    obstacle: steps.find(
+      (s) =>
+        s.age <= 2 &&
+        s.result === 'blocked' &&
+        (first.key === 'review' || s.task === first.key) &&
+        (s.obstacle !== 'silent' || s.age === 0),
+    )?.obstacle,
     first,
     others,
     seen,

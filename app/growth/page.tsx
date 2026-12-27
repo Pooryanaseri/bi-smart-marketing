@@ -648,7 +648,9 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
               {a.portfolio && (
                 <details>
                   <summary>هزینه و وقتی که هر روز گذاشتی</summary>
-                  <small>برای هر روز مصرف، هر دو مقدار را وارد کن (صفر مجاز است). جمع باید برابر کل مرور باشد. اگر تاریخ‌ها معلوم نیست، خالی بگذار؛ ظرفیت به‌صورت محافظه‌کارانه رزرو می‌شود.</small>
+                  <small>برای روزهایی که کار کردی، مبلغ و زمان را بنویس. اگر هزینه‌ای نداشتی صفر بگذار.</small>
+                  <label><input type="checkbox" name="sumDays" value="yes" />همه روزهای کار را نوشتم. کیمیا خودش جمع بزند.</label>
+                  <small>در این حالت لازم نیست جمع کل هفته را دوباره وارد کنی.</small>
                   {[...new Set([...Array.from({ length: 7 }, (_, i) => plusDays(a.started, i)), today])].filter(day => day <= today).map(day => (
                     <div key={day} className={css.grid}>
                       <label>{faDate(day)} · هزینه (تومان)<input name={'cash_' + day} inputMode="numeric" /></label>

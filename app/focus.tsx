@@ -33,7 +33,13 @@ async function record(form: FormData) {
   );
   for (const page of ['/', '/growth', '/acquisition/plan', '/value']) revalidatePath(page);
 }
-export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
+export function Focus({
+  data,
+  next,
+}: {
+  next?: { href: string; cta: string };
+  data: Awaited<ReturnType<typeof focus>>;
+}) {
   const { day, first, others, seen, history, m, rates, windowDays, steps, age } = data;
   const days = new Set(steps.filter((s) => s.result === 'done' || s.result === 'helpful').map((s) => s.age))
     .size;
@@ -70,7 +76,13 @@ export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
       {data.limits.minutes != null && first.minutes > data.limits.minutes && (
         <p>وقت امروزت کم است. فقط اولین مورد را بررسی کن یا زمان دیگری بگذار.</p>
       )}
-      <QuickWork data={data} />
+      {next ? (
+        <Link className="btn btn-primary" href={next.href}>
+          {next.cta}
+        </Link>
+      ) : (
+        <QuickWork data={data} />
+      )}
       {data.follow.people > 0 && (
         <p>
           در ۱۴ روز اخیر از {n(data.follow.people)} مشتری پیگیری‌شده، {n(data.follow.buyers)} نفر خرید کردند.

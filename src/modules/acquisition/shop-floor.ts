@@ -70,16 +70,19 @@ export async function quickLead(db: PoolClient, day: string, id: string, version
   return true;
 }
 export async function personal(db: PoolClient, day: string, name: string) {
-  const row = (await getCallList(db, day))[0];
+  const list = await getCallList(db, day);
+  const allowed = (
+    await db.query(
+      'select id from public.customers where id=any($1::uuid[]) and consent_sms and not archived_for_marketing and erased_at is null',
+      [list.map((c) => c.customer_id)],
+    )
+  ).rows;
+  const row = list.find((c) => allowed.some((a) => a.id === c.customer_id));
   if (!row) return null;
-  const ok = await db.query(
-    'select 1 from public.customers where id=$1 and consent_sms and not archived_for_marketing and erased_at is null',
-    [row.customer_id],
-  );
   return {
     id: row.customer_id,
     code: row.code,
-    phone: ok.rowCount ? row.phone : null,
+    phone: row.phone,
     text: messageScript(row.name, name, row.favourite, await getOwnTemplate(db, 'personal')),
   };
 }

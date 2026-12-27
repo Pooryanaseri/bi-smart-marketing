@@ -84,3 +84,15 @@ test('daily list respects short days, blocked contacts, and keeps overdue work v
   assert.ok(!pick(0, { contacts: true }).some((x) => x.key === 'return'));
   assert.equal(pick(2, {}, [{ task: 'due', age: 0, result: 'blocked', obstacle: 'time' }]).length, 1);
 });
+import { sumResourceDays } from '../src/lib/growth-outcome.ts';
+test('only confirmed daily entries supply totals without inventing unknown time or fee', () => {
+  assert.deepEqual(
+    sumResourceDays([
+      { day: '2026-10-01', cash: 0, minutes: 20 },
+      { day: '2026-10-02', cash: 50000, minutes: 5 },
+    ]),
+    { cash: 50000, minutes: 25 },
+  );
+  assert.throws(() => sumResourceDays([]));
+  assert.throws(() => sumResourceDays([{ cash: 100, minutes: undefined }]));
+});

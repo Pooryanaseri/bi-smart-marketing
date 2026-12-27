@@ -9,6 +9,7 @@ REVOKE ALL ON public.store_term_costs FROM PUBLIC,authenticated,anon,app_worker,
 GRANT SELECT ON public.store_term_costs TO authenticated;
 CREATE POLICY cost_owner ON public.store_term_costs FOR SELECT TO authenticated
  USING(seller_id=(SELECT app.current_seller_id()) AND (SELECT app.claimed_membership_role())='owner');
+CREATE TRIGGER cost_guard BEFORE INSERT OR UPDATE OR DELETE ON public.store_term_costs FOR EACH STATEMENT EXECUTE FUNCTION app.guard_support_write();
 CREATE TRIGGER cost_audit AFTER INSERT ON public.store_term_costs FOR EACH ROW EXECUTE FUNCTION app.audit_row('store_term_costs','seller_id','starts,ends,fee');
 CREATE OR REPLACE FUNCTION public.operator_apply_term(p_seller uuid,p_months integer,p_expected timestamptz)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$

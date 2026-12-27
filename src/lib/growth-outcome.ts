@@ -84,6 +84,13 @@ type Basis = Pick<
 >;
 export type ResourceDay = { day: string; cash: number; minutes: number };
 
+export function sumResourceDays(rows: ResourceDay[]) {
+  if (!rows.length) throw Error('حداقل یک روز را با هزینه و زمان آن وارد کن.');
+  const cash=rows.reduce((s,r)=>s+r.cash,0),minutes=rows.reduce((s,r)=>s+r.minutes,0);
+  if(!Number.isSafeInteger(cash)||cash>1e14||!Number.isSafeInteger(minutes)||minutes>1000000)
+    throw Error('مبلغ یا زمان واردشده را بررسی کن.');
+  return {cash,minutes};
+}
 // A complete ledger is optional; partial allocations must never release capacity.
 export function resourceLedger(rows: ResourceDay[], start: string, end: string, cash?: number, minutes?: number) {
   if (!rows.length) return undefined;

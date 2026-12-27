@@ -1,3 +1,5 @@
+import QuickWork from './quick-work';
+import { obstacles } from '@/modules/acquisition/shop-floor';
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { getSessionClaims } from '@/lib/auth';
@@ -10,10 +12,13 @@ const labels = { done: 'انجام شد', helpful: 'مفید بود', blocked: '
 async function record(form: FormData) {
   'use server';
   const c = await getSessionClaims('/');
+  const barrier = String(form.get('obstacle') ?? '');
   const task = String(form.get('task')),
-    result = String(form.get('result'));
+    result = barrier ? 'blocked' : String(form.get('result'));
   if (
     c?.seller_role !== 'owner' ||
+    c.seller_id !== form.get('store') ||
+    (barrier !== '' && !Object.hasOwn(obstacles, barrier)) ||
     !Object.hasOwn(tasks, task) ||
     !Object.hasOwn(labels, result) ||
     form.get('day') !== businessToday() ||
@@ -22,8 +27,8 @@ async function record(form: FormData) {
     return;
   await withTenant(c, (db) =>
     db.query(
-      'insert into public.growth_steps(task,result) values($1,$2) on conflict(seller_id,day,task) do update set result=excluded.result',
-      [task, result],
+      'insert into public.growth_steps(task,result,obstacle) values($1,$2,$3) on conflict(seller_id,day,task) do update set result=excluded.result,obstacle=excluded.obstacle',
+      [task, result, barrier || null],
     ),
   );
   for (const page of ['/', '/growth', '/acquisition/plan', '/value']) revalidatePath(page);
@@ -50,9 +55,7 @@ export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
         : 'هزینه آخرین مسیر معرفی را کنترل کن.';
   return (
     <section className="card card-body" aria-label="اولویت مشترک رشد">
-      <small>
-        {modes[m.mode]} · حدود {n(first.minutes)} دقیقه
-      </small>
+      <small>کار امروز · حدود {n(first.minutes)} دقیقه</small>
       {steps.some((s) => s.age === 0 && s.task !== first.key) && (
         <p role="status">
           ثبت امروز ·{' '}
@@ -64,42 +67,39 @@ export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
       )}
       <h2>{tasks[first.key][0]}</h2>
       <p>{first.why}</p>
-      {first.value != null && (
+      {data.limits.minutes != null && first.minutes > data.limits.minutes && (
+        <p>وقت امروزت کم است. فقط اولین مورد را بررسی کن یا زمان دیگری بگذار.</p>
+      )}
+      <QuickWork data={data} />
+      {data.follow.people > 0 && (
         <p>
-          میانگین مشاهده‌شده برای {n(first.sample)}{' '}
-          {first.key === 'return'
-            ? 'مخاطب در ۱۴ روز بعد از تماس، پیش از هزینه تماس'
-            : 'متقاضی برنامه‌های ارزیابی‌شده، بعد از هزینه‌های ثبت‌شده'}{' '}
-          · {faToman(first.value)} برای هر نفر. نتیجه آینده تضمین نمی‌شود.
+          در ۱۴ روز اخیر از {n(data.follow.people)} مشتری پیگیری‌شده، {n(data.follow.buyers)} نفر خرید کردند.
+          جمع اولین خرید بعد از پیگیری {faToman(data.follow.sales)}. ممکن بود بدون پیگیری هم خرید کنند.
         </p>
       )}
-      {first.key === 'check' && steps.some((s) => s.age === 0 && s.result === 'done') && (
-        <p>کار امروز ثبت شد. تا تغییر شرایط آن را دوباره پیشنهاد نمی‌کنیم.</p>
-      )}
-      <Link className="btn btn-primary" href={tasks[first.key][1]}>
-        شروع کار
-      </Link>
-      <p>
-        خرید اول تا {n(windowDays)} روز از استعلام ·{' '}
-        {rates.leads ? n(rates.won) + ' از ' + n(rates.leads) : 'هنوز گروه کامل نداریم'} ·{' '}
-        <Link href="/value">ارزش اقتصادی</Link>
-      </p>
-      {rates.leads < 15 || m.thin || m.linked * 2 < m.orders ? (
-        <p>اطمینان محدود · {fix}</p>
-      ) : (
-        <small>فقط استعلام‌های دارای فرصت کامل خرید شمرده می‌شوند.</small>
-      )}
+      {data.obstacle && first.key !== 'review' && <p>{obstacles[data.obstacle][1]}</p>}
       {day === businessToday() && (
         <details open={!!seen}>
           <summary>{seen ? 'ثبت امروز · ' + labels[seen.result] : 'ثبت نتیجه یا مانع'}</summary>
           <form action={record}>
+            <input type="hidden" name="store" value={data.store} />
             <input type="hidden" name="task" value={first.key} />
             <input type="hidden" name="day" value={day} />
-            {Object.entries(labels).map(([v, l]) => (
-              <button name="result" key={v} value={v} className="btn">
-                {l}
-              </button>
-            ))}
+            {Object.entries(labels)
+              .filter(([v]) => v !== 'blocked' && ((!data.request && !data.customer) || v !== 'done'))
+              .map(([v, l]) => (
+                <button name="result" key={v} value={v} className="btn">
+                  {l}
+                </button>
+              ))}
+            <details>
+              <summary>چی مانع شد؟</summary>
+              {Object.entries(obstacles).map(([v, [label]]) => (
+                <button name="obstacle" value={v} key={v} className="btn">
+                  {label}
+                </button>
+              ))}
+            </details>
           </form>
         </details>
       )}
@@ -109,6 +109,26 @@ export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
             ? 'شروع هفت‌روزه · روز ' + n(age + 1) + ' · ' + n(days) + ' روز اجرا'
             : 'دلیل انتخاب و گزینه‌های بعدی'}
         </summary>
+        <p>روش فروش · {modes[m.mode]}</p>
+        {first.value != null && (
+          <p>
+            میانگین مشاهده‌شده برای {n(first.sample)}{' '}
+            {first.key === 'return'
+              ? 'مخاطب در ۱۴ روز بعد از تماس، پیش از هزینه تماس'
+              : 'متقاضی برنامه‌های ارزیابی‌شده، بعد از هزینه‌های ثبت‌شده'}{' '}
+            · {faToman(first.value)} برای هر نفر. نتیجه آینده تضمین نمی‌شود.
+          </p>
+        )}
+        <p>
+          خرید اول تا {n(windowDays)} روز از استعلام ·{' '}
+          {rates.leads ? n(rates.won) + ' از ' + n(rates.leads) : 'هنوز برای نتیجه‌گیری زود است'} ·{' '}
+          <Link href="/value">ارزش اقتصادی</Link>
+        </p>
+        {rates.leads < 15 || m.thin || m.linked * 2 < m.orders ? (
+          <p>هنوز اطلاعات کافی نداریم. {fix}</p>
+        ) : (
+          <small>فقط استعلام‌های دارای فرصت کامل خرید شمرده می‌شوند.</small>
+        )}
         {age < 7 && (
           <ol>
             {setup.map((x, i) => (

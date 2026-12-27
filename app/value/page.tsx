@@ -1,3 +1,5 @@
+import {TeamValue} from '../support/shop-road';
+import {road} from '@/modules/support/road';
 import Observed from './observed';
 import { feeFor, valueReport } from '@/modules/acquisition/value';
 import Link from 'next/link';
@@ -14,7 +16,7 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
   if (c?.seller_role !== 'owner') redirect('/');
   const day = analyticsAsOf();
   const {
-    report,
+    teamRoad,report,
     fee,
     effect: e,
     rows,
@@ -42,7 +44,7 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
     ).rows[0];
     return {
       fee: effect.from && effect.to ? await feeFor(db, effect.from, effect.to) : null,
-      report: await valueReport(db, day),
+      teamRoad:await road(db,day),report: await valueReport(db, day),
       effect,
       rows: (await results(db)).filter((t) => t.posted_at),
       missing,
@@ -53,6 +55,7 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
     <main className="shell">
       <h1>ارزش اقتصادی برای فروشگاه</h1>
       <Link href="/">امروز</Link>
+      {teamRoad?.last&&<TeamValue r={teamRoad}/>}
       <Observed report={report} day={day} state={(await searchParams).state} />
       <details className="card card-body">
         <summary>نتایج تبلیغ، معرفی و مقایسه با مشتریان دیگر</summary>

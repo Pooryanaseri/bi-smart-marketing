@@ -1,3 +1,4 @@
+import {currentWork} from '../support/road.ts';
 import { readStart } from './first-month.ts';
 import { todayContext, lead, observed as receipts, personal, type Obstacle } from './shop-floor.ts';
 import type { Limits } from '../../lib/growth-target';
@@ -247,6 +248,7 @@ export async function focus(
       )
     ).rows[0].age ?? 0;
   return {
+    shared:await currentWork(db,day),
     start,
     waiting: b.waiting,
     hold: b.hold,

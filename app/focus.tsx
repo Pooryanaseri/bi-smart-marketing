@@ -1,3 +1,4 @@
+import {work} from '@/modules/support/road';
 import {FirstMonth} from './first-month';
 import QuickWork from './quick-work';
 import { obstacles } from '@/modules/acquisition/shop-floor';
@@ -42,6 +43,15 @@ export function Focus({
   data: Awaited<ReturnType<typeof focus>>;
 }) {
   const { day, first, others, seen, history, m, rates, windowDays, steps, age } = data;
+  const shared=data.shared;
+  if(shared && (!shared.result||shared.closedDay===day) && !data.waiting && !data.hold && day===businessToday() && day===analyticsAsOf())
+    return <section className="card card-body daily-focus" aria-label="اولویت مشترک رشد">
+      <small>کار تیم · {shared.target==='support'?'پشتیبان':'صندوق'}</small>
+      <h2>{work[shared.task][0]}</h2>
+      <p>{!shared.result?work[shared.task][1]:shared.result==='done'?'انجام کار ثبت شد. نتیجه را با فروش و درخواست‌ها بررسی کن.':'کار متوقف شده و در میز پشتیبان دیده می‌شود.'}</p>
+      {!shared.result&&shared.target==='counter'&&<Link href="/sell">باز کردن صندوق</Link>}
+      <Link href="/value">نتیجه کار تیم</Link>
+    </section>;
   if(data.start && day===businessToday() && day===analyticsAsOf())return <FirstMonth data={data.start} store={data.store} day={day}/>;
   const reminders = (
     <>

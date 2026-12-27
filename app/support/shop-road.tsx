@@ -1,0 +1,247 @@
+import Link from 'next/link';
+import { revalidatePath } from 'next/cache';
+import { getSessionClaims, saleClaims, type TenantClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { businessToday } from '@/lib/as-of';
+import { guarded } from '@/lib/flash';
+import { faDate, faInt as n } from '@/lib/format';
+import { claimsFor } from '@/modules/support';
+import {
+  groups,
+  stages,
+  work,
+  guideOnly,
+  road,
+  currentWork,
+  type Job,
+  type Road,
+} from '@/modules/support/road';
+
+async function guide(store: string, day: string, version: string, form: FormData) {
+  'use server';
+  return guarded(async () => {
+    const c = await getSessionClaims('/support');
+    if (c?.seller_role !== 'support' || businessToday() !== day) throw Error('میز پشتیبان را تازه کن.');
+    await withTenant(claimsFor(c, store), async (db) => {
+      const route = await road(db, day);
+      if (!route?.edit || (route.last?.id ?? '') !== version)
+        throw Error('وضعیت یا دسترسی تغییر کرده. صفحه را تازه کن.');
+      const op = String(form.get('op'));
+      if (op === 'assign') {
+        const task = String(form.get('task')) as Job;
+        if (!Object.hasOwn(work, task) || route.active || (route.recent && route.last?.result === 'done'))
+          throw Error('وضعیت کار تغییر کرد.');
+        const target = guideOnly(task) ? 'support' : 'counter';
+        if (target === 'counter' && !route.f.staff) throw Error('صندوق‌دار فعالی وجود ندارد.');
+        await db.query('insert into public.shop_work(task,target) values($1,$2)', [task, target]);
+      } else {
+        if (!['done', 'blocked', 'replace'].includes(op) || !route.active || !version)
+          throw Error('این کار بسته شد.');
+        const r = await db.query('update public.shop_work set result=$1 where id=$2 and result is null', [
+          op,
+          version,
+        ]);
+        if (!r.rowCount) throw Error('وضعیت کار تغییر کرد.');
+      }
+    });
+    revalidatePath('/', 'layout');
+  });
+}
+async function counter(store: string, id: string, form: FormData) {
+  'use server';
+  return guarded(async () => {
+    const c = await saleClaims(),
+      result = String(form.get('result'));
+    if (
+      !c ||
+      !['owner', 'staff'].includes(c.seller_role ?? '') ||
+      c.seller_id !== store ||
+      !['done', 'blocked'].includes(result)
+    )
+      throw Error('دسترسی ثبت کار را بررسی کن.');
+    await withTenant(c, (db) =>
+      db.query(
+        "update public.shop_work set result=$1 where id=$2 and seller_id=$3 and target='counter' and result is null",
+        [result, id, store],
+      ),
+    );
+    revalidatePath('/', 'layout');
+  });
+}
+
+export async function CounterWork({ claims }: { claims: TenantClaims }) {
+  if (!['owner', 'staff'].includes(claims.seller_role ?? '')) return null;
+  const last = await withTenant(claims, (db) => currentWork(db, businessToday()));
+  if (!last || last.target !== 'counter') return null;
+  if (last.result)
+    return last.closedDay === businessToday() && last.result !== 'replace' ? (
+      <small role="status">
+        {last.result === 'done' ? 'انجام کار ثبت شد.' : 'مانع در میز پشتیبان ثبت شد.'}
+      </small>
+    ) : null;
+  return (
+    <aside className="card card-body" aria-label="کار مشترک صندوق">
+      <strong>در اولین فرصت · {work[last.task][0]}</strong>
+      <p>{work[last.task][1]}</p>
+      <form action={counter.bind(null, claims.seller_id, last.id)} className="inline-form">
+        <button className="btn" name="result" value="done">
+          انجام دادم
+        </button>
+        <button className="btn" name="result" value="blocked">
+          نشد، کمک می‌خواهم
+        </button>
+      </form>
+    </aside>
+  );
+}
+
+function Proof({ r }: { r: Road }) {
+  const { last, f } = r;
+  if (!last) return <p>تا وقتی کاری شروع نشده فروش را به آن نسبت نمی‌دهیم.</p>;
+  return (
+    <>
+      <p>
+        از {faDate(last.since)} · {work[last.task][0]} · {last.target === 'counter' ? 'صندوق' : 'پشتیبان'} ·{' '}
+        {last.result === 'blocked'
+          ? 'مانع داشت'
+          : last.result === 'replace'
+            ? 'متوقف شد'
+            : last.result === 'done'
+              ? 'انجام شد'
+              : 'در دست اجرا'}
+      </p>
+      <p>
+        {work[last.task][2]} · {n(r.evidence)} مورد
+      </p>
+      <small>
+        تا هفت روز پس از واگذاری، {n(f.afterRequests)} درخواست، {n(f.afterFollow)} پیگیری و {n(f.afterSales)}{' '}
+        فروش ثبت شده. {n(f.afterMatch)} فاکتور مستقیماً به این درخواست‌ها یا پیگیری‌ها وصل است. این اعداد اثر
+        قطعی کار را ثابت نمی‌کنند.
+      </small>
+    </>
+  );
+}
+export function TeamValue({ r }: { r: Road }) {
+  return (
+    <section className="card card-body">
+      <h2>نتیجه کار تیم</h2>
+      <p>
+        ۳۰ روز اخیر · {n(r.f.orders)} فروش، {n(r.f.requests)} درخواست و {n(r.f.matched)} فاکتور متصل به
+        درخواست
+      </p>
+      <Proof r={r} />
+    </section>
+  );
+}
+type Row = { id: string; name: string; r: Road };
+function StoreRoad({ row }: { row: Row }) {
+  const { id, r, name } = row;
+  const { last, next, f } = r;
+  const save = guide.bind(null, id, r.day, last?.id ?? '');
+  const assign = (task: Job) => (
+    <form action={save}>
+      <input type="hidden" name="task" value={task} />
+      <button className="btn btn-primary" name="op" value="assign">
+        {guideOnly(task) ? 'شروع کار پشتیبان' : 'واگذاری به صندوق'}
+      </button>
+    </form>
+  );
+  return (
+    <details className="card card-body" data-road={id}>
+      <summary>
+        <strong>{name}</strong> · {stages[r.stage]} · {work[next][0]}
+      </summary>
+      <p>{r.reason}</p>
+      <p>
+        <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}
+        {work[next][1]}
+      </p>
+      {!r.edit ? (
+        <small>دسترسی مشاهده داری. ثبت و واگذاری به اجازه ورود اطلاعات نیاز دارد.</small>
+      ) : r.active ? (
+        <form action={save} className="inline-form">
+          {last?.target === 'support' && (
+            <>
+              <button className="btn" name="op" value="done">
+                انجام دادم
+              </button>
+              <button className="btn" name="op" value="blocked">
+                نشد
+              </button>
+            </>
+          )}
+          <button className="btn" name="op" value="replace">
+            توقف برای تغییر کار
+          </button>
+        </form>
+      ) : r.recent && last?.result === 'done' ? (
+        <p>کار امروز تمام شد.</p>
+      ) : (
+        <>
+          {r.rank !== 3 && assign(next)}
+          <details>
+            <summary>انتخاب راه دیگر</summary>
+            {(Object.keys(work) as Job[])
+              .filter((k) => (guideOnly(k) || f.staff > 0) && (k !== next || r.rank === 3))
+              .map((k) => (
+                <div key={k}>
+                  <p>{work[k][1]}</p>
+                  {assign(k)}
+                </div>
+              ))}
+          </details>
+        </>
+      )}
+      <p>
+        ۳۰ روز اخیر · {n(f.orders)} فروش، {n(f.requests)} درخواست، {n(f.matched)} فاکتور مرتبط
+      </p>
+      <small>
+        مانع قیمت {n(f.price)} · ناموجود {n(f.lost)} · منتظر پاسخ {n(f.todo)}
+      </small>
+      {last && <Proof r={r} />}
+      <details>
+        <summary>مسیر فروشگاه و معیار قدم بعدی</summary>
+        <ol>
+          {stages.map((s, i) => (
+            <li key={s} aria-current={r.stage === i ? 'step' : undefined}>
+              {r.stage === i ? <strong>{s} · اینجا هستیم</strong> : s}
+            </li>
+          ))}
+        </ol>
+        <p>
+          برای شروع، یک فروش یا درخواست واقعی ثبت کن. مانع تکراری را امتحان کن. نتیجه کار را با{' '}
+          {work[next][2]} بسنج و اگر شاهدی ندیدی، روش را عوض کن.
+        </p>
+        <Link href={'/support/classify?store=' + id}>بررسی صنف و الگوی خرید</Link>
+      </details>
+    </details>
+  );
+}
+export function ShopRoads({ rows }: { rows: Row[] }) {
+  if (!rows.length) return null;
+  return (
+    <section aria-label="نقشه رشد فروشگاه‌ها">
+      <h2>امروز به کدام فروشگاه سر بزنم؟</h2>
+      {groups.map((label, rank) => {
+        const list = rows
+          .filter((x) => x.r.rank === rank)
+          .sort((a, b) => b.r.f.todo - a.r.f.todo || b.r.f.age - a.r.f.age);
+        if (!list.length) return null;
+        return (
+          <details
+            key={label}
+            className="home-more"
+            open={(rank === Math.min(...rows.map((x) => x.r.rank)) && rank !== 3) || undefined}
+          >
+            <summary>
+              {label} · {n(list.length)}
+            </summary>
+            {list.map((row) => (
+              <StoreRoad key={row.id} row={row} />
+            ))}
+          </details>
+        );
+      })}
+    </section>
+  );
+}

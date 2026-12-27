@@ -1,5 +1,6 @@
 'use server';
 
+import {amount as shopAmount} from '@/lib/commercial';
 import { issueActivation, type Invitation } from '@/lib/activation.mjs';
 import { approveDayOnce } from '@/modules/dayplan/approval';
 import { cookies } from 'next/headers';
@@ -1147,6 +1148,13 @@ function termMonths(data: FormData) {
 }
 
 /** 0198: the operator makes a store (the database checks everything; the same form twice makes one store). */
+async function setTermFee(db: import('pg').PoolClient, form: FormData) {
+  const raw=String(form.get('term_fee')??'').trim();
+  if(!raw)return;
+  const fee=shopAmount(raw);
+  if(fee===null)throw new Error('مبلغ پرداخت‌شده را به تومان وارد کنید.');
+  await db.query("SELECT set_config('app.term_fee',$1,true)",[String(fee)]);
+}
 async function operatorCreateStoreAction_(formData: FormData) {
   const claims = await getSessionClaims('/admin');
   if (!claims) redirect('/');
@@ -1159,11 +1167,11 @@ async function operatorCreateStoreAction_(formData: FormData) {
   const key = t('idempotency_key');
   const owner=self||t('owner_existing')?null:await issueActivation('مالک · '+(t('owner_phone')||t('owner_email')));
   const support=t('support_phone')&&!t('support_existing')?await issueActivation('پشتیبان · '+t('support_phone')):null;
-  const r = await withTenant(claims, (db) => operatorCreateStore(db, {
+  const r = await withTenant(claims, async (db) => {await setTermFee(db,formData); return operatorCreateStore(db, {
     idempotency_key: key, name: t('name'), industry, city: t('city') || undefined, self_owner:self, owner_phone: self ? undefined : t('owner_phone') || undefined,
     owner_email: self ? undefined : t('owner_email').toLowerCase() || undefined, billing:'managed', term_months:months,
     support_phone: t('support_phone') || undefined, owner_password_verifier:owner?.verifier, support_password_verifier:support?.verifier, password_only:'true',
-  }));
+  });});
   revalidatePath('/admin');
   const destination=`/admin?store=${r.created ? 'made' : 'same'}&q=${encodeURIComponent(t('name'))}#stores-h`;
   const invitations=[owner,support].flatMap(x=>x?[x.invitation]:[]);
@@ -1186,7 +1194,7 @@ async function operatorStoreAction_(formData: FormData) {
   } else if (what === 'term') {
     if (!formData.has('confirmed')) throw new Error('ابتدا ثبت دوره را تأیید کنید.');
     const expected = String(formData.get('expected') ?? '') || null;
-    await withTenant(claims, db => db.query('SELECT public.operator_apply_term($1,$2,$3)', [id,termMonths(formData),expected]));
+    await withTenant(claims, async db => {await setTermFee(db,formData);await db.query('SELECT public.operator_apply_term($1,$2,$3)', [id,termMonths(formData),expected]);});
     revalidatePath('/', 'layout');
     redirect('/admin?store=term&q='+encodeURIComponent(String(formData.get('q')??''))+'#stores-h');
   } else throw new Error('کار نامعتبر است.');

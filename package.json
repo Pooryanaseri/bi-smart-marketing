@@ -34,6 +34,7 @@
     "pilot:report": "node --env-file-if-exists=.env.local scripts/pilot-report.mjs",
     "ops:load-test": "node --env-file-if-exists=.env.local scripts/load-test.mjs",
     "ops:restore-check": "node --env-file-if-exists=.env.local scripts/restore-check.mjs",
+    "ops:pilot-check": "node --env-file-if-exists=.env.local scripts/pilot-check.mjs",
     "job:affinity": "node --env-file-if-exists=.env.local scripts/jobs/refresh-affinity.mjs",
     "demo:campaigns": "node --env-file-if-exists=.env.local scripts/demo-campaigns.mjs",
     "job:outbox": "node --env-file-if-exists=.env.local scripts/jobs/send-outbox.mjs",

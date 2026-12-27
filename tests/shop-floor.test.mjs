@@ -79,7 +79,10 @@ test('daily list respects short days, blocked contacts, and keeps overdue work v
       {},
       limits,
     );
-  assert.equal(pick(2, { minutes: 0 })[0].key, 'due');
+  assert.deepEqual(pick(2, { minutes: 0 }), []);
+  assert.deepEqual(pick(0, {minutes:2}), []);
+  assert.deepEqual(pick(0, {}, ['start','return','check'].map(task=>({task,age:0,result:'done'}))), []);
+  assert.deepEqual(pick(0, {minutes:5}, [{task:'return',age:0,result:'done'}]), []);
   assert.equal(pick(0, { minutes: 5 }).length, 1);
   assert.ok(!pick(0, { contacts: true }).some((x) => x.key === 'return'));
   assert.equal(pick(2, {}, [{ task: 'due', age: 0, result: 'blocked', obstacle: 'time' }]).length, 1);
@@ -96,3 +99,11 @@ test('only confirmed daily entries supply totals without inventing unknown time 
   assert.throws(() => sumResourceDays([]));
   assert.throws(() => sumResourceDays([{ cash: 100, minutes: undefined }]));
 });
+
+test('owner can compare matched periods without mixing collections with sales',()=>run(async({db,one,day})=>{
+  const {valueReport}=await import('../src/modules/acquisition/value.ts');
+  await one('insert into public.owner_real_sales(through_day,due,received,mg) values($1::date-1,200,120,3500),($1::date-29,100,90,4500)',[day]);
+  const r=await valueReport(db,day);
+  assert.deepEqual(r.periods.map(p=>[p.due-p.received,p.mg]),[[80,3500],[10,4500]]);
+  await assert.rejects(one('insert into public.owner_real_sales(through_day,due,received) values($1,1,2)',[day]),/check constraint/);
+}));

@@ -74,7 +74,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="topbar-actions">{owner && <Link href="/team" className="btn">تیم</Link>}{owner && <Link href="/billing" className="btn">اشتراک</Link>}<Link href="/uplift" className="btn">اثر کمپین‌ها</Link></div>
       </header>
 
-      <section className="section" id="loyalty-rules" aria-labelledby="loyalty-title">
+      <details className="settings-group" open={sp.msg==="loyalty-saved"||undefined}><summary><strong>امتیاز و تخفیف</strong></summary><section className="section" id="loyalty-rules" aria-labelledby="loyalty-title">
         {adaptive&&<p>{acquisitionFirst(adaptive)?'پاداش را به معرفی منجر به خرید معتبر وصل کن و سقف هزینه را پیش از فعال‌سازی بررسی کن.':'پاداش بازگشت را با فاصله خرید و حاشیه سود مقایسه کن.'} <Link href="/acquisition/hub#invite">بررسی تنظیمات و ارزش معرف‌ها</Link></p>}
         <div className="section-head"><h2 id="loyalty-title">قوانین امتیاز و تخفیف</h2></div>
         <form className="card card-body" action={saveLoyaltyRules}>
@@ -91,9 +91,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {sp.msg === 'loyalty-saved' && <p role="status">قوانین باشگاه ذخیره شد.</p>}
           {sp.msg === 'loyalty-invalid' && <p role="alert">نرخ‌ها و تعداد امتیاز باید مثبت باشند. سقف تخفیف می‌تواند صفر باشد. مبلغ را با حداکثر دو رقم اعشار و تعداد امتیاز را صحیح وارد کنید.</p>}
         </form>
-      </section>
+      </section></details>
 
-      <section className="section" aria-labelledby="profile-h">
+      <details className="settings-group"><summary><strong>نوع کسب‌وکار</strong></summary><section className="section" aria-labelledby="profile-h">
         <div className="section-head"><h2 id="profile-h">نوع کسب‌وکار</h2>
           <span className="muted">{profile ? `${kitOf(profile.industry_key)?.icon ?? ''} ${INDUSTRIES[profile.industry_key]}` : 'هنوز مشخص نشده'}</span></div>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
@@ -175,9 +175,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </>
           )}
         </div></div>
-      </section>
+      </section></details>
 
-      <section className="section" aria-labelledby="msg-h">
+      <details className="settings-group" open={!!sp.msg && sp.msg!=="loyalty-saved" || undefined}><summary><strong>ویرایش متن پیام‌ها</strong></summary><section className="section" aria-labelledby="msg-h">
         <Link href="/settings/coach-copy">بازنویسی پیامک جذب با مربی رشد</Link>
         <div className="section-head"><h2 id="msg-h">متن پیام‌ها</h2><span className="muted">به زبان خود فروشگاه</span></div>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 10 }}>
@@ -208,7 +208,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           })}
           {!prep && <p className="muted" style={{ margin: 0 }}>متن پیام‌ها را مالک فروشگاه تغییر می‌دهد.</p>}
         </div></div>
-      </section>
+      </section></details>
 
 
 
@@ -224,7 +224,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </div>
           </section>
 
-          <section className="section" aria-labelledby="notify-h">
+          <details className="settings-group"><summary><strong>اعلان‌ها و خلاصه صبح</strong></summary><section className="section" aria-labelledby="notify-h">
             <div className="section-head"><h2 id="notify-h">خلاصه صبح و اعلان‌ها به مالک</h2><span className="muted">{s.owner_notify_enabled ? 'روشن' : 'خاموش'}</span></div>
             <div className="card"><div className="card-body">
               <form action={ownerNotifyAction} className="inline-form">
@@ -244,9 +244,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 ? <p className="muted" style={{ marginBlockEnd: 0 }}>✅ بله وصل است: اعلان‌ها و خلاصه صبح در بله می‌رسد (اگر نرسد، پیامک). برای قطع، در بله «لغو» بفرستید.</p>
                 : baleOwnerLink && <p style={{ marginBlockEnd: 0 }}><a className="btn" href={baleOwnerLink} target="_blank" rel="noopener noreferrer">دریافت در بله</a> <span className="muted">پیوند را باز کنید و «شروع» را بزنید.</span></p>)}
             </div></div>
-          </section>
+          </section></details>
 
-          <section className="section" aria-labelledby="budget-h">
+          <details className="settings-group"><summary><strong>بودجه ماهانه</strong></summary><section className="section" aria-labelledby="budget-h">
             <div className="section-head"><h2 id="budget-h">بودجه ماهانه بازاریابی</h2>
               <span className="muted">{b?.budget == null ? 'بدون سقف' : `${faTomanCompact(b.remaining)} مانده از ${faTomanCompact(b.budget)}`}</span></div>
             <div className="card"><div className="card-body">
@@ -258,7 +258,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </form>
               <p className="muted" style={{ marginBlockEnd: 0 }}>با سقف بودجه، پیشنهادهای تأییدشده به ترتیب «سود اضافه مورد انتظار به ازای هر تومان هزینه» اجرا می‌شوند تا بودجه تمام شود؛ بقیه تأییدشده می‌مانند و در اجرای بعدی یا ماه بعد بررسی می‌شوند. هزینه = پیام + اعتبار خرید یا تخفیف.</p>
             </div></div>
-          </section>
+          </section></details>
 
 
 

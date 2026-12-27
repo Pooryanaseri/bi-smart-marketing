@@ -3,7 +3,8 @@ import { revalidatePath } from 'next/cache';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { businessToday, analyticsAsOf } from '@/lib/as-of';
-import { messageLinks, recordCall, getCallList } from '@/modules/calls';
+import SmsButton from './sms-button';
+import { recordCall, getCallList } from '@/modules/calls';
 import { quickLead, obstacles } from '@/modules/acquisition/shop-floor';
 import { tasks, type focus } from '@/modules/acquisition/focus';
 import { guarded } from '@/lib/flash';
@@ -43,17 +44,18 @@ async function finish(store: string, day: string, task: string, id: string, vers
 }
 export default function QuickWork({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
   const { first, request, customer, store, day, limits, obstacle } = data;
+  if (!first) return null;
   const key = first.key;
   const href = tasks[key][1];
   if (day !== businessToday() || day !== analyticsAsOf()) return <Link href={href}>مشاهده جزئیات</Link>;
   if (key === 'goal')
     return (
       <>
-        <form action={revenueGoalAction} className="stack-form">
+        <form action={revenueGoalAction} className="stack-form quick-goal">
           <input type="hidden" name="quickStore" value={store} />
           <input type="hidden" name="quickDay" value={day} />
           <label>
-            کل فروش دلخواه این دوره (تومان)
+            هدف کل دوره (تومان)
             <input name="target" required inputMode="numeric" />
           </label>
           <label>
@@ -94,10 +96,7 @@ export default function QuickWork({ data }: { data: Awaited<ReturnType<typeof fo
     const message =
       customer?.text ??
       'سلام، درباره درخواستی که داشتید پیام می‌دم. چه اطلاعاتی لازم دارید تا راحت‌تر تصمیم بگیرید؟';
-    const sms =
-      x.phone && !limits.noSms && !limits.contacts && obstacle !== 'silent'
-        ? messageLinks(x.phone, message).sms
-        : null;
+    const sms = x.phone && !limits.noSms && !limits.contacts && obstacle !== 'silent' ? x.phone : null;
     return (
       <div>
         <p>
@@ -105,9 +104,7 @@ export default function QuickWork({ data }: { data: Awaited<ReturnType<typeof fo
         </p>
         {sms ? (
           <>
-            <a className="btn btn-primary" href={sms}>
-              باز کردن پیامک آماده
-            </a>
+            <SmsButton id={x.id} inquiry={!!request} phone={sms} text={message} />
             <details>
               <summary>دیدن متن قبل از ارسال</summary>
               {message}

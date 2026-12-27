@@ -14,12 +14,16 @@ export type Obstacle = keyof typeof obstacles;
 export async function todayContext(db: PoolClient, day: string) {
   const row = (
     await db.query(`select app.current_seller_id() store, public.growth_read('brief')->'profile' profile,
+ (select messaging_enabled from public.messaging_settings where seller_id=app.current_seller_id()) enabled,
  (select name from public.sellers where id=app.current_seller_id()) name`)
   ).rows[0];
   return {
     store: row.store as string,
     name: row.name as string,
-    limits: constraints(row.profile ?? {}, day),
+    limits: {
+      ...constraints(row.profile ?? {}, day),
+      ...(process.env.MESSAGING_ENABLED !== 'true' || !row.enabled ? { noSms: true } : {}),
+    },
   };
 }
 // One customer, one first completed receipt after a recorded follow-up.

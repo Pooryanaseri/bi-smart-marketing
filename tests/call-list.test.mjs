@@ -74,3 +74,14 @@ test('personal follow-up keeps its ranking and shows sent and queued campaign hi
     assert.deepEqual(current.results, (await db.query('SELECT public.call_results(30) AS r')).rows[0].r);
   });
 });
+
+test('email alone never authorizes an SMS, even from a stale list', async () => {
+  await asClaims(db,ownerOf(A),async()=>{
+    const id=(await list())[0].customer_id;
+    await db.query("SELECT public.set_channel_consent($1,'email',true,'ثبت آزمایشی رضایت ایمیل')",[id]);
+    await db.query("SELECT public.set_channel_consent($1,'sms',false,'لغو پیامک')",[id]);
+    assert.ok(!(await list()).some(x=>x.customer_id===id));
+    const { recordCall }=await import('../src/modules/calls/index.ts');
+    await assert.rejects(recordCall(db,id,'messaged',AS_OF),/اجازه پیامک/);
+  });
+});

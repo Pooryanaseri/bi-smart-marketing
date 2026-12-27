@@ -52,12 +52,11 @@ export function choose(
   function add(key: Task, why: string, minutes: number, base: number) {
     const past = steps.filter((s) => s.task === key);
     const mandatory = ['due', 'trial', 'identity', 'goal', 'capture', 'review', 'check'].includes(key);
-    const complete = past.some((s) => s.age === 0 && ['done', 'helpful'].includes(s.result));
+    if (past.some((s) => s.age === 0)) return;
     const stuck = past.filter((s) => s.age <= 6 && ['failed', 'blocked'].includes(s.result)).length >= 2;
-    if (!mandatory && (complete || stuck)) return;
-    if (key === 'capture' && complete) return;
+    if (!mandatory && stuck) return;
     if (key === 'return' && (limits.contacts || limits.noSms)) return;
-    if (!mandatory && limits.minutes != null && minutes > limits.minutes) return;
+    if (limits.minutes != null && minutes > limits.minutes) return;
     const record = economics[key];
     const sample = record?.count ?? 0;
     const value = record && sample >= 5 ? Math.round(record.net / sample) : null;
@@ -109,7 +108,7 @@ export function choose(
   if (!b.hasGoal) add('goal', 'برای سنجش فاصله تا هدف، مبلغ و دوره را مشخص کن.', 5, 240);
   if (!m.orders) add('capture', 'اگر سابقه داری، فایل فروش را وارد کن تا نقطه شروع روشن شود.', 10, 175);
   const repeat = ['regular', 'frequent'].includes(m.mode) && !weak;
-  if (repeat && calls)
+  if (repeat && calls && !b.covered)
     add(
       'return',
       'برای اولین مشتری مجاز فهرست، نیاز فعلی را بپرس و نتیجه را ثبت کن.',
@@ -117,7 +116,7 @@ export function choose(
       b.covered ? 150 : 115,
     );
   if (!b.hold && !b.covered && plan) add('plan', plan, 10, 145);
-  if (!b.covered && !b.hold && !plan && !weak)
+  if (b.hasGoal && m.orders && !b.covered && !b.hold && !plan && !weak)
     add(
       'start',
       m.mode === 'project'
@@ -131,24 +130,45 @@ export function choose(
     steps.some((s) => s.age <= 2 && ['blocked', 'failed'].includes(s.result))
   )
     add('review', 'کار قبلی پیش نرفت. اول یک قدم کوچک‌تر بردار.', 5, 190);
-  add(
-    'check',
-    b.covered
-      ? 'با اطلاعات فعلی هدف پوشش دارد. پیش از هزینه جدید نتیجه را کنترل کن.'
-      : 'ببین بعد از پیگیری کدام مشتری‌ها خرید کردند.',
-    5,
-    75,
-  );
+  if (
+    m.orders &&
+    (observed || steps.some((s) => s.age > 0 && s.result === 'done') || b.covered) &&
+    !steps.some((s) => s.task === 'check' && s.age < 7 && ['done', 'helpful'].includes(s.result))
+  )
+    add(
+      'check',
+      b.covered
+        ? 'با اطلاعات فعلی هدف پوشش دارد. پیش از هزینه جدید نتیجه را کنترل کن.'
+        : 'ببین بعد از پیگیری کدام مشتری‌ها خرید کردند.',
+      5,
+      75,
+    );
   const used = new Set(steps.filter((s) => s.age === 0).map((s) => s.task));
   const ranked = candidates.sort((a, b) => b.score - a.score);
   const remaining = Math.max(0, 3 - used.size);
   const short = steps.some((s) => s.age === 0 && s.obstacle === 'time');
   const chosen: typeof candidates = [];
-  let minutes = limits.minutes ?? Infinity;
+  const costs: Record<Task, number> = {
+    due: 5,
+    identity: 3,
+    goal: 5,
+    trial: 10,
+    plan: 10,
+    return: 5,
+    start: 15,
+    check: 5,
+    capture: 10,
+    review: 5,
+  };
+  let minutes =
+    (limits.minutes ?? Infinity) -
+    steps.reduce(
+      (sum, s) => sum + (s.age === 0 && ['done', 'helpful'].includes(s.result) ? costs[s.task] : 0),
+      0,
+    );
   for (const item of ranked) {
-    if (chosen.length >= Math.max(1, short ? 1 : remaining)) break;
-    if (!remaining && !['due', 'check'].includes(item.key)) continue;
-    if (item.minutes > minutes && chosen.length) continue;
+    if (chosen.length >= Math.min(short ? 1 : 3, remaining)) break;
+    if (item.minutes > minutes) continue;
     chosen.push(item);
     minutes -= item.minutes;
   }
@@ -197,7 +217,7 @@ export async function focus(
     )
   ).rows[0];
   const evidence = { net: performance.net, count: performance.people };
-  const [first, ...others] = choose(
+  const options = choose(
     m,
     b,
     steps,
@@ -212,8 +232,10 @@ export async function focus(
     },
     context.limits,
   );
-  const seen = steps.find((s) => s.age === 0 && s.task === first.key);
-  const history = steps.filter((s) => s.task === first.key);
+  const first = options.at(0);
+  const others = options.slice(1);
+  const seen = steps.find((s) => s.age === 0 && s.task === first?.key);
+  const history = steps.filter((s) => s.task === first?.key);
   const prior =
     (
       await db.query(
@@ -222,18 +244,20 @@ export async function focus(
       )
     ).rows[0].age ?? 0;
   return {
+    waiting: b.waiting,
+    hold: b.hold,
     day,
     store: context.store,
     limits: context.limits,
     follow: await receipts(db, day),
     inPlan: !!plan,
-    request: first.key === 'due' && !plan ? await lead(db, day) : null,
-    customer: first.key === 'return' ? await personal(db, day, context.name) : null,
+    request: first?.key === 'due' && !plan ? await lead(db, day) : null,
+    customer: first?.key === 'return' ? await personal(db, day, context.name) : null,
     obstacle: steps.find(
       (s) =>
         s.age <= 2 &&
         s.result === 'blocked' &&
-        (first.key === 'review' || s.task === first.key) &&
+        (first?.key === 'review' || s.task === first?.key) &&
         (s.obstacle !== 'silent' || s.age === 0),
     )?.obstacle,
     first,

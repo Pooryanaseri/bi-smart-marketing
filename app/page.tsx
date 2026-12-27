@@ -1,3 +1,4 @@
+import { todayContext } from '@/modules/acquisition/shop-floor';
 import {AcquisitionToday} from './acquisition/today';
 import { displayPulse, readPulse } from './growth/pulse';
 import { dailyPace } from '@/lib/growth-target';
@@ -58,13 +59,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { done, goal } = await searchParams;
   const main = withTenant(claims, async (db) => {
     const growth = owner ? await readJournal(db, true) : null;
+    const calls = await getCalls(db, asOf);
+    const limits = owner ? (await todayContext(db,asOf)).limits : null;
+    const canMessage = owner && !limits?.contacts && !limits?.noSms;
     return {
     growth, pulse: await readPulse(db, growth),
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getWeeklySalesComparison(db, asOf),
     items: await getInbox(db, asOf, 'decisions'),
     quality: await getDataQuality(db),
-    calls: await getCalls(db, asOf),
+    calls: canMessage ? calls : {...calls,list:[]},
     personal: await getOwnTemplate(db, 'personal'),
     target: await getDailyTarget(db, asOf),
     // the morning brief (0136) is off until the owner turns it on: offered here, one line, until it is
@@ -113,11 +117,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
+      {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
       <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
 
-      {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
+
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}

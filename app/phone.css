@@ -88,3 +88,19 @@
   .tabbar .tab .tab-icon { inline-size: 32px; }
   .app:has(.app-main :is(input, textarea):focus) > .tabbar { display: none; }
 }
+
+/* Keep the daily action above the fold on small screens without hiding the POS. */
+@media (max-width: 600px) {
+  .shell .topbar.home-hero { padding: 10px 12px; gap: 6px; margin-block-end: 8px; }
+  .home-hero > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .home-hero h1 { font-size: 19px; }
+  .home-hero .topbar-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); gap: 4px; width: 100%; }
+  .home-hero .topbar-actions .btn { padding-inline: 3px; white-space: normal; font-size: 13px; }
+  .daily-focus.card { padding: 12px; }
+  .daily-focus h2 { font-size: 18px; margin-block: 4px; }
+  .daily-focus p { margin-block: 6px; }
+  .daily-focus .quick-goal { display: grid; grid-template-columns: minmax(0,1fr) 92px; gap: 8px; align-items: end; }
+  .daily-focus .quick-goal label { min-width: 0; font-size: 13px; }
+  .daily-focus .quick-goal :is(input,select) { width: 100%; min-width: 0; }
+  .daily-focus .quick-goal button { grid-column: 1 / -1; }
+}

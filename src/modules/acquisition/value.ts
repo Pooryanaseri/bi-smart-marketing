@@ -63,6 +63,19 @@ where through_day<$1::date order by through_day desc limit 12`,
   const end = (await db.query('select ($1::date-1)::text d', [day])).rows[0].d as string;
   return {
     fee: await periodFee(db, day),
+    progress: (await db.query(`
+      with bounds as (select app.day_start($1::date-27) lo,least(now(),app.day_start($1::date+1)) hi)
+      select
+      (select count(*)::int from public.inquiries where created_at>=lo and created_at<hi) leads,
+      (select count(*)::int from public.inquiries where followed_up_at>=lo and followed_up_at<hi) replies,
+      (select count(*)::int from public.call_logs where outcome='messaged' and called_at>=lo and called_at<hi) messages,
+      (select round(sum(fee*extract(epoch from least(hi,ends)-greatest(lo,starts))/extract(epoch from ends-starts)))::float8
+       from public.store_term_costs where seller_id=app.current_seller_id() and starts<hi and ends>lo) known_fee
+      from bounds`,[day])).rows[0],
+    periods: (await db.query<{end_day:string;due:number|null;received:number|null;mg:number|null}>(`
+      select d::text end_day,due::float8,received::float8,mg::float8 from
+      (values ($1::date-1),($1::date-29)) dates(d)
+      left join public.owner_real_sales on through_day=d and seller_id=app.current_seller_id() order by d desc`,[day])).rows,
     current: periods.find((p) => p.period === 1),
     before: periods.find((p) => p.period === 2),
     costs,

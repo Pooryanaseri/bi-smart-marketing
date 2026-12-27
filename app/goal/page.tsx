@@ -94,7 +94,8 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
-       {owner && pick!==undefined && <section className="card card-body">
+       {owner && pick!==undefined && <details className="home-more"><summary>تغییر دوره اصلی مربی رشد</summary>
+       <section className="card card-body">
         <h2>مبنای برنامه روزانه</h2>
         {pick && pick.start<=asOf && asOf<=pick.end ? <p>هدف اصلی {faInt(pick.horizon)} ماهه تا {faDate(pick.end)} · نسخه {faInt(Number(pick.version))} · ویرایش دوره‌های پشتیبان، هدف اصلی را تغییر نمی‌دهد.</p> :
         <p>{pick?'دوره انتخاب قبلی تمام شده است. ':''}تا انتخاب هدف اصلی، آخرین دوره فعال ویرایش‌شده مبناست.</p>}
@@ -105,7 +106,8 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
          <input type="hidden" name="start" value={s.month_start}/><input type="hidden" name="version" value={pick?.version??'0'}/>
          <button className="btn btn-primary">انتخاب دوره {faInt(h)} ماهه به عنوان هدف اصلی</button>
         </form> : <small>برای انتخاب این دوره ابتدا هدف درآمد یا سود ثبت کنید.</small>}
-      </section>}
+      </section>
+      </details>}
       {owner && <Link className="btn" href="/growth">برنامه رشد برای هدف فعال</Link>}
       <nav className="goal-tabs" aria-label="دوره هدف">
         {navigation.map((x) => (
@@ -139,6 +141,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
       {sp.goal === 'set' && <p className="notice" role="status">هدف ثبت شد.</p>}
       {sp.goal === 'high' && <p className="notice" role="status">هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است. رسیدن به آن بیشتر از ابزارهای اپ می‌خواهد (مثلاً کالای تازه، فروش آنلاین، یا قیمت‌گذاری دوباره).</p>}
 
+      <details className="home-more" open={!!sp.goal || undefined}><summary>تعیین هدف سود و بررسی هزینه‌ها</summary>
       <section className={`card goal-card${v ? ` ${v.tone}` : ''}`} aria-labelledby="goal-h">
         <div className="card-body" style={{ display: 'grid', gap: 8 }}>
           <h2 id="goal-h" style={{ margin: 0 }}>{HORIZON_FA[h]}: {s.name}</h2>
@@ -242,6 +245,8 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div></section>
       )}
 
+      </details>
+      <details className="home-more" open={!!sp.tab || keysAsked(sp) || undefined}><summary>تحلیل هدف، برنامه تیم و کارنامه</summary>
       <nav className="goal-tabs goal-subtabs" aria-label="بخش‌های هدف">
         {TABS.map(([k, label]) => (
           <FilterLink key={k} href={`/goal?h=${h}&tab=${k}`} className="btn" aria-current={k === tab ? 'page' : undefined}>{label}</FilterLink>
@@ -469,6 +474,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           </ul>
         )}
       </section>}
+      </details>
     </main>
   );
 }

@@ -1,17 +1,18 @@
 import { toman } from '@/lib/explain.mjs';
 import { faDate, faInt } from '@/lib/format';
-import { messageLinks, messageScript, type CallResults, type getCalls } from '@/modules/calls';
+import SmsButton from "./sms-button";
+import { messageScript, type CallResults, type getCalls } from '@/modules/calls';
 import { callAction } from './actions';
 
 /**
  * «پیام شخصی امروز» on the home page: up to five regulars who have not come for longer than usual, why each one, and a
- * ready personal message opened in the seller's own SMS or WhatsApp with the text written (0155); nothing is sent until
+ * ready personal message opened in the seller's own SMS with the text written (0155); nothing is sent until
  * they press send. One tap records it, and the answer if one comes. No phone calls: a message is easier for the seller.
  */
 export function CallsCard({ list, results, store, own = null }: { list: Awaited<ReturnType<typeof getCalls>>['list']; results: CallResults; store: string; own?: string | null }) {
   if (list.length === 0 && results.calls === 0 && results.messages === 0) return null;
   const row = (c: typeof list[number]) => {
-    const msg = messageLinks(c.phone, messageScript(c.name, store, c.favourite, own));
+    const text = messageScript(c.name, store, c.favourite, own);
     return (<li key={c.customer_id}>
               <div className="calls-row">
                 <div>
@@ -24,8 +25,7 @@ export function CallsCard({ list, results, store, own = null }: { list: Awaited<
                   {c.history?.pending_campaign && <div className="muted">یک پیام تبلیغاتی برای این مشتری در صف ارسال است.</div>}
                 </div>
                 <div className="calls-reach">
-                  <a className="btn btn-primary" href={msg.sms}>پیامک</a>
-                  <a className="btn" href={msg.whatsapp} target="_blank" rel="noopener noreferrer">واتس‌اپ</a>
+                  <SmsButton id={c.customer_id} phone={c.phone} text={text} />
                 </div>
               </div>
               <details>

@@ -102,7 +102,7 @@ export async function focus(
 ) {
   const steps = (
     await db.query<Step>(
-      'select task,result,$1::date-day age from public.growth_steps where day between $1::date-13 and $1::date order by day desc,task',
+      'select task,result,$1::date-day age from public.growth_steps where seller_id=app.current_seller_id() and day between $1::date-13 and $1::date order by day desc,task',
       [day],
     )
   ).rows;
@@ -113,7 +113,7 @@ export async function focus(
   const seen = steps.find((s) => s.age === 0 && s.task === first.key);
   const history = steps.filter((s) => s.task === first.key);
   const prior =
-    (await db.query('select $1::date-min(day) age from public.growth_steps where day<=$1::date', [day]))
+    (await db.query('select $1::date-min(day) age from public.growth_steps where seller_id=app.current_seller_id() and day<=$1::date', [day]))
       .rows[0].age ?? 0;
   return {
     day,

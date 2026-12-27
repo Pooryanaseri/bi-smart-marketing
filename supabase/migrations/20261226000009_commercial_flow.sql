@@ -69,7 +69,64 @@ AS $function$
 $function$;
 
 
+CREATE OR REPLACE FUNCTION public.goal_plan(p_as_of date, p_periods jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ VOLATILE
+ SET search_path TO ''
+AS $function$
+DECLARE v_levers jsonb; v_out jsonb := '[]';  x jsonb;
+BEGIN
+  IF jsonb_typeof(p_periods) <> 'array' OR jsonb_array_length(p_periods) > 4 THEN RAISE EXCEPTION 'invalid periods' USING ERRCODE = '22023'; END IF;
+  SELECT c.levers INTO v_levers FROM public.goal_levers_cache c
+   WHERE c.as_of = p_as_of AND c.role = CASE WHEN app.sees_owner_views() THEN 'owner' ELSE 'staff' END
+     AND c.computed_at > now() - interval '30 minutes';
+  IF v_levers IS NULL THEN
+    v_levers := public.goal_levers(p_as_of);
+    IF current_setting('transaction_read_only') <> 'on' THEN PERFORM app.goal_levers_keep(p_as_of, v_levers); END IF;
+  END IF;
+  -- Apply policy after reading the role-specific cache so a mode switch takes effect immediately.
+  IF app.growth_model(p_as_of)->>'mode' IN ('project','rare','once') THEN
+    SELECT v_levers || jsonb_build_object(
+      'levers',coalesce(jsonb_agg(item ORDER BY ord) FILTER(WHERE NOT omitted),'[]'::jsonb),
+      'monthly_total',greatest(0,(v_levers->>'monthly_total')::numeric-coalesce(sum((item->>'monthly')::numeric) FILTER(WHERE omitted),0)),
+      'counted_monthly_total',greatest(0,(v_levers->>'counted_monthly_total')::numeric-coalesce(sum((item->>'counted_monthly')::numeric) FILTER(WHERE omitted),0)))
+    INTO v_levers FROM (
+      SELECT item,ord,item->>'key' IN ('calls','winback') omitted
+      FROM jsonb_array_elements(v_levers->'levers') WITH ORDINALITY AS a(item,ord)
+    ) policy;
+  END IF;
+  FOR x IN SELECT * FROM jsonb_array_elements(p_periods) LOOP
+    v_out := v_out || jsonb_build_array(public.goal_period_status((x ->> 'horizon')::integer, (x ->> 'start')::date, (x ->> 'end')::date, p_as_of, v_levers));
+  END LOOP;
+  RETURN jsonb_build_object('as_of', p_as_of, 'periods', v_out);
+END
+$function$;
+
 -- +migrate Down
+CREATE OR REPLACE FUNCTION public.goal_plan(p_as_of date, p_periods jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ VOLATILE
+ SET search_path TO ''
+AS $function$
+DECLARE v_levers jsonb; v_out jsonb := '[]';  x jsonb;
+BEGIN
+  IF jsonb_typeof(p_periods) <> 'array' OR jsonb_array_length(p_periods) > 4 THEN RAISE EXCEPTION 'invalid periods' USING ERRCODE = '22023'; END IF;
+  SELECT c.levers INTO v_levers FROM public.goal_levers_cache c
+   WHERE c.as_of = p_as_of AND c.role = CASE WHEN app.sees_owner_views() THEN 'owner' ELSE 'staff' END
+     AND c.computed_at > now() - interval '30 minutes';
+  IF v_levers IS NULL THEN
+    v_levers := public.goal_levers(p_as_of);
+    IF current_setting('transaction_read_only') <> 'on' THEN PERFORM app.goal_levers_keep(p_as_of, v_levers); END IF;
+  END IF;
+  FOR x IN SELECT * FROM jsonb_array_elements(p_periods) LOOP
+    v_out := v_out || jsonb_build_array(public.goal_period_status((x ->> 'horizon')::integer, (x ->> 'start')::date, (x ->> 'end')::date, p_as_of, v_levers));
+  END LOOP;
+  RETURN jsonb_build_object('as_of', p_as_of, 'periods', v_out);
+END
+$function$;
+
 CREATE OR REPLACE FUNCTION public.call_list(p_as_of date, p_limit integer DEFAULT 5)
  RETURNS TABLE(customer_id uuid, name text, code text, phone text, days_since integer, usual_days integer, year_spend numeric,
                year_profit numeric, orders integer, favourite text, score numeric)

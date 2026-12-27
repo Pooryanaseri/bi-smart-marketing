@@ -18,17 +18,17 @@ export async function getDayPlan(db: PoolClient, asOf: string, month: GoalStatus
   const needed = goalNeed != null && goalNeed > 0 ? goalNeed : normal > 0 ? Math.round(normal) : null;
   const source: 'goal' | 'normal' = goalNeed != null && goalNeed > 0 ? 'goal' : 'normal';
 
+  const repeat = !['rare','project','once'].includes((await db.query("select app.growth_model($1::date)->>'mode' mode",[asOf])).rows[0].mode);
   const suggestions = (await db.query(`SELECT s.id, s.title || coalesce(' · ' || nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), ''), '') AS title,
       s.expected_net_profit AS expected
     FROM public.smart_suggestions s LEFT JOIN public.customers cu ON cu.seller_id = s.seller_id AND cu.id = s.customer_id
-    WHERE ${pendingSuggestionFilter} AND (s.suggestion_type not in ('winback','reactivation','second_purchase') or (select app.growth_model((now() at time zone app.business_tz())::date)->>'mode') not in ('once','project','rare')) AND coalesce(s.recommended_incentive, 'none') = 'none' AND s.expected_net_profit > 0
+    WHERE ${pendingSuggestionFilter} AND (s.suggestion_type not in ('winback','reactivation','second_purchase') or ${repeat ? 'true' : 'false'}) AND coalesce(s.recommended_incentive, 'none') = 'none' AND s.expected_net_profit > 0
     ORDER BY s.expected_net_profit DESC LIMIT 10`)).rows.map((r) => ({ id: r.id as string, title: r.title as string, expected: Number(r.expected) }));
-  const review = (await db.query(`SELECT (SELECT count(*) FROM public.smart_suggestions s WHERE ${pendingSuggestionFilter} AND (s.suggestion_type not in ('winback','reactivation','second_purchase') or (select app.growth_model((now() at time zone app.business_tz())::date)->>'mode') not in ('once','project','rare'))
+  const review = (await db.query(`SELECT (SELECT count(*) FROM public.smart_suggestions s WHERE ${pendingSuggestionFilter} AND (s.suggestion_type not in ('winback','reactivation','second_purchase') or ${repeat ? 'true' : 'false'})
       AND coalesce(s.recommended_incentive, 'none') <> 'none')
     + (SELECT count(*) FROM public.campaigns WHERE status = 'pending_approval') AS n`)).rows[0].n;
 
   // the win-back campaign: once a month at most (no other one prepared or sent in the last 30 days)
-  const repeat = !['rare','project','once'].includes((await db.query("select app.growth_model($1::date)->>'mode' mode",[asOf])).rows[0].mode);
   const wb = repeat && lever('winback');
   const recentWinback = (await db.query(`SELECT 1 FROM public.campaigns WHERE inclusion_rules ->> 'source' = 'money_finder'
       AND created_at > now() - interval '30 days' LIMIT 1`)).rowCount;

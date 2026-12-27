@@ -53,10 +53,19 @@ export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
       <small>
         {modes[m.mode]} · حدود {n(first.minutes)} دقیقه
       </small>
+      {steps.some((s) => s.age === 0 && s.task !== first.key) && (
+        <p role="status">
+          ثبت امروز ·{' '}
+          {steps
+            .filter((s) => s.age === 0 && s.task !== first.key)
+            .map((s) => tasks[s.task][0] + ' (' + labels[s.result] + ')')
+            .join('، ')}
+        </p>
+      )}
       <h2>{tasks[first.key][0]}</h2>
       <p>{first.why}</p>
       <Link className="btn btn-primary" href={tasks[first.key][1]}>
-        {tasks[first.key][0]}
+        شروع کار
       </Link>
       <p>
         خرید اول تا {n(windowDays)} روز از استعلام ·{' '}

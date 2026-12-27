@@ -26,13 +26,13 @@ export default async function Value() {
       !effect.to ||
       (
         await db.query(
-          "select exists(select from public.v_valid_invoices where status='completed' and purchased_at>=$1 and purchased_at<$2 and net_profit is null) m",
+          "select exists(select from public.v_valid_invoices where status='completed' and purchased_at>=$1 and purchased_at<$2 and (net_profit is null or not exists(select from public.invoice_items it where it.invoice_id=v_valid_invoices.id) or exists(select from public.invoice_items it where it.invoice_id=v_valid_invoices.id and coalesce(it.cost_price,0)<=0))) m",
           [effect.from, effect.to],
         )
       ).rows[0].m;
     const activity = (
       await db.query(
-        "select count(*) n,count(*) filter(where result='helpful') useful,count(distinct day) days from public.growth_steps where day between $1::date-29 and $1::date",
+        "select count(*) n,count(*) filter(where result='helpful') useful,count(distinct day) days from public.growth_steps where seller_id=app.current_seller_id() and day between $1::date-29 and $1::date",
         [day],
       )
     ).rows[0];

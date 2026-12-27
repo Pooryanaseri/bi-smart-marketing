@@ -106,3 +106,25 @@ test('daily step is idempotent and ledger limited to operators', () =>
     await login(ownerOf(b));
     assert.equal(await one('select * from public.service_months'), undefined);
   }));
+test('a change in model applies to cached goals and removes the associated financial potential', () =>
+  run(async (db, one) => {
+    const plan = async () =>
+      (
+        await one('select public.goal_plan($1,$2) p', [
+          '2026-10-01',
+          JSON.stringify([{ horizon: 1, start: '2026-09-23', end: '2026-10-22' }]),
+        ])
+      ).p.periods[0].proposal;
+    await one(
+      "insert into public.hub_rules(growth_mode) values('regular') on conflict(seller_id) do update set growth_mode='regular'",
+    );
+    const original = await plan();
+    const removed = original.levers.filter((x) => ['calls', 'winback'].includes(x.key));
+    assert.equal(removed.length, 2);
+    await one("update public.hub_rules set growth_mode='project'");
+    const project = await plan();
+    assert.ok(!project.levers.some((x) => ['calls', 'winback'].includes(x.key)));
+    assert.equal(project.monthly_total, original.monthly_total - removed.reduce((s, x) => s + x.monthly, 0));
+    await one("update public.hub_rules set growth_mode='regular'");
+    assert.deepEqual((await plan()).levers, original.levers);
+  }));

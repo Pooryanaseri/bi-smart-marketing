@@ -270,9 +270,6 @@ export async function getActiveGoal(db: PoolClient, asOf: string, fallback?: num
   const pick = await goalChoice(db);
   const h = await activeHorizon(db, asOf, fallback, available,pick??null);
   const goal = (await readGoalPlan(db, asOf, [h], available))[0];
-  if (['rare','project','once'].includes((await db.query("select app.growth_model($1::date)->>'mode' mode",[asOf])).rows[0].mode)) {
-    goal.proposal.levers = goal.proposal.levers.filter(l=>!['winback','calls'].includes(l.key));
-  }
   if(pick && pick.horizon===h && pick.start===goal.month_start) goal.choiceVersion=pick.version;
   return goal;
 }

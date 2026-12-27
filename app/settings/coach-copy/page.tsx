@@ -38,9 +38,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     const {
       rows: [row],
     } =
-      await db.query(`select name,exists(select from public.hub_rules h where h.coach=app.current_user_id()) coach,
+      await db.query(`select name,
 exists(select from public.seller_members m where user_id=app.current_user_id() and status='active' and role='support' and support_data and not (support_blocks && ARRAY['marketing','settings']::text[])) supporter from public.sellers limit 1`);
-    if (!row || !(c.seller_role === 'owner' || row.supporter || (c.seller_role === 'staff' && row.coach)))
+    if (!row || !(c.seller_role === 'owner' || row.supporter))
       return null;
     return {
       store: row.name,
@@ -56,7 +56,7 @@ exists(select from public.seller_members m where user_id=app.current_user_id() a
         مربی دو بازنویسی پیشنهاد می‌دهد. متن را پیش از ذخیره بخوان و با لحن فروشگاه هماهنگ کن. ذخیره متن،
         ارسال انجام نمی‌دهد و پیام‌های قبلاً ساخته‌شده را تغییر نمی‌دهد.
       </p>
-      {c.seller_role === 'owner' && <Link href="/acquisition/hub">مرکز جذب و دسترسی مربی</Link>}
+      {c.seller_role === 'owner' && <Link href="/acquisition/hub">مرکز جذب</Link>}
       {result && (
         <p role="status" className="notice">
           {result === 'saved'

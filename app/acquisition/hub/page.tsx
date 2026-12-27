@@ -15,7 +15,6 @@ import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { listTeam } from '@/modules/team';
 import { currentPlan, progress } from '@/modules/acquisition/plan';
 import { coach, targets } from '@/lib/acquisition-plan';
 import { CHANNEL_FA, type Channel } from '@/modules/acquisition';
@@ -62,7 +61,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       adaptive,
       pipeline: await pipeline(db, day, target.month_end),
       advocates: await advocates(db, day),
-      team: (await listTeam(db)).filter((t) => t.status === 'active' && t.role === 'staff' && !t.pos_only),
       p,
       goal,
       stats,
@@ -78,7 +76,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     other,
     trials,
     hint,
-    team,
     mine,
     others,
     deals,
@@ -970,27 +967,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         <Link href="/gifts">سنجش عملکرد و ثبت تسویه با معرف</Link>
       </section>
       <section id="sms">
-        <h2>۵ · متن پیامک و اختیار مربی</h2>
+        <h2>۵ · متن پیامک جذب</h2>
         <Link href="/settings/coach-copy">بازنویسی و ویرایش پیامک جذب</Link>
-        <form action={change}>
-          <label>
-            مربی انسانی از اعضای فعال تیم
-            <select name="id" defaultValue={s.coach ?? ''}>
-              <option value="">بدون دسترسی</option>
-              {team.map((x) => (
-                <option key={x.user_id} value={x.user_id}>
-                  {x.display_name || x.email || x.user_id}
-                </option>
-              ))}
-            </select>
-          </label>
-          <input type="hidden" name="op" value="coach" />
-          <small>
-            این مجوز فقط ویرایش سه متن جذب را اضافه می‌کند. پشتیبان به اجازه ورود داده و دسترسی تنظیمات و
-            بازاریابی نیاز دارد.
-          </small>
-          <button>ذخیره دسترسی</button>
-        </form>
+        <p>مالک و پشتیبان (مربی رشد) با مجوز ورود داده و دسترسی تنظیمات و بازاریابی می‌توانند متن‌ها را ویرایش کنند.</p>
       </section>
     </main>
   );

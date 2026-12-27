@@ -717,16 +717,16 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
         open={data.pulse?.support || msg === 'ask' || msg === 'revoke' || j.requests.some((q) => q.reply && !q.revoked)}
       >
         <summary>
-          گفت‌وگو با مربی انسانی · {faInt(j.requests.filter((q) => q.reply && !q.revoked).length)} پاسخ
+          گفت‌وگو با پشتیبان (مربی رشد) · {faInt(j.requests.filter((q) => q.reply && !q.revoked).length)} پاسخ
         </summary>
         <p>
-          در ابتدا فقط متن پرسش به مربی منتخب می‌رسد. پس از پاسخ، می‌توانی پیگیری تعهد فعال را هم به او بسپاری. یادداشت‌ها و سوابق خصوصی‌اند. اطلاعات شناسایی مشتریان را ننویس.
+          در ابتدا فقط متن پرسش به پشتیبان منتخب می‌رسد. پس از پاسخ، می‌توانی پیگیری تعهد فعال را هم به او بسپاری. یادداشت‌ها و سوابق خصوصی‌اند. اطلاعات شناسایی مشتریان را ننویس.
         </p>
         {j.coaches.length ? (
           <form className={css.form} action={saveGrowth}>
             <Hidden {...fields} op="ask" />
             <label>
-              مربی مجاز
+              پشتیبان فعال
               <select name="id">
                 {j.coaches.map((x) => (
                   <option key={x.id} value={x.id}>
@@ -754,11 +754,11 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
                   : ''
               }
             />
-            <Submit label="ارسال همین پرسش به مربی" />
+            <Submit label="ارسال همین پرسش به پشتیبان" />
           </form>
         ) : (
           <p>
-            فعلاً مربی مجاز برای این فروشگاه در دسترس نیست. <Link href="/care">ارتباط با تیم پشتیبانی</Link>
+            فعلاً پشتیبان فعال برای این فروشگاه در دسترس نیست. <Link href="/care">ارتباط با تیم پشتیبانی</Link>
           </p>
         )}
         {data.shared?.filter(x=>!j.requests.some(q=>q.id===x.id)).map(x=>

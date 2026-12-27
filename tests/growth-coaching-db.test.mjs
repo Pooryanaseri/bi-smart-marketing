@@ -47,7 +47,7 @@ test('private coaching journal, version lock, assigned qualified coach, revocati
       await write('check', rev + 2, { done: 2, barrier: 'time' });
       await write('check', rev + 3, { done: 3, barrier: 'none' });
       assert.equal((await read()).active.checks[0].done, 3);
-      assert.deepEqual((await read()).coaches, []);
+      assert.ok((await read()).coaches.some((x) => x.id === coach));
       await set(tenant(a));
       await expectSqlError(db, "SELECT public.growth_read('brief')", [], '42501');
       await set(ownerOf(b));
@@ -55,7 +55,7 @@ test('private coaching journal, version lock, assigned qualified coach, revocati
       await set(agent);
       await expectSqlError(db, 'SELECT public.growth_team($1,true)', [coach], '42501');
       await set(operator);
-      await q('SELECT public.growth_team($1,true)', [coach]);
+      await expectSqlError(db, 'SELECT public.growth_team($1,true)', [coach], '42501');
       await set(ownerOf(a));
       assert.ok((await read()).coaches.some((x) => x.id === coach));
       await write('ask', 0, { id: coach, text: 'پرسش عمومی' });
@@ -90,7 +90,7 @@ test('private coaching journal, version lock, assigned qualified coach, revocati
       await set(ownerOf(b));
       assert.ok(!(await read()).outcomeHistory.some((x) => x.forecastRecord?.net === 12345));
       await set(operator);
-      await q('SELECT public.growth_team($1,false)', [coach]);
+      await asRole(db,'none',()=>db.query('update app.kimia_assignments set paused=true where person=$1',[coach]));
       await set(ownerOf(a));
       assert.equal(
         (await read()).coaches.some((x) => x.id === coach),

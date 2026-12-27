@@ -236,7 +236,7 @@ test('only manager can remove team members; preserves stores, revokes access and
       const suspended=await change('create',{name:'عضو دوم',kind:'agent',supervisor:lead,phone:'09120111574'});
       await change('pause',{person:suspended});
       await change('assign',{person:agent,store:shop});
-      await db.query('SELECT public.growth_team($1,true)',[agent]);
+      assert.ok((await db.query('SELECT public.growth_team() ids')).rows[0].ids.includes(agent));
       await root(async()=>{
         await db.query("INSERT INTO app.growth_requests(seller,author,coach,question) VALUES($1,$2,$3,'آزمون')",[shop,ownerOf(shop).sub,agent]);
         await db.query("INSERT INTO public.local_sessions(user_id,family,token_hash,expires_at) VALUES($1,gen_random_uuid(),repeat('1',64),now()+interval '1 hour')",[agent]);

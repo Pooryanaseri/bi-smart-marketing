@@ -48,7 +48,7 @@ const VERB_LABEL: Record<string, string> = {
   created: 'ایجاد شد', updated: 'تغییر کرد', deleted: 'حذف شد', status_changed: 'وضعیت تغییر کرد',
 };
 export const ROLE_LABEL: Record<string, string> = {
-  owner: 'مالک', staff: 'کارمند', system: 'سامانه', app_worker: 'کار خودکار سرور', app_definer: 'سامانه',
+  owner: 'مالک', staff: 'کارمند (صندوق‌دار)', system: 'سامانه', app_worker: 'کار خودکار سرور', app_definer: 'سامانه',
   none: 'نامشخص', invalid_subject: 'نامعتبر',
 };
 const STATUS_LABEL: Record<string, string> = {

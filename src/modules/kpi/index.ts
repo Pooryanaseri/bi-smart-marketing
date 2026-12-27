@@ -153,7 +153,7 @@ export async function getIdentifiedRate(db: PoolClient, asOf: string): Promise<I
 }
 
 export const RECORDER_FA: Record<IdentifiedRate['by_recorder'][number]['kind'], string> = {
-  owner: 'مالک', staff: 'کارمند', support: 'پشتیبان', automatic: 'خودکار (سایت یا ورود فایل)', unknown: 'پیش از ثبت ثبت‌کننده', former_member: 'کاربر سابق',
+  owner: 'مالک', staff: 'کارمند (صندوق‌دار)', support: 'پشتیبان (مربی رشد)', automatic: 'خودکار (سایت یا ورود فایل)', unknown: 'پیش از ثبت ثبت‌کننده', former_member: 'کاربر سابق',
 };
 
 /** Sales by 30-day period in toman and in today's toman, by the store's own price index (migration 0097). */

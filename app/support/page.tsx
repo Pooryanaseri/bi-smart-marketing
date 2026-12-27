@@ -64,11 +64,11 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   return (
     <main className="shell portfolio-shell">
       <header className="topbar">
-        <div><h1>میز پشتیبان</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
+        <div><h1>میز پشتیبان (مربی رشد)</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
         <Watch />
       </header>
       <div id="coach-cases">{live.map(d=><Cases key={d.store.seller_id} store={d.store} rows={d.shared}/>)}</div>
-      {live.some(d=>d.questions!==null)&&<section className="card card-body"><h2>میز مربی · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
+      {live.some(d=>d.questions!==null)&&<section className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
         {live.map(d=>d.questions?.map(q=><form key={q.id} action={saveGrowth} className="card card-body">
          <strong>{d.store.name} · {faDate(q.sent)}</strong><p style={{overflowWrap:'anywhere'}}>{q.question}</p>
          <input type="hidden" name="store" value={d.store.seller_id}/><input type="hidden" name="op" value="reply"/><input type="hidden" name="id" value={q.id}/>
@@ -85,13 +85,14 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         ]}/>
         <p className="muted">اولویت بر مبنای هشدار واقعی، فاصله از مسیر درآمد، پیگیری و اشتراک است؛ رشد ناشی از اقدام تضمین یا برآورد نشده است. اطلاعات محدودشده توسط مالک در محاسبات لحاظ نمی‌شود.</p>
         <PortfolioFilter entries={summaries.map(s=>({id:s.id,name:s.name,search:s.name,priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:false,supervisors:[],card:<StoreCard s={s} open={s.d.tasks.tasks.filter(t=>!t.done).length}>
+          <TypeLink d={s.d}/>
           <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار</button>{s.signal.behind&&permitted(s.d.blocked,'/goal')&&<button className="btn" name="destination" value="/goal">نقشه جبران درآمد</button>}</form>
           {s.d.tasks.tasks.some(t=>!t.done)&&<div className="portfolio-next"><strong>اقدام بعدی پیشنهادی</strong><p>{[...s.d.tasks.tasks].filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0].action}</p></div>}
           <details open={s.signal.priority===3}><summary>اقدامات و پیگیری‌های فروشگاه</summary><StoreTasks d={s.d} rate={rate}/></details>
           {s.tasksVisible&&<Followups s={s}/>}
         </StoreCard>}))}/>
       </>}
-      {portfolio===null&&live.map(d=><section key={d.store.seller_id} id={'s-'+d.store.seller_id} className="card card-body"><h2>{d.store.name}</h2><form action={switchStoreAction}><input type="hidden" name="seller" value={d.store.seller_id}/><button className="btn">ورود به فروشگاه</button></form><StoreTasks d={d} rate={rate}/></section>)}
+      {portfolio===null&&live.map(d=><section key={d.store.seller_id} id={'s-'+d.store.seller_id} className="card card-body"><h2>{d.store.name}</h2><TypeLink d={d}/><form action={switchStoreAction}><input type="hidden" name="seller" value={d.store.seller_id}/><button className="btn">ورود به فروشگاه</button></form><StoreTasks d={d} rate={rate}/></section>)}
     </main>
   );
 }
@@ -140,4 +141,9 @@ function Task({ t, seller, current }: { t: SupportTask; seller: string; current:
       )}
     </div></div>
   );
+}
+
+function TypeLink({d}:{d:{store:{seller_id:string};blocked:string[]}}){
+ if(['settings','marketing','customers','goal','tasks','assistant','reports','finance','sales'].some(k=>d.blocked.includes(k)))return null;
+ return <Link href={`/support/classify?store=${d.store.seller_id}`}>نوع کسب‌وکار و الگوی خرید بر اساس فروش</Link>
 }

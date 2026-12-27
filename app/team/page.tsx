@@ -29,7 +29,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
       <header className="topbar">
         <div>
           <h1>تیم</h1>
-          <Link href="/acquisition/hub">تعیین مربی پیامک</Link>
+          <Link href="/acquisition/hub">تنظیمات پیامک جذب</Link>
           <div className="muted">چه کسانی می‌توانند وارد این فروشگاه شوند · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
         </div>
         <div className="topbar-actions"><Link href="/settings" className="btn">تنظیمات</Link></div>
@@ -37,7 +37,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
       <p><Link className="btn" href="/care">تماس با سرپرست، شکایت و مشاهده عملکرد</Link></p>
       {(await searchParams).permissions==='saved' && <p role="status" className="notice">مجوزهای پشتیبان ذخیره شد.</p>}
       <SupportAccess team={team}/>
-      <p className="notice">برای صندوق‌دار، حساب کارمند را به «فقط صندوق» محدود کنید. سپس در <Link href="/settings/branches">شعبه‌ها و صندوق‌ها</Link> دستگاه را متصل کنید و از حساب مالک خارج شوید.</p>
+      <p className="notice">کارمند و صندوق‌دار یک حساب دارند. برای محدود کردن دسترسی به ثبت فروش، «فقط صندوق» را فعال کنید. سپس در <Link href="/settings/branches">شعبه‌ها و صندوق‌ها</Link> دستگاه را متصل کنید و از حساب مالک خارج شوید.</p>
 
       {!local ? (
         <>
@@ -63,14 +63,14 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
               <p className="muted" style={{ margin: 0 }}>
                 شماره همراه یا ایمیل را وارد کنید. پیوند خصوصی را فقط به همان فرد بدهید تا خودش رمز تعیین کند. برای صندوق‌دار، قبل از تحویل پیوند، دسترسی را به صندوق محدود کنید.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
-                مجوزهای کاری پشتیبان جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی پشتیبان‌ها تنظیم کنید.
+                پشتیبان همین فروشگاه، مربی رشد آن است. مجوزهای کاری پشتیبان جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی پشتیبان‌ها تنظیم کنید.
               </p>
               <InviteForm action={inviteMemberAction} className="inline-form">
                 <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
                 <select name="role" defaultValue="staff" aria-label="نقش">
-                  <option value="staff">کارمند</option>
+                  <option value="staff">کارمند (صندوق‌دار)</option>
                   <option value="owner">مالک</option>
-                  <option value="support">پشتیبان</option>
+                  <option value="support">پشتیبان (مربی رشد)</option>
                 </select>
                 <label><input type="checkbox" name="existing"/> این فرد از قبل حساب دارای رمز دارد</label><button type="submit" className="btn btn-primary">افزودن</button>
               </InviteForm>

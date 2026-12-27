@@ -221,7 +221,7 @@ function SetupCard({ steps, industry }: { steps: SetupStep[]; industry: string |
             {kit.note && <p className="notice" style={{ margin: 0 }}>{kit.note}</p>}
           </>
         )}
-        <p className="muted" style={{ margin: 0 }}>تحلیل‌ها از شب بعد از ورود فروش‌ها ساخته می‌شوند؛ هر پیشنهاد فقط وقتی نشان داده می‌شود که داده کافی پشتش باشد.</p>
+        <p className="muted" style={{ margin: 0 }}>از همین امروز می‌توانی کار پیشنهادی را امتحان کنی. با ثبت فروش، تحلیل‌های فروشگاه هم به‌تدریج آماده می‌شوند.</p>
       </div>
     </section>
   );
@@ -420,22 +420,22 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
             تحلیل شبانه، ارسال پیام‌ها و هشدارها انجام نمی‌شوند. <Link href="/status">وضعیت سامانه و راه حل</Link>
           </p>
         )}
-        {(billing || setup) && (
+        {(billing || setup || (askProfile && path === '/')) && (
           <div className="shell-top">
             {billing && <BillingBanner b={billing} isOwner={isOwner} />}
-            {setup && path === '/' && <SetupCard steps={setup} industry={industry} />}
+            {path === '/' && (setup || askProfile) && (
+              <details className="home-more">
+                <summary>تنظیمات اولیه فروشگاه (اختیاری)</summary>
+                {setup && <SetupCard steps={setup} industry={industry} />}
+                {askProfile && <Link className="tap-link" href="/settings#profile-h">تنظیم صنف و متن پیام‌ها</Link>}
+              </details>
+            )}
           </div>
         )}
         {pinnedAsOf && isOwner && path === '/' && (
           <p className="notice danger-notice">
             تاریخ تحلیل‌ها روی {new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${pinnedAsOf}T00:00:00Z`))} ثابت مانده است
             (تنظیم ANALYTICS_AS_OF). برای اینکه اپ تاریخ امروز را نشان دهد، آن را در Vercel → Settings → Environment Variables پاک کنید و Redeploy بزنید.
-          </p>
-        )}
-        {askProfile && path === '/' && (
-          <p className="notice profile-ask">
-            نوع کسب‌وکارتان را مشخص کنید تا مرزها، منو و لحن پیام‌ها متناسب با فروشگاه شما شود (دو دقیقه).{' '}
-            <Link href="/settings#profile-h">مشخص کردن نوع کسب‌وکار</Link>
           </p>
         )}
         {goalLink && <aside className="notice" aria-label="هدف فروشگاه">

@@ -197,9 +197,12 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
         : 'کار در جریان است. کار دیگری اضافه نکن.';
       if (last.target === 'support') rank = 1;
     } else if (last.result === 'done' && evidence) {
-      stage = 6;
-      rank = f.todo ? 1 : 3;
-      reason = 'نتیجه‌ای ثبت شد. روند فروش و درخواست‌ها را دنبال کن.';
+      const enough = f.days>=3 && f.orders>0;
+      stage = enough ? 6 : 4;
+      rank = f.todo || (!recent && !enough) ? 1 : 3;
+      reason = enough ? 'ثبت فروش جریان دارد. روند فروش و درخواست‌ها را دنبال کن.' :
+        'یک نشانه ثبت شد. هنوز برای نتیجه‌گیری درباره رشد زود است.';
+      if(!enough && next===last.task && f.staff) next=next==='capture'?'listen':'capture';
     } else if (last.result === 'done' && last.age < 2) {
       stage = 4;
       rank = 3;
@@ -220,6 +223,10 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
       next = 'handoff';
       stage = 5;
     }
+  }
+  if(active && last && last.age>=7) {
+    rank=0;
+    reason='هفته بررسی تمام شده. وضعیت کار را با مسئول اجرا روشن کن.';
   }
   if (f.todo && rank === 3) {
     rank = 1;
@@ -244,7 +251,9 @@ export async function road(db: PoolClient, day: string) {
     )
   ).rows[0];
   if (access.who !== 'owner' && !access.guide) return null;
-  const last = await currentWork(db, day);
+  const previous = await currentWork(db, day);
+  // A prior closed task must not keep an inactive shop green indefinitely.
+  const last = previous?.result && previous.age>=30 ? undefined : previous;
   const f = (
     await db.query<Facts & { failures: number }>(
       `

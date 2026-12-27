@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getSessionClaims, saleClaims, type TenantClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -45,6 +46,7 @@ async function guide(store: string, day: string, version: string, form: FormData
       }
     });
     revalidatePath('/', 'layout');
+    redirect('/support?route='+encodeURIComponent(store)+'#work-'+store);
   });
 }
 async function counter(store: string, id: string, form: FormData) {
@@ -134,7 +136,7 @@ export function TeamValue({ r }: { r: Road }) {
   );
 }
 type Row = { id: string; name: string; r: Road };
-function StoreRoad({ row }: { row: Row }) {
+function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
   const { id, r, name } = row;
   const { last, next, f } = r;
   const save = guide.bind(null, id, r.day, last?.id ?? '');
@@ -147,10 +149,11 @@ function StoreRoad({ row }: { row: Row }) {
     </form>
   );
   return (
-    <details className="card card-body" data-road={id}>
+    <details className="card card-body" data-road={id} id={"work-"+id} open={selected||undefined}>
       <summary>
         <strong>{name}</strong> · {stages[r.stage]} · {work[next][0]}
       </summary>
+      {r.active&&<small role="status">{last?.target==='counter'?'در صندوق فروشگاه قرار گرفت. فقط یک نفر نتیجه را ثبت کند.':'کار پشتیبان در جریان است.'}</small>}
       <p>{r.reason}</p>
       <p>
         <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}
@@ -217,7 +220,7 @@ function StoreRoad({ row }: { row: Row }) {
     </details>
   );
 }
-export function ShopRoads({ rows }: { rows: Row[] }) {
+export function ShopRoads({ rows,selected }: { rows: Row[];selected?:string }) {
   if (!rows.length) return null;
   return (
     <section aria-label="نقشه رشد فروشگاه‌ها">
@@ -231,13 +234,13 @@ export function ShopRoads({ rows }: { rows: Row[] }) {
           <details
             key={label}
             className="home-more"
-            open={(rank === Math.min(...rows.map((x) => x.r.rank)) && rank !== 3) || undefined}
+            open={list.some(item=>item.id===selected)||(rank === Math.min(...rows.map((x) => x.r.rank)) && rank !== 3) || undefined}
           >
             <summary>
               {label} · {n(list.length)}
             </summary>
             {list.map((row) => (
-              <StoreRoad key={row.id} row={row} />
+              <StoreRoad key={row.id} row={row} selected={row.id===selected} />
             ))}
           </details>
         );

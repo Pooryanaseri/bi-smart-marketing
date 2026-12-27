@@ -28,7 +28,8 @@ test('no history or owner activity needed, bottlenecks change the route', () => 
   const active = { task: 'stock', age: 0, target: 'counter', result: null };
   assert.equal(pick({}, active).stage, 3);
   assert.equal(pick({ afterStock: 1 }, active).stage, 4);
-  assert.equal(pick({ afterStock: 1 }, { ...active, result: 'done' }).stage, 6);
+  assert.equal(pick({ afterStock: 1 }, { ...active, result: 'done' }).stage, 4);
+  assert.equal(pick({afterStock:1,orders:5,days:3},{...active,result:'done'}).stage,6);
   assert.equal(pick({}, { ...active, result: 'done' }).stage, 4);
   assert.equal(pick({}, { ...active, result: 'blocked' }, 2).rank, 0);
 });

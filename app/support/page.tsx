@@ -28,10 +28,10 @@ export const dynamic = 'force-dynamic';
  * them) and the week's, each with the numbers behind it; done with minutes and a note. Each store is read with that
  * store's own claims (the database checks the membership). Supporters only.
  */
-export default async function SupportDesk({ searchParams }: { searchParams: Promise<{ done?: string;denied?:string }> }) {
+export default async function SupportDesk({ searchParams }: { searchParams: Promise<{ done?: string;denied?:string;route?:string }> }) {
   const claims = (await getSessionClaims('/support')) ?? redirect('/');
   if (claims.seller_role !== 'support') redirect('/');
-  const { done, denied } = await searchParams;
+  const { done, denied,route } = await searchParams;
   const asOf = analyticsAsOf();
   const { stores, portfolio } = await withTenant(claims, async db => ({
     stores: await mySupportStores(db),
@@ -69,7 +69,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         <div><h1>میز پشتیبان (مربی رشد)</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
         <Watch />
       </header>
-      <ShopRoads rows={live.flatMap(d=>d.route?[{id:d.store.seller_id,name:d.store.name,r:d.route}]:[])}/>
+      <ShopRoads selected={route} rows={live.flatMap(d=>d.route?[{id:d.store.seller_id,name:d.store.name,r:d.route}]:[])}/>
       <div id="coach-cases">{live.map(d=><Cases key={d.store.seller_id} store={d.store} rows={d.shared}/>)}</div>
       {live.some(d=>d.questions?.length)&&<section className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
         {live.map(d=>d.questions?.map(q=><form key={q.id} action={saveGrowth} className="card card-body">
@@ -83,7 +83,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       {live.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست، یا مالک از بخش تیم فروشگاه، باید کسب‌وکار را به شما تخصیص دهد.</p>}
       {portfolio===null&&<p className="notice">برای فعال شدن داشبورد جامع و یادآوری‌ها، Migration جدید را نصب کنید. امکانات قبلی در دسترس هستند.</p>}
       {portfolio!==null&&<>
-        <h2>امروز {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه نیاز به راهبری دارند</h2>
+        <h2>هشدارهای عملکرد و اشتراک · {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه</h2>
         <details><summary>وضعیت همه فروشگاه‌ها</summary><StatTiles items={[
           ['کسب‌وکارهای تحت پوشش',live.length],['نیازمند اقدام فوری',summaries.filter(s=>s.signal.priority===3).length],['کارهای باز مجاز',open],['کارهای امروز من',summaries.reduce((n,s)=>n+Number(s.agents[0]?.todayDone??0),0)],['پیگیری‌های سررسیدشده',summaries.reduce((n,s)=>n+Number(s.due??0),0)],['اشتراک رو به پایان',summaries.filter(s=>s.signal.renewal).length]
         ]}/>

@@ -187,6 +187,34 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         </form>
       </section>
       <section id="invite">
+        {s.allow_single ? (
+          <form action={change}>
+            <Op op="single" />
+            <p>معرف تک‌خرید با تأیید مالک فعال است.</p>
+            <button>بازگشت به شرط خرید تکراری</button>
+          </form>
+        ) : data.adaptive.manual &&
+          acquisitionFirst(data.adaptive) &&
+          s.referral &&
+          s.min_referrer_orders === 2 ? (
+          <details>
+            <summary>پذیرش معرف با یک خرید معتبر</summary>
+            <form action={change}>
+              <Op op="single" />
+              <input type="hidden" name="single" value="yes" />
+              <p>
+                خرید باید حداقل {price(s.minimum)} باشد و مهلت {fa(Math.max(1, s.hold_days))} روزه گذشته باشد.
+                شرایط رضایت و کنترل تقلب برقرار می‌ماند. تغییر این گزینه دعوت روزانه را تا تنظیم دوباره سهمیه
+                خاموش می‌کند. ذخیره دوباره مسیر رشد این اجازه را لغو می‌کند.
+              </p>
+              <label>
+                <input required name="agree" type="checkbox" />
+                شرط یک خرید را برای معرفی و پاداش‌های فعلی تأیید می‌کنم.
+              </label>
+              <button>تأیید شرط یک خرید</button>
+            </form>
+          </details>
+        ) : null}
         {data.advocates.length > 0 && (
           <details>
             <summary>ارزش معرف‌ها در ۳۶۵ روز اخیر</summary>

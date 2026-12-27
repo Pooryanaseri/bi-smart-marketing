@@ -768,7 +768,214 @@ BEGIN
 END
 $function$;
 
+
+ALTER TABLE public.hub_rules ADD COLUMN allow_single boolean NOT NULL DEFAULT false, ADD COLUMN single_author uuid;
+ALTER TABLE public.hub_rules ADD CONSTRAINT single_approval CHECK(NOT allow_single OR (growth_mode IS NOT NULL AND growth_mode IN ('once','project','rare') AND single_author IS NOT NULL));
+GRANT UPDATE(allow_single,single_author) ON public.hub_rules TO authenticated;
+CREATE TRIGGER hub_growth_log AFTER INSERT OR UPDATE ON public.hub_rules FOR EACH ROW EXECUTE FUNCTION app.audit_row('hub_growth','seller_id','growth_mode,allow_single,single_author');
+CREATE OR REPLACE FUNCTION app.referral_ineligibility(p_seller uuid, p_customer uuid, p_as_of date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  WITH p AS (SELECT * FROM public.referral_programs WHERE seller_id = p_seller),
+  c AS (SELECT * FROM public.customers WHERE seller_id = p_seller AND id = p_customer),
+  o AS (SELECT count(*) AS n, max(purchased_at) purchased,max(subtotal-discount_amount) amount FROM public.v_valid_invoices WHERE seller_id = p_seller AND customer_id = p_customer
+          AND status = 'completed' AND purchased_at < app.day_start(p_as_of)),
+  s AS (SELECT satisfaction_score FROM public.customer_rfm_one(p_as_of, p_customer))   -- 0074: one customer, not all
+  SELECT coalesce(jsonb_agg(x) FILTER (WHERE x IS NOT NULL), '[]'::jsonb) FROM (
+    SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM c) THEN 'customer_not_found' END AS x
+    UNION ALL SELECT CASE WHEN (SELECT erased_at FROM c) IS NOT NULL THEN 'erased' END
+    UNION ALL SELECT CASE WHEN (SELECT n FROM o) < coalesce((SELECT min_referrer_orders FROM p), 2) AND NOT EXISTS (
+     SELECT FROM p JOIN public.hub_rules h USING(seller_id) CROSS JOIN o WHERE h.allow_single AND h.growth_mode IN ('once','project','rare')
+      AND p.enabled AND p.min_referrer_orders=2 AND o.n=1 AND o.amount>=p.min_order_amount AND o.amount>0
+      AND o.purchased<app.day_start(least(p_as_of,(now() AT TIME ZONE app.business_tz())::date)-greatest(p.hold_days,1))
+      AND EXISTS(SELECT FROM public.seller_members m WHERE m.seller_id=p_seller AND m.user_id=h.single_author AND m.role='owner' AND m.status='active')
+     ) THEN 'too_few_orders' END
+    UNION ALL SELECT CASE WHEN coalesce((SELECT satisfaction_score FROM s), 0) < coalesce((SELECT min_satisfaction FROM p), 70) THEN 'satisfaction_below_threshold' END
+    UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM public.customer_events e WHERE e.seller_id = p_seller AND e.customer_id = p_customer
+                AND e.event_type = 'complained' AND e.occurred_at > app.day_start(p_as_of) - interval '90 days'
+                AND coalesce((e.metadata ->> 'resolved')::boolean, false) = false) THEN 'unresolved_complaint' END
+    UNION ALL SELECT CASE WHEN NOT coalesce((SELECT consent_sms FROM c), false) OR coalesce((SELECT archived_for_marketing FROM c), true)
+                THEN 'opted_out_or_no_consent' END
+    UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM public.referral_logs r WHERE r.seller_id = p_seller AND r.referrer_id = p_customer
+                AND r.fraud_score >= coalesce((SELECT fraud_block_score FROM p), 80)) THEN 'fraud_flag' END
+  ) z
+$function$;
+CREATE OR REPLACE FUNCTION public.hub_referrals(manual boolean) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE s uuid:=app.require_seller(); d date:=(now() AT TIME ZONE app.business_tz())::date; h public.hub_rules; pg public.referral_programs; c record; n int:=0; inv jsonb;
+BEGIN
+ IF (manual IS TRUE AND app.current_seller_role() IS DISTINCT FROM 'owner') OR (manual IS NOT TRUE AND NOT app.is_trusted_server_role()) THEN RAISE EXCEPTION 'owner only' USING ERRCODE='42501'; END IF;
+ SELECT * INTO h FROM public.hub_rules WHERE seller_id=s FOR UPDATE;
+ IF NOT FOUND OR h.quota=0 OR h.last_run>=d OR NOT EXISTS(SELECT FROM public.seller_members WHERE seller_id=s AND role='owner' AND status='active' AND user_id=h.author)
+ OR NOT EXISTS(SELECT FROM public.messaging_settings WHERE seller_id=s AND messaging_enabled) THEN RETURN 0; END IF;
+ SELECT * INTO pg FROM public.referral_programs WHERE seller_id=s AND enabled;
+ IF NOT FOUND OR pg.referrer_reward_type<>'wallet' OR pg.referee_reward<=0 OR
+ NOT coalesce((app.gift_gate(s,pg.referee_reward+pg.referrer_reward)->>'ok')::boolean,false) THEN RETURN 0; END IF;
+ UPDATE public.hub_rules SET last_run=d WHERE seller_id=s;
+ FOR c IN SELECT u.id FROM public.customers u JOIN public.v_valid_invoices i ON i.customer_id=u.id AND i.seller_id=s AND i.status='completed' AND i.purchased_at<app.day_start(d)
+ WHERE u.seller_id=s AND u.erased_at IS NULL AND u.consent_sms AND u.phone IS NOT NULL AND NOT u.archived_for_marketing AND NOT app.in_global_holdout(s,u.id) AND NOT app.sms_undeliverable(s,u.id) AND NOT app.is_fatigued(s,u.id,now())
+ AND NOT EXISTS (SELECT FROM public.smart_suggestions x WHERE x.seller_id=s AND x.customer_id=u.id AND x.suggestion_type='referral_invite')
+ GROUP BY u.id HAVING count(*)>=pg.min_referrer_orders OR
+ (h.allow_single AND h.growth_mode IN ('once','project','rare') AND pg.min_referrer_orders=2 AND count(*)=1
+ AND max(i.purchased_at)<app.day_start(d-greatest(pg.hold_days,1)) AND max(i.subtotal-i.discount_amount)>=pg.min_order_amount)
+ ORDER BY
+ (select least(3,count(*)) from public.referral_logs r where r.seller_id=s and r.referrer_id=u.id and r.status='rewarded') DESC,
+ (max(i.purchased_at)>=app.day_start(d-30)) DESC, least(count(distinct (i.purchased_at at time zone app.business_tz())::date),5) DESC,
+ max(i.purchased_at) DESC,u.id LIMIT 80 LOOP
+ inv:=app.hub_invite(c.id,d,h.author);
+ IF (inv->>'invited')::boolean THEN
+ PERFORM app.ensure_friend_link(s,c.id); n:=n+1; EXIT WHEN n>=h.quota;
+ END IF;
+ END LOOP;
+ RETURN n;
+END $$;
+CREATE OR REPLACE FUNCTION app.hub_invite(p_customer_id uuid, p_as_of date, approver uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_seller uuid := app.require_seller();
+  v_as_of  date := coalesce(p_as_of, (now() AT TIME ZONE app.business_tz())::date);
+  pg       public.referral_programs%ROWTYPE;
+  v_why    jsonb;
+  v_code   text;
+  v_sid    uuid;
+BEGIN
+  IF approver IS NULL THEN
+    RAISE EXCEPTION 'only the owner approves referral invitations' USING ERRCODE = '42501';
+  END IF;
+  pg := app.referral_program(v_seller);
+  IF NOT pg.enabled THEN RAISE EXCEPTION 'the referral program is disabled' USING ERRCODE = '55000'; END IF;
+  v_why := app.referral_ineligibility(v_seller, p_customer_id, v_as_of);
+  IF v_why ? 'customer_not_found' THEN RAISE EXCEPTION 'customer not found' USING ERRCODE = 'P0002'; END IF;
+  IF jsonb_array_length(v_why) > 0 THEN
+    RETURN jsonb_build_object('invited', false, 'reasons', v_why);
+  END IF;
+  SELECT referral_code INTO v_code FROM public.customers WHERE seller_id = v_seller AND id = p_customer_id FOR UPDATE;
+  IF v_code IS NULL THEN
+    v_code := 'R' || upper(substr(md5(v_seller::text || p_customer_id::text), 1, 7));
+    UPDATE public.customers SET referral_code = v_code WHERE seller_id = v_seller AND id = p_customer_id;
+  END IF;
+  INSERT INTO public.smart_suggestions (seller_id, customer_id, engine, suggestion_type, title, description, reason_code,
+    reason_metadata_json, confidence_score, expected_revenue, expected_cost, expected_net_profit, risk_level,
+    recommended_channel, recommended_tone, recommended_incentive, status, approved_at, approved_by, decision_note, idempotency_key, expires_at)
+  VALUES (v_seller, p_customer_id, 'customer', 'referral_invite', 'دعوت به معرفی دوستان',
+          'مشتری راضی با دست‌کم دو خرید؛ دعوت تأییدشده مالک برای معرفی دوستان.', 'referral_eligible',
+          jsonb_build_object('referral_code', v_code, 'referee_reward', pg.referee_reward, 'referrer_reward', pg.referrer_reward,
+                             'referrer_reward_type', pg.referrer_reward_type, 'min_order_amount', pg.min_order_amount,
+                             'eligibility', jsonb_build_object('min_orders', CASE WHEN (SELECT count(*) FROM public.v_valid_invoices i WHERE i.seller_id=v_seller AND i.customer_id=p_customer_id AND i.status='completed' AND i.purchased_at<app.day_start(v_as_of))=1 THEN 1 ELSE pg.min_referrer_orders END, 'min_satisfaction', pg.min_satisfaction)),
+          1, 0, 0, 0, 'low', 'sms', 'encouraging', 'none', 'approved', now(), approver, 'owner invite',
+          format('referral_invite:%s', p_customer_id), now() + interval '7 days')
+  ON CONFLICT (seller_id, idempotency_key) DO NOTHING
+  RETURNING id INTO v_sid;
+  RETURN jsonb_build_object('invited', v_sid IS NOT NULL, 'referral_code', v_code, 'suggestion_id', v_sid,
+                            'reason', CASE WHEN v_sid IS NULL THEN 'already_invited' END);
+END
+$$;
+
 -- +migrate Down
+CREATE OR REPLACE FUNCTION app.hub_invite(p_customer_id uuid, p_as_of date, approver uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_seller uuid := app.require_seller();
+  v_as_of  date := coalesce(p_as_of, (now() AT TIME ZONE app.business_tz())::date);
+  pg       public.referral_programs%ROWTYPE;
+  v_why    jsonb;
+  v_code   text;
+  v_sid    uuid;
+BEGIN
+  IF approver IS NULL THEN
+    RAISE EXCEPTION 'only the owner approves referral invitations' USING ERRCODE = '42501';
+  END IF;
+  pg := app.referral_program(v_seller);
+  IF NOT pg.enabled THEN RAISE EXCEPTION 'the referral program is disabled' USING ERRCODE = '55000'; END IF;
+  v_why := app.referral_ineligibility(v_seller, p_customer_id, v_as_of);
+  IF v_why ? 'customer_not_found' THEN RAISE EXCEPTION 'customer not found' USING ERRCODE = 'P0002'; END IF;
+  IF jsonb_array_length(v_why) > 0 THEN
+    RETURN jsonb_build_object('invited', false, 'reasons', v_why);
+  END IF;
+  SELECT referral_code INTO v_code FROM public.customers WHERE seller_id = v_seller AND id = p_customer_id FOR UPDATE;
+  IF v_code IS NULL THEN
+    v_code := 'R' || upper(substr(md5(v_seller::text || p_customer_id::text), 1, 7));
+    UPDATE public.customers SET referral_code = v_code WHERE seller_id = v_seller AND id = p_customer_id;
+  END IF;
+  INSERT INTO public.smart_suggestions (seller_id, customer_id, engine, suggestion_type, title, description, reason_code,
+    reason_metadata_json, confidence_score, expected_revenue, expected_cost, expected_net_profit, risk_level,
+    recommended_channel, recommended_tone, recommended_incentive, status, approved_at, approved_by, decision_note, idempotency_key, expires_at)
+  VALUES (v_seller, p_customer_id, 'customer', 'referral_invite', 'دعوت به معرفی دوستان',
+          'مشتری راضی با دست‌کم دو خرید؛ دعوت تأییدشده مالک برای معرفی دوستان.', 'referral_eligible',
+          jsonb_build_object('referral_code', v_code, 'referee_reward', pg.referee_reward, 'referrer_reward', pg.referrer_reward,
+                             'referrer_reward_type', pg.referrer_reward_type, 'min_order_amount', pg.min_order_amount,
+                             'eligibility', jsonb_build_object('min_orders', pg.min_referrer_orders, 'min_satisfaction', pg.min_satisfaction)),
+          1, 0, 0, 0, 'low', 'sms', 'encouraging', 'none', 'approved', now(), approver, 'owner invite',
+          format('referral_invite:%s', p_customer_id), now() + interval '7 days')
+  ON CONFLICT (seller_id, idempotency_key) DO NOTHING
+  RETURNING id INTO v_sid;
+  RETURN jsonb_build_object('invited', v_sid IS NOT NULL, 'referral_code', v_code, 'suggestion_id', v_sid,
+                            'reason', CASE WHEN v_sid IS NULL THEN 'already_invited' END);
+END
+$$;
+CREATE OR REPLACE FUNCTION public.hub_referrals(manual boolean) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE s uuid:=app.require_seller(); d date:=(now() AT TIME ZONE app.business_tz())::date; h public.hub_rules; pg public.referral_programs; c record; n int:=0; inv jsonb;
+BEGIN
+ IF (manual IS TRUE AND app.current_seller_role() IS DISTINCT FROM 'owner') OR (manual IS NOT TRUE AND NOT app.is_trusted_server_role()) THEN RAISE EXCEPTION 'owner only' USING ERRCODE='42501'; END IF;
+ SELECT * INTO h FROM public.hub_rules WHERE seller_id=s FOR UPDATE;
+ IF NOT FOUND OR h.quota=0 OR h.last_run>=d OR NOT EXISTS(SELECT FROM public.seller_members WHERE seller_id=s AND role='owner' AND status='active' AND user_id=h.author)
+ OR NOT EXISTS(SELECT FROM public.messaging_settings WHERE seller_id=s AND messaging_enabled) THEN RETURN 0; END IF;
+ SELECT * INTO pg FROM public.referral_programs WHERE seller_id=s AND enabled;
+ IF NOT FOUND OR pg.referrer_reward_type<>'wallet' OR pg.referee_reward<=0 OR
+ NOT coalesce((app.gift_gate(s,pg.referee_reward+pg.referrer_reward)->>'ok')::boolean,false) THEN RETURN 0; END IF;
+ UPDATE public.hub_rules SET last_run=d WHERE seller_id=s;
+ FOR c IN SELECT u.id FROM public.customers u JOIN public.v_valid_invoices i ON i.customer_id=u.id AND i.seller_id=s AND i.status='completed' AND i.purchased_at<app.day_start(d)
+ WHERE u.seller_id=s AND u.erased_at IS NULL AND u.consent_sms AND u.phone IS NOT NULL AND NOT u.archived_for_marketing AND NOT app.in_global_holdout(s,u.id) AND NOT app.sms_undeliverable(s,u.id) AND NOT app.is_fatigued(s,u.id,now())
+ AND NOT EXISTS (SELECT FROM public.smart_suggestions x WHERE x.seller_id=s AND x.customer_id=u.id AND x.suggestion_type='referral_invite')
+ GROUP BY u.id HAVING count(*)>=pg.min_referrer_orders ORDER BY
+ (select least(3,count(*)) from public.referral_logs r where r.seller_id=s and r.referrer_id=u.id and r.status='rewarded') DESC,
+ (max(i.purchased_at)>=app.day_start(d-30)) DESC, least(count(distinct (i.purchased_at at time zone app.business_tz())::date),5) DESC,
+ max(i.purchased_at) DESC,u.id LIMIT 80 LOOP
+ inv:=app.hub_invite(c.id,d,h.author);
+ IF (inv->>'invited')::boolean THEN
+ PERFORM app.ensure_friend_link(s,c.id); n:=n+1; EXIT WHEN n>=h.quota;
+ END IF;
+ END LOOP;
+ RETURN n;
+END $$;
+CREATE OR REPLACE FUNCTION app.referral_ineligibility(p_seller uuid, p_customer uuid, p_as_of date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  WITH p AS (SELECT * FROM public.referral_programs WHERE seller_id = p_seller),
+  c AS (SELECT * FROM public.customers WHERE seller_id = p_seller AND id = p_customer),
+  o AS (SELECT count(*) AS n FROM public.v_valid_invoices WHERE seller_id = p_seller AND customer_id = p_customer
+          AND status = 'completed' AND purchased_at < app.day_start(p_as_of)),
+  s AS (SELECT satisfaction_score FROM public.customer_rfm_one(p_as_of, p_customer))   -- 0074: one customer, not all
+  SELECT coalesce(jsonb_agg(x) FILTER (WHERE x IS NOT NULL), '[]'::jsonb) FROM (
+    SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM c) THEN 'customer_not_found' END AS x
+    UNION ALL SELECT CASE WHEN (SELECT erased_at FROM c) IS NOT NULL THEN 'erased' END
+    UNION ALL SELECT CASE WHEN (SELECT n FROM o) < coalesce((SELECT min_referrer_orders FROM p), 2) THEN 'too_few_orders' END
+    UNION ALL SELECT CASE WHEN coalesce((SELECT satisfaction_score FROM s), 0) < coalesce((SELECT min_satisfaction FROM p), 70) THEN 'satisfaction_below_threshold' END
+    UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM public.customer_events e WHERE e.seller_id = p_seller AND e.customer_id = p_customer
+                AND e.event_type = 'complained' AND e.occurred_at > app.day_start(p_as_of) - interval '90 days'
+                AND coalesce((e.metadata ->> 'resolved')::boolean, false) = false) THEN 'unresolved_complaint' END
+    UNION ALL SELECT CASE WHEN NOT coalesce((SELECT consent_sms FROM c), false) OR coalesce((SELECT archived_for_marketing FROM c), true)
+                THEN 'opted_out_or_no_consent' END
+    UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM public.referral_logs r WHERE r.seller_id = p_seller AND r.referrer_id = p_customer
+                AND r.fraud_score >= coalesce((SELECT fraud_block_score FROM p), 80)) THEN 'fraud_flag' END
+  ) z
+$function$;
+
+DROP TRIGGER hub_growth_log ON public.hub_rules;
+ALTER TABLE public.hub_rules DROP COLUMN allow_single,DROP COLUMN single_author;
 DO $$ BEGIN
  IF EXISTS(select from public.hub_contacts where coalesce(budget,deal) is not null or decision_on is not null or proposal is not null or occasion_kind is not null)
  OR EXISTS(select from public.hub_rules where growth_mode is not null) THEN RAISE EXCEPTION 'Export and clear adaptive data before rollback'; END IF;

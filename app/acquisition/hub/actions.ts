@@ -18,11 +18,19 @@ export async function change(f: FormData) {
       if (!r.rowCount) throw Error();
       return r.rows[0];
     };
-    if (['model', 'stage'].includes(op) && analyticsAsOf() !== businessToday()) throw Error();
+    if (['model', 'stage', 'single'].includes(op) && analyticsAsOf() !== businessToday()) throw Error();
     if (op === 'model') {
       await run(
-        'insert into public.hub_rules(growth_mode) values($1) on conflict(seller_id) do update set growth_mode=excluded.growth_mode,author=app.current_user_id()',
+        'insert into public.hub_rules(growth_mode) values($1) on conflict(seller_id) do update set growth_mode=excluded.growth_mode,allow_single=false,single_author=null,author=app.current_user_id()',
         [v('mode') || null],
+      );
+    } else if (op === 'single') {
+      const enable = v('single') === 'yes';
+      if (enable && v('agree') !== 'on') throw Error();
+      await run(
+        `update public.hub_rules set allow_single=$1,single_author=case when $1 then app.current_user_id() end,author=app.current_user_id(),quota=0
+       where not $1 or (growth_mode in ('once','rare','project') and exists(select from public.referral_programs p where p.enabled and p.min_referrer_orders=2 and p.seller_id=app.current_seller_id()))`,
+        [enable],
       );
     } else if (op === 'contact') {
       await run(

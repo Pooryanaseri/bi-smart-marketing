@@ -143,3 +143,33 @@ test('Project opportunity survives 30 days, respects consent and date, exits on 
       'converted',
     );
   }));
+test('Single-order advocacy requires active owner opt-in, a settled sale, consent and intact fraud checks', () =>
+  sandbox(async ({ one, day }) => {
+    const u = (
+      await one(
+        "insert into public.customers(code,phone,consent_sms) values('ADAPT-82','09120293814',true) returning id",
+      )
+    ).id;
+    await one(
+      'insert into public.referral_programs(seller_id,enabled) values(app.current_seller_id(),true) on conflict(seller_id) do update set enabled=true',
+    );
+    await one(
+      "insert into public.hub_rules(growth_mode) values('once') on conflict(seller_id) do update set growth_mode='once'",
+    );
+    const sale = (
+      await one(
+        "insert into public.invoices(customer_id,order_number,status,subtotal,total_amount,net_profit,purchased_at) values($1,'a82','completed',1000000,1000000,300000,now()-interval '31 days') returning id",
+        [u],
+      )
+    ).id;
+    const reasons = async () =>
+      (await one('select app.referral_ineligibility(app.current_seller_id(),$1,$2::date) r', [u, day])).r;
+    assert.ok((await reasons()).includes('too_few_orders'));
+    await one('update public.hub_rules set allow_single=true,single_author=app.current_user_id()');
+    assert.ok(!(await reasons()).includes('too_few_orders'));
+    await one('update public.customers set consent_sms=false where id=$1', [u]);
+    assert.ok((await reasons()).includes('opted_out_or_no_consent'));
+    await one('update public.hub_rules set allow_single=false,single_author=null');
+    assert.ok((await reasons()).includes('too_few_orders'));
+    assert.ok(sale);
+  }));

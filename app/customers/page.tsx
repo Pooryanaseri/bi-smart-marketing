@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
+import {model,acquisitionFirst} from '@/modules/acquisition/adaptive';
+import {Adaptive} from '../acquisition/adaptive';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faRiskScore, faTomanCompact } from '@/lib/format';
@@ -23,7 +25,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const activeSegment = SEGMENT_ORDER.find((s) => s === segParam) ?? null;
   const q = qParam?.trim().slice(0, 60) || null;
   const data = await withTenant(claims, async (db) => ({
-    rfmResult: await getCustomerOverview(db, asOf, activeSegment),
+    adaptive:claims.seller_role==="owner"?await model(db,asOf):null,rfmResult: await getCustomerOverview(db, asOf, activeSegment),
     hits: q ? await searchCustomers(db, q) : null,
     // 0166: the store's own boundaries decide the groups (from its kind of store, then its own sales)
     bounds: (await db.query<{ at_risk: number; churned: number; f_high: number; new_max: number; top: number }>(`SELECT
@@ -46,10 +48,11 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         </div>
       </header>
 
+      {data.adaptive&&<Adaptive m={data.adaptive}/>}
       <nav className="topbar-actions" aria-label="کارهای مشتریان">
-        <Link className="btn" href="/#follow-up">پیگیری امروز</Link>
+        <Link className="btn" href={data.adaptive&&acquisitionFirst(data.adaptive)?"/acquisition/hub#leads":"/#follow-up"}>پیگیری امروز</Link>
         {claims.seller_role === 'owner' && activeSegment === 'At Risk' && !q && customers.length > 0 && (
-          <form action={winbackAction}><button type="submit" className="btn btn-primary">آماده‌سازی کمپین بازگشت برای مشتریانی که مدتی خرید نکرده‌اند</button></form>
+          <>{data.adaptive&&acquisitionFirst(data.adaptive)&&<small>برای این فروشگاه فاصله خرید به‌تنهایی دلیل رفتن مشتری نیست. پیش از کمپین، نیاز مشتری را بررسی کن.</small>}<form action={winbackAction}><button type="submit" className="btn btn-primary">آماده‌سازی کمپین بازگشت برای مشتریانی که مدتی خرید نکرده‌اند</button></form></>
         )}
         <Link className="btn" href="/report#campaigns-h">مدیریت کمپین‌ها</Link>
       </nav>

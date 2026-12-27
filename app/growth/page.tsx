@@ -1,3 +1,5 @@
+import {Adaptive} from '../acquisition/adaptive';
+import {pipeline} from '@/modules/acquisition/adaptive';
 import {insight,opportunities} from '@/modules/hub/commerce';
 import Priority from '../acquisition/priority';
 import {capacityFor,storeGoal} from '@/modules/acquisition/daily';
@@ -143,7 +145,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
     const cap=context.snapshot.asOf===today&&await hubReady(db)?await capacityFor(db,today,await storeGoal(db,today)):null;
 const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,plan.reach,plan.spent,cap):null;
     const hub=context.snapshot.asOf===today&&await hubReady(db)?await hubSummary(db,today,acquisition?.outstanding??null):null;
-    return {j,acquisition,hub,market:hub&&cap&&!cap.covered&&!cap.waiting&&!cap.hold?insight(await opportunities(db)):null,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
+    return {j,acquisition,hub,pipeline:cap?await pipeline(db,today,context.activeGoal.month_end):null,market:hub&&cap&&!cap.covered&&!cap.waiting&&!cap.hold?insight(await opportunities(db)):null,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
   });
   if (!data)
     return (
@@ -179,6 +181,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
           امروز
         </Link>
       </header>
+      <Adaptive m={data.adaptive} p={data.pipeline??undefined} />
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       <section className="card card-body">
         {data.balance&&<Priority info={data.balance}/>}{data.acquisition && <><strong>اقدام جذب امروز</strong><p>{data.acquisition.action}</p><p>{data.acquisition.gaps}</p>{data.acquisition.action!==data.acquisition.forecast&&<p>{data.acquisition.forecast}</p>}</>}

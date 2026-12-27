@@ -18,7 +18,13 @@ export async function change(f: FormData) {
       if (!r.rowCount) throw Error();
       return r.rows[0];
     };
-    if (op === 'contact') {
+    if (['model', 'stage'].includes(op) && analyticsAsOf() !== businessToday()) throw Error();
+    if (op === 'model') {
+      await run(
+        'insert into public.hub_rules(growth_mode) values($1) on conflict(seller_id) do update set growth_mode=excluded.growth_mode,author=app.current_user_id()',
+        [v('mode') || null],
+      );
+    } else if (op === 'contact') {
       await run(
         'insert into public.hub_rules(contact_cost) values($1) on conflict(seller_id) do update set contact_cost=excluded.contact_cost,author=app.current_user_id()',
         [money(v('cost'))],
@@ -72,13 +78,32 @@ and exists(select from public.products p left join public.product_categories pc 
     } else if (op === 'toggle') {
       await run('update public.hub_pages set active=$2 where id=$1', [id, v('on') === 'yes']);
     } else if (op === 'stage') {
+      const amount = (k: string) => {
+        if (!v(k)) return null;
+        const a = money(v(k));
+        if (!a) throw Error();
+        return a;
+      };
+      if (v('occasion') && v('voluntary') !== 'yes') throw Error();
       const due = v('stage') === 'lost' ? null : v('due') || businessToday();
       await run(
-        `insert into public.hub_contacts(inquiry_id,stage,due,barrier)
-select q.id,$2,$3::date,$4 from public.v_acquisition_followup q where q.id=$1 and q.status='open' and q.customer_id is not null
+        `insert into public.hub_contacts(inquiry_id,stage,due,barrier,budget,deal,decision_on,proposal,occasion_kind)
+select q.id,$2,$3::date,$4,$5,$6,$7::date,$8,$9 from public.v_acquisition_followup q where q.id=$1 and q.status='open' and q.customer_id is not null
+and ($7::date is null or $7::date between (q.created_at at time zone app.business_tz())::date and (q.created_at at time zone app.business_tz())::date+385)
+and ($3::date is null or $3::date <= (q.created_at at time zone app.business_tz())::date+385)
 and not exists(select from public.v_valid_invoices i where i.customer_id=q.customer_id and i.status='completed')
-on conflict(seller_id,inquiry_id) do update set barrier=excluded.barrier,stage=excluded.stage,due=excluded.due,changed=now()`,
-        [id, v('stage'), due, v('barrier') || null],
+on conflict(seller_id,inquiry_id) do update set budget=excluded.budget,deal=excluded.deal,decision_on=excluded.decision_on,proposal=excluded.proposal,occasion_kind=excluded.occasion_kind,barrier=excluded.barrier,stage=excluded.stage,due=excluded.due,changed=now()`,
+        [
+          id,
+          v('stage'),
+          due,
+          v('barrier') || null,
+          amount('budget'),
+          amount('deal'),
+          v('decision') || null,
+          v('proposal') || null,
+          v('occasion') || null,
+        ],
       );
       if (v('done') === 'on')
         await run('select public.update_inquiry($1,$2,true)', [id, v('outcome') || null]);
@@ -116,6 +141,9 @@ on conflict(seller_id) do update set city=excluded.city,trade=excluded.trade,wan
     } else throw Error();
     return 'saved';
   }).catch(() => 'error');
+  revalidatePath('/');
+  revalidatePath('/customers');
+  revalidatePath('/settings');
   revalidatePath(path);
   revalidatePath('/acquisition/plan');
   revalidatePath('/inquiries');

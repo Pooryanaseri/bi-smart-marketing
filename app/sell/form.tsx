@@ -58,6 +58,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   }, [byId]);
   const [phone, setPhone] = useState(''); const [name, setName] = useState('');
   const [channel, setChannel] = useState(defaultChannel); const [pay, setPay] = useState('cash');
+  const [ceiling,setCeiling]=useState('');
   const [consent, setConsent] = useState(false); const [discount, setDiscount] = useState('');
   // «سؤال طلایی صندوق» (0132): the one add-on with the best expected profit for what is on the sale, not already on it
   const addonBy = useMemo(() => new Map(addons.map((a) => [a.antecedent_id, a])), [addons]);
@@ -203,7 +204,9 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
               {rows.length > 1 && <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="حذف این ردیف">حذف</button>}
             </div>
           ))}
-          {tip && (
+          {tip&&<details><summary>بررسی بودجه خرید</summary><label>سقف اعلامی، تومان · فقط همین فاکتور<input inputMode="numeric" value={ceiling} onChange={e=>setCeiling(e.target.value)}/></label>
+          {ceiling&&num(ceiling)<total+tip.price&&<small>افزودن این کالا از سقف اعلامی بیشتر می‌شود.</small>}</details>}
+          {tip && tip.unit_profit>0 && (!ceiling||num(ceiling)>=total+tip.price) && (
             <div className="till-tip" role="note">
               <span>
                 💡 {fa(tip.confidence * 100)}٪ کسانی که «{byId.get(tip.antecedent_id)?.name}» خریدند، «{tip.name}» هم برداشتند. بپرسید؛

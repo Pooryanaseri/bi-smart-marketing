@@ -1,4 +1,6 @@
 import Priority from '../priority';
+import { Adaptive } from '../adaptive';
+import { model, pipeline } from '@/modules/acquisition/adaptive';
 import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
 import { getStorefront } from '@/modules/storefront';
 import { Publish } from './publish';
@@ -254,6 +256,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       live: p ? await progress(db, p.id) : null,
       history: await archive(db),
       goal,
+      adaptive: await model(db, day),
+      pipeline: await pipeline(db, day, goal.month_end),
       balance: await capacityFor(db, day, goal),
       shop: await getStorefront(db),
       market: await discovery(db, day),
@@ -310,6 +314,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </p>
         )}
       </div>
+      <Adaptive m={info.adaptive} p={info.pipeline} gap={sales} />
       {!p && <Priority info={info.balance} />}
       {day !== businessToday() ? (
         <p>در تاریخ آزمایشی فقط مرور اطلاعات فعال است.</p>

@@ -8,10 +8,10 @@ export async function available(db: PoolClient) {
   return !!(await db.query("SELECT to_regclass('public.hub_rules') IS NOT NULL ok")).rows[0].ok;
 }
 const queue = `with open as (
-select (select h.barrier from public.hub_contacts h where h.inquiry_id=q.id) barrier,q.id,q.customer_id,q.product_id,q.product_text,q.outcome,q.asked,q.created_at,c.code,q.channel||'/'||q.asked segment,
+select h.barrier,h.budget::float8 budget,h.deal::float8 deal,h.decision_on::text decision,h.proposal,h.occasion_kind occasion,q.id,q.customer_id,q.product_id,q.product_text,q.outcome,q.asked,q.created_at,c.code,q.channel||'/'||q.asked segment,
  extract(epoch from now()-q.created_at)/86400 age,extract(hour from q.created_at at time zone app.business_tz())::int contact_hour,
 f.stage,f.due,f.pending,f.interest,c.consent_sms and not c.archived_for_marketing consent
-from public.v_acquisition_followup f join public.inquiries q on q.id=f.id join public.customers c on c.id=q.customer_id
+from public.v_acquisition_followup f join public.inquiries q on q.id=f.id join public.customers c on c.id=q.customer_id left join public.hub_contacts h on h.inquiry_id=q.id
 where c.erased_at is null and not exists
 (select from public.v_valid_invoices v where v.customer_id=c.id and v.status='completed' and v.purchased_at<=now())),
 ranked as (select o.*,coalesce(p.name,o.product_text,'درخواست راهنمایی') product,
@@ -36,13 +36,13 @@ export async function summary(db: PoolClient, day: string, remaining: number | n
   ).rows[0];
   return { ...r, action: priorities(remaining, r.due, r.pages, r.links, r.quota, r.waiting) };
 }
-export async function details(db: PoolClient, day: string, remaining: number | null) {
+export async function details(db: PoolClient, day: string, remaining: number | null, longCycle = false) {
   const hint = await summary(db, day, remaining);
   const raw = (
     await db.query<Lead>(
       queue +
         ` select *,due::text as next_day,
- (select b.name||' · '||b.sale_price::text||' تومان' from public.products a join public.products b on b.category_id=a.category_id and b.sale_price<a.sale_price
+ (select b.name||' · '||b.sale_price::text||' تومان' from public.products a join public.products b on b.category_id=a.category_id and b.sale_price<a.sale_price and (ranked.budget is null or b.sale_price<=ranked.budget)
  where a.id=ranked.product_id and b.is_active and b.sale_price>b.decision_cost and b.decision_cost>0 and (select sum(quantity) from public.inventory_events e where e.product_id=b.id)>0
  order by b.sale_price desc,b.id limit 1) alternative from ranked order by pending desc,(stage='lost'),(due<=$1::date) desc,score desc,due,id`,
       [day],
@@ -55,7 +55,7 @@ export async function details(db: PoolClient, day: string, remaining: number | n
     await db.query(`select s.name,s.id,f.enabled,f.code,coalesce(r.contact_cost,0) contact_cost,r.coach,r.last_run::text,ms.messaging_enabled,pg.referee_reward::float8 gift,pg.referrer_reward::float8 reward,pg.referrer_reward_type kind,pg.enabled referral,pg.hold_days,pg.min_order_amount::float8 minimum,
 app.gift_gate(s.id,coalesce(pg.referee_reward+pg.referrer_reward,150000)) gate
 from public.sellers s left join public.storefront_settings f on f.seller_id=s.id left join public.hub_rules r on r.seller_id=s.id left join public.messaging_settings ms on ms.seller_id=s.id left join public.referral_programs pg on pg.seller_id=s.id where s.id=app.current_seller_id()`);
-  const { leads, validation } = await rank(db, raw, day, store.contact_cost);
+  const { leads, validation } = await rank(db, raw, day, store.contact_cost, longCycle);
   const tests = await experiments(db);
   const categories = (
     await db.query(

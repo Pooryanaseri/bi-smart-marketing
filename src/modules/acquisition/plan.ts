@@ -13,7 +13,7 @@ export type Plan = {
   spent: number | null;
   reach: number | null;
   days: number;
-  ready: boolean;
+  windowDays: number; ready: boolean;
 };
 export type Archive = {
   first: string;
@@ -43,7 +43,7 @@ export async function currentPlan(db: PoolClient, day: string, lock = false) {
       await db.query<Plan>(
         `select id,spec,ends::text,(started at time zone app.business_tz())::date::text as first, revision,
  spent::float8 manual, x.linked,x.missing,
- case when spent is not null and x.missing=0 then (spent+x.linked)::float8 end spent,reach::float8,greatest(0,ends-$1::date+1) days,$1::date>ends+7 ready
+ case when spent is not null and x.missing=0 then (spent+x.linked)::float8 end spent,reach::float8,greatest(0,ends-$1::date+1) days,$1::date>ends+(case when spec->>'measureDays' in ('7','60','90') then (spec->>'measureDays')::int else app.purchase_window((started at time zone app.business_tz())::date) end) ready, case when spec->>'measureDays' in ('7','60','90') then (spec->>'measureDays')::int else app.purchase_window((started at time zone app.business_tz())::date) end "windowDays"
  from public.acquisition_plans p cross join lateral (select coalesce(sum(h.spend+h.creative_cost+h.credit_cost),0)::float8 linked,count(*) filter(where spend is null)::int missing from public.hub_pages h where h.cost_plan=p.id) x where closed is null limit 1 ${lock ? 'for update of p' : ''}`,
         [day],
       )
@@ -59,7 +59,7 @@ export async function archive(db: PoolClient) {
 }
 // All identified store buyers count toward the goal. The response experiment has a narrower, separate denominator.
 export async function progress(db: PoolClient, id: string) {
-  const sql = `WITH p AS (select id,started,app.day_start(ends+1) z from public.acquisition_plans where id=$1 and closed is null),
+  const sql = `WITH p AS (select id,started,make_interval(days=>(case when spec->>'measureDays' in ('7','60','90') then (spec->>'measureDays')::int else app.purchase_window((started at time zone app.business_tz())::date) end)) lag_time,app.day_start(ends+1) z from public.acquisition_plans where id=$1 and closed is null),
  asks AS MATERIALIZED (select i.* from public.inquiries i,p where i.created_at>=p.started and i.created_at<p.z and i.created_at<=now()),
  leads as (select distinct on(i.customer_id) i.customer_id,i.product_id,i.product_text,i.created_at,i.outcome,i.status,i.asked,
  c.code,case when get_byte(decode(md5(p.id::text||i.customer_id::text),'hex'),0)<128 then 'a' else 'b' end arm
@@ -69,7 +69,7 @@ export async function progress(db: PoolClient, id: string) {
  select i.id,i.customer_id,i.purchased_at,i.subtotal-i.discount_amount sale,i.net_profit,
  row_number() over(partition by i.customer_id order by i.purchased_at,i.id) rn
  from public.v_valid_invoices i,p where i.status='completed' and i.customer_id is not null
- and i.purchased_at>=p.started and i.purchased_at<=now() and i.purchased_at<p.z+interval '7 days'),
+ and i.purchased_at>=p.started and i.purchased_at<=now() and i.purchased_at<p.z+(select lag_time from p)),
  candidates as (select customer_id from recent union select customer_id from leads),
  fresh as (select c.customer_id from candidates c,p where not exists(
  select from public.v_valid_invoices v where v.customer_id=c.customer_id and v.status='completed' and v.purchased_at<p.started)),
@@ -80,11 +80,11 @@ export async function progress(db: PoolClient, id: string) {
  from recent r join fresh using(customer_id) join public.customers c on c.id=r.customer_id where rn=1 and c.erased_at is null),
  goal as (select b.* from buyers b,p where purchased_at<p.z),
  trial as materialized (
- select l.*,b.purchased_at,b.gain,(b.purchased_at<l.created_at+interval '7 days') won,
- (r.customer_id is not null and r.created_at<l.created_at+interval '7 days') answered,
+ select l.*,b.purchased_at,b.gain,(b.purchased_at<l.created_at+(select lag_time from p)) won,
+ (r.customer_id is not null and r.created_at<l.created_at+(select lag_time from p)) answered,
  f.id inquiry,q.product_id current_product,q.product_text current_text,q.asked current_asked,f.due,
- (f.stage<>'lost' and f.due<=(now() at time zone app.business_tz())::date and b.id is null and (now()<f.created_at+interval '7 days' or f.scheduled is not null) and now()<p.z+interval '7 days') pipeline,
- (f.pending and f.due<=(now() at time zone app.business_tz())::date and b.id is null and (now()<f.created_at+interval '7 days' or f.scheduled is not null) and now()<p.z+interval '7 days') pending
+ (f.stage<>'lost' and f.due<=(now() at time zone app.business_tz())::date and b.id is null and (now()<f.created_at+(select lag_time from p) or f.scheduled is not null) and now()<p.z+(select lag_time from p)) pipeline,
+ (f.pending and f.due<=(now() at time zone app.business_tz())::date and b.id is null and (now()<f.created_at+(select lag_time from p) or f.scheduled is not null) and now()<p.z+(select lag_time from p)) pending
  from leads l join fresh using(customer_id) cross join p left join buyers b on b.customer_id=l.customer_id
  left join public.v_acquisition_followup f on f.customer_id=l.customer_id and f.created_at<p.z
  left join public.inquiries q on q.id=f.id
@@ -96,8 +96,8 @@ export async function progress(db: PoolClient, id: string) {
  select jsonb_build_object('buyers',count(*),'sales',coalesce(sum(sale),0),'gain',case when count(*)=count(gain) then coalesce(sum(gain),0) end,
  'costMissing',count(*)-count(gain),'second',coalesce((select sum(repeat) from mix),0),
  'anonymous',(select count(*) from asks where customer_id is null and channel<>'in_store'),
- 'mature',(select count(*) from trial where created_at<=now()-interval '7 days'),
- 'matureBuyers',(select count(*) from trial where won and created_at<=now()-interval '7 days'),
+ 'mature',(select count(*) from trial where created_at<=now()-(select lag_time from p)),
+ 'matureBuyers',(select count(*) from trial where won and created_at<=now()-(select lag_time from p)),
  'pipeline',(select count(*) from trial where pipeline),
  'people',(select count(*) from trial),'converted',(select count(*) from trial where won),
  'price',(select count(*) from trial where outcome='too_expensive'),'stock',(select count(*) from trial where outcome='out_of_stock'),
@@ -149,12 +149,12 @@ export async function discovery(db: PoolClient, day: string) {
  sum(again) as repeat from firsts group by 1,2 having count(*)>=5 order by profit desc nulls last,people desc,category limit 5),
  local_interest as (
  select c.id,btrim(c.city) city,min(i.created_at) asked from public.inquiries i join public.customers c on c.id=i.customer_id
- where i.created_at>=app.day_start($1::date-90) and i.created_at<app.day_start($1::date-7)
+ where i.created_at>=app.day_start($1::date-90-$2::int) and i.created_at<app.day_start($1::date-$2::int)
  and nullif(btrim(c.city),'') is not null and c.erased_at is null group by c.id,c.city),
  cities as (
- select l.city,count(*) people,count(*) filter(where first.first_time<l.asked+interval '7 days') buyers from local_interest l
+ select l.city,count(*) people,count(*) filter(where first.first_time<l.asked+make_interval(days=>$2::int)) buyers from local_interest l
  left join lateral(select min(v.purchased_at) first_time from public.v_valid_invoices v where v.customer_id=l.id and v.status='completed' and v.purchased_at<app.day_start($1::date)) first on true
- where first.first_time is null or first.first_time>l.asked group by l.city having count(*)>=5 order by count(*)-count(*) filter(where first.first_time<l.asked+interval '7 days') desc limit 4),
+ where first.first_time is null or first.first_time>l.asked group by l.city having count(*)>=5 order by count(*)-count(*) filter(where first.first_time<l.asked+make_interval(days=>$2::int)) desc limit 4),
  requests as (select coalesce(p.name,i.product_text) product,count(*) people,count(*) filter(where status<>'converted' and outcome<>'bought') lost,
  count(*) filter(where outcome='too_expensive') price,count(*) filter(where outcome='out_of_stock') stock
  from public.inquiries i left join public.products p on p.id=i.product_id
@@ -162,7 +162,7 @@ export async function discovery(db: PoolClient, day: string) {
  group by 1 having count(*) filter(where status<>'converted' and outcome<>'bought')>=3 order by lost desc,people desc limit 5)
  select count(*)::int buyers,round(avg(sale))::float8 ticket,case when count(*)=count(gain) then round(avg(gain))::float8 end unit,
  coalesce((select jsonb_agg(x) from cities x),'[]') cities,coalesce((select jsonb_agg(x) from cohorts x),'[]') audience,coalesce((select jsonb_agg(x) from requests x),'[]') demand from firsts`,
-    [day],
+    [day,(await db.query("select app.purchase_window($1::date) w",[day])).rows[0].w],
   );
   return result;
 }

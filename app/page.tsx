@@ -116,16 +116,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
 
-      {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
-        <GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/>)}</Suspense>}
       {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
+      {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
+        <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />
 
 
       {!data.quality.last_purchase_at && <Link href="/import" className="btn">ورود فایل فروش</Link>}
-      <details id="follow-up" className="home-more" open={!owner || !data.pulse || !!done || waiting>0}>
+      <details id="follow-up" className="home-more" open={!owner || !!done}>
         <summary>پیگیری مشتریان ({faInt(data.calls.list.length)}) و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
         <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />

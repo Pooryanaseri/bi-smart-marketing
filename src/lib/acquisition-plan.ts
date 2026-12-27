@@ -13,6 +13,7 @@ export type Inputs = {
   duration: number;
 };
 export type Spec = Inputs & {
+  measureDays?:number;
   launch?: { city: string; count: number; complement: string };
   channel: Channel;
   audience: string;
@@ -122,7 +123,7 @@ export function wilson(n: number, k: number) {
   return { lo: m - d, hi: m + d };
 }
 export function compare(a: Arm, b: Arm, finished: boolean) {
-  if (!finished) return 'تا پایان بازه و هفت روز فرصت خرید، نتیجه موقت است.';
+  if (!finished) return 'تا پایان بازه و فرصت کامل خرید، نتیجه موقت است.';
   if (Math.min(a.people, b.people) < 30) return 'نمونه کم است. دست‌کم ۳۰ نفر در هر گروه لازم است.';
   if ([a, b].some((r) => r.answered / r.people < 0.8))
     return 'برای کمتر از ۸۰٪ افراد یکی از گروه‌ها اجرای پاسخ ثبت شده است. نتیجه نامشخص است.';
@@ -219,7 +220,7 @@ export function coach(
     if (!cash)
       return 'بودجه‌ای برای تبلیغ تازه باقی نمانده است. از ویترین و معرفی مشتریان راضی استفاده کنید.';
     if (weakConversion)
-      return 'نرخ خرید استعلام‌های دارای هفت روز فرصت خرید پایین‌تر از فرض برنامه است. دلیل نخریدن را ثبت کنید و پاسخ دو گروه را مقایسه کنید.';
+      return 'نرخ خرید استعلام‌های دارای فرصت کامل خرید پایین‌تر از فرض برنامه است. دلیل نخریدن را ثبت کنید و پاسخ دو گروه را مقایسه کنید.';
     if (reach === null)
       return 'دسترسی نامشخص است. درخواست‌های واقعی و منبع آن‌ها را ثبت کنید. فعلاً بودجه را بیشتر نکنید.';
     if (weakContact)

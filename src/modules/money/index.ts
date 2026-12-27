@@ -29,7 +29,7 @@ export async function getMoneyOnTable(db: PoolClient, asOf: string, owner: boole
   const atRisk = seg('At Risk'), churned = seg('Churned');
   const leavingValue = n(atRisk?.monetary) + n(churned?.monetary);
   const leavingPeople = n(atRisk?.customers) + n(churned?.customers);
-  if (leavingValue > 0) items.push({ key: 'leaving', title: `${leavingPeople.toLocaleString('fa-IR')} مشتری که دارند می‌روند`, amount: leavingValue,
+  if (leavingValue > 0 && !['rare','project','once'].includes((await db.query("select app.growth_model($1::date)->>'mode' mode",[asOf])).rows[0].mode)) items.push({ key: 'leaving', title: `${leavingPeople.toLocaleString('fa-IR')} مشتری که دارند می‌روند`, amount: leavingValue,
     why: 'این‌قدر در سال گذشته از شما خریدند و حالا دیرتر از عادتشان برگشته‌اند یا دیگر نیامده‌اند.',
     cta: { label: 'برگردانش (پیام بازگشت، با تأیید شما)', action: 'winback' } });
 

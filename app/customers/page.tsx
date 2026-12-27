@@ -52,7 +52,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <nav className="topbar-actions" aria-label="کارهای مشتریان">
         <Link className="btn" href={data.adaptive&&acquisitionFirst(data.adaptive)?"/acquisition/hub#leads":"/#follow-up"}>پیگیری امروز</Link>
         {claims.seller_role === 'owner' && activeSegment === 'At Risk' && !q && customers.length > 0 && (
-          <>{data.adaptive&&acquisitionFirst(data.adaptive)&&<small>برای این فروشگاه فاصله خرید به‌تنهایی دلیل رفتن مشتری نیست. پیش از کمپین، نیاز مشتری را بررسی کن.</small>}<form action={winbackAction}><button type="submit" className="btn btn-primary">آماده‌سازی کمپین بازگشت برای مشتریانی که مدتی خرید نکرده‌اند</button></form></>
+          <>{data.adaptive&&acquisitionFirst(data.adaptive)&&<small>برای این فروشگاه فاصله خرید به‌تنهایی دلیل رفتن مشتری نیست. پیش از کمپین، نیاز مشتری را بررسی کن.</small>}{(!data.adaptive||!acquisitionFirst(data.adaptive))&&<form action={winbackAction}><button type="submit" className="btn btn-primary">آماده‌سازی کمپین بازگشت برای مشتریانی که مدتی خرید نکرده‌اند</button></form>}</>
         )}
         <Link className="btn" href="/report#campaigns-h">مدیریت کمپین‌ها</Link>
       </nav>

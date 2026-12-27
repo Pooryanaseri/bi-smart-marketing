@@ -174,7 +174,7 @@ export default async function Outreach({
               </p>
               {signal.city && (
                 <p>
-                  {n(signal.interested)} متقاضی از {signal.city} درباره {signal.category} پرسیدند و در هفت روز
+                  {n(signal.interested)} متقاضی از {signal.city} درباره {signal.category} پرسیدند و در {n(signal.windowDays)} روز
                   اول خرید نکردند. این نشانه علاقه است، علت نخریدن را بررسی کن.
                 </p>
               )}

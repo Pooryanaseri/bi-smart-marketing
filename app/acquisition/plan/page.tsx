@@ -1,3 +1,5 @@
+import {Focus} from '../../focus';
+import {focus} from '@/modules/acquisition/focus';
 import Priority from '../priority';
 import { Adaptive } from '../adaptive';
 import { model, pipeline } from '@/modules/acquisition/adaptive';
@@ -91,8 +93,8 @@ function Running({
           {[
             ['مخاطب گزارش‌شده', (reach == null ? 'نامشخص' : n(reach)) + ' از ' + n(t.reach)],
             ['استعلام‌کننده جدید و شناخته‌شده', n(f.people) + ' از ' + n(t.leads)],
-            ['خرید تا هفت روز پس از استعلام', n(f.converted) + ' از ' + n(f.people)],
-            ['نرخ خرید با فرصت کامل هفت‌روزه', f.mature ? pct(f.matureBuyers / f.mature) : 'هنوز زود است'],
+            ['خرید تا '+n(p.windowDays)+' روز پس از استعلام', n(f.converted) + ' از ' + n(f.people)],
+            ['نرخ خرید با فرصت کامل خرید', f.mature ? pct(f.matureBuyers / f.mature) : 'هنوز زود است'],
             ['درخواست باز در انتظار خرید', n(f.pipeline)],
             ['خریدار جدید کل فروشگاه', n(f.buyers) + ' از ' + n(t.buyers)],
             ['فروش فاکتورهای اول', money(f.sales) + ' از ' + money(s.revenue)],
@@ -202,7 +204,7 @@ function Running({
         <p>{result}</p>
         <small>
           مقایسه دو پاسخ، اثر پیام نسبت به ندادن پیام را نمی‌سنجد. همه افراد تخصیص‌یافته، حتی بدون پاسخ، شمرده
-          می‌شوند. تا هفت روز پس از پایان جذب برای تکمیل خریدها صبر کنید. اختلاف نرخ خرید با بازه‌های ۹۵٪ و
+          می‌شوند. تا {n(p.windowDays)} روز پس از پایان جذب برای تکمیل خریدها صبر کنید. اختلاف نرخ خرید با بازه‌های ۹۵٪ و
           سود قبل از هزینه تبلیغ بررسی می‌شود.
         </small>
         <details>
@@ -251,14 +253,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     if (!(await installed(db))) return null;
     const p = await currentPlan(db, day),
       goal = await storeGoal(db, day);
+    const adaptive=await model(db,day),balance=await capacityFor(db,day,goal),live=p?await progress(db,p.id):null;
     return {
-      p,
-      live: p ? await progress(db, p.id) : null,
+      priority:await focus(db,day,adaptive,balance,p&&live?coach(p.spec,live.facts,p.days,p.reach,p.spent,balance).action:null),
+      p,live,
       history: await archive(db),
       goal,
-      adaptive: await model(db, day),
+      adaptive,
       pipeline: await pipeline(db, day, goal.month_end),
-      balance: await capacityFor(db, day, goal),
+      balance,
       shop: await getStorefront(db),
       market: await discovery(db, day),
       rows: await getAcquisitionReport(db, day, 90),
@@ -300,6 +303,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <Link href="/goal">هدف فروشگاه</Link>
         </nav>
       </header>
+      <Focus data={info.priority}/>
       {result && Object.hasOwn(notices, result) && (
         <p role="status" className="notice">
           {notices[result]}
@@ -370,11 +374,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           ))}
           <h3>فرصت‌های محلی</h3>
           {m.cities.length === 0 && (
-            <p>هنوز شهری با پنج متقاضی جدید دارای شهر ثبت‌شده و هفت روز فرصت خرید نداریم.</p>
+            <p>هنوز شهری با پنج متقاضی جدید دارای شهر ثبت‌شده و {n(info.balance.windowDays)} روز فرصت خرید نداریم.</p>
           )}
           {m.cities.map((x) => (
             <p key={x.city}>
-              {x.city} · از {n(x.people)} متقاضی تازه، {n(x.buyers)} نفر طی هفت روز خرید کردند.{' '}
+              {x.city} · از {n(x.people)} متقاضی تازه، {n(x.buyers)} نفر طی {n(info.balance.windowDays)} روز خرید کردند.{' '}
               {x.people > x.buyers ? 'هزینه ارسال و امکان تحویل را در یک پیشنهاد محلی بررسی کنید.' : ''}
             </p>
           ))}
@@ -404,7 +408,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <p>
             ۹۰ روز · {n(info.balance.rates.sent)} درخواست از {n(info.balance.rates.views)} بازدید صفحه و{' '}
             {n(info.balance.rates.won)} خرید اول از {n(info.balance.rates.leads)} متقاضی شناسایی‌شده با فرصت
-            هفت‌روزه. این دو نرخ مربوط به دو جامعه متفاوت‌اند. بازدید معادل مخاطب یکتا نیست.
+            {n(info.balance.windowDays)} روزه. این دو نرخ مربوط به دو جامعه متفاوت‌اند. بازدید معادل مخاطب یکتا نیست.
           </p>
           <p>
             درصدها نمونه فروشگاه‌اند. اگر خالی‌اند، برای جمع‌آوری اطلاعات{' '}

@@ -18,7 +18,7 @@ const toLatin = (v: string) => v.replace(FA_DIGITS, latinDigit);
 const num = (v: string) => { const x = Number(toLatin(v).replace(/[,،٬\s]/g, '')); return Number.isFinite(x) ? x : 0; };
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 
-const CHANNELS: [string, string][] = [['offline', 'حضوری در فروشگاه'], ['instagram', 'اینستاگرام'], ['telegram', 'تلگرام / پیام‌رسان'],
+const CHANNELS: [string, string][] = [['', 'نپرسیدم / نامشخص'], ['offline', 'حضوری در فروشگاه'], ['instagram', 'اینستاگرام'], ['telegram', 'تلگرام / پیام‌رسان'],
   ['marketplace', 'بازارچه اینترنتی'], ['referral', 'معرفی دوستان'], ['direct', 'تماس تلفنی'], ['other', 'دیگر']];
 const PAYS: [string, string][] = [['cash', 'نقد'], ['pos', 'کارت‌خوان'], ['bank', 'کارت‌به‌کارت'], ['credit', 'نسیه']];
 
@@ -239,7 +239,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
             </button>
           )}
           <label>نام (اگر مشتری تازه است)<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-          <label>از کجا آمده؟
+          <label>مشتری جدید چطور آشنا شد؟ (اختیاری)
             <select value={channel} onChange={(e) => setChannel(e.target.value)}>{CHANNELS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </label>
           <label className="sell-check">

@@ -25,6 +25,6 @@ export default async function POS({searchParams}:{searchParams:Promise<{ok?:stri
     <Missed products={products}/>
     <p><a className="btn btn-primary" href="/pos-local/register.html">ثبت فروش آفلاین و انتقال فاکتورها</a></p>
     {q.ok&&/^[A-Z]-\d{6}$/.test(q.ok)&&<p role="status" className="notice">فروش {q.ok} ثبت شد.</p>}
-    {products.length ? <QuickSaleForm key={q.inv??'new'} pos products={products} defaultChannel="offline"/> : <p>برای ثبت فروش ابتدا کالاهای فروشگاه را تعریف کنید.</p>}
+    {products.length ? <QuickSaleForm key={q.inv??'new'} pos products={products} defaultChannel=""/> : <p>برای ثبت فروش ابتدا کالاهای فروشگاه را تعریف کنید.</p>}
   </main>;
 }

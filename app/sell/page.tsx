@@ -56,7 +56,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {products.length === 0 ? (
         <p className="notice">هنوز کالایی تعریف نشده است. {owner ? 'اولین کالا را از پایین اضافه کنید، یا فهرست را از ' : 'از مالک بخواهید کالاها را اضافه کند ('}<Link href="/import">ورود داده</Link>{owner ? ' وارد کنید.' : ').'}</p>
       ) : (
-        <QuickSaleForm key={ok ?? 'new'} products={products} addons={addons} preselect={q.product} defaultChannel="offline" pitch={pitch.say} />
+        <QuickSaleForm key={ok ?? 'new'} products={products} addons={addons} preselect={q.product} defaultChannel="" pitch={pitch.say} />
       )}
 
       <details className="card sell-number">

@@ -222,7 +222,7 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
       assert.equal(guard.ok,true,r.fn);
       continue;
     }
-    if (['owner_growth_pulse()','growth_read(text)','growth_write(text,integer,jsonb)','growth_team(uuid,boolean)',
+    if (['store_classification(uuid,jsonb)','owner_growth_pulse()','growth_read(text)','growth_write(text,integer,jsonb)','growth_team(uuid,boolean)',
          // Only the private directory owner may read assignments across tenants. Both entry
          // points also enforce live assignment, explicit consent and team scope (growth-strategy).
          'coach_cases(text)','coach_case_change(text,uuid,text,uuid,integer)',

@@ -43,17 +43,16 @@ test('Persian budget, stock, rounding, matching and goal priorities', () => {
   assert.match(priorities(2, 1, 1, 0, 0, 0), /سررسید/);
 });
 scenario(
-  'Only assigned coach and authorized support edit acquisition templates, then revocation is immediate',
+  'Only owners and authorized support edit acquisition templates, then revocation is immediate',
   async ({ db, one, login, admin }) => {
     const staff = tenant(a);
-    await one('insert into public.hub_rules(coach) values($1)', [staff.sub]);
+    await expectSqlError(db,'insert into public.hub_rules(coach) values($1)', [staff.sub],'42501');
     await login(staff);
     for (const [kind, bodies] of Object.entries(scripts))
-      for (const body of bodies) await one('select public.set_message_template($1,0,$2)', [kind, body]);
+      for (const body of bodies) await expectSqlError(db,'select public.set_message_template($1,0,$2)', [kind, body],'42501');
     await expectSqlError(db, "select public.set_message_template('birthday',0,null)", [], '42501');
     await expectSqlError(db, 'select public.hub_referrals(true)', [], '42501');
     await login(ownerOf(a));
-    await one('update public.hub_rules set coach=null');
     await login(staff);
     await expectSqlError(db, "select public.set_message_template('referral_invite',0,null)", [], '42501');
     await admin(

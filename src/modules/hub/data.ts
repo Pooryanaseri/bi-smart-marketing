@@ -52,7 +52,7 @@ export async function details(db: PoolClient, day: string, remaining: number | n
   const {
     rows: [store],
   } =
-    await db.query(`select s.name,s.id,f.enabled,f.code,coalesce(r.contact_cost,0) contact_cost,r.coach,r.allow_single,pg.min_referrer_orders,r.last_run::text,ms.messaging_enabled,pg.referee_reward::float8 gift,pg.referrer_reward::float8 reward,pg.referrer_reward_type kind,pg.enabled referral,pg.hold_days,pg.min_order_amount::float8 minimum,
+    await db.query(`select s.name,s.id,f.enabled,f.code,coalesce(r.contact_cost,0) contact_cost,r.allow_single,pg.min_referrer_orders,r.last_run::text,ms.messaging_enabled,pg.referee_reward::float8 gift,pg.referrer_reward::float8 reward,pg.referrer_reward_type kind,pg.enabled referral,pg.hold_days,pg.min_order_amount::float8 minimum,
 app.gift_gate(s.id,coalesce(pg.referee_reward+pg.referrer_reward,150000)) gate
 from public.sellers s left join public.storefront_settings f on f.seller_id=s.id left join public.hub_rules r on r.seller_id=s.id left join public.messaging_settings ms on ms.seller_id=s.id left join public.referral_programs pg on pg.seller_id=s.id where s.id=app.current_seller_id()`);
   const { leads, validation } = await rank(db, raw, day, store.contact_cost, longCycle);

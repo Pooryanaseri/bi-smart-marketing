@@ -62,16 +62,6 @@ on conflict(seller_id) do update set enabled=true,referee_reward=excluded.refere
         'insert into public.hub_rules(author,quota) values(app.current_user_id(),$1) on conflict(seller_id) do update set quota=excluded.quota,author=excluded.author',
         [n],
       );
-    } else if (op === 'coach') {
-      if (id)
-        await run(
-          "select 1 from public.seller_members where user_id=$1 and role='staff' and status='active' and not pos_only",
-          [id],
-        );
-      await run(
-        'insert into public.hub_rules(author,coach) values(app.current_user_id(),$1) on conflict(seller_id) do update set coach=excluded.coach,author=excluded.author',
-        [id || null],
-      );
     } else if (op === 'invite') {
       if (analyticsAsOf() !== businessToday()) throw Error();
       const row = await run('select public.hub_referrals(true) n');

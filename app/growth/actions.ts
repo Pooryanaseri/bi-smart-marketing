@@ -55,11 +55,8 @@ export async function saveGrowth(form: FormData) {
       ask: 1,
       revoke: 1,
       reply: 1,
-      approve: 1,
-      remove: 1,
     });
-    const team = op === 'approve' || op === 'remove';
-    const route = team ? '/kimia-team' : op === 'reply' ? '/support' : '/growth';
+    const route = op === 'reply' ? '/support' : '/growth';
     const c = await getSessionClaims(route);
     if (!c) redirect('/login');
     const uuid = (field: string) => {
@@ -67,11 +64,7 @@ export async function saveGrowth(form: FormData) {
       if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s)) throw new Error('شناسه معتبر نیست.');
       return s;
     };
-    if (team) {
-      await withTenant(c, (db) =>
-        db.query('SELECT public.growth_team($1,$2)', [uuid('id'), op === 'approve']),
-      );
-    } else {
+    {
       if (c.seller_role !== (op === 'reply' ? 'support' : 'owner'))
         throw new Error('اجازه این کار را ندارید.');
       const store = uuid('store');

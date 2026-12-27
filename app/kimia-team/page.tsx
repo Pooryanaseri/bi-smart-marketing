@@ -2,8 +2,6 @@ import { InviteForm } from '../invite-form';
 import { Cases } from '../growth/handoff';
 import { cases } from '@/modules/coaching/cases';
 import { resetManagedPassword } from '../password-reset-actions';
-import { saveGrowth } from '../growth/actions';
-import { installed } from '@/modules/coaching';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -29,7 +27,6 @@ type Member = {
 };
 type Board = {
   shared?:Awaited<ReturnType<typeof cases>>;
-  coaches?: string[];
   hierarchy: boolean;
   handoff?: boolean;
   pending?: {id:string; name:string; removed:boolean; members:string[]}[] | null;
@@ -42,8 +39,6 @@ type Board = {
     | null;
 };
 const labels: Record<string, string> = {
-  'team.approve': 'تأیید مجوز مربی رشد',
-  'team.remove': 'لغو مجوز مربی رشد',
   'team.create': 'ایجاد حساب',
   'team.delete': 'حذف از تیم',
   'team.pause': 'تعلیق',
@@ -80,11 +75,9 @@ function MemberCard({
   person: p,
   stores,
   leads,
-  coaches,
 }: {
   admin: boolean;
   reports?: Member[];
-  coaches?: string[];
   person: Member;
   stores: Store[];
   leads?: Lead[];
@@ -108,18 +101,7 @@ function MemberCard({
       </p>
       {p.kind === 'agent' && (
         <>
-          {coaches && (p.enabled || coaches.includes(p.id)) && (
-            <form action={saveGrowth} className={css.line}>
-              <input type="hidden" name="id" value={p.id} />
-              <input type="hidden" name="op" value={coaches.includes(p.id) ? 'remove' : 'approve'} />
-              <button type="submit" className="btn">
-                {coaches.includes(p.id) ? 'لغو مجوز مربی رشد' : 'تأیید صلاحیت مربی رشد'}
-              </button>
-              <small>
-                فقط پرسش‌های ارسالی مالک در فروشگاه‌های تخصیص‌یافته. لغو مجوز درخواست‌های باز را می‌بندد.
-              </small>
-            </form>
-          )}
+          <p>پشتیبان فعال، مربی رشد فروشگاه‌های تخصیص‌یافته است. فقط پرسش‌ها و پیگیری‌هایی را می‌بیند که مالک با او به اشتراک گذاشته است.</p>
           <h4>فروشگاه‌های تخصیص‌یافته</h4>
           {!assigned.length && <p className="muted">هنوز فروشگاهی به این حساب وصل نشده است.</p>}
           {assigned.map((s) => (
@@ -225,7 +207,7 @@ function MemberCard({
             {p.kind === 'lead'
               ? <>{reports.length > 0 && <p>تا زمان واگذاری، پشتیبان‌ها زیر نظر مدیر اپ خواهند بود.</p>}
                   {leads && <Handoff source={p.id} members={reports} leads={leads} />}</>
-              : <p>تخصیص {faInt(assigned.length)} فروشگاه و مجوز مربی رشد لغو می‌شود. در صورت نیاز پشتیبان جایگزین تعیین کنید.</p>}
+              : <p>تخصیص {faInt(assigned.length)} فروشگاه و دسترسی مربی رشد لغو می‌شود. در صورت نیاز پشتیبان جایگزین تعیین کنید.</p>}
             <label><input type="checkbox" name="confirm" required value={p.id} /> حذف {p.name} از تیم را تأیید می‌کنم</label>
             <button type="submit" className="btn">تأیید حذف از تیم</button>
           </InviteForm>
@@ -245,8 +227,6 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     const level = (await db.query('SELECT public.support_role_live() AS role')).rows[0].role;
     if (!['lead', 'admin'].includes(level)) return null;
     const result: Board = (await db.query('select public.kimia_team_board() as board')).rows[0].board;
-    if (level === 'admin' && (await installed(db)))
-      result.coaches = (await db.query('SELECT public.growth_team() ids')).rows[0].ids;
     result.shared=await cases(db,'team');
     return result.hierarchy ? result : ('install' as const);
   });
@@ -416,7 +396,6 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                 person={p}
                 stores={stores}
                 leads={admin ? leads : undefined}
-                coaches={data.coaches}
               />
             ))}
           </div>

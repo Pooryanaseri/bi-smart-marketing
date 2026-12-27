@@ -73,7 +73,7 @@ test('consented follow-up, separate later case for skill review, managerial poli
     const sql = 'select public.coach_case_change($1,$2,$3,$4,$5)';
     const write = (op, rev, data) => db.query('select public.growth_write($1,$2,$3)', [op, rev, data]);
     await set(team(admin));
-    await one('select public.growth_team($1,true)', [agent]);
+    assert.ok((await one('select public.growth_team()')).includes(agent));
     async function create() {
       await set(ownerOf(a));
       const rev = (await one("select public.growth_read('brief')")).revision;

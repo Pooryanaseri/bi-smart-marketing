@@ -108,7 +108,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
         <div className="topbar-actions">
           <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
-          <Link href="/report" className="btn">گزارش جامع فروشگاه</Link>
+          <Link href="/inquiries" className="btn">درخواست مشتری</Link>
+          {owner&&<Link href="/growth#human" className="btn">پشتیبان</Link>}
         </div>
       </header>
 
@@ -138,7 +139,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </Suspense>
       </details>
       <details className="home-more">
-        <summary>فروش و سود این هفته</summary>
+        <summary>فروش و سود این هفته</summary><Link href="/report">گزارش جامع فروشگاه</Link>
         <section className="kpis home-kpis" aria-label="این هفته، در برابر هفته قبل">
           <div className="kpi primary">
             <div className="kpi-label">فروش ۷ روز اخیر</div>

@@ -1,4 +1,24 @@
 import type { PoolClient } from 'pg';
+// Require complete coverage. A blank historical payment must not silently count as free.
+export async function feeFor(db: PoolClient, start: string, end: string): Promise<number | null> {
+  return (
+    await db.query(
+      `with p as (select $1::timestamptz lo,$2::timestamptz hi),
+ slices as (select fee,extract(epoch from ends-starts) duration,
+ extract(epoch from least(hi,ends)-greatest(lo,starts)) covered
+ from public.store_term_costs,p where seller_id=app.current_seller_id() and starts<hi and ends>lo)
+ select case when sum(covered)=(select extract(epoch from hi-lo) from p)
+ then round(sum(fee*covered/duration))::float8 end fee from slices`,
+      [start, end],
+    )
+  ).rows[0].fee;
+}
+export async function periodFee(db: PoolClient, day: string) {
+  const { lo, hi } = (
+    await db.query('select app.day_start($1::date-28) lo,app.day_start($1::date) hi', [day])
+  ).rows[0];
+  return feeFor(db, lo, hi);
+}
 // Two non-overlapping 4-week windows keep the same weekday composition.
 // For the small store we show only observed, traceable first invoices.
 export async function valueReport(db: PoolClient, day: string) {
@@ -42,6 +62,7 @@ where through_day<$1::date order by through_day desc limit 12`,
   ).rows;
   const end = (await db.query('select ($1::date-1)::text d', [day])).rows[0].d as string;
   return {
+    fee: await periodFee(db, day),
     current: periods.find((p) => p.period === 1),
     before: periods.find((p) => p.period === 2),
     costs,

@@ -1,20 +1,27 @@
+import { todayContext, lead, observed as receipts, personal, type Obstacle } from './shop-floor.ts';
+import type { Limits } from '../../lib/growth-target';
 import type { PoolClient } from 'pg';
 import type { Model } from './adaptive';
 import type { capacityFor } from './daily';
 export const tasks = {
-  due: ['پاسخ به متقاضیان سررسیدشده', '/acquisition/hub#leads'],
-  identity: ['اتصال مشتری به فاکتور', '/sell'],
-  goal: ['تعیین هدف درآمد یا سود', '/goal'],
-  trial: ['بازبینی مسیر معرفی', '/acquisition/outreach'],
+  due: ['جواب مشتری‌های منتظر را بده', '/acquisition/hub#leads'],
+  identity: ['فروش بعدی را به نام مشتری ثبت کن', '/sell'],
+  goal: ['هدف فروش یا سودت را مشخص کن', '/goal'],
+  trial: ['نتیجه معرفی را ببین', '/acquisition/outreach'],
   plan: ['پیگیری برنامه جذب', '/acquisition/plan'],
-  return: ['پیگیری مشتریان نزدیک موعد خرید', '/#follow-up'],
+  return: ['به مشتری قدیمی پیام بده', '/#follow-up'],
   start: ['معرفی کم‌هزینه از طریق یک همکار', '/acquisition/outreach'],
   check: ['بررسی نتیجه و هزینه‌ها', '/value'],
   capture: ['ثبت اولین فروش یا ورود سابقه', '/import'],
-  review: ['بازبینی مانع اجرا با مربی', '/growth'],
+  review: ['مشکل کار قبلی را حل کن', '/growth'],
 } as const;
 type Task = keyof typeof tasks;
-type Step = { task: Task; result: 'done' | 'blocked' | 'helpful' | 'failed'; age: number };
+type Step = {
+  obstacle?: Obstacle | null;
+  task: Task;
+  result: 'done' | 'blocked' | 'helpful' | 'failed';
+  age: number;
+};
 type State = {
   rates?: { near: number; face: number | null };
   waiting: number;
@@ -32,6 +39,7 @@ export function choose(
   calls: number,
   observed: number,
   economics: Partial<Record<Task, { net: number; count: number }>> = {},
+  limits: Limits = {},
 ) {
   const candidates: {
     key: Task;
@@ -48,6 +56,8 @@ export function choose(
     const stuck = past.filter((s) => s.age <= 6 && ['failed', 'blocked'].includes(s.result)).length >= 2;
     if (!mandatory && (complete || stuck)) return;
     if (key === 'capture' && complete) return;
+    if (key === 'return' && (limits.contacts || limits.noSms)) return;
+    if (!mandatory && limits.minutes != null && minutes > limits.minutes) return;
     const record = economics[key];
     const sample = record?.count ?? 0;
     const value = record && sample >= 5 ? Math.round(record.net / sample) : null;
@@ -70,13 +80,7 @@ export function choose(
   }
   const weak = m.orders > 0 && m.linked * 2 < m.orders;
   if (b.waiting)
-    add(
-      'due',
-      b.waiting.toLocaleString('fa-IR') +
-        ' نفر موعد پاسخ دارند. پیش از هزینه جدید، وضعیت اولین نفر را مشخص کن.',
-      5,
-      500,
-    );
+    add('due', b.waiting.toLocaleString('fa-IR') + ' نفر منتظر جواب‌اند. از نفر اول شروع کن.', 5, 500);
   if (
     !b.waiting &&
     b.rates?.near &&
@@ -126,16 +130,29 @@ export function choose(
     !steps.some((s) => s.task === 'review' && s.age === 0) &&
     steps.some((s) => s.age <= 2 && ['blocked', 'failed'].includes(s.result))
   )
-    add('review', 'یک اقدام اخیر به مانع خورده است. علت را بررسی و حجم کار را کم کن.', 5, 190);
+    add('review', 'کار قبلی پیش نرفت. اول یک قدم کوچک‌تر بردار.', 5, 190);
   add(
     'check',
     b.covered
       ? 'با اطلاعات فعلی هدف پوشش دارد. پیش از هزینه جدید نتیجه را کنترل کن.'
-      : 'هزینه ثبت‌نشده و فاکتورهای منتسب را بررسی کن.',
+      : 'ببین بعد از پیگیری کدام مشتری‌ها خرید کردند.',
     5,
     75,
   );
-  return candidates.sort((a, b) => b.score - a.score).slice(0, 3);
+  const used = new Set(steps.filter((s) => s.age === 0).map((s) => s.task));
+  const ranked = candidates.sort((a, b) => b.score - a.score);
+  const remaining = Math.max(0, 3 - used.size);
+  const short = steps.some((s) => s.age === 0 && s.obstacle === 'time');
+  const chosen: typeof candidates = [];
+  let minutes = limits.minutes ?? Infinity;
+  for (const item of ranked) {
+    if (chosen.length >= Math.max(1, short ? 1 : remaining)) break;
+    if (!remaining && !['due', 'check'].includes(item.key)) continue;
+    if (item.minutes > minutes && chosen.length) continue;
+    chosen.push(item);
+    minutes -= item.minutes;
+  }
+  return chosen;
 }
 export async function focus(
   db: PoolClient,
@@ -146,12 +163,18 @@ export async function focus(
 ) {
   const steps = (
     await db.query<Step>(
-      'select task,result,$1::date-day age from public.growth_steps where seller_id=app.current_seller_id() and day between $1::date-13 and $1::date order by day desc,task',
+      'select task,result,obstacle,$1::date-day age from public.growth_steps where seller_id=app.current_seller_id() and day between $1::date-13 and $1::date order by day desc,task',
       [day],
     )
   ).rows;
+  const context = await todayContext(db, day);
   const calls = ['frequent', 'regular'].includes(m.mode)
-    ? (await db.query('select count(*)::int n from public.call_list($1,5)', [day])).rows[0].n
+    ? (
+        await db.query(
+          'select count(*)::int n from public.call_list($1,5) f join public.customers c on c.id=f.customer_id where c.consent_sms',
+          [day],
+        )
+      ).rows[0].n
     : 0;
   const performance = (
     await db.query(
@@ -174,12 +197,21 @@ export async function focus(
     )
   ).rows[0];
   const evidence = { net: performance.net, count: performance.people };
-  const [first, ...others] = choose(m, b, steps, plan, calls, b.rates.leads, {
-    ...(performance.call_gain != null
-      ? { return: { net: performance.call_gain, count: performance.calls } }
-      : {}),
-    ...(performance.net != null ? { start: evidence, plan: evidence } : {}),
-  });
+  const [first, ...others] = choose(
+    m,
+    b,
+    steps,
+    plan,
+    calls,
+    b.rates.leads,
+    {
+      ...(performance.call_gain != null
+        ? { return: { net: performance.call_gain, count: performance.calls } }
+        : {}),
+      ...(performance.net != null ? { start: evidence, plan: evidence } : {}),
+    },
+    context.limits,
+  );
   const seen = steps.find((s) => s.age === 0 && s.task === first.key);
   const history = steps.filter((s) => s.task === first.key);
   const prior =
@@ -191,6 +223,19 @@ export async function focus(
     ).rows[0].age ?? 0;
   return {
     day,
+    store: context.store,
+    limits: context.limits,
+    follow: await receipts(db, day),
+    inPlan: !!plan,
+    request: first.key === 'due' && !plan ? await lead(db, day) : null,
+    customer: first.key === 'return' ? await personal(db, day, context.name) : null,
+    obstacle: steps.find(
+      (s) =>
+        s.age <= 2 &&
+        s.result === 'blocked' &&
+        (first.key === 'review' || s.task === first.key) &&
+        (s.obstacle !== 'silent' || s.age === 0),
+    )?.obstacle,
     first,
     others,
     seen,

@@ -101,7 +101,9 @@ test('external terms: operator as owner, calendar extension, stale form and dupl
     assert.equal((await asSuper(()=>q1("SELECT user_id FROM public.seller_members WHERE seller_id=$1 AND role='owner'",[sid]))).user_id,id);
     const apply='SELECT public.operator_apply_term($1,$2,$3)';
     await expectSqlError(db,apply,[sid,4,store.ends_at],'22023');
+    await db.query("SELECT set_config('app.term_fee','2400000',true)");
     await db.query(apply,[sid,6,store.ends_at]);
+    assert.equal((await asSuper(()=>q1("select fee::int amount from public.store_term_costs where seller_id=$1",[sid]))).amount,2400000);
     await expectSqlError(db,apply,[sid,6,store.ends_at],'22023');
     const renewed=await read();
     assert.equal(renewed.term_months,6);

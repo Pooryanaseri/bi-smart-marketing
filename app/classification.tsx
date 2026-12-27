@@ -58,7 +58,18 @@ export default async function Classification({ section, query }: { section: Sect
         </p>
       )}
       <section className="card card-body">
-        <h2>شواهد فروش در ۳۶۵ روز اخیر</h2>
+        <h2>مشتری‌ها چطور خرید می‌کنند؟</h2>
+        {x.manual&&x.manual!==x.suggested&&<div className="notice">
+          <strong>الگوی فعلی با پیشنهاد کیمیا فرق دارد.</strong>
+          <p>فعلی · {modes[x.mode]} | پیشنهاد · {modes[x.suggested]}</p>
+          {x.thin?'فعلاً با مالک درباره خریدهای قبلی صحبت کن.':<p>{approach({...x,mode:x.suggested})}</p>}
+          {x.editable&&!x.thin&&kitOf(x.trade)&&<form action={save}>
+           <input type="hidden" name="industry" value={x.trade}/><input type="hidden" name="mode" value=""/>
+           <small>با بازگشت به حالت خودکار مجوز معرفی پس از یک خرید خاموش می‌شود.</small>
+           <button className="btn btn-primary">استفاده از پیشنهاد خودکار</button></form>}
+          <Link className="btn" href={section}>فعلاً حفظ تنظیم فعلی و بررسی با مالک</Link>
+        </div>}
+        <details><summary>دلیل پیشنهاد · فروش یک سال اخیر</summary>
         <p>
           {faInt(x.orders)} فاکتور تکمیل‌شده، {faInt(x.linked)} فاکتور دارای شناسه مشتری و {faInt(x.buyers)}{' '}
           خریدار شناسایی‌شده
@@ -74,7 +85,7 @@ export default async function Classification({ section, query }: { section: Sect
         <p>
           پیشنهاد خودکار با صنف فعلی · <strong>{modes[x.suggested]}</strong>
         </p>
-        {x.thin && (
+        </details>{x.thin && (
           <p className="notice">
             سابقه خرید یا شناسایی مشتریان کافی نیست. الگوی یک‌باره و پروژه‌ای را با مالک بررسی کن.
           </p>

@@ -166,19 +166,19 @@ function Running({
               />
             </label>
             <label>
-              سایر هزینه‌ها تا امروز، بدون محل‌های متصل، به تومان
+              هزینه‌های دیگر تا امروز (تومان)
               <input required name="spent" inputMode="numeric" defaultValue={p.manual ?? ''} />
             </label>
           </div>
           <small>
-            جمع سایر هزینه‌ها را جایگزین کنید. اگر ندارید صفر بزنید. هر هزینه را فقط یک بار حساب کنید. این عدد
+            مبلغ‌های بالا را دوباره وارد نکن. اگر هزینه دیگری نداری صفر بزن. این عدد
             به هزینه ماهانه کانال اضافه نمی‌شود. هزینه ریسک و تخفیف ثبت‌شده روی فاکتور را دوباره وارد نکنید.
           </small>
           <button className="btn btn-primary">ذخیره و محاسبه دوباره</button>
         </form>
       </section>
       <section className="card card-body" id="responses">
-        <h2>صف پاسخ · {n(f.waiting)}</h2>
+        <h2 id="reply">مشتری‌های منتظر جواب · {n(f.waiting)}</h2>
         <p>
           اولین استعلام هر شخص بدون سابقه خرید در طول برنامه، با قرعه ثابت به یکی از دو پاسخ می‌رسد. این
           آزمایش شیوه پاسخ را می‌سنجد. فقط در مسیر مجاز و با رعایت رضایت مشتری پاسخ دهید. اینجا فقط اجرای
@@ -407,8 +407,7 @@ export default async function PlanPage({
           استفاده علت را بررسی کنید · {blocked.map((k) => titles[k]).join('، ')}
         </p>
       )}
-      <section className="card card-body">
-        <h2>مشتری مناسب و فرصت‌های بازار</h2>
+      <details className="card card-body"><summary>کدام مشتری‌ها دنبال کالا هستند؟</summary>
         <p>
           ۹۰ روز کامل اخیر · {n(m.buyers)} خریدار تازه · منبع شناخته‌شده {pct(known)}
         </p>
@@ -464,10 +463,10 @@ export default async function PlanPage({
           ))}
           <Link href="/inquiries#lost-h">بررسی تقاضای ازدست‌رفته</Link>
         </details>
-      </section>
+      </details>
       {!p && day === businessToday() && (
         <>
-          <p>
+          <details><summary>کیمیا چطور این پیشنهاد را انتخاب کرد؟</summary><p>
             مبلغ و سود خرید اول از سابقه فروش پیشنهاد می‌شوند. برای نمونه‌های کوچک یا هزینه ناقص، عدد را
             خودتان وارد کنید. کانال پیشنهادی به حداقل ۱۰ مشتری، پوشش منبع ۶۰٪، بازگشت هزینه ثبت‌شده و ارزش
             برآوردی حداقل سه برابر هزینه نیاز دارد.
@@ -482,7 +481,7 @@ export default async function PlanPage({
             درصدها نمونه فروشگاه‌اند. اگر خالی‌اند، برای جمع‌آوری اطلاعات{' '}
             <Link href="/acquisition/outreach">از یک محل بدون هدیه شروع کنید</Link>. هیچ نرخی را حدس نزنید.
           </p>
-          <details
+          </details><details
             open={
               (!info.balance.covered && info.balance.contact > 0 && info.balance.convert > 0) || undefined
             }

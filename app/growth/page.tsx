@@ -184,6 +184,8 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
         </Link>
       </header>
       {data.priority&&<Focus data={data.priority}/>}
+      <Link href="#human">مشورت با پشتیبان</Link>
+      <details className="card card-body"><summary>وضعیت فروش و جذب مشتری</summary>
       <Adaptive m={data.adaptive} p={data.pipeline??undefined} />
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       <section className="card card-body">
@@ -191,6 +193,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
         {data.market&&<p>{data.market}</p>}{data.hub&&<p> <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link> · <Link href="/acquisition/outreach">یافتن مخاطب تازه</Link></p>}
         <Link href="/acquisition/plan">{data.acquisition?'پیگیری برنامه جذب و خرید اول':'تبدیل سهم هدف فروش به برنامه جذب مشتری'}</Link>
       </section>
+      </details>
       {s.pace&&<p className="notice">مبنای برنامه · {faInt(s.pace.horizon)} ماهه تا {faDate(s.pace.end)} · <Link href="/goal">{s.pace.choiceVersion?'انتخاب مالک، نسخه '+s.pace.choiceVersion:'انتخاب هدف اصلی'}</Link></p>}
       {Object.entries(a?.groups??{}).map(([k,g])=>g.allocation&&<details key={k} className="card card-body" open>
         <summary>پایلوت {a?.portfolio?.rows.find(r=>r.key===k)?.title} تا {faDate(a!.due)}</summary>
@@ -204,7 +207,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
           {messages[msg]}
         </p>
       )}
-      <section className={css.top}>
+      <details className="card card-body"><summary>گزارش فروش و دلیل انتخاب کارها</summary><section className={css.top}>
         <div className={css.row}>
           <h2>{a ? tracks[a.focus][0] : 'تمرکز پیشنهادی · ' + tracks[plan.choice][0]}</h2>
           <Link href="/goal">هدف درآمد و سود ←</Link>
@@ -244,14 +247,14 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
       <ActionBoard data={data} {...fields} today={today} />
       <Scorecard j={j} today={today} />
       <Reasons roots={data.roots} date={s.asOf} />
-      <TodayLimits
+      </details><TodayLimits
         key={j.revision}
         {...fields}
         today={today}
         current={p.todayLimits?.date === today ? p.todayLimits.value : {}}
         summary={describe(constraints(p, today))}
       />
-      <DailyTarget data={data} today={today} store={fields.store} />
+      <details className="card card-body"><summary>برنامه کامل، تجربه‌های قبلی و تنظیمات رشد</summary><DailyTarget data={data} today={today} store={fields.store} />
       <details className="card card-body" id="store-memory">
         <summary>مربی از این فروشگاه چه یاد گرفته است؟</summary>
         <p>
@@ -411,9 +414,9 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
         </form>
       </details>
       <PathCard key={'path' + j.revision} j={j} current={data.pathCurrent} store={fields.store} />
-      {!a ? (
-        <section className={'card card-body ' + css.group}>
-          <h2>جلسه با مربی رشد</h2>
+      </details>{!a ? (
+        <details className={'card card-body ' + css.group}>
+          <summary>شروع یک برنامه رشد با مربی</summary>
           <p>
             {s.shortfall == null
               ? 'می‌توانی ابتدا یک آزمایش کوچک تعریف کنی و بعد هدف درآمد فروشگاه را ثبت کنی.'
@@ -473,7 +476,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
               (p.team === 1 ? ' کاری انتخاب کن که خودت به‌تنهایی تمام کنی.' : '')
             }
           />
-        </section>
+        </details>
       ) : (
         <section id="commit" className={'card card-body ' + css.group} key={j.revision}>
           {a.experiment?.design &&
@@ -499,7 +502,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
               </form>
             ))}
           <div className={css.row}>
-            <h2>تعهد من · {periods[a.period][0]}</h2>
+            <h2>کاری که قرار شد انجام بدهم · {periods[a.period][0]}</h2>
             <strong>
               {faInt(a.done)} از {faInt(a.target)} {a.unit}
             </strong>
@@ -630,22 +633,24 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
               )}
               {!a.experiment && !a.portfolio && (
                 <label>
-                  هزینه مستقیم اضافه کل اقدام تا آخرین روز کامل (تومان)
+                  از شروع کار تا دیروز چقدر اضافه خرج کردی؟ (تومان)
                   <input name="periodCost" inputMode="numeric" placeholder="اگر بدون هزینه بود صفر بنویس" />
                   <small>کل مبلغ شامل هزینه اجزاست. هزینه و زمان را دوباره به ارقام جزء اضافه نکن.</small>
                 </label>
               )}
               {!a.experiment && !a.portfolio && (!!a.minuteValue || !!a.assignment) && (
                 <label>
-                  زمان اضافه کل دوره تا آخرین روز کامل (دقیقه)
+                  از شروع کار تا دیروز چقدر وقت اضافه گذاشتی؟ (دقیقه)
                   <input name="periodMinutes" inputMode="numeric" />
                   <small>اگر هزینه یا زمان مشخص نیست، سود اقتصادی دوره محاسبه نمی‌شود.</small>
                 </label>
               )}
               {a.portfolio && (
                 <details>
-                  <summary>تفکیک هزینه و زمان واقعی به تاریخ مصرف</summary>
-                  <small>برای هر روز مصرف، هر دو مقدار را وارد کن (صفر مجاز است). جمع باید برابر کل مرور باشد. اگر تاریخ‌ها معلوم نیست، خالی بگذار؛ ظرفیت به‌صورت محافظه‌کارانه رزرو می‌شود.</small>
+                  <summary>هزینه و وقتی که هر روز گذاشتی</summary>
+                  <small>برای روزهایی که کار کردی، مبلغ و زمان را بنویس. اگر هزینه‌ای نداشتی صفر بگذار.</small>
+                  <label><input type="checkbox" name="sumDays" value="yes" />همه روزهای کار را نوشتم. کیمیا خودش جمع بزند.</label>
+                  <small>در این حالت لازم نیست جمع کل هفته را دوباره وارد کنی.</small>
                   {[...new Set([...Array.from({ length: 7 }, (_, i) => plusDays(a.started, i)), today])].filter(day => day <= today).map(day => (
                     <div key={day} className={css.grid}>
                       <label>{faDate(day)} · هزینه (تومان)<input name={'cash_' + day} inputMode="numeric" /></label>

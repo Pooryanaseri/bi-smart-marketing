@@ -2,19 +2,36 @@
 import { useState } from 'react';
 import { amount, netRange } from '@/lib/commercial';
 import { faToman } from '@/lib/format';
-export default function Estimate({ mid, lo, hi }: { mid: number; lo: number; hi: number }) {
-  const [fee, setFee] = useState(''),
+export default function Estimate({
+  mid,
+  lo,
+  hi,
+  knownFee,
+}: {
+  knownFee: number | null;
+  mid: number;
+  lo: number;
+  hi: number;
+}) {
+  const [fee, setFee] = useState(knownFee == null ? '' : String(knownFee)),
     [other, setOther] = useState('');
   const result = netRange(mid, lo, hi, amount(fee), amount(other));
   return (
     <>
       <p>
-        برای همین بازه سهم اشتراک پرداخت‌شده خارج از اپ و هزینه‌های اضافه را وارد کن. هزینه پیام و موارد
-        کسرشده در سود فاکتور را دوباره وارد نکن. اعداد فقط در این صفحه می‌مانند.
+        {knownFee == null
+          ? 'برای این بازه کل هزینه اشتراک مشخص نیست.'
+          : 'سهم اشتراک را از مبلغ ثبت‌شده مدیر حساب کردیم.'}{' '}
+        هزینه پیام و موارد کسرشده در سود فاکتور را دوباره وارد نکن. اعداد فقط در این صفحه می‌مانند.
       </p>
       <label>
         سهم اشتراک (تومان)
-        <input inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} />
+        <input
+          inputMode="numeric"
+          readOnly={knownFee != null}
+          value={fee}
+          onChange={(e) => setFee(e.target.value)}
+        />
       </label>
       <label>
         سایر هزینه‌ها شامل وقت اجرا (تومان)

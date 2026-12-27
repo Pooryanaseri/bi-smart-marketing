@@ -5,14 +5,15 @@ import { faToman as money, faInt as n, faDate } from '@/lib/format';
 import { amount } from '@/lib/commercial';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import type { valueReport } from '@/modules/acquisition/value';
+import { periodFee, type valueReport } from '@/modules/acquisition/value';
 async function save(form: FormData) {
   'use server';
   const c = await getSessionClaims('/value'),
     day = businessToday();
   if (c?.seller_role !== 'owner' || form.get('day') !== day || day !== analyticsAsOf())
     redirect('/value?state=stale');
-  const fee = amount(form.get('fee')),
+  const known = await withTenant(c, (db) => periodFee(db, day));
+  const fee = known ?? amount(form.get('fee')),
     extra = amount(form.get('extra'));
   if (fee == null || extra == null) redirect('/value?state=invalid');
   await withTenant(c, (db) =>
@@ -36,46 +37,63 @@ export default function Observed({
   const { current: x, before: y, saved, costs, end } = report;
   return (
     <section className="card card-body">
-      <h2>نتیجه قابل مشاهده تا {faDate(end)}</h2>
+      <h2>بعد از پرس‌وجو چند نفر خرید کردند؟</h2>
       <p>
-        ۲۸ روز کامل اخیر · {n(x?.orders ?? 0)} فاکتور · فروش {money(x?.sales)} · سود فاکتورها {money(x?.gain)}
+        در چهار هفته تا {faDate(end)}، {n(x?.linked ?? 0)} نفر بعد از پرس‌وجو اولین خریدشان را انجام دادند.
       </p>
-      {x && x.missing > 0 && <p>بهای کالا یا سود {n(x.missing)} فاکتور ناقص است.</p>}
-      {x && y ? (
+      {x?.linked ? (
         <p>
-          در مقایسه با چهار هفته قبل، تغییر فروش {money(x.sales - y.sales)} و تغییر سود{' '}
-          {money(x.gain != null && y.gain != null ? x.gain - y.gain : null)} بوده است. فصل، قیمت و ساعت کار هم
-          مؤثرند.
+          فروش {money(x.first_sales)} · سود فاکتورها{' '}
+          {x.first_gain == null ? 'بهای کالا کامل نیست' : money(x.first_gain)}
         </p>
       ) : (
-        <p>برای مقایسه، در هر دو دوره به فاکتور نیاز داریم.</p>
+        <p>هنوز خریدی برای مقایسه با هزینه‌ها نداریم.</p>
       )}
-      <h3>اولین خرید بعد از استعلام</h3>
-      <p>
-        در این دوره {n(x?.linked ?? 0)} مشتری در مهلت فعلی فروشگاه خرید کرده‌اند. مجموع فروش{' '}
-        {money(x?.first_sales)} و سود فاکتورها {money(x?.first_gain)} است.
-      </p>
-      <p>
-        هر مشتری فقط یک بار حساب می‌شود. این خریدها در فروش بالا قرار دارند و ممکن است در برنامه‌ها و معرفی‌ها
-        هم دیده شوند. این اعداد اثر قطعی کیمیا را اثبات نمی‌کنند.
-      </p>
-      {day === businessToday() && (
-        <form action={save}>
-          <input type="hidden" name="day" value={day} />
+      <p>این خریدها بخشی از فروش فروشگاه‌اند. نمی‌دانیم چند نفر بدون پیگیری هم خرید می‌کردند.</p>
+      {report.fee != null ? (
+        <p>سهم اشتراک این چهار هفته {money(report.fee)} · محاسبه خودکار</p>
+      ) : (
+        <p>مبلغ اشتراک برای همه روزهای این دوره ثبت نشده است.</p>
+      )}
+      {report.fee != null && !saved && x?.first_gain != null && (
+        <p>بعد از کسر اشتراک {money(x.first_gain - report.fee)}، پیش از هزینه‌های دیگر.</p>
+      )}
+      <details>
+        <summary>مقایسه فروش با چهار هفته قبل</summary>
+        <p>
+          {n(x?.orders ?? 0)} فاکتور · فروش {money(x?.sales)} · سود {money(x?.gain)}
+        </p>
+        {x && x.missing > 0 && <p>بهای کالا یا سود {n(x.missing)} فاکتور ناقص است.</p>}
+        {x && y ? (
           <p>
-            برای مقایسه با سود همین خریدهای اول، سهم ۲۸ روزه اشتراک و هزینه‌های این پیگیری‌ها را ثبت کن. مبالغ
-            کسرشده از سود فاکتور را دوباره وارد نکن.
+            تغییر فروش {money(x.sales - y.sales)} · تغییر سود{' '}
+            {money(x.gain != null && y.gain != null ? x.gain - y.gain : null)}. فصل و قیمت هم مؤثرند.
           </p>
-          <label>
-            سهم اشتراک (تومان)
-            <input required inputMode="numeric" name="fee" defaultValue={saved?.fee} />
-          </label>
-          <label>
-            هزینه جذب و وقت اجرا (تومان)
-            <input required inputMode="numeric" name="extra" defaultValue={saved?.extra} />
-          </label>
-          <button className="btn">ذخیره هزینه دوره</button>
-        </form>
+        ) : (
+          <p>در هر دو دوره به فاکتور نیاز داریم.</p>
+        )}
+      </details>
+      {day === businessToday() && (
+        <details open={!!state}>
+          <summary>ثبت هزینه‌های خارج از برنامه</summary>
+          <form action={save}>
+            <input type="hidden" name="day" value={day} />
+            <p>
+              فقط هزینه همین پیگیری‌ها را ثبت کن. تخفیف و مبالغی را که از سود فاکتور کم شده دوباره وارد نکن.
+            </p>
+            {report.fee == null && (
+              <label>
+                سهم اشتراک (تومان، فقط اگر مبلغ این چهار هفته را می‌دانی)
+                <input required inputMode="numeric" name="fee" defaultValue={saved?.fee} />
+              </label>
+            )}
+            <label>
+              هزینه جذب و وقت اجرا (تومان)
+              <input required inputMode="numeric" name="extra" defaultValue={saved?.extra} />
+            </label>
+            <button className="btn">ذخیره هزینه دوره</button>
+          </form>
+        </details>
       )}
       {state && (
         <p role="status">
@@ -84,8 +102,10 @@ export default function Observed({
       )}
       {saved && (
         <p>
-          مانده مشاهده‌شده خریدهای اول بعد از هزینه‌های ثبت‌شده ·{' '}
-          {x?.first_gain == null ? 'اطلاعات کافی نیست' : money(x.first_gain - saved.fee - saved.extra)}
+          سود خریدهای اول پس از هزینه‌های ثبت‌شده ·{' '}
+          {x?.first_gain == null
+            ? 'اطلاعات کافی نیست'
+            : money(x.first_gain - (report.fee ?? saved.fee) - saved.extra)}
         </p>
       )}
       {costs.length > 0 && (

@@ -14,14 +14,16 @@ import { authProvider } from '@/lib/local-auth.mjs';
 import { operatorCreateStoreAction, operatorStoreAction, operatorGoalSettingsAction } from '../actions';
 
 function Term() {
-  return <label>مدت اشتراک
+  return <><label>مدت اشتراک
     <select name="months" defaultValue="" required>
       <option value="" disabled>انتخاب کنید</option>
       <option value="3">۳ ماهه</option>
       <option value="6">۶ ماهه</option>
       <option value="12">یک ساله (۱۲ ماه)</option>
     </select>
-  </label>;
+  </label><label>مبلغ کل پرداخت‌شده بیرون از کیمیا (تومان)
+  <input name="term_fee" inputMode="numeric" placeholder="نامشخص است؟ خالی بگذارید" /></label>
+  <small>برای محاسبه سهم اشتراک در گزارش مالک است. برای دوره رایگان صفر وارد کنید.</small></>;
 }
 
 export const dynamic = 'force-dynamic';

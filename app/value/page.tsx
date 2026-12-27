@@ -1,5 +1,5 @@
 import Observed from './observed';
-import { valueReport } from '@/modules/acquisition/value';
+import { feeFor, valueReport } from '@/modules/acquisition/value';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -15,6 +15,7 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
   const day = analyticsAsOf();
   const {
     report,
+    fee,
     effect: e,
     rows,
     missing,
@@ -40,6 +41,7 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
       )
     ).rows[0];
     return {
+      fee: effect.from && effect.to ? await feeFor(db, effect.from, effect.to) : null,
       report: await valueReport(db, day),
       effect,
       rows: (await results(db)).filter((t) => t.posted_at),
@@ -52,47 +54,55 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
       <h1>ارزش اقتصادی برای فروشگاه</h1>
       <Link href="/">امروز</Link>
       <Observed report={report} day={day} state={(await searchParams).state} />
-      <section className="card card-body">
-        <h2>اثر بازاریابی بر مشتریان قبلی</h2>
-        {e.from && e.to && (
-          <p>
-            از {faDate(e.from)} تا پیش از {faDate(e.to)}
-          </p>
-        )}
-        {e.status === 'measured' && missing ? (
-          <p>سود بعضی فاکتورها کامل نیست. ابتدا بهای تمام‌شده را بررسی کن.</p>
-        ) : (
-          <p>{describeMarketingEffect(e)}</p>
-        )}
-        {!missing &&
-          e.status === 'measured' &&
-          e.marketed &&
-          e.total_incremental_net != null &&
-          e.net_lo != null &&
-          e.net_hi != null && (
-            <Estimate mid={e.total_incremental_net} lo={e.net_lo * e.marketed} hi={e.net_hi * e.marketed} />
+      <details className="card card-body">
+        <summary>نتایج تبلیغ، معرفی و مقایسه با مشتریان دیگر</summary>
+        <section className="card card-body">
+          <h2>اثر بازاریابی بر مشتریان قبلی</h2>
+          {e.from && e.to && (
+            <p>
+              از {faDate(e.from)} تا پیش از {faDate(e.to)}
+            </p>
           )}
-        <Link href="/uplift">تنظیم و بررسی گروه مقایسه</Link>
-      </section>
-      <section className="card card-body">
-        <h2>خرید اول منتسب به معرفی‌ها</h2>
-        <p>
-          از زمان انتشار هر مسیر تا امروز با مهلت همان پیوند. مانده پس از هزینه‌های ثبت‌شده است. این خریدها
-          ممکن بود بدون معرفی هم رخ دهند و به برآورد بالا اضافه نمی‌شوند.
-        </p>
-        {!rows.length && <p>هنوز معرفی منتشرشده‌ای ثبت نشده است.</p>}
-        {rows.map((t) => (
-          <p key={t.id}>
-            {t.title} · {faInt(t.buyers)} خرید ·{' '}
-            {economics(t).net == null ? 'هزینه یا انتساب ناقص' : 'مانده ' + faToman(economics(t).net)}
+          {e.status === 'measured' && missing ? (
+            <p>سود بعضی فاکتورها کامل نیست. ابتدا بهای تمام‌شده را بررسی کن.</p>
+          ) : (
+            <p>{describeMarketingEffect(e)}</p>
+          )}
+          {!missing &&
+            e.status === 'measured' &&
+            e.marketed &&
+            e.total_incremental_net != null &&
+            e.net_lo != null &&
+            e.net_hi != null && (
+              <Estimate
+                knownFee={fee}
+                mid={e.total_incremental_net}
+                lo={e.net_lo * e.marketed}
+                hi={e.net_hi * e.marketed}
+              />
+            )}
+          <Link href="/uplift">تنظیم و بررسی گروه مقایسه</Link>
+        </section>
+        <section className="card card-body">
+          <h2>خرید اول منتسب به معرفی‌ها</h2>
+          <p>
+            از زمان انتشار هر مسیر تا امروز با مهلت همان پیوند. مانده پس از هزینه‌های ثبت‌شده است. این خریدها
+            ممکن بود بدون معرفی هم رخ دهند و به برآورد بالا اضافه نمی‌شوند.
           </p>
-        ))}
-        <Link href="/acquisition/outreach">بررسی هزینه و منبع</Link>
-      </section>
-      <p>
-        نظر مالک در ۳۰ روز · {faInt(activity.days)} روز مشارکت و {faInt(activity.useful)} گزارش مفید از{' '}
-        {faInt(activity.n)} ثبت
-      </p>
+          {!rows.length && <p>هنوز معرفی منتشرشده‌ای ثبت نشده است.</p>}
+          {rows.map((t) => (
+            <p key={t.id}>
+              {t.title} · {faInt(t.buyers)} خرید ·{' '}
+              {economics(t).net == null ? 'هزینه یا انتساب ناقص' : 'مانده ' + faToman(economics(t).net)}
+            </p>
+          ))}
+          <Link href="/acquisition/outreach">بررسی هزینه و منبع</Link>
+        </section>
+        <p>
+          نظر مالک در ۳۰ روز · {faInt(activity.days)} روز مشارکت و {faInt(activity.useful)} گزارش مفید از{' '}
+          {faInt(activity.n)} ثبت
+        </p>
+      </details>
     </main>
   );
 }

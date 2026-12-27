@@ -2,7 +2,7 @@
 import { registerGroups, checkGroups } from '@/modules/coaching/cohorts';
 import { strategies } from '@/lib/growth-adaptation';
 import { componentReview } from '@/lib/growth-components';
-import { promiseFor, costConflict, totals, resourceLedger } from '@/lib/growth-outcome';
+import { promiseFor, costConflict, totals, resourceLedger, sumResourceDays } from '@/lib/growth-outcome';
 import { initiatives } from '@/lib/growth-board';
 import { practiceResults, managerCycle, substantialProof } from '@/lib/growth-cycle';
 import { getSessionClaims } from '@/lib/auth';
@@ -476,15 +476,7 @@ export async function saveGrowth(form: FormData) {
             if (text('campaign') && !campaign) throw new Error('کمپین انتخابی در بازه این برنامه نیست.');
             const shared = !!active.portfolio || !!active.assignment;
             const number = (field: string, max: number) => (text(field) ? integer(field, 0, max) : undefined);
-            const lastCost = number('extraCost', 1e14),
-              lastTime = number('actualMinutes', 1000000);
-            const direct = totals(number('periodCost', 1e14), lastCost, shared);
-            const elapsed = totals(number('periodMinutes', 1000000), lastTime, shared);
-            const extraCost = shared ? direct : lastCost,
-              actualMinutes = shared ? elapsed : lastTime;
-            const resourceDays = active.portfolio
-              ? resourceLedger(
-                  [
+            const rows = active.portfolio ? [
                     ...new Set([
                       ...Array.from({ length: 7 }, (_, i) => plusDays(active.started, i)),
                       businessToday(),
@@ -496,12 +488,16 @@ export async function saveGrowth(form: FormData) {
                       day,
                       cash: integer('cash_' + day, 0, 1e14),
                       minutes: integer('minutes_' + day, 0, 1000000),
-                    })),
-                  active.started,
-                  businessToday(),
-                  extraCost,
-                  actualMinutes,
-                )
+                    })) : [];
+            const sum = active.portfolio && text('sumDays') === 'yes' ? sumResourceDays(rows) : undefined;
+            const lastCost = totals(number('extraCost', 1e14), sum?.cash, true),
+              lastTime = totals(number('actualMinutes', 1000000), sum?.minutes, true);
+            const direct = totals(number('periodCost', 1e14), lastCost, shared);
+            const elapsed = totals(number('periodMinutes', 1000000), lastTime, shared);
+            const extraCost = shared ? direct : lastCost,
+              actualMinutes = shared ? elapsed : lastTime;
+            const resourceDays = active.portfolio
+              ? resourceLedger(rows,active.started,businessToday(),extraCost,actualMinutes)
               : undefined;
             const totalCost =
               direct != null && (!active.minuteValue || elapsed != null)

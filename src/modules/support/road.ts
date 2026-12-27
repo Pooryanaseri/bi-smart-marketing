@@ -1,0 +1,294 @@
+import type { PoolClient } from 'pg';
+
+// The team sees a fixed script, never an owner's journal or a free-text customer record.
+export const work = {
+  setup: [
+    'راه‌اندازی ثبت',
+    'با فروشگاه مشخص کن چه کسی فروش یا درخواست را در صندوق ثبت می‌کند. یک مورد واقعی را با او مرور کن.',
+    'اولین ثبت واقعی',
+  ],
+  capture: ['ثبت فروش', 'فروش بعدی را همان موقع ثبت کن. نام و شماره اجباری نیست.', 'فاکتور معتبر'],
+  listen: [
+    'دلیل نخریدن',
+    'از یک نفر بپرس «چی مدنظرت بود که پیدا نکردی؟» دلیل را در «مشتری نخرید؟» ثبت کن.',
+    'درخواست ثبت‌شده',
+  ],
+  stock: [
+    'کالای ناموجود',
+    'نام اولین کالایی را که خواستند و نداشتی با دلیل «ناموجود» ثبت کن.',
+    'درخواست ناموجود',
+  ],
+  fit: [
+    'سایز یا مدل',
+    'بپرس «مدل مناسب نبود یا سایز؟» کنار نام کالا، مدل یا سایز دلخواه را هم بنویس.',
+    'درخواست ثبت‌شده',
+  ],
+  budget: [
+    'انتخاب طلا',
+    'بپرس «وزن کمتر کمکت می‌کنه یا مدل دیگه؟» یک مدل موجود نشان بده. اگر نخرید دلیلش را ثبت کن.',
+    'فروش یا درخواست',
+  ],
+  terms: [
+    'مانع خرید اقساطی',
+    'بپرس «پیش‌پرداخت سخته یا قسط ماهانه؟» مانع را کنار نام کالا ثبت کن. شرایط را تغییر نده.',
+    'درخواست ثبت‌شده',
+  ],
+  quote: [
+    'موعد تصمیم',
+    'برای یک سفارش مردد بپرس «چه روزی نتیجه رو بپرسیم؟» موعد توافقی را به مسئول پیگیری بده.',
+    'پیگیری ثبت‌شده',
+  ],
+  booking: [
+    'نوبت بعدی',
+    'هنگام تسویه یک زمان خالی برای نوبت بعدی پیشنهاد بده. فقط با رضایت مشتری هماهنگ کن.',
+    'درخواست یا فروش',
+  ],
+  source: [
+    'مسیر آشنایی',
+    'از یک مشتری تازه بپرس «از کجا با ما آشنا شدی؟» موقع ثبت فروش منبع را فقط اگر می‌دانی انتخاب کن.',
+    'مشتری با منبع مشخص',
+  ],
+  offer: [
+    'گزینه جایگزین',
+    'یک گزینه موجود و ارزان‌تر نشان بده و تفاوتش را توضیح بده. اگر نخرید علت را ثبت کن.',
+    'فروش یا درخواست',
+  ],
+  intro: [
+    'معرفی محلی',
+    'با یک همکار مکمل برای یک معرفی بدون هزینه هماهنگ کن. از فروشنده بخواه منبع آشنایی را بپرسد.',
+    'مشتری معرفی‌شده',
+  ],
+  review: [
+    'مرور نتیجه',
+    'با فروشنده یک مورد بی‌نتیجه را مرور کن. اگر راه قبلی جواب نداده یک گزینه دیگر انتخاب کن.',
+    'پیگیری یا فروش',
+  ],
+  handoff: [
+    'رفع توقف',
+    'با مسئول فروش هماهنگ کن. اگر ثبت در صندوق ممکن نیست، دسترسی و اتصال دستگاه را بررسی کن.',
+    'شروع دوباره ثبت',
+  ],
+} as const;
+export type Job = keyof typeof work;
+export type Target = 'support' | 'counter';
+export const guideOnly = (k: Job) => ['setup', 'review', 'handoff', 'intro'].includes(k);
+export const groups = ['نیاز به رسیدگی فوری', 'نیاز به راهبری', 'تازه‌وارد', 'در مسیر رشد'];
+export const stages = [
+  'شروع ثبت',
+  'شناخت مشتری',
+  'انتخاب مانع',
+  'اجرای یک کار',
+  'دیدن نتیجه',
+  'اصلاح مسیر',
+  'ادامه رشد',
+];
+type Entry = {
+  id: string;
+  task: Job;
+  target: Target;
+  result: 'done' | 'blocked' | 'replace' | null;
+  age: number;
+  since: string;
+  closedDay: string | null;
+};
+export type Facts = {
+  trade: string;
+  mode: string;
+  age: number;
+  staff: number;
+  orders: number;
+  requests: number;
+  days: number;
+  lost: number;
+  price: number;
+  stale: number;
+  todo: number;
+  matched: number;
+  afterSales: number;
+  afterRequests: number;
+  afterStock: number;
+  afterSources: number;
+  afterRefs: number;
+  afterFollow: number;
+  afterMatch: number;
+};
+export function suitable(f: Facts): Job {
+  if (/credit|installment|اقساط/.test(f.trade)) return 'terms';
+  if (/gold|jewel|طلا/.test(f.trade)) return 'budget';
+  if (/fashion|پوشاک/.test(f.trade)) return 'fit';
+  if (/grocery|سوپر/.test(f.trade)) return 'stock';
+  if (/beauty|salon|آرایش/.test(f.trade)) return 'booking';
+  if (/cafe|restaurant|رستوران/.test(f.trade)) return 'source';
+  if (
+    /home|furniture|service|project|مبل|خدمات/.test(f.trade) ||
+    ['rare', 'project', 'once'].includes(f.mode)
+  )
+    return 'quote';
+  return 'listen';
+}
+export function signal(k: Job, f: Facts) {
+  switch (k) {
+    case 'capture':
+      return f.afterSales;
+    case 'source':
+      return f.afterSources;
+    case 'intro':
+      return f.afterRefs;
+    case 'stock':
+      return f.afterStock;
+    case 'terms':
+    case 'fit':
+    case 'listen':
+      return f.afterRequests;
+    case 'quote':
+      return f.afterFollow;
+    case 'review':
+      return f.afterSales + f.afterFollow;
+    default:
+      return f.afterSales + f.afterRequests;
+  }
+}
+export function planRoad(f: Facts, last: Entry | undefined, failures: number, day: string) {
+  const empty = !f.orders && !f.requests;
+  const active = !!last && !last.result;
+  const evidence = last ? signal(last.task, f) : 0;
+  const stalled =
+    (active && last.age >= 2 && !evidence) || (!last && empty && f.age >= 3) || (!empty && f.stale >= 7);
+  const recent = last?.closedDay === day;
+  const repeated = failures >= 2;
+  const gap: Job =
+    f.price >= 2 && f.price > f.lost ? 'offer' : f.lost >= 2 && f.lost > f.price ? 'stock' : suitable(f);
+  let next: Job = !f.staff
+    ? 'setup'
+    : f.todo
+      ? 'quote'
+      : empty
+        ? gap
+        : !f.orders && f.requests
+          ? 'capture'
+          : gap;
+  let stage = empty ? 0 : f.days < 2 ? 1 : 2;
+  let rank = empty ? 2 : 1;
+  let reason = empty
+    ? 'هنوز فروش یا درخواستی ثبت نشده. یک مورد واقعی کافی است.'
+    : f.todo
+      ? 'درخواست مشتری منتظر پاسخ است.'
+      : gap === 'offer'
+        ? 'مانع قیمت بیشتر ثبت شده.'
+        : f.lost >= 2 && gap === 'stock'
+          ? 'چند درخواست ناموجود ثبت شده.'
+          : 'با یک کار کوچک وضعیت را روشن کن.';
+  if (!f.staff) {
+    reason = 'کارمند فعالی برای صندوق پیدا نشد. اول مسئول ثبت را مشخص کن.';
+    rank = 1;
+  }
+  if (f.orders >= 1 && !f.todo && f.days >= 3 && !last && Math.max(f.price, f.lost) < 2) {
+    stage = 6;
+    rank = 3;
+    reason = 'ثبت فروش جریان دارد. فعلاً نیازی به دخالت نیست.';
+  }
+  if (last) {
+    if (active) {
+      stage = evidence ? 4 : 3;
+      rank = 3;
+      next = last.task;
+      reason = evidence
+        ? 'نشانه عملی ثبت شده. نتیجه اجرا را از مسئول کار بگیر.'
+        : 'کار در جریان است. کار دیگری اضافه نکن.';
+      if (last.target === 'support') rank = 1;
+    } else if (last.result === 'done' && evidence) {
+      const enough = f.days>=3 && f.orders>0;
+      stage = enough ? 6 : 4;
+      rank = f.todo || (!recent && !enough) ? 1 : 3;
+      reason = enough ? 'ثبت فروش جریان دارد. روند فروش و درخواست‌ها را دنبال کن.' :
+        'یک نشانه ثبت شد. هنوز برای نتیجه‌گیری درباره رشد زود است.';
+      if(!enough && next===last.task && f.staff) next=next==='capture'?'listen':'capture';
+    } else if (last.result === 'done' && last.age < 2) {
+      stage = 4;
+      rank = 3;
+      reason = 'انجام کار گزارش شده. هنوز شاهدی از صندوق نداریم.';
+    } else {
+      stage = 5;
+      rank = 1;
+      reason = 'اجرای قبلی مانع داشت یا نتیجه‌ای ثبت نشد. راه دیگری را امتحان کن.';
+      if (next === last.task) next = f.staff ? (next === 'listen' ? 'source' : 'listen') : 'handoff';
+    }
+  }
+  if (stalled || repeated || (active && last.target === 'counter' && !f.staff)) {
+    rank = 0;
+    reason = repeated
+      ? 'دو مانع در هفته اخیر ثبت شد. با فروشگاه صحبت کن.'
+      : 'جریان ثبت یا اجرای کار متوقف شده. مسئول و اتصال صندوق را بررسی کن.';
+    if (!active) {
+      next = 'handoff';
+      stage = 5;
+    }
+  }
+  if(active && last && last.age>=7) {
+    rank=0;
+    reason='هفته بررسی تمام شده. وضعیت کار را با مسئول اجرا روشن کن.';
+  }
+  if (f.todo && rank === 3) {
+    rank = 1;
+    reason = 'یک یا چند درخواست منتظر پاسخ است. قبل از کار تازه، پیگیری را بررسی کن.';
+  }
+  return { f, last, active, stage, rank, next, reason, evidence, recent };
+}
+export async function currentWork(db: PoolClient, day: string) {
+  return (
+    await db.query<Entry>(
+      `select id,task,target,result,$1::date-(opened at time zone app.business_tz())::date age,
+ (opened at time zone app.business_tz())::date::text since,(closed at time zone app.business_tz())::date::text "closedDay"
+ from public.shop_work where seller_id=app.current_seller_id() order by opened desc,id desc limit 1`,
+      [day],
+    )
+  ).rows[0];
+}
+export async function road(db: PoolClient, day: string) {
+  const access = (
+    await db.query(
+      'select app.claimed_membership_role() who,app.shop_guide() guide,app.support_may_enter_data() edit',
+    )
+  ).rows[0];
+  if (access.who !== 'owner' && !access.guide) return null;
+  const previous = await currentWork(db, day);
+  // A prior closed task must not keep an inactive shop green indefinitely.
+  const last = previous?.result && previous.age>=30 ? undefined : previous;
+  const f = (
+    await db.query<Facts & { failures: number }>(
+      `
+ with cfg as (select app.current_seller_id() sid,app.day_start($1::date-29) lo,
+ (select opened from public.shop_work where seller_id=app.current_seller_id() and id=$2::uuid) start),
+ sales as materialized (select v.id,v.purchased_at,v.customer_id,v.created_at,c.acquisition_channel,
+ v.created_at>=start and v.purchased_at>=start and v.purchased_at<start+interval '7 days' as happened
+ from cfg join public.v_valid_invoices v on v.seller_id=sid left join public.customers c on c.id=v.customer_id and c.seller_id=sid and c.erased_at is null and c.created_at>=start
+ where v.status='completed' and v.purchased_at>=lo and v.purchased_at<=now()),
+ asks as materialized (select i.*,created_at>=start and created_at<start+interval '7 days' as happened,
+ followed_up_at>=start and followed_up_at<start+interval '7 days' as contacted
+ from cfg join public.inquiries i on i.seller_id=sid where i.created_at<=now() and (i.created_at>=lo or i.followed_up_at>=lo)),
+ stats as (select count(*)::int orders,count(distinct (purchased_at at time zone app.business_tz())::date)::int days,
+ max(purchased_at) sale,count(*) filter(where happened)::int "afterSales",
+ count(distinct customer_id) filter(where happened and acquisition_channel is not null)::int "afterSources",
+ count(distinct customer_id) filter(where happened and acquisition_channel='referral')::int "afterRefs" from sales),
+ leads as (select count(*) filter(where i.created_at>=lo)::int requests,max(i.created_at) ask,
+ count(*) filter(where i.created_at>=lo and i.outcome='out_of_stock')::int lost,
+ count(*) filter(where i.created_at>=lo and i.outcome='too_expensive')::int price,
+ count(distinct v.id) filter(where i.created_at>=lo)::int matched,
+ count(*) filter(where i.happened)::int "afterRequests", count(*) filter(where i.happened and i.outcome='out_of_stock')::int "afterStock",
+ count(*) filter(where i.contacted)::int "afterFollow",count(distinct v.id) filter(where (i.happened or i.contacted) and v.happened)::int "afterMatch"
+ from cfg,asks i left join sales v on v.id=i.converted_invoice_id and v.purchased_at>=i.created_at)
+ select coalesce(nullif(b.industry_key,'other'),s.industry,'other') trade,h.growth_mode mode,
+ $1::date-(s.created_at at time zone app.business_tz())::date age,
+ (select count(*)::int from public.seller_members m where m.seller_id=sid and m.role='staff' and m.status='active') staff,
+ (select count(*)::int from public.shop_work w where w.seller_id=sid and result='blocked' and opened>=app.day_start($1::date-6)) failures,
+ (select count(*)::int from public.v_acquisition_followup where pending and due<=$1) todo,
+ $1::date-(greatest(sale,ask) at time zone app.business_tz())::date stale,stats.*,leads.*
+ from cfg join public.sellers s on s.id=sid left join public.business_profiles b on b.seller_id=sid
+ left join public.hub_rules h on h.seller_id=sid cross join stats cross join leads`,
+      [day, last?.id ?? null],
+    )
+  ).rows[0];
+  if (!f) return null;
+  return { ...planRoad(f, last, f.failures, day), edit: !!access.guide && access.edit, day };
+}
+export type Road = NonNullable<Awaited<ReturnType<typeof road>>>;

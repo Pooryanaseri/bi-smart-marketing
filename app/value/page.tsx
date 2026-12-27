@@ -1,3 +1,5 @@
+import Observed from './observed';
+import { valueReport } from '@/modules/acquisition/value';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -7,11 +9,12 @@ import { faInt, faDate, faToman } from '@/lib/format';
 import { getHoldoutEffect, describeMarketingEffect } from '@/modules/uplift';
 import { results, economics } from '@/modules/hub/routes';
 import Estimate from './estimate';
-export default async function Value() {
+export default async function Value({ searchParams }: { searchParams: Promise<{ state?: string }> }) {
   const c = await getSessionClaims('/value');
   if (c?.seller_role !== 'owner') redirect('/');
   const day = analyticsAsOf();
   const {
+    report,
     effect: e,
     rows,
     missing,
@@ -36,12 +39,19 @@ export default async function Value() {
         [day],
       )
     ).rows[0];
-    return { effect, rows: (await results(db)).filter((t) => t.posted_at), missing, activity };
+    return {
+      report: await valueReport(db, day),
+      effect,
+      rows: (await results(db)).filter((t) => t.posted_at),
+      missing,
+      activity,
+    };
   });
   return (
     <main className="shell">
       <h1>ارزش اقتصادی برای فروشگاه</h1>
       <Link href="/">امروز</Link>
+      <Observed report={report} day={day} state={(await searchParams).state} />
       <section className="card card-body">
         <h2>اثر بازاریابی بر مشتریان قبلی</h2>
         {e.from && e.to && (

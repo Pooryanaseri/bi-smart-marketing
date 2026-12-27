@@ -16,6 +16,7 @@ export const tasks = {
 type Task = keyof typeof tasks;
 type Step = { task: Task; result: 'done' | 'blocked' | 'helpful' | 'failed'; age: number };
 type State = {
+  rates?: { near: number; face: number | null };
   waiting: number;
   hold: string;
   hasGoal: boolean;
@@ -30,16 +31,42 @@ export function choose(
   plan: string | null,
   calls: number,
   observed: number,
+  economics: Partial<Record<Task, { net: number; count: number }>> = {},
 ) {
-  const candidates: { key: Task; why: string; minutes: number; score: number }[] = [];
+  const candidates: {
+    key: Task;
+    why: string;
+    minutes: number;
+    score: number;
+    value: number | null;
+    sample: number;
+  }[] = [];
   function add(key: Task, why: string, minutes: number, base: number) {
     const past = steps.filter((s) => s.task === key);
+    const mandatory = ['due', 'trial', 'identity', 'goal', 'capture', 'review', 'check'].includes(key);
+    const complete = past.some((s) => s.age === 0 && ['done', 'helpful'].includes(s.result));
+    const stuck = past.filter((s) => s.age <= 6 && ['failed', 'blocked'].includes(s.result)).length >= 2;
+    if (!mandatory && (complete || stuck)) return;
+    if (key === 'capture' && complete) return;
+    const record = economics[key];
+    const sample = record?.count ?? 0;
+    const value = record && sample >= 5 ? Math.round(record.net / sample) : null;
+    const confidence = sample / (sample + 15);
+    const limit = b.net || b.rest || Infinity;
+    // A conservative, bounded preference by observed contribution per minute.
+    // Never let an estimate override due commitments or quality controls.
+    const benefit =
+      value == null
+        ? 0
+        : Math.min(65, Math.log1p(Math.min(Math.abs(value), limit) / minutes) * 6 * confidence) *
+          Math.sign(value);
     const score =
+      benefit +
       base -
       minutes +
       Math.min(10, 5 * past.filter((s) => s.result === 'helpful').length) -
       Math.min(50, 25 * past.filter((s) => s.result === 'failed' || s.result === 'blocked').length);
-    candidates.push({ key, why, minutes, score });
+    candidates.push({ key, why, minutes, score, value, sample });
   }
   const weak = m.orders > 0 && m.linked * 2 < m.orders;
   if (b.waiting)
@@ -49,6 +76,23 @@ export function choose(
         ' نفر موعد پاسخ دارند. پیش از هزینه جدید، وضعیت اولین نفر را مشخص کن.',
       5,
       500,
+    );
+  if (
+    !b.waiting &&
+    b.rates?.near &&
+    ['project', 'once', 'rare'].includes(m.mode) &&
+    !steps.some((s) => s.task === 'due' && s.age === 0)
+  )
+    add(
+      'due',
+      b.rates.near.toLocaleString('fa-IR') +
+        ' مذاکره تا یک هفته آینده موعد تصمیم دارد. ' +
+        (b.rates.face != null
+          ? 'مبلغ پیشنهادهای ثبت‌شده ' + b.rates.face.toLocaleString('fa-IR') + ' تومان است. '
+          : '') +
+        'برای هر کدام گام بعد را طبق توافق مشخص کن. این مبلغ فروش نیست.',
+      10,
+      210,
     );
   if (b.hold) add('trial', b.hold, 10, 400);
   if (weak)
@@ -86,7 +130,7 @@ export function choose(
   add(
     'check',
     b.covered
-      ? 'برآورد خرید قبلی فاصله هدف را پوشش می‌دهد. پیش از هزینه جدید نتیجه را کنترل کن.'
+      ? 'با اطلاعات فعلی هدف پوشش دارد. پیش از هزینه جدید نتیجه را کنترل کن.'
       : 'هزینه ثبت‌نشده و فاکتورهای منتسب را بررسی کن.',
     5,
     75,
@@ -109,12 +153,42 @@ export async function focus(
   const calls = ['frequent', 'regular'].includes(m.mode)
     ? (await db.query('select count(*)::int n from public.call_list($1,5)', [day])).rows[0].n
     : 0;
-  const [first, ...others] = choose(m, b, steps, plan, calls, b.rates.leads);
+  const performance = (
+    await db.query(
+      `
+  with attempts as (select customer_id,min(called_at) at_time from public.call_logs
+  where called_at>=app.day_start($1::date-104) and called_at<app.day_start($1::date-14)
+  group by customer_id),
+  contacted as (select a.customer_id,sum(v.net_profit) gain,
+  bool_or(v.id is not null and (v.net_profit is null or not exists(select from public.invoice_items it where it.invoice_id=v.id)
+  or exists(select from public.invoice_items it where it.invoice_id=v.id and coalesce(it.cost_price,0)<=0))) bad
+  from attempts a left join public.v_valid_invoices v on v.customer_id=a.customer_id and v.status='completed'
+  and v.purchased_at>=a.at_time and v.purchased_at<a.at_time+interval '14 days' group by 1),
+  prior as (select review from public.acquisition_plans where closed is not null and closed>=app.day_start($1::date-365)
+  and closed<app.day_start($1::date+1) and review->>'ready'='true' and review->>'sourceNet' is not null
+  and (spec->>'channel'=coalesce((select spec->>'channel' from public.acquisition_plans where closed is null and ends>=$1::date limit 1),spec->>'channel')))
+  select (select count(*)::int from contacted) calls,
+  (select case when not coalesce(bool_or(bad),false) then coalesce(sum(gain),0)::float8 end from contacted) call_gain,
+  coalesce(sum((review->>'people')::int),0)::int people,sum((review->>'sourceNet')::numeric)::float8 net from prior`,
+      [day],
+    )
+  ).rows[0];
+  const evidence = { net: performance.net, count: performance.people };
+  const [first, ...others] = choose(m, b, steps, plan, calls, b.rates.leads, {
+    ...(performance.call_gain != null
+      ? { return: { net: performance.call_gain, count: performance.calls } }
+      : {}),
+    ...(performance.net != null ? { start: evidence, plan: evidence } : {}),
+  });
   const seen = steps.find((s) => s.age === 0 && s.task === first.key);
   const history = steps.filter((s) => s.task === first.key);
   const prior =
-    (await db.query('select $1::date-min(day) age from public.growth_steps where seller_id=app.current_seller_id() and day<=$1::date', [day]))
-      .rows[0].age ?? 0;
+    (
+      await db.query(
+        'select $1::date-min(day) age from public.growth_steps where seller_id=app.current_seller_id() and day<=$1::date',
+        [day],
+      )
+    ).rows[0].age ?? 0;
   return {
     day,
     first,

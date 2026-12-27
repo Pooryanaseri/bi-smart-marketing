@@ -64,6 +64,18 @@ export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
       )}
       <h2>{tasks[first.key][0]}</h2>
       <p>{first.why}</p>
+      {first.value != null && (
+        <p>
+          میانگین مشاهده‌شده برای {n(first.sample)}{' '}
+          {first.key === 'return'
+            ? 'مخاطب در ۱۴ روز بعد از تماس، پیش از هزینه تماس'
+            : 'متقاضی برنامه‌های ارزیابی‌شده، بعد از هزینه‌های ثبت‌شده'}{' '}
+          · {faToman(first.value)} برای هر نفر. نتیجه آینده تضمین نمی‌شود.
+        </p>
+      )}
+      {first.key === 'check' && steps.some((s) => s.age === 0 && s.result === 'done') && (
+        <p>کار امروز ثبت شد. تا تغییر شرایط آن را دوباره پیشنهاد نمی‌کنیم.</p>
+      )}
       <Link className="btn btn-primary" href={tasks[first.key][1]}>
         شروع کار
       </Link>
@@ -106,7 +118,8 @@ export function Focus({ data }: { data: Awaited<ReturnType<typeof focus>> }) {
         )}
         <p>
           فاصله پس از برآورد خرید قبلی · فروش {faToman(data.rest)} · سود {faToman(data.net)}. موعد پاسخ و خطر
-          هزینه اولویت دارند. زمان تقریبی و تجربه ۱۴ روز اخیر در ترتیب کارهای بعدی اثر دارند.
+          هزینه اولویت دارند. زمان تقریبی و تجربه ۱۴ روز اخیر در ترتیب کارهای بعدی اثر دارند. برای مقایسه
+          پیگیری و جذب، از پنج مشاهده به بالا، مانده هر نفر نسبت به زمان و اطمینان نمونه هم اثر دارد.
         </p>
         <p>
           نظر شما درباره این کار · {n(history.filter((x) => x.result === 'helpful').length)} مفید از{' '}

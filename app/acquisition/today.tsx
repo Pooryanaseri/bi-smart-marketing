@@ -75,7 +75,7 @@ export async function AcquisitionToday({
     : b.covered
       ? [
           acquisitionFirst(info.adaptive)
-            ? 'فعلاً هزینه تازه نکن. پیش از اتکا به خریدهای قبلی، فرصت‌های واقعی را بررسی کن.'
+            ? 'فعلاً هزینه تازه نکن. هدف پوشش دارد. فرصت‌های واقعی را بررسی کن.'
             : 'فعلاً هزینه جذب تازه لازم به نظر نمی‌رسد. خریدهای مشتریان فعلی را بررسی کن.',
           acquisitionFirst(info.adaptive) ? '/acquisition/hub#leads' : '/customers',
           acquisitionFirst(info.adaptive) ? 'بررسی فرصت‌ها' : 'دیدن مشتریان',

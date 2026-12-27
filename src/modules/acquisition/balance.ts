@@ -28,7 +28,12 @@ export async function evidence(
   sales: number | null,
   profit: number | null,
 ) {
-  const windowDays = Number((await db.query('select app.purchase_window($1::date) w',[day])).rows[0].w);
+  const { w: windowDays, mode } = (
+    await db.query<{ w: number; mode: string }>(
+      "select app.purchase_window($1::date) w,app.growth_model($1::date)->>'mode' mode",
+      [day],
+    )
+  ).rows[0];
   const days = Math.max(1, Math.min(365, duration));
   const periods = (
     await db.query<Window>(
@@ -47,18 +52,30 @@ export async function evidence(
     )
   ).rows;
   const rates = (
-    await db.query<{ views: number; sent: number; leads: number; won: number; waiting: number }>(
+    await db.query<{
+      views: number;
+      sent: number;
+      leads: number;
+      won: number;
+      waiting: number;
+      near: number;
+      face: number | null;
+    }>(
       `with cohort as (
  select distinct on(q.customer_id) q.customer_id,q.created_at t
  from public.inquiries q join public.customers c on c.id=q.customer_id and c.erased_at is null
  where q.created_at>=app.day_start($1::date-90-$2::int) and q.created_at<app.day_start($1::date-$2::int)
  order by q.customer_id,q.created_at), orders as (select customer_id,min(purchased_at) b from public.v_valid_invoices where status='completed' and purchased_at<app.day_start($1::date) group by customer_id)
  select count(*)::int leads,count(*) filter(where b<t+make_interval(days=>$2::int))::int won,
+ (select count(*)::int from public.v_acquisition_followup f join public.hub_contacts h on h.inquiry_id=f.id left join orders o on o.customer_id=f.customer_id
+ where o.b is null and f.stage<>'lost' and h.decision_on between $1::date and $1::date+least(6,$3::int-1)) near,
+ (select sum(h.deal)::float8 from public.v_acquisition_followup f join public.hub_contacts h on h.inquiry_id=f.id left join orders o on o.customer_id=f.customer_id
+ where o.b is null and f.stage<>'lost' and h.decision_on between $1::date and $1::date+least(6,$3::int-1)) face,
  (select count(distinct f.customer_id)::int from public.v_acquisition_followup f where f.pending and f.due<=$1::date and f.stage<>'lost' and not exists(select from public.v_valid_invoices v where v.customer_id=f.customer_id and v.status='completed' and v.purchased_at<=now())) waiting,
  (select count(*)::int from public.hub_visits where started>=app.day_start($1::date-90) and started<app.day_start($1::date)) views,
  (select count(inquiry_id)::int from public.hub_visits where started>=app.day_start($1::date-90) and started<app.day_start($1::date)) sent
  from cohort left join orders using(customer_id) where b is null or b>=t`,
-      [day,windowDays],
+      [day, windowDays, days],
     )
   ).rows[0];
   const ratio = (n: number, d: number, min: number) =>
@@ -70,10 +87,11 @@ export async function evidence(
     )
   ).rows;
   return {
-    ...balance(periods, sales, profit),
+    ...capacityByMode(mode, periods, sales, profit),
     periods,
     days,
-    windowDays, rates,
+    windowDays,
+    rates,
     counter,
     contact: ratio(rates.sent, rates.views, 30),
     convert: ratio(rates.won, rates.leads, 15),
@@ -97,4 +115,20 @@ export async function readBalance(
     g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : null,
     g.goal ? Math.max(0, g.goal.target - g.profit_so_far) : null,
   );
+}
+
+// Never finance today's target from uncommitted repeat revenue on a long sales cycle.
+export function capacityByMode(mode: string, periods: Window[], sales: number | null, profit: number | null) {
+  const individual = ['project', 'once', 'rare'].includes(mode);
+  const estimate = balance(periods, sales, profit);
+  if (!individual) return { ...estimate, individual };
+  return {
+    ...estimate,
+    individual,
+    revenue: null,
+    gain: null,
+    rest: sales ?? 0,
+    net: profit ?? 0,
+    covered: estimate.hasGoal && (sales ?? 0) === 0 && (profit ?? 0) === 0,
+  };
 }

@@ -57,7 +57,7 @@ export default async function Page({
     const audience =
       (
         await db.query(
-          "select spec->>'audience' audience from public.acquisition_plans where closed is null limit 1",
+          "select spec->>'audience' audience from public.acquisition_plans where closed is null and ends>=(now() at time zone app.business_tz())::date limit 1",
         )
       ).rows[0]?.audience ?? '';
     const winners = new Map((await experiments(db)).filter((t) => t.headline).map((t) => [t.id, t.headline]));

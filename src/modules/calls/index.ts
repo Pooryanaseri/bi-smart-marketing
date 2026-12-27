@@ -15,7 +15,7 @@ export const OUTCOMES = ['will_buy', 'reached', 'no_answer', 'not_interested', '
 export type Outcome = (typeof OUTCOMES)[number];
 
 export async function getCallList(db: PoolClient, asOf: string): Promise<CallRow[]> {
-  return (await db.query<CallRow>('SELECT * FROM public.call_list($1::date, 5)', [asOf])).rows.map((r) => ({
+  return (await db.query<CallRow>('SELECT f.* FROM public.call_list($1::date, 5) f JOIN public.customers c ON c.id=f.customer_id WHERE c.consent_sms AND NOT c.archived_for_marketing AND c.erased_at IS NULL', [asOf])).rows.map((r) => ({
     ...r, year_spend: Number(r.year_spend), year_profit: Number(r.year_profit) }));
 }
 
@@ -47,6 +47,9 @@ export async function getCalls(db: PoolClient, asOf: string) {
 }
 
 export async function recordCall(db: PoolClient, customerId: string, outcome: Outcome, asOf: string) {
+  if (outcome === 'messaged' && !(await db.query(
+    'select 1 from public.customers where id=$1 and seller_id=app.current_seller_id() and consent_sms and not archived_for_marketing and erased_at is null', [customerId])).rowCount)
+    throw Error('اجازه پیامک معتبر نیست. صفحه را تازه کن.');
   // one record per customer per day: a second tap the same day changes nothing; a message is its own record, so the
   // answer that comes back later the same day («می‌آید») can still be recorded
   await db.query('SELECT public.record_call($1, $2, NULL, $3)', [customerId, outcome, `${outcome === 'messaged' ? 'msg' : 'call'}:${customerId}:${asOf}`]);

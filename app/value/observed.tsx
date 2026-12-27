@@ -1,3 +1,4 @@
+import RealSales from './real-sales';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { businessToday, analyticsAsOf } from '@/lib/as-of';
@@ -37,6 +38,10 @@ export default function Observed({
   const { current: x, before: y, saved, costs, end } = report;
   return (
     <section className="card card-body">
+      <h2>از پیگیری تا خرید</h2>
+      <p>در ۲۸ روز اخیر با احتساب امروز، {n(report.progress.leads)} درخواست ثبت شد، {n(report.progress.replies)} درخواست پیگیری شد و {n(report.progress.messages)} پیام شخصی ثبت شد.</p>
+      {report.fee==null && report.progress.known_fee!=null && <p>سهم اشتراک فقط برای زمان ثبت‌شده در این بازه تا الان {money(report.progress.known_fee)} است. هزینه روزهای نامشخص را صفر حساب نکردیم.</p>}
+      <RealSales day={day} periods={report.periods} state={state}/>
       <h2>بعد از پرس‌وجو چند نفر خرید کردند؟</h2>
       <p>
         در چهار هفته تا {faDate(end)}، {n(x?.linked ?? 0)} نفر بعد از پرس‌وجو اولین خریدشان را انجام دادند.

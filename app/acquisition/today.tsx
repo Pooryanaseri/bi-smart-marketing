@@ -115,7 +115,7 @@ export async function AcquisitionToday({
                     'بررسی برنامه',
                   ];
   return (
-    <><Focus data={info.priority} next={['start','trial'].includes(info.priority.first.key)?{href,cta}:undefined}/><details className="home-more"><summary>جزئیات جذب، انتشار و هزینه‌ها</summary>
+    <><Focus data={info.priority} next={['start','trial'].includes(info.priority.first?.key ?? '')?{href,cta}:undefined}/><details className="home-more"><summary>جزئیات جذب، انتشار و هزینه‌ها</summary>
     <section className={css.box} aria-label="اقدام جذب امروز">
       <h2>جذب مشتری امروز</h2>
       <small>

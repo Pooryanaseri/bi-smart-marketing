@@ -64,3 +64,17 @@ test('the pilot report counts only completed evaluated campaigns in the correct 
     await db.end();
   }
 });
+test('low frequency stores use commitments instead of supermarket quotas',()=>{
+ for(const mode of ['project','rare','once','cold']){
+   const s={...base,mode,invoices30:4,identifiedPct:20,decided:1,leads:3,converted:1};
+   assert.equal(pilotVerdict(s).some(x=>x.ok===false),false);
+   assert.ok(pilotVerdict({...s,overdue:1}).some(x=>x.ok===false));
+ }
+});
+test('deployment gate rejects changed, extra, missing or empty migrations',async()=>{
+ const {sameLedger}=await import('../scripts/pilot-check.mjs');
+ const row={name:'store',version:'1',checksum:'v1'};
+ assert.ok(sameLedger([row],[row]));
+ for(const stale of [[],[row,row],[{...row,checksum:'old'}]]) assert.equal(sameLedger([row],stale),false);
+ assert.equal(sameLedger([],[]),false);
+});

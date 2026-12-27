@@ -41,6 +41,30 @@ export function Focus({
   data: Awaited<ReturnType<typeof focus>>;
 }) {
   const { day, first, others, seen, history, m, rates, windowDays, steps, age } = data;
+  const reminders = (
+    <>
+      {data.waiting > 0 && first?.key !== 'due' && (
+        <p role="status">
+          <Link href="/acquisition/hub#leads">{n(data.waiting)} مشتری هنوز منتظر پاسخ‌اند</Link>
+        </p>
+      )}
+      {data.hold && first?.key !== 'trial' && <p role="status">{data.hold}</p>}
+    </>
+  );
+  if (!first)
+    return (
+      <section className="card card-body daily-focus" aria-label="اولویت مشترک رشد">
+        <h2>
+          {steps.some((s) => s.age === 0)
+            ? 'برای امروز کار تازه‌ای نداریم'
+            : 'فعلاً کاری متناسب با شرایطت نداریم'}
+        </h2>
+        <p>
+          روی فروش تمرکز کن. نتیجه پیگیری‌ها را در <Link href="/value">گزارش فروشگاه</Link> ببین.
+        </p>
+        {reminders}
+      </section>
+    );
   const days = new Set(steps.filter((s) => s.result === 'done' || s.result === 'helpful').map((s) => s.age))
     .size;
   const setup = [
@@ -60,7 +84,7 @@ export function Focus({
         ? 'استعلام را با شناسه مشتری ثبت کن تا به خرید وصل شود.'
         : 'هزینه آخرین مسیر معرفی را کنترل کن.';
   return (
-    <section className="card card-body" aria-label="اولویت مشترک رشد">
+    <section className="card card-body daily-focus" aria-label="اولویت مشترک رشد">
       <small>کار امروز · حدود {n(first.minutes)} دقیقه</small>
       {steps.some((s) => s.age === 0 && s.task !== first.key) && (
         <p role="status">
@@ -72,10 +96,7 @@ export function Focus({
         </p>
       )}
       <h2>{tasks[first.key][0]}</h2>
-      <p>{first.why}</p>
-      {data.limits.minutes != null && first.minutes > data.limits.minutes && (
-        <p>وقت امروزت کم است. فقط اولین مورد را بررسی کن یا زمان دیگری بگذار.</p>
-      )}
+      {first.key !== 'goal' && <p>{first.why}</p>}
       {next ? (
         <Link className="btn btn-primary" href={next.href}>
           {next.cta}
@@ -83,6 +104,7 @@ export function Focus({
       ) : (
         <QuickWork data={data} />
       )}
+      {reminders}
       {data.follow.people > 0 && (
         <p>
           در ۱۴ روز اخیر از {n(data.follow.people)} مشتری پیگیری‌شده، {n(data.follow.buyers)} نفر خرید کردند.

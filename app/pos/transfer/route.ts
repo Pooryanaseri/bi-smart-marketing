@@ -5,6 +5,7 @@ import { registerSession } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { listSellProducts } from '@/modules/quick-sale';
 
+import { saleLines, submitSale } from '@/modules/accounting/sale';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 async function context() {
@@ -37,15 +38,15 @@ export async function POST(request:Request) {
       await withTenant(ctx.claims,db=>db.query('SELECT public.pos_add_phone($1,$2,$3)',[ctx.token,p.customer,p.mobile.slice(0,22)]));
       return reply({saved:true});
     }
-    const items=p.items;
-    if (!uuid.test(p.key) || !Array.isArray(items) || !items.length || items.length>50 ||
-      items.some(i=>!i || !uuid.test(i.product_id) || !Number.isSafeInteger(i.quantity) || i.quantity<1 ||
-        !Number.isSafeInteger(i.unit_price) || i.unit_price<0) || !Number.isSafeInteger(p.total) || p.total<=0 ||
+    let items;
+    try { items = saleLines(p.items); }
+    catch { return reply({error:'اقلام فاکتور معتبر نیست.'},422); }
+    if (!uuid.test(p.key) || !Number.isSafeInteger(p.total) || p.total<=0 ||
       typeof p.at!=='string' || !Number.isFinite(Date.parse(p.at)) || typeof p.phone!=='string' || typeof p.name!=='string' ||
       !['pos','cash','bank','credit'].includes(p.pay)) return reply({error:'اطلاعات فاکتور ناقص است.'},422);
     const sale={items,idempotency_key:p.key,phone:p.phone.slice(0,22),name:p.name.trim().slice(0,80),captured_at:p.at,
       expected_total:p.total,channel:typeof p.channel==='string'?p.channel:'',pay:p.pay,consent_sms:p.consent===true};
-    const invoice=await withTenant(ctx.claims,async db=>(await db.query('SELECT public.pos_sale($1,$2) r',[ctx.token,JSON.stringify(sale)])).rows[0].r);
+    const invoice=await withTenant(ctx.claims,db=>submitSale(db,sale,{type:'counter',station:ctx.token}));
     return reply({key:p.key,invoice:invoice.invoice_id,number:invoice.order_number});
   } catch(e) {
     const msg=e instanceof Error?e.message:'';

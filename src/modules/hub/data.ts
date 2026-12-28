@@ -98,8 +98,4 @@ left join public.gift_links g on g.id=d.link where state<>'closed' or d.link is 
   };
 }
 
-export async function dueLeads(db:PoolClient,day:string){
- if(!await available(db))return []
- return (await db.query<{id:string;customer_id:string;code:string;product:string;due:string}>(queue+
- " select id,customer_id,code,product,due::text from ranked where pending and stage<>'lost' and due<=$1::date order by due,id",[day])).rows
-}
+export { dueLeads } from '../inquiries/due.ts';

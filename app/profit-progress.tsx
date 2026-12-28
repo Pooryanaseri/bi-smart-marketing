@@ -16,11 +16,12 @@ export async function ProfitProgress({ period, owner }: {
   const percent = path?.percent ?? null;
   const next = revenueFollowUp(path, s.proposal.levers);
   return (
-    <section className={styles.card} aria-labelledby="revenue-progress-title">
+    <section id="revenue-goal" className={styles.card} aria-labelledby="revenue-progress-title">
       <header className={styles.header}>
         <span>{s.name} · {HORIZON_FA[s.horizon]}</span>
         <Link href={`/goal?h=${s.horizon}#revenue-goal`}>جزئیات هدف‌ها</Link>
       </header>
+      {!s.revenue.available && <p>ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.</p>}
       <div className={styles.goals}>
         <Metric id="revenue" label="درآمد فروش" actual={actual} target={target} percent={percent}/>
         <Metric id="profit" label="سود" actual={s.profit_so_far} target={s.goal?.target ?? null} percent={s.achieved_pct}/>

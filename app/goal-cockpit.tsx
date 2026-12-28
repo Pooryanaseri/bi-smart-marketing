@@ -1,4 +1,3 @@
-import { RevenueCard } from './goal/revenue-card';
 import Link from 'next/link';
 import { toman } from '@/lib/explain.mjs';
 import { faDateTime, faInt } from '@/lib/format';
@@ -13,7 +12,7 @@ import type { DailyTarget } from '@/modules/target';
 import { dayPlanAction, profitGoalAction } from './actions';
 import { TargetCard } from './target-card';
 
-const HREF: Record<string, string> = { calls: '/#calls-h', till: '/sell', winback: '/#money-h' };
+const HREF: Record<string, string> = { calls: '/#calls-h', till: '/sell', winback: '/?more=1#money-h' };
 
 /**
  * «هدف و کار امروز»: one card instead of four (goal, today's floor, today's plan, today's path). On top where the
@@ -67,15 +66,11 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
           <h2 id="goal-h">🎯 هدف {HORIZON_FA[s.horizon]} ({s.name})</h2>
           <Link href={`/goal?h=${s.horizon}`} className="muted">جزئیات</Link>
         </div>
-        <RevenueCard s={s} owner={owner}/>
         {flash === 'set' && <p className="notice" role="status" style={{ margin: 0 }}>هدف ثبت شد. هر روز همین‌جا می‌بینید کجای راه هستید.</p>}
         {flash === 'high' && <p className="notice" role="status" style={{ margin: 0 }}>هدف ثبت شد؛ ولی بیش از ۱٫۵ برابر سود معمول همان دوره است.</p>}
         {s.goal && v ? (
           <>
-            <div className="target-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.pct} aria-label="پیشرفت هدف سود">
-              <span style={{ inlineSize: `${v.pct}%` }} />
-            </div>
-            <p style={{ margin: 0 }}><strong>{v.percent}</strong> {v.headline}</p>
+            <p style={{ margin: 0 }}>{v.headline}</p>
             {s.state !== 'reached' && s.per_day_needed != null && Number(s.days_left) > 0 && (
               <p style={{ margin: 0 }}>امروز برای ماندن روی برنامه: حدود <strong>{toman(s.per_day_needed)}</strong> سود.</p>
             )}

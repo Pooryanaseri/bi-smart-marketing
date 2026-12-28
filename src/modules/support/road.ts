@@ -393,22 +393,25 @@ export async function road(db: PoolClient, day: string) {
       `
  with cfg as (select app.current_seller_id() sid,app.day_start($1::date-29) lo,
  (select opened from public.shop_work where seller_id=app.current_seller_id() and id=$2::uuid) start),
- sales as materialized (select v.id,v.purchased_at,v.customer_id,v.created_at,v.subtotal-v.discount_amount cash,c.acquisition_channel,
+ sales as materialized (select v.id,v.purchased_at,v.customer_id,v.created_at,v.purchased_at>=lo recent,v.subtotal-v.discount_amount cash,c.acquisition_channel,
  ($4::text is null or v.id in(select invoice_id from public.discovery_receipts($4))) and v.created_at>=start and v.purchased_at>=start and v.purchased_at<start+make_interval(days=>$3::int) as happened
  from cfg join public.v_valid_invoices v on v.seller_id=sid left join public.customers c on c.id=v.customer_id and c.seller_id=sid and c.erased_at is null and c.created_at>=start
- where v.status='completed' and v.purchased_at>=lo and v.purchased_at<=now()),
+ where v.status='completed' and v.purchased_at<=now() and (v.purchased_at>=lo
+ or (v.purchased_at>=start and v.purchased_at<start+make_interval(days=>$3::int)))),
  asks as materialized (select i.*,$4::text is null and created_at>=start and created_at<start+make_interval(days=>$3::int) as happened,
  $4::text is null and followed_up_at>=start and followed_up_at<start+make_interval(days=>$3::int) as contacted
- from cfg join public.inquiries i on i.seller_id=sid where i.created_at<=now() and (i.created_at>=lo or i.followed_up_at>=lo)),
- stats as (select count(*)::int orders,count(distinct (purchased_at at time zone app.business_tz())::date)::int days,
+ from cfg join public.inquiries i on i.seller_id=sid where i.created_at<=now() and (i.created_at>=lo or i.followed_up_at>=lo
+ or (i.created_at>=start and i.created_at<start+make_interval(days=>$3::int))
+ or (i.followed_up_at>=start and i.followed_up_at<start+make_interval(days=>$3::int)))),
+ stats as (select count(*) filter(where recent)::int orders,count(distinct (purchased_at at time zone app.business_tz())::date) filter(where recent)::int days,
  count(*) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasket",
  count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasketDays",
  count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and acquisition_channel='referral')::int "refDays",
  count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and acquisition_channel is not null)::int "sourceDays",
- max(purchased_at) sale,sum(cash) filter(where happened)::float8 "observedRevenue", count(*) filter(where happened)::int "afterSales",
+ max(purchased_at) filter(where recent) sale,sum(cash) filter(where happened)::float8 "observedRevenue", count(*) filter(where happened)::int "afterSales",
  count(distinct customer_id) filter(where happened and acquisition_channel is not null)::int "afterSources",
  count(distinct customer_id) filter(where happened and acquisition_channel='referral')::int "afterRefs" from sales),
- leads as (select count(*) filter(where i.created_at>=lo)::int requests,max(i.created_at) ask,
+ leads as (select count(*) filter(where i.created_at>=lo)::int requests,max(i.created_at) filter(where i.created_at>=lo) ask,
  count(*) filter(where i.created_at>=lo and i.outcome='out_of_stock')::int lost,
  count(*) filter(where i.created_at>=lo and i.outcome='too_expensive')::int price,
  count(distinct v.id) filter(where i.created_at>=lo)::int matched,

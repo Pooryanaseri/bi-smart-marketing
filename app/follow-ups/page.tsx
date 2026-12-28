@@ -5,9 +5,8 @@ import { withTenant } from '@/lib/db';
 import { businessToday } from '@/lib/as-of';
 import { faDate, faInt } from '@/lib/format';
 import { appointments } from '@/modules/support/appointments';
-import { todayContext } from '@/modules/acquisition/shop-floor';
-import { getCalls } from '@/modules/calls';
-import { recentInquiries, needsManualFollowUp } from '@/modules/inquiries';
+import { getCallList } from '@/modules/calls';
+import { inquiryLists } from '@/modules/inquiries';
 import { dueLeads } from '@/modules/hub/data';
 import { queueGroups, type QueueItem } from '@/modules/support/queue';
 export default async function Queue() {
@@ -16,7 +15,8 @@ export default async function Queue() {
   const day = businessToday();
   const groups = await withTenant(c, async (db) => {
     const rows: QueueItem[] = [];
-    for (const v of await appointments(db, day))
+    const visits = await appointments(db, day);
+    for (const v of visits)
       if (v.active && v.late)
         rows.push({
           kind: 'visit',
@@ -35,27 +35,24 @@ export default async function Queue() {
         href: '/acquisition/hub#lead-' + r.id,
         due: r.due,
       });
-    for (const r of await recentInquiries(db))
-      if (needsManualFollowUp(r))
-        rows.push({
-          kind: 'manual',
-          id: r.id,
-          customer: r.customer_id,
-          title: 'درخواست · ' + (r.customer_name || r.product || 'بدون نام'),
-          href: '/inquiries#manual-' + r.id,
-          due: new Date(r.created_at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tehran' }),
-        });
-    const { limits } = await todayContext(db, day);
-    if (!limits.contacts && !limits.noSms)
-      for (const r of (await getCalls(db, day)).list)
-        rows.push({
-          kind: 'return',
-          id: r.customer_id,
-          customer: r.customer_id,
-          title: 'بازگشت · ' + r.name,
-          href: '/#call-' + r.customer_id,
-          due: day,
-        });
+    for (const r of (await inquiryLists(db, 0)).manual)
+      rows.push({
+        kind: 'manual',
+        id: r.id,
+        customer: r.customer_id,
+        title: 'درخواست · ' + (r.customer_name || r.product || 'بدون نام'),
+        href: '/inquiries#manual-' + r.id,
+        due: new Date(r.created_at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tehran' }),
+      });
+    for (const r of await getCallList(db, day, undefined, visits))
+      rows.push({
+        kind: 'return',
+        id: r.customer_id,
+        customer: r.customer_id,
+        title: 'بازگشت · ' + r.name,
+        href: '/#call-' + r.customer_id,
+        due: day,
+      });
     return queueGroups(rows);
   });
   return (
@@ -68,7 +65,10 @@ export default async function Queue() {
         موعدها و درخواست‌های باز را قبل از پیشنهاد بازگشت ببین. برای هر نفر یک بار هماهنگ کن و نتیجه هر
         درخواست را در همان پرونده ثبت کن.
       </p>
-      <small>پیگیری دستی از میان ۲۰۰ درخواست اخیر است. نمایش یک مورد به معنی اجازه ارسال پیام نیست.</small>
+      <small>
+        پیگیری دستی شامل درخواست‌های باز و واجد شرایط ۱۴ روز اخیر است. نمایش یک مورد به معنی اجازه ارسال پیام
+        نیست.
+      </small>
       {!groups.length && <p>پیگیری سررسیدشده‌ای در این فهرست نیست.</p>}
       {groups.map((g) => (
         <section className="card card-body" key={g[0].kind + g[0].id}>

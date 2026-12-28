@@ -10,7 +10,7 @@ import { winbackAction } from './actions';
  */
 export function MoneyCard({ m, leaks = null }: { m: MoneyOnTable; leaks?: Leaks | null }) {
   const leak = leaks && leaks.total > 0 ? [...leaks.leaks].sort((a, b) => b.amount - a.amount)[0] : null;
-  if (m.items.length === 0 && !leak) return null;
+  if (m.items.length === 0 && !leak) return <p id="money-h">فعلاً فرصتی برای بازیابی سود پیدا نشد.</p>;
   return (
     <section className="card money-card" aria-labelledby="money-h">
       <div className="card-body">

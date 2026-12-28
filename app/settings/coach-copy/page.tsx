@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getSessionClaims } from '@/lib/auth';
@@ -10,11 +11,12 @@ async function save(f: FormData) {
   'use server';
   const c = await getSessionClaims(path);
   if (!c) redirect('/');
-  const body = String(f.get('body') ?? '').trim(),
+  const reset = f.get('reset') === '1';
+  const body = reset ? '' : String(f.get('body') ?? '').trim(),
     key = String(f.get('topic'));
   if (
     !Object.hasOwn(topics, key) ||
-    !body ||
+    (!reset && !body) ||
     /[{}]/.test(
       body
         .replaceAll('{فروشگاه}', '')
@@ -24,11 +26,16 @@ async function save(f: FormData) {
     redirect(path + '?result=error');
   const result = await withTenant(c, async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', [c.seller_id + key]);
-    const t = (await listMessageTemplates(db)).find((x) => x.msg_type === key);
-    if (!t || (t.own_text ?? t.app_text) !== f.get('original')) return 'stale';
+    const t = (await listMessageTemplates(db)).find((x) => x.msg_type === key && x.step === 0);
+    if (!t || (t.own_text ?? t.app_text ?? '') !== f.get('original')) return 'stale';
     await setMessageTemplate(db, key, 0, body);
     return 'saved';
   }).catch(() => 'error');
+  if (result === 'saved') {
+    revalidatePath('/settings');
+    revalidatePath(path);
+    revalidatePath('/');
+  }
   redirect(path + '?result=' + result);
 }
 export default async function Page({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
@@ -44,7 +51,7 @@ exists(select from public.seller_members m where user_id=app.current_user_id() a
       return null;
     return {
       store: row.name,
-      templates: (await listMessageTemplates(db)).filter((t) => Object.hasOwn(topics, t.msg_type)),
+      templates: (await listMessageTemplates(db)).filter((t) => t.step === 0 && Object.hasOwn(topics, t.msg_type)),
     };
   });
   if (!data) redirect('/');
@@ -69,6 +76,7 @@ exists(select from public.seller_members m where user_id=app.current_user_id() a
       {data.templates.map((t) => (
         <Editor
           key={t.msg_type + (t.own_text ?? '')}
+          custom={t.own_text !== null}
           topic={t.msg_type as Topic}
           body={t.own_text ?? t.app_text ?? ''}
           store={data.store}

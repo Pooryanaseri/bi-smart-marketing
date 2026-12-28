@@ -2,11 +2,10 @@ import {Adaptive} from '../acquisition/adaptive';
 import {pipeline} from '@/modules/acquisition/adaptive';
 import {insight,opportunities} from '@/modules/hub/commerce';
 import Priority from '../acquisition/priority';
-import {capacityFor,storeGoal} from '@/modules/acquisition/daily';
+import {daily} from '@/modules/acquisition/daily';
 
-import {currentPlan,installed,progress} from '@/modules/acquisition/plan';
+import {installed} from '@/modules/acquisition/plan';
 import {summary as hubSummary,available as hubReady} from '@/modules/hub/data';
-import {coach as acquisitionCoach} from '@/lib/acquisition-plan';
 import {displayPulse,readPulse, PulseCard} from './pulse';
 import { Share } from '../growth/handoff';
 import { cases } from '@/modules/coaching/cases';
@@ -140,11 +139,10 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
     const j = await readJournal(db);
     if (!j) return null;
     const context=await growthContext(db,j);
-    const plan=await installed(db)?await currentPlan(db,today):null;
-    const facts=plan&&context.snapshot.asOf===today?(await progress(db,plan.id)).facts:null;
-    const cap=context.snapshot.asOf===today&&await hubReady(db)?await capacityFor(db,today,await storeGoal(db,today)):null;
-const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,plan.reach,plan.spent,cap):null;
-    const hub=context.snapshot.asOf===today&&await hubReady(db)?await hubSummary(db,today,acquisition?.outstanding??null):null;
+    const state = context.snapshot.asOf===today && await hubReady(db)
+      ? await daily(db,today,context.activeGoal,undefined,null,await installed(db)) : null;
+    const cap = state?.b, acquisition = state?.report ?? null;
+    const hub = state ? await hubSummary(db,today,acquisition?.outstanding??null) : null;
     return {j,trial:cap?.trial,acquisition,hub,pipeline:cap?await pipeline(db,today,cap.active?.ends??context.activeGoal.month_end):null,market:hub&&cap&&!cap.covered&&!cap.waiting&&!cap.hold?insight(await opportunities(db)):null,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
   });
   if (!data)

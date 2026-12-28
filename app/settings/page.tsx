@@ -11,6 +11,7 @@ import { shopWebhookSecret } from '@/lib/shop-webhook.mjs';
 import { optOutKeyword } from '@/lib/sms.mjs';
 import { baleEnabled, baleInviteLink } from '@/lib/bale.mjs';
 import { industryOptions, kitOf } from '@/lib/industry-kits.mjs';
+import { topics } from '@/modules/hub/guide';
 import { MESSAGE_KINDS } from '@/lib/message-kinds.mjs';
 import { listMessageTemplates, type MessageTemplate } from '@/modules/messages';
 import { PERSONAL_DEFAULT } from '@/modules/calls';
@@ -187,6 +188,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </p>
           {MESSAGE_ORDER.map((k) => messages.find((m) => `${m.msg_type}:${m.step}` === k)).filter((m): m is MessageTemplate => !!m).map((m) => {
             const key = `${m.msg_type}:${m.step}`;
+            if (prep && m.step === 0 && Object.hasOwn(topics, m.msg_type))
+              return <Link key={key} className="btn" href={'/settings/coach-copy#'+m.msg_type}>{MESSAGE_KINDS[key]?.label ?? key}</Link>;
             const app = m.msg_type === 'personal' ? PERSONAL_DEFAULT : (m.app_text ?? '');
             return (
               <details key={key} className="msg-kind" open={sp.msg === key || undefined}>
@@ -212,7 +215,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
 
 
-      {!s ? <p className="notice">تنظیمات پیام‌رسانی برای این فروشگاه ساخته نشده است.</p> : (
+      {!s ? <p className="notice" id="notify-h">تنظیمات پیام‌رسانی برای این فروشگاه ساخته نشده است. <span id="cost-h">تنظیم هزینه خدمت‌رسانی هم پس از راه‌اندازی در دسترس است.</span></p> : (
         <>
           <section className="section" aria-labelledby="now-h">
             <div className="section-head"><h2 id="now-h">وضعیت فعلی</h2></div>

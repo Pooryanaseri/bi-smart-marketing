@@ -44,9 +44,9 @@ export default async function HoursPage({ searchParams }: { searchParams: Promis
           <section aria-labelledby="say-h" style={{ display: 'grid', gap: 8 }}>
             <div className="section-head"><h2 id="say-h" style={{ margin: 0 }}>چه می‌گوید</h2></div>
             <ul style={{ margin: 0, paddingInlineStart: 18, display: 'grid', gap: 6 }}>
-              <li><strong>پرسودترین ساعت‌ها:</strong> {h.best.map((c) => `${slot(c)} (${toman(c.profit)} در هفته)`).join('، ')}.
-                <span className="muted"> این ساعت‌ها پشت صندوق نفر کافی بگذارید، کالای پرفروش را پر نگه دارید و در اینستاگرام جواب بدهید.</span></li>
-              <li><strong>آرام‌ترین ساعت‌ها:</strong> {h.quiet.map((c) => `${slot(c)} (${c.profit > 0 ? toman(c.profit) : 'بدون فروش'})`).join('، ')}.
+              {h.best.length > 0 && <li><strong>پرسودترین ساعت‌ها:</strong> {h.best.map((c) => `${slot(c)} (${toman(c.profit)} در هفته)`).join('، ')}.
+                <span className="muted"> این ساعت‌ها پشت صندوق نفر کافی بگذارید، کالای پرفروش را پر نگه دارید و در اینستاگرام جواب بدهید.</span></li>}
+              <li><strong>آرام‌ترین ساعت‌ها:</strong> {h.quiet.map((c) => `${slot(c)} (${c.invoices > 0 ? faDec(c.invoices)+' فاکتور در هفته' : 'بدون فروش'})`).join('، ')}.
                 <span className="muted"> وقت خوبی برای چیدن قفسه، پیام به مشتری‌ها (<Link href="/#calls-h">پیام شخصی امروز</Link>) و آماده کردن پست.</span></li>
               {h.topShare != null && <li><strong>{pct(h.topShare * 100)}</strong> سود هفته در یک‌پنجم ساعت‌ها به دست می‌آید.</li>}
             </ul>

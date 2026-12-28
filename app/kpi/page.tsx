@@ -184,6 +184,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         </div></div>
       </Details>
 
+      {fb.sent === 0 && <p id="k-fb">در این بازه پرسش رضایت مشتری ارسال نشده است.</p>}
       {fb.sent > 0 && (
         <Details id="k-fb" title="نظر مشتریان پس از خرید" extra={<><span className="muted">{faInt(fb.days)} روز اخیر</span></>}>
           <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>

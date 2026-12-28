@@ -1,3 +1,4 @@
+import { submitSale } from '../accounting/sale';
 import type { PoolClient } from 'pg';
 import { ACC_ERRORS, accountingError } from '@/modules/accounting';
 
@@ -32,8 +33,7 @@ export async function tillAddonResults(db: PoolClient): Promise<{ shown: number;
 export interface QuickSaleResult { invoice_id: string; order_number: string; total: number; due: number; customer_id: string | null; new_customer: boolean; consent_needs_owner: boolean; reused: boolean; vip_discount: number }
 
 export async function quickSale(db: PoolClient, p: Record<string, unknown>): Promise<QuickSaleResult> {
-  if (p.birthday_token) return (await db.query('SELECT public.birthday_sale($1,$2) AS r', [JSON.stringify(p), p.birthday_token])).rows[0].r;
-  return (await db.query('SELECT public.quick_sale($1) AS r', [JSON.stringify(p)])).rows[0].r;
+  return submitSale(db, p, { type: 'quick' });
 }
 
 export async function quickProduct(db: PoolClient, name: string, sale: number, cost: number, stock: number | null, key: string): Promise<string> {

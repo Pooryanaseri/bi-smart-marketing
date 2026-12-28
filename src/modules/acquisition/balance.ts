@@ -1,3 +1,4 @@
+import { dueSource } from '../inquiries/due.ts';
 import { launch } from './launch.ts';
 import type { PoolClient } from 'pg';
 type Window = { people: number; sales: number; profit: number | null };
@@ -72,7 +73,7 @@ export async function evidence(
  where o.b is null and f.stage<>'lost' and h.decision_on between $1::date and $1::date+least(6,$3::int-1)) near,
  (select sum(h.deal)::float8 from public.v_acquisition_followup f join public.hub_contacts h on h.inquiry_id=f.id left join orders o on o.customer_id=f.customer_id
  where o.b is null and f.stage<>'lost' and h.decision_on between $1::date and $1::date+least(6,$3::int-1)) face,
- (select count(distinct f.customer_id)::int from public.v_acquisition_followup f where f.pending and f.due<=$1::date and f.stage<>'lost' and not exists(select from public.v_valid_invoices v where v.customer_id=f.customer_id and v.status='completed' and v.purchased_at<=now())) waiting,
+ (select count(distinct f.customer_id)::int ${dueSource}) waiting,
  (select count(*)::int from public.hub_visits where started>=app.day_start($1::date-90) and started<app.day_start($1::date)) views,
  (select count(inquiry_id)::int from public.hub_visits where started>=app.day_start($1::date-90) and started<app.day_start($1::date)) sent
  from cohort left join orders using(customer_id) where b is null or b>=t`,
@@ -111,14 +112,18 @@ export async function readBalance(
 ) {
   const trial = g.revenue.target == null ? await launch(db, day) : null;
   const active = trial && !trial.expired ? trial : null;
+  const gaps = {
+    sales: g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : (active?.gap ?? null),
+    profit: g.goal ? Math.max(0, g.goal.target - g.profit_so_far) : null,
+  };
   const data = await evidence(
     db,
     day,
     active ? active.left : g.days_total - g.days_elapsed + 1,
-    g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : (active?.gap ?? null),
-    g.goal ? Math.max(0, g.goal.target - g.profit_so_far) : null,
+    gaps.sales,
+    gaps.profit,
   );
-  return { ...data, trial, active };
+  return { ...data, trial, active, gaps };
 }
 
 // Never finance today's target from uncommitted repeat revenue on a long sales cycle.

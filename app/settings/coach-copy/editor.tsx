@@ -2,11 +2,13 @@
 import { useState } from 'react';
 import { scripts, topics, type Topic } from '@/modules/hub/guide';
 export function Editor({
+  custom,
   topic,
   body,
   store,
   save,
 }: {
+  custom: boolean;
   topic: Topic;
   body: string;
   store: string;
@@ -19,7 +21,7 @@ export function Editor({
     .replaceAll('{کالا}', 'مدل انتخابی')
     .replaceAll('{referral_code}', 'R1234567');
   return (
-    <form action={save} className="card card-body" style={{ display: 'grid', gap: 12, minWidth: 0 }}>
+    <form id={topic} action={save} className="card card-body" style={{ display: 'grid', gap: 12, minWidth: 0 }}>
       <h2>{topics[topic]}</h2>
       <input type="hidden" name="topic" value={topic} />
       <input type="hidden" name="original" value={body} />
@@ -61,6 +63,7 @@ export function Editor({
       <button className="btn btn-primary" disabled={message === body}>
         ذخیره برای پیام‌های بعدی
       </button>
+      {custom && <button className="btn" type="submit" name="reset" value="1" formNoValidate>برگشت به متن اپ</button>}
     </form>
   );
 }

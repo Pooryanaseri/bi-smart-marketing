@@ -62,6 +62,7 @@ test('alternate phone, date of capture and replay after an uncertain acknowledgm
     const offline={...primary,idempotency_key:randomUUID(),phone:'09129998894',captured_at:new Date(Date.now()-86400000).toISOString(),expected_total:1000};
     const sale=await submit(offline);
     assert.equal(sale.customer_id,c);
+    assert.equal(await value('SELECT purchased_at=$2::timestamptz v FROM public.invoices WHERE id=$1',[sale.invoice_id,offline.captured_at]),true);
     assert.equal((await submit(offline)).invoice_id,sale.invoice_id);
     assert.equal(await value("SELECT (purchased_at AT TIME ZONE app.business_tz())::date=($2::timestamptz AT TIME ZONE app.business_tz())::date v FROM public.invoices WHERE id=$1",[sale.invoice_id,offline.captured_at]),true);
     const other=await submit({...primary,idempotency_key:randomUUID(),phone:'09129998895'});

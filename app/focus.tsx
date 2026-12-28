@@ -1,6 +1,8 @@
 import {Plan} from './support/plan';
 import {LaunchCard} from './launch';
-import {work} from '@/modules/support/road';
+import { work } from '@/modules/support/road';
+import { ownerAction } from '@/modules/acquisition/owner-day';
+import { saveStep } from '@/modules/acquisition/focus';
 import {FirstMonth} from './first-month';
 import QuickWork from './quick-work';
 import { obstacles } from '@/modules/acquisition/shop-floor';
@@ -29,12 +31,7 @@ async function record(form: FormData) {
     businessToday() !== analyticsAsOf()
   )
     return;
-  await withTenant(c, (db) =>
-    db.query(
-      'insert into public.growth_steps(task,result,obstacle) values($1,$2,$3) on conflict(seller_id,day,task) do update set result=excluded.result,obstacle=excluded.obstacle',
-      [task, result, barrier || null],
-    ),
-  );
+  await withTenant(c, db => saveStep(db, task, result, barrier || null));
   for (const page of ['/', '/growth', '/acquisition/plan', '/value']) revalidatePath(page);
 }
 type FocusProps={next?: { href: string; cta: string };data: Awaited<ReturnType<typeof focus>>};
@@ -51,24 +48,25 @@ function Action({
 }) {
   const { day, first, others, seen, history, m, rates, windowDays, steps } = data;
   const shared=data.shared;
-  if(shared && (!shared.result||shared.closedDay===day) && !data.waiting && !data.hold && day===businessToday() && day===analyticsAsOf())
+  const view = ownerAction(data);
+  if(view.kind === 'team' && shared)
     return <section className="card card-body daily-focus" aria-label="اولویت مشترک رشد">
       <small>کار تیم · {shared.target==='support'?'پشتیبان':'صندوق'}</small>
-      <h2>{work[shared.task][0]}</h2>
+      <h2>{view.title}</h2>
       <p>{!shared.result?work[shared.task][1]:shared.result==='done'?'انجام کار ثبت شد. نتیجه را با فروش و درخواست‌ها بررسی کن.':'کار متوقف شده و در میز پشتیبان دیده می‌شود.'}</p>
       {!shared.result&&shared.instruction&&<p>{shared.instruction}</p>}
       {data.team&&<Plan owner r={data.team}/>}
       {!shared.result&&shared.target==='counter'&&(shared.branchScope?<Link href="/pos">صندوق شعبه {shared.branchScope}</Link>:<Link href="/sell">باز کردن صندوق</Link>)}
       <Link href="/value">نتیجه کار تیم</Link>
     </section>;
-  if(data.team?.f.session&&!data.waiting&&!data.hold&&day===businessToday()&&day===analyticsAsOf())return <section className="card card-body daily-focus">
+  if(view.kind === 'meeting' && data.team?.f.session)return <section className="card card-body daily-focus">
    <small>جمع‌بندی جلسه با پشتیبان · {data.team.f.session.answers.product}</small>
-   <h2>{work[data.team.next][0]}</h2><p>{data.team.reason}</p><Plan owner r={data.team}/>
+   <h2>{view.title}</h2><p>{data.team.reason}</p><Plan owner r={data.team}/>
    <small>پشتیبان کار را هماهنگ می‌کند. تا واگذاری، لازم نیست کاری را دوباره انجام بدهی.</small>
    <Link href="/value">نتیجه از روز جلسه</Link></section>;
-  if(data.importPath && !data.waiting && !data.hold && !data.team && !data.inPlan && !m.orders && !steps.some(s=>s.age===0))
-    return <section className="card card-body daily-focus"><h2>{data.importPath==='partial'?'اول یک نمونه از دفتر را وارد کن':'سابقه فروش را وارد کن'}</h2><p>جمع فاکتورها را با دفتر مقایسه کن. برای شروع بدون فایل، مسیر شروع را تغییر بده.</p><Link className="btn btn-primary" href="/import">ورود فروش</Link><Link href="/service-review">مسیر شروع</Link></section>;
-  if(data.start && day===businessToday() && day===analyticsAsOf())return <FirstMonth data={data.start} store={data.store} day={day}/>;
+  if(view.kind === 'import')
+    return <section className="card card-body daily-focus"><h2>{view.title}</h2><p>جمع فاکتورها را با دفتر مقایسه کن. برای شروع بدون فایل، مسیر شروع را تغییر بده.</p><Link className="btn btn-primary" href="/import">ورود فروش</Link><Link href="/service-review">مسیر شروع</Link></section>;
+  if(view.kind === 'start' && data.start)return <FirstMonth data={data.start} store={data.store} day={day}/>;
   const reminders = (
     <>
       {data.waiting > 0 && first?.key !== 'due' && (

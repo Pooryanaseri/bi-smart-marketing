@@ -31,6 +31,8 @@ import { ASKED as INQUIRY_ASKED, CHANNELS as INQUIRY_CHANNELS, confirmConsent as
 import { decideInsight, setCashOnly, undoInsight } from '@/modules/insights';
 import { inviteMember, setMemberName, setMemberStatus, setSupportData } from '@/modules/team';
 import { operatorCreateStore, operatorSetSupport, operatorSetGoalSettings } from '@/modules/billing';
+import { topics as acquisitionTopics } from '@/modules/hub/guide';
+import { saleLines, submitSale } from '@/modules/accounting/sale';
 import { quickProduct, quickSale, quickSaleError, recordTillAddons } from '@/modules/quick-sale';
 import { newArrivalsCampaign, saveProduct, vipOfferCreate } from '@/modules/products';
 import { prepareWinback } from '@/modules/money';
@@ -276,6 +278,7 @@ async function messageTemplateAction_(formData: FormData) {
   const claims = await getSessionClaims('/settings');
   if (!claims || !canPrepare(claims)) throw new Error('فقط مالک فروشگاه متن پیام‌ها را تغییر می‌دهد.');
   const [type, step] = String(formData.get('kind') ?? '').split(':');
+  if (!Number(step) && Object.hasOwn(acquisitionTopics, type)) redirect('/settings/coach-copy#'+type);
   const body = formData.get('reset') ? '' : String(formData.get('body') ?? '');
   await withTenant(claims, (db) => setMessageTemplate(db, type, Number(step) || 0, body));
   revalidatePath('/settings');
@@ -844,11 +847,7 @@ async function quickSaleAction_(formData: FormData) {
   try { p = JSON.parse(String(formData.get('payload') ?? '{}')); } catch { throw new Error('درخواست نامعتبر'); }
   const claims = p?.pos === true ? await saleClaims() : await getSessionClaims('/sell');
   if (!claims) redirect(p?.pos === true ? '/pos' : '/');
-  const items = (Array.isArray(p.items) ? p.items : []).slice(0, 50).map((i: Record<string, unknown>) => ({
-    product_id: UUID_RE.test(String(i.product_id)) ? String(i.product_id) : null,
-    quantity: Math.trunc(money(i.quantity) ?? 0), unit_price: money(i.unit_price),
-  })).filter((i) => i.product_id && i.quantity > 0);
-  if (items.length === 0) throw new Error('دست‌کم یک کالا با تعداد انتخاب کنید.');
+  const items = saleLines(p.items);
   const sale = {
     idempotency_key: String(p.idempotency_key ?? '').slice(0, 80), phone: toLatinDigits(p.phone).slice(0, 20), name: String(p.name ?? '').trim().slice(0, 80),
     channel: String(p.channel ?? ''), pay: String(p.pay ?? 'cash'), consent_sms: p.consent_sms === true, discount_amount: money(p.discount_amount) ?? 0,
@@ -859,7 +858,7 @@ async function quickSaleAction_(formData: FormData) {
   const station = pos ? (await cookies()).get('kimia_pos')?.value : null;
   if (pos && (!station || !UUID_RE.test(station))) throw new Error('ابتدا دستگاه را به شعبه متصل کنید.');
   const r = await withTenant(claims, async db => pos
-    ? (await db.query('SELECT public.pos_sale($1,$2) AS r',[station,JSON.stringify(sale)])).rows[0].r
+    ? submitSale(db, sale, { type:'counter', station:station! })
     : quickSale(db,sale)).catch((e) => { throw quickSaleError(e); });
   // the till's add-on question (0132): which were shown; whether taken is read from the invoice. Never fails the sale.
   const shown = (Array.isArray(p.addons_shown) ? p.addons_shown : []).slice(0, 20)

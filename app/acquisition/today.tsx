@@ -1,16 +1,17 @@
 import {Focus} from '../focus';
-import {focus} from '@/modules/acquisition/focus';
-import { model, acquisitionFirst, approach, modes } from '@/modules/acquisition/adaptive';
+import type { ContactPlan } from '@/modules/acquisition/focus';
+import { ownerDay } from '@/modules/acquisition/owner-day';
+import { acquisitionFirst, approach, modes } from '@/modules/acquisition/adaptive';
 import { FilterLink } from '../filter-link';
 import Link from 'next/link';
 import type { TenantClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { businessToday } from '@/lib/as-of';
 import { faInt as n, faToman as money } from '@/lib/format';
-import { daily, mainTrial } from '@/modules/acquisition/daily';
+import { mainTrial } from '@/modules/acquisition/daily';
 import { hosts, readyHost, kit } from '@/modules/hub/hosts';
 import { context, opportunities, tailor, insight, offer } from '@/modules/hub/commerce';
-import { exhausted, results, items, economics, assess } from '@/modules/hub/routes';
+import { exhausted, items, economics, assess } from '@/modules/hub/routes';
 import { signals } from '@/modules/hub/signals';
 import type { getActiveGoal } from '@/modules/goals';
 import { save } from './outreach/actions';
@@ -21,7 +22,9 @@ export async function AcquisitionToday({
   claims,
   day,
   goal,
+  prepared,
 }: {
+  prepared?: ContactPlan;
   claims: TenantClaims;
   day: string;
   goal: Awaited<ReturnType<typeof getActiveGoal>>;
@@ -29,9 +32,7 @@ export async function AcquisitionToday({
   if (day !== businessToday() || claims.seller_role !== 'owner') return null;
   const info = await withTenant(claims, async (db) => {
     if (!(await db.query("select to_regclass('public.outreach_hosts') ok")).rows[0].ok) return null;
-    const adaptive = await model(db, day);
-    const rows = await results(db);
-    const { b, report, p } = await daily(db, day, goal, rows);
+    const { adaptive, rows, b, report, p, priority } = await ownerDay(db, day, goal, prepared);
     const places = await hosts(db),
       host = readyHost(places, rows);
     const due = places.find((x) => x.due && x.due <= day && ['candidate', 'asked'].includes(x.stage));
@@ -49,7 +50,7 @@ export async function AcquisitionToday({
       ? tailor(kit(list, needs, (await signals(db)).issue, rows), ctx, list, needs, rows)
       : null;
     const suggestion = pack && ctx ? offer(pack.p, list, ctx.average, pack.kind) : null;
-    return { priority:await focus(db,day,adaptive,b,report?.action??null),adaptive, rows, b, p, report, host, due, shop, primary, pack, suggestion, needs };
+    return { priority,adaptive, rows, b, p, report, host, due, shop, primary, pack, suggestion, needs };
   }).catch((e) => {
     console.error('Acquisition overview unavailable', e.code);
     return undefined;

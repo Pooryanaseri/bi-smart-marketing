@@ -1,5 +1,4 @@
 import {Appointments} from './support/appointments';
-import { todayContext } from '@/modules/acquisition/shop-floor';
 import {AcquisitionToday} from './acquisition/today';
 import { displayPulse, readPulse } from './growth/pulse';
 import { dailyPace } from '@/lib/growth-target';
@@ -61,9 +60,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const main = withTenant(claims, async (db) => {
     const growth = owner ? await readJournal(db, true) : null;
 
-    const limits = owner ? (await todayContext(db,asOf)).limits : null;
-    const canMessage = owner && !limits?.contacts && !limits?.noSms;
-    const calls = await getCalls(db, asOf);
+    const calls = await getCalls(db, asOf, owner);
     return {
     gettingStarted:owner && !(await db.query("select 1 from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1) offset 4 limit 1",[asOf])).rowCount,
     growth, pulse: await readPulse(db, growth),
@@ -71,8 +68,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     week: await getWeeklySalesComparison(db, asOf),
     items: await getInbox(db, asOf, 'decisions'),
     quality: await getDataQuality(db),
-    calls: canMessage ? calls : {...calls,list:[]},
-    personal: !canMessage||!calls.list.length ? null : await getOwnTemplate(db, 'personal'),
+    calls,
+    personal: !calls.list.length ? null : await getOwnTemplate(db, 'personal'),
 
     // the morning brief (0136) is off until the owner turns it on: offered here, one line, until it is
     briefOn: owner ? Boolean((await db.query<{ on: boolean }>('SELECT owner_notify_enabled AND owner_brief_enabled AS on FROM public.messaging_settings')).rows[0]?.on) : true,
@@ -125,15 +122,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Suspense fallback={<div role="status" style={{minHeight:155}}>در حال دریافت هدف درآمد و سود…</div>}>
         <ProfitProgress period={goalPeriod} owner={owner}/>
       </Suspense>
+      <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <div id="daily" />
       {owner&&<Appointments claims={claims}/>}
-      {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
+      {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active} prepared={data.calls.context ? {context:data.calls.context,list:data.calls.list} : undefined}/>)}</Suspense>}
       {owner&&<Link href="/follow-ups" className="btn">صف پیگیری و موعدها</Link>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <HomeDetails compact={compact}>
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
-      <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />
 
 
@@ -142,7 +139,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <summary>پیگیری مشتریان ({faInt(data.calls.list.length)}) و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
         <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
-      {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}
+      {data.items.length > 0 ? <Inbox items={data.items} owner={owner} part="decisions" /> : <p id="dec-h">تصمیمی منتظر تأیید نیست.</p>}
       </details>
       <details className="home-more" open={goal ? true : undefined}>
         <summary>ابزارهای هدف، هزینه و تأیید برنامه</summary>

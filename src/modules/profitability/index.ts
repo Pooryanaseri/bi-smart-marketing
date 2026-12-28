@@ -1,6 +1,11 @@
 // KPI / Profitability Analytics — public contract (GR-02; PDF §8, §16, §18).
 // Numbers come from SQL (sales_summary, my_benchmark); this module only maps them.
 import type { PoolClient } from 'pg';
+import type { WeekDrivers } from '@/lib/whyweek.mjs';
+
+export async function weekDrivers(db: PoolClient, asOf: string): Promise<WeekDrivers> {
+  return (await db.query('SELECT public.week_drivers($1::date) AS data',[asOf])).rows[0].data;
+}
 
 export interface PeriodStats {
   revenue: number; net_profit: number; orders: number; discount_cost: number; margin: number | null; aov: number | null;

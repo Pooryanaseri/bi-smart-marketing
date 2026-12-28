@@ -8,15 +8,14 @@ import {
 } from '@/modules/acquisition/adaptive';
 import { Adaptive } from '../adaptive';
 import { barriers, reply } from '@/modules/hub/commerce';
-import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
+import { daily, storeGoal } from '@/modules/acquisition/daily';
 import { Launch } from './launch';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { currentPlan, progress } from '@/modules/acquisition/plan';
-import { coach, targets } from '@/lib/acquisition-plan';
+import { targets } from '@/lib/acquisition-plan';
 import { CHANNEL_FA, type Channel } from '@/modules/acquisition';
 import { available, details } from '@/modules/hub/data';
 import { tools, stages, response } from '@/modules/hub/guide';
@@ -48,13 +47,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     day = analyticsAsOf();
   const data = await withTenant(c, async (db) => {
     if (!(await available(db))) return null;
-    const p = await currentPlan(db, day),
-      goal = p ? targets(p.spec) : null;
-    const stats = p ? (await progress(db, p.id)).facts : null;
     const adaptive = await model(db, day);
     const target = await storeGoal(db, day);
-    const cap = await capacityFor(db, day, target);
-    const report = p && stats ? coach(p.spec, stats, p.days, p.reach, p.spent, cap) : null;
+    const { p,b:cap,report,facts:stats } = await daily(db, day, target);
+    const goal = p ? targets(p.spec) : null;
     return {
       ...(await details(db, day, report?.liveNeed ?? null, acquisitionFirst(adaptive))),
       cap,

@@ -1,3 +1,5 @@
+import { appointments, type Visit } from '../support/appointments.ts';
+import { todayContext, messagingAllowed } from './context.ts';
 import type { PoolClient } from 'pg';
 import { toLatinDigits } from '../../lib/digits.mjs';
 
@@ -14,8 +16,21 @@ export interface CallResults { days: number; calls: number; messages: number; re
 export const OUTCOMES = ['will_buy', 'reached', 'no_answer', 'not_interested', 'wrong_number', 'messaged'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
-export async function getCallList(db: PoolClient, asOf: string): Promise<CallRow[]> {
-  return (await db.query<CallRow>('SELECT f.* FROM public.call_list($1::date, 5) f JOIN public.customers c ON c.id=f.customer_id WHERE c.consent_sms AND NOT c.archived_for_marketing AND c.erased_at IS NULL', [asOf])).rows.map((r) => ({
+// A due commitment takes precedence over a new marketing contact. Never cache across tenants.
+export async function getCallList(db: PoolClient, asOf: string,
+  context?: Awaited<ReturnType<typeof todayContext>>, visits?: Visit[]): Promise<CallRow[]> {
+  const { limits } = context ?? await todayContext(db, asOf);
+  if (!messagingAllowed(limits)) return [];
+  const { rows } = await db.query<CallRow>(`
+    SELECT f.* FROM public.call_list($1::date,20) f
+    WHERE NOT EXISTS (SELECT FROM public.v_acquisition_followup a
+      WHERE a.customer_id=f.customer_id AND a.pending AND a.due<=$1::date AND a.stage<>'lost')
+    AND NOT EXISTS (SELECT FROM public.campaign_logs l
+      WHERE l.seller_id=app.current_seller_id() AND l.customer_id=f.customer_id AND l.status='queued')
+    ORDER BY f.score DESC,f.customer_id`, [asOf]);
+  if (!rows.length) return [];
+  const due = new Set((visits ?? await appointments(db, asOf)).filter(v=>v.active && v.late).map(v=>v.customer));
+  return rows.filter(r=>!due.has(r.customer_id)).slice(0,5).map(r=>({
     ...r, year_spend: Number(r.year_spend), year_profit: Number(r.year_profit) }));
 }
 
@@ -26,8 +41,9 @@ interface ContactHistory {
   pending_campaign: boolean;
 }
 
-export async function getCalls(db: PoolClient, asOf: string) {
-  const candidates = await getCallList(db, asOf);
+export async function getCalls(db: PoolClient, asOf: string, owner = true) {
+  const context = owner ? await todayContext(db,asOf) : undefined;
+  const candidates = context ? await getCallList(db, asOf, context) : [];
   const history = new Map<string, ContactHistory>();
   if (candidates.length) {
     const { rows } = await db.query<ContactHistory>(`
@@ -43,7 +59,7 @@ export async function getCalls(db: PoolClient, asOf: string) {
   }
   const list = candidates.map(c => ({ ...c, history: history.get(c.customer_id) }));
   const results: CallResults = (await db.query('SELECT public.call_results(30) AS r')).rows[0].r;
-  return { list, results: { ...results, revenue: Number(results.revenue), net_profit: Number(results.net_profit) } };
+  return { context, list, results: { ...results, revenue: Number(results.revenue), net_profit: Number(results.net_profit) } };
 }
 
 export async function recordCall(db: PoolClient, customerId: string, outcome: Outcome, asOf: string) {

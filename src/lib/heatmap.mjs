@@ -23,10 +23,10 @@ export function heatmap(data) {
   const all = grid.flat();
   const total = all.reduce((s, c) => s + Math.max(c.profit, 0), 0);
   const byProfit = [...all].sort((a, b) => b.profit - a.profit || a.day - b.day || a.hour - b.hour);
-  // quiet: days the store sells on at all, inside its hours, lowest profit first
+  // quiet: days the store sells on at all, inside its hours, fewest receipts first
   const openDays = new Set(cells.map((c) => c.day));
-  const quiet = all.filter((c) => openDays.has(c.day)).sort((a, b) => a.profit - b.profit || a.day - b.day || a.hour - b.hour).slice(0, 3);
+  const quiet = all.filter((c) => openDays.has(c.day)).sort((a, b) => a.invoices - b.invoices || a.day - b.day || a.hour - b.hour).slice(0, 3);
   const top = byProfit.slice(0, Math.max(1, Math.round(all.length / 5)));
-  return { hours, grid, best: byProfit.slice(0, 3), quiet, weeks, total,
+  return { hours, grid, best: byProfit.filter(c => c.profit > 0).slice(0, 3), quiet, weeks, total,
     topShare: total > 0 ? top.reduce((s, c) => s + Math.max(c.profit, 0), 0) / total : null };
 }

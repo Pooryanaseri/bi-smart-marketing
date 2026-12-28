@@ -6,7 +6,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
 import {
-  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, needsManualFollowUp, OUTCOME_FA, OUTCOMES, productChoices, recentInquiries,
+  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, inquiryLists, OUTCOME_FA, OUTCOMES, productChoices,
   STATUS_FA, type InquiryRow,
 } from '@/modules/inquiries';
 import { inquiryAction, inquiryConsentAction, inquiryOfferAction, inquiryUpdateAction, storefrontAction } from '../actions';
@@ -49,13 +49,11 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const asOf = analyticsAsOf();
-  const { choices, rows, report, offer, shop } = await withTenant(claims, async (db) => ({
-    choices: await productChoices(db), rows: await recentInquiries(db), report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
+  const { choices, rows, pending, manual, report, offer, shop } = await withTenant(claims, async (db) => ({
+    choices: await productChoices(db), ...await inquiryLists(db), report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
     shop: await getStorefront(db),
   }));
   const shopUrl = shop.code ? `${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/s/${shop.code}` : null;
-  const pending = rows.filter((r) => r.consent_request === 'pending');
-  const manual = rows.filter((r) => needsManualFollowUp(r));
   const err = ERR[sp.err ?? ''] ?? null;
   const ok = OK[sp.ok ?? ''] ?? null;
   const lost = report.products.filter((p) => p.out_of_stock > 0).sort((a, b) => b.out_of_stock - a.out_of_stock);

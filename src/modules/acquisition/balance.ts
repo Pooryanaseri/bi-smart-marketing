@@ -1,3 +1,4 @@
+import { launch } from './launch.ts';
 import type { PoolClient } from 'pg';
 type Window = { people: number; sales: number; profit: number | null };
 export function balance(periods: Window[], sales: number | null, profit: number | null) {
@@ -108,13 +109,16 @@ export async function readBalance(
     days_elapsed: number;
   },
 ) {
-  return evidence(
+  const trial = g.revenue.target == null ? await launch(db, day) : null;
+  const active = trial && !trial.expired ? trial : null;
+  const data = await evidence(
     db,
     day,
-    g.days_total - g.days_elapsed + 1,
-    g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : null,
+    active ? active.left : g.days_total - g.days_elapsed + 1,
+    g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : (active?.gap ?? null),
     g.goal ? Math.max(0, g.goal.target - g.profit_so_far) : null,
   );
+  return { ...data, trial, active };
 }
 
 // Never finance today's target from uncommitted repeat revenue on a long sales cycle.

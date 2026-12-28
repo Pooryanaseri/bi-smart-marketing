@@ -1,7 +1,18 @@
+import { launch, opportunity, type Launch } from '../acquisition/launch.ts';
 import type { PoolClient } from 'pg';
 
 // The team sees a fixed script, never an owner's journal or a free-text customer record.
 export const work = {
+  basket: [
+    'فروش مکمل',
+    'یک مکمل مرتبط با خرید بعدی و قیمتش را پیشنهاد بده. اگر خرید، در همان فاکتور ثبت کن.',
+    'فاکتور چندقلمی',
+  ],
+  display: [
+    'اولین مراجعه',
+    'یک نمونه موجود با قیمت و راه سفارش جلوی دید مشتری بگذار. اولین درخواست یا فروش را ثبت کن.',
+    'درخواست یا فروش',
+  ],
   setup: [
     'راه‌اندازی ثبت',
     'با فروشگاه مشخص کن چه کسی فروش یا درخواست را در صندوق ثبت می‌کند. یک مورد واقعی را با او مرور کن.',
@@ -15,12 +26,12 @@ export const work = {
   ],
   stock: [
     'کالای ناموجود',
-    'نام اولین کالایی را که خواستند و نداشتی با دلیل «ناموجود» ثبت کن.',
+    'اگر کالایی نبود، یک جایگزین موجود نشان بده. اگر نپسندید، ناموجودی را ثبت کن.',
     'درخواست ناموجود',
   ],
   fit: [
     'سایز یا مدل',
-    'بپرس «مدل مناسب نبود یا سایز؟» کنار نام کالا، مدل یا سایز دلخواه را هم بنویس.',
+    'دو مدل موجود در سایز مشتری نشان بده. اگر مناسب نبود، سایز درخواستی را ثبت کن.',
     'درخواست ثبت‌شده',
   ],
   budget: [
@@ -30,7 +41,7 @@ export const work = {
   ],
   terms: [
     'مانع خرید اقساطی',
-    'بپرس «پیش‌پرداخت سخته یا قسط ماهانه؟» مانع را کنار نام کالا ثبت کن. شرایط را تغییر نده.',
+    'دو گزینه متناسب با بودجه را با قسط و پیش‌پرداخت مصوب نشان بده. شرایط را تغییر نده.',
     'درخواست ثبت‌شده',
   ],
   quote: [
@@ -72,7 +83,7 @@ export const work = {
 export type Job = keyof typeof work;
 export type Target = 'support' | 'counter';
 export const guideOnly = (k: Job) => ['setup', 'review', 'handoff', 'intro'].includes(k);
-export const groups = ['نیاز به رسیدگی فوری', 'نیاز به راهبری', 'تازه‌وارد', 'در مسیر رشد'];
+export const groups = ['نیاز به رسیدگی فوری', 'نیاز به راهبری', 'تازه‌وارد', 'در حال اجرا و پایش'];
 export const stages = [
   'شروع ثبت',
   'شناخت مشتری',
@@ -80,7 +91,7 @@ export const stages = [
   'اجرای یک کار',
   'دیدن نتیجه',
   'اصلاح مسیر',
-  'ادامه رشد',
+  'پایش فروش',
 ];
 type Entry = {
   id: string;
@@ -92,6 +103,8 @@ type Entry = {
   closedDay: string | null;
 };
 export type Facts = {
+  trial?: Launch | null;
+  afterBasket?: number;
   trade: string;
   mode: string;
   age: number;
@@ -115,19 +128,21 @@ export type Facts = {
 export function suitable(f: Facts): Job {
   if (/credit|installment|اقساط/.test(f.trade)) return 'terms';
   if (/gold|jewel|طلا/.test(f.trade)) return 'budget';
-  if (/fashion|پوشاک/.test(f.trade)) return 'fit';
-  if (/grocery|سوپر/.test(f.trade)) return 'stock';
+  if (/fashion|پوشاک/.test(f.trade)) return 'basket';
+  if (/grocery|سوپر/.test(f.trade)) return f.lost ? 'stock' : 'basket';
   if (/beauty|salon|آرایش/.test(f.trade)) return 'booking';
-  if (/cafe|restaurant|رستوران/.test(f.trade)) return 'source';
+  if (/cafe|restaurant|رستوران/.test(f.trade)) return 'basket';
   if (
     /home|furniture|service|project|مبل|خدمات/.test(f.trade) ||
     ['rare', 'project', 'once'].includes(f.mode)
   )
     return 'quote';
-  return 'listen';
+  return 'display';
 }
 export function signal(k: Job, f: Facts) {
   switch (k) {
+    case 'basket':
+      return f.afterBasket ?? 0;
     case 'capture':
       return f.afterSales;
     case 'source':
@@ -156,16 +171,23 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
     (active && last.age >= 2 && !evidence) || (!last && empty && f.age >= 3) || (!empty && f.stale >= 7);
   const recent = last?.closedDay === day;
   const repeated = failures >= 2;
+  const route = opportunity(
+    f.trial,
+    f.lost,
+    f.price,
+    ['rare', 'once', 'project'].includes(f.mode) || /gold|credit|home|طلا|اقساط/.test(f.trade),
+  );
   const gap: Job =
-    f.price >= 2 && f.price > f.lost ? 'offer' : f.lost >= 2 && f.lost > f.price ? 'stock' : suitable(f);
+    route ??
+    (f.price >= 2 && f.price > f.lost ? 'offer' : f.lost >= 2 && f.lost > f.price ? 'stock' : suitable(f));
   let next: Job = !f.staff
     ? 'setup'
     : f.todo
       ? 'quote'
       : empty
         ? gap
-        : !f.orders && f.requests
-          ? 'capture'
+        : !route && !f.orders && f.requests
+          ? 'offer'
           : gap;
   let stage = empty ? 0 : f.days < 2 ? 1 : 2;
   let rank = empty ? 2 : 1;
@@ -197,12 +219,13 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
         : 'کار در جریان است. کار دیگری اضافه نکن.';
       if (last.target === 'support') rank = 1;
     } else if (last.result === 'done' && evidence) {
-      const enough = f.days>=3 && f.orders>0;
+      const enough = f.days >= 3 && f.orders > 0;
       stage = enough ? 6 : 4;
       rank = f.todo || (!recent && !enough) ? 1 : 3;
-      reason = enough ? 'ثبت فروش جریان دارد. روند فروش و درخواست‌ها را دنبال کن.' :
-        'یک نشانه ثبت شد. هنوز برای نتیجه‌گیری درباره رشد زود است.';
-      if(!enough && next===last.task && f.staff) next=next==='capture'?'listen':'capture';
+      reason = enough
+        ? 'ثبت فروش جریان دارد. روند فروش و درخواست‌ها را دنبال کن.'
+        : 'یک نشانه ثبت شد. هنوز برای نتیجه‌گیری درباره رشد زود است.';
+      if (!enough && next === last.task && f.staff) next = next === 'basket' ? 'display' : 'basket';
     } else if (last.result === 'done' && last.age < 2) {
       stage = 4;
       rank = 3;
@@ -211,7 +234,20 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
       stage = 5;
       rank = 1;
       reason = 'اجرای قبلی مانع داشت یا نتیجه‌ای ثبت نشد. راه دیگری را امتحان کن.';
-      if (next === last.task) next = f.staff ? (next === 'listen' ? 'source' : 'listen') : 'handoff';
+      if (next === last.task) next = f.staff ? (next === 'display' ? 'basket' : 'display') : 'handoff';
+    }
+  }
+  if (f.trial && !f.trial.expired && !active && f.staff && !f.todo && !recent) {
+    if (route && !failures && last?.result !== 'replace' && (last?.task !== route || route === 'review'))
+      next = route;
+    if (route === 'review' || f.trial.behind || !last) {
+      rank = 1;
+      reason =
+        route === 'review'
+          ? 'ظرفیت، هزینه و نتیجه فروش را پیش از اقدام تازه بررسی کن.'
+          : f.trial.behind
+            ? 'فروش ثبت‌شده از برنامه عقب است. کامل بودن ثبت‌ها را بررسی کن.'
+            : 'برای کم کردن فاصله تا هدف، یک اقدام را امتحان کن.';
     }
   }
   if (stalled || repeated || (active && last.target === 'counter' && !f.staff)) {
@@ -224,9 +260,9 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
       stage = 5;
     }
   }
-  if(active && last && last.age>=7) {
-    rank=0;
-    reason='هفته بررسی تمام شده. وضعیت کار را با مسئول اجرا روشن کن.';
+  if (active && last && last.age >= 7) {
+    rank = 0;
+    reason = 'هفته بررسی تمام شده. وضعیت کار را با مسئول اجرا روشن کن.';
   }
   if (f.todo && rank === 3) {
     rank = 1;
@@ -253,7 +289,7 @@ export async function road(db: PoolClient, day: string) {
   if (access.who !== 'owner' && !access.guide) return null;
   const previous = await currentWork(db, day);
   // A prior closed task must not keep an inactive shop green indefinitely.
-  const last = previous?.result && previous.age>=30 ? undefined : previous;
+  const last = previous?.result && previous.age >= 30 ? undefined : previous;
   const f = (
     await db.query<Facts & { failures: number }>(
       `
@@ -267,6 +303,7 @@ export async function road(db: PoolClient, day: string) {
  followed_up_at>=start and followed_up_at<start+interval '7 days' as contacted
  from cfg join public.inquiries i on i.seller_id=sid where i.created_at<=now() and (i.created_at>=lo or i.followed_up_at>=lo)),
  stats as (select count(*)::int orders,count(distinct (purchased_at at time zone app.business_tz())::date)::int days,
+ count(*) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasket",
  max(purchased_at) sale,count(*) filter(where happened)::int "afterSales",
  count(distinct customer_id) filter(where happened and acquisition_channel is not null)::int "afterSources",
  count(distinct customer_id) filter(where happened and acquisition_channel='referral')::int "afterRefs" from sales),
@@ -289,6 +326,22 @@ export async function road(db: PoolClient, day: string) {
     )
   ).rows[0];
   if (!f) return null;
-  return { ...planRoad(f, last, f.failures, day), edit: !!access.guide && access.edit, day };
+  const allowed =
+    access.who === 'owner' ||
+    (
+      await db.query(
+        `select 1 from public.seller_members where seller_id=app.current_seller_id() and user_id=app.current_user_id() and status='active' and role='support' and not(support_blocks && ARRAY['goal','finance','reports','sales','tasks'])`,
+      )
+    ).rowCount === 1;
+  const canLaunch =
+    allowed &&
+    !(
+      await db.query(
+        'select 1 from public.revenue_goals where seller_id=app.current_seller_id() and $1::date between month_start and month_end',
+        [day],
+      )
+    ).rowCount;
+  if (canLaunch) f.trial = await launch(db, day);
+  return { canLaunch, ...planRoad(f, last, f.failures, day), edit: !!access.guide && access.edit, day };
 }
 export type Road = NonNullable<Awaited<ReturnType<typeof road>>>;

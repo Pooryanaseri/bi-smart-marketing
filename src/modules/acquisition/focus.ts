@@ -191,7 +191,7 @@ export async function focus(
   ).rows;
   const context = await todayContext(db, day);
   const start = !plan && !b.waiting && !b.hold && !b.rates.near && !steps.some(s=>s.age===0)
-    ? await readStart(db,day,m,context.limits,b.hasGoal) : null;
+    ? await readStart(db,day,m,context.limits,b.hasGoal,b.active) : null;
   const calls = ['frequent', 'regular'].includes(m.mode)
     ? (
         await db.query(
@@ -248,6 +248,7 @@ export async function focus(
       )
     ).rows[0].age ?? 0;
   return {
+    trial:b.trial,canLaunch:b.canLaunch,
     shared:await currentWork(db,day),
     start,
     waiting: b.waiting,

@@ -1,3 +1,5 @@
+import {LaunchCard} from '../launch';
+import {launch} from '@/modules/acquisition/launch';
 import { goalChoice } from '@/modules/goals';
 import { choosePrimary } from './revenue-action';
 import { RevenueCard } from './revenue-card';
@@ -38,12 +40,12 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const asOf = analyticsAsOf();
   // Honour an explicit period, otherwise open the same period as the dashboard.
-  const { hist, facts, h, pick } = await withTenant(claims, async (db) => {
+  const { hist, facts, h, trial, pick } = await withTenant(claims, async (db) => {
     const hist = await getGoalHistory(db, asOf);
     const facts = horizonFacts(hist);
     const requested = Number(sp.h);
     const h = HORIZONS.includes(requested) ? requested : await activeHorizon(db, asOf, owner ? facts.recommended : 3);
-    return { hist, facts, h, pick:owner?await goalChoice(db):undefined };
+    return { hist, facts, h, trial:owner?await launch(db,asOf):null, pick:owner?await goalChoice(db):undefined };
   });
   // the page leads with the goal; the rest one tab each (one open at a time: a short page on the phone)
   const TABS = [['how', 'راه رسیدن'], ['whatif', 'اگر…'], ['week', 'این هفته'], ['team', 'سهم تیم'], ['history', 'کارنامه']] as const;
@@ -94,6 +96,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
+      {owner&&trial&&<LaunchCard g={trial} day={asOf} store={claims.seller_id}/>}
        {owner && pick!==undefined && <details className="home-more"><summary>تغییر دوره اصلی مربی رشد</summary>
        <section className="card card-body">
         <h2>مبنای برنامه روزانه</h2>

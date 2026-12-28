@@ -148,8 +148,8 @@ export function FirstMonth({ data: d, store, day }: { data: Start; store: string
       </details>
       {!d.hasGoal && (
         <small>
-          {d.ready ? 'حالا سابقه اولیه برای مرور فروش داری. ' : 'فعلاً هدف، انجام همین کار کوتاه است. '}
-          <Link href="/goal">{d.ready ? 'بررسی هدف فروش' : 'هدف مالی دلخواه (اختیاری)'}</Link>
+          {d.ready ? 'حالا سابقه اولیه برای مرور فروش داری. ' : 'فروش واقعی را هم ثبت کن تا پیشرفت مشخص شود. '}
+          <Link href="/goal">{d.ready ? 'بررسی هدف فروش' : 'هدف رسمی مالک'}</Link>
         </small>
       )}
     </section>

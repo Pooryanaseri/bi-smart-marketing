@@ -1,3 +1,4 @@
+import {LaunchCard} from '../launch';
 import {TeamValue} from '../support/shop-road';
 import {road} from '@/modules/support/road';
 import Observed from './observed';
@@ -55,6 +56,7 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
     <main className="shell">
       <h1>ارزش اقتصادی برای فروشگاه</h1>
       <Link href="/">امروز</Link>
+      {teamRoad?.f.trial&&<LaunchCard g={teamRoad.f.trial} day={day} store={c.seller_id} edit={false}/>}
       {teamRoad?.last&&<TeamValue r={teamRoad}/>}
       <Observed report={report} day={day} state={(await searchParams).state} />
       <details className="card card-body">

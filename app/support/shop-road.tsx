@@ -1,3 +1,4 @@
+import {LaunchCard} from '../launch';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -154,6 +155,7 @@ function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
         <strong>{name}</strong> · {stages[r.stage]} · {work[next][0]}
       </summary>
       {r.active&&<small role="status">{last?.target==='counter'?'در صندوق فروشگاه قرار گرفت. فقط یک نفر نتیجه را ثبت کند.':'کار پشتیبان در جریان است.'}</small>}
+      {r.canLaunch&&<LaunchCard g={f.trial} store={id} day={r.day} edit={r.edit} support/>}
       <p>{r.reason}</p>
       <p>
         <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}

@@ -27,12 +27,10 @@ export async function ProfitProgress({ period, owner }: {
       </div>
       {covered !== null && covered < 100 && <p>سود تقریبی است. بهای خرید کامل فقط برای {pct(covered)} مبلغ فروش ثبت شده است.</p>}
       {path && percent !== null && target !== null && (
-        <>
           <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : path.shortfall === 0 ? 'به سهم فروش تا پایان امروز رسیده‌اید' : 'تا سهم فروش امروز مانده ' + faTomanCompact(path.shortfall)}</b>
             <span>{path.remaining>0?'از امروز، روزی حدود '+faTomanCompact(path.dailyFromToday)+' تا هدف':pct(s.time_pct)+' از دوره گذشته'} · {faInt(s.days_left)} روز مانده</span></div>
-        </>
       )}
-      <details><summary>جزئیات هدف و راه‌های جبران</summary>
+      {(path || (owner && s.goal)) && <details><summary>جزئیات هدف و راه‌های جبران</summary>
       {path && <p>مانده تا هدف درآمد {faTomanCompact(path.remaining)}</p>}
           {next && <details><summary>کدام فرصت فروش را بررسی کنم؟</summary><p>{next.evidence} {next.reason}</p><Link href={next.href}>{next.label}</Link></details>}
       {owner && pace && <div>
@@ -42,7 +40,7 @@ export async function ProfitProgress({ period, owner }: {
       </div>}
       {owner && <><Link href={`/goal/decisions?h=${s.horizon}`}>انتخاب اقدام امروز با وقت و بودجه فروشگاه</Link>
         <Link href={`/assistant?h=${s.horizon}`}>دلیل اولویت اقدام را از کیمیاگر بپرسید</Link></>}
-      </details>
+      </details>}
     </section>
   );
 }
@@ -53,7 +51,7 @@ function Metric({id,label,actual,target,percent}:{
   const bar = Math.max(0, Math.min(100, percent ?? 0));
   return <div>
     <div className={styles.summary}>
-      <h2 id={id+'-progress-title'}>هدف {label}</h2>
+      <h2 id={id+'-progress-title'}>هدف {label}{id === 'profit' && ' حاصل از فروش'}</h2>
       {target !== null && percent !== null && <strong>{pct(percent)}</strong>}
     </div>
     <div className={styles.amount}>{faTomanCompact(actual)} <span>{target === null ? '· هدف تعیین نشده' : 'از '+faTomanCompact(target)}</span></div>

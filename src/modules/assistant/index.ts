@@ -229,7 +229,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       if (!['owner','support'].includes(role)) return null;
       return byCost ? campaignEfficiencySummary(await getCampaignEfficiency(db)) : repeatCampaignSummary(await getScoreboard(db));
     });
-    const reply = report ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    const reply = report ?? 'این گزارش در دسترس مالک فروشگاه و مربی مجاز است.';
     return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:report ? [byCost ? 'campaign_cost_efficiency' : 'action_scoreboard'] : [],
       actions:report ? [{label:byCost ? 'مقایسه بازده هزینه کمپین‌ها' : 'کارنامه سود هر نوع اقدام',href:byCost ? '/uplift?view=efficiency#efficiency-h' : '/uplift?view=score#score-h'}] : []};
   }
@@ -265,7 +265,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
       return {reply:'هدف '+HORIZON_FA[goal.horizon]+' · بودجه خرید '+toman(cash)+'. '+summary,
         href:'/goal/decisions?h='+goal.horizon+'&purchase='+cash+'#purchase-goal'};
     });
-    const reply = result?.reply ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    const reply = result?.reply ?? 'این گزارش در دسترس مالک فروشگاه و مربی مجاز است.';
     return {reply,speak:{text:speakable(reply),lang:'fa-IR'},mode:'rules',tools:result ? ['goal_restock'] : [],
       actions:result ? [{label:'مشاهده سبد خرید و فرض‌های فروش',href:result.href}] : []};
   }
@@ -310,7 +310,7 @@ export async function answer(run: Run, message: string, history: ChatTurn[], asO
         describeMarketingEffect(effect);
       return {reply:period + result,horizon:goal.horizon};
     });
-    const reply = report?.reply ?? 'این گزارش در دسترس مالک فروشگاه و پشتیبان مجاز است.';
+    const reply = report?.reply ?? 'این گزارش در دسترس مالک فروشگاه و مربی مجاز است.';
     const tools = portfolioAsked ? ['goal_portfolio'] : ['contact_sales','holdout_effect'];
     const params = new URLSearchParams({h:String(report?.horizon ?? '')});
     for (const [key,value] of Object.entries(limits)) params.set(key,String(value));

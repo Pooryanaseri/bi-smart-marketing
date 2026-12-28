@@ -24,7 +24,7 @@ import { Watch } from '../care/watch';
 export const dynamic = 'force-dynamic';
 
 /**
- * «میز پشتیبان» (0187): every store of the signed-in supporter, with today's tasks (only when something calls for
+ * «میز مربی» (0187): every store of the signed-in supporter, with today's tasks (only when something calls for
  * them) and the week's, each with the numbers behind it; done with minutes and a note. Each store is read with that
  * store's own claims (the database checks the membership). Supporters only.
  */
@@ -66,7 +66,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   return (
     <main className="shell portfolio-shell">
       <header className="topbar">
-        <div><h1>میز پشتیبان (مربی رشد)</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
+        <div><h1>میز مربی</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
         <Watch />
       </header>
       <ShopRoads selected={route} rows={live.flatMap(d=>d.route?[{id:d.store.seller_id,name:d.store.name,r:d.route}]:[])}/>
@@ -80,7 +80,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       </section>}
       {denied && <p role="alert" className="notice">مالک فروشگاه دسترسی به این بخش یا یکی از اطلاعات مورد نیاز آن را بسته است.</p>}
       {done && <p className="notice" role="status">ثبت شد.</p>}
-      {live.length === 0 && <p className="notice">هنوز پشتیبان هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست، یا مالک از بخش تیم فروشگاه، باید کسب‌وکار را به شما تخصیص دهد.</p>}
+      {live.length === 0 && <p className="notice">هنوز مربی هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست، یا مالک از بخش تیم فروشگاه، باید کسب‌وکار را به شما تخصیص دهد.</p>}
       {portfolio===null&&<p className="notice">برای فعال شدن داشبورد جامع و یادآوری‌ها، Migration جدید را نصب کنید. امکانات قبلی در دسترس هستند.</p>}
       {portfolio!==null&&<>
         <h2>هشدارهای عملکرد و اشتراک · {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه</h2>
@@ -108,7 +108,7 @@ function StoreTasks({d,rate}:{d:StoreDetail;rate:number}) {
  const daily=tasks.tasks.filter(t=>t.kind==='daily'), weekly=tasks.tasks.filter(t=>t.kind==='weekly');
  return <>            {blocked.includes('tasks')?<p>دسترسی به کارهای این فروشگاه بسته است.</p>:<>
             <p className="muted">این هفته: {faInt(week.tasks)} کار انجام شد، {faInt(week.minutes)} دقیقه (همه اعضای فروشگاه).</p>
-            {period&&<p>{period?.contract ? 'دوره قرارداد' : '۹۰ روز اخیر'}: زمان {faInt(Number(period?.timed))} از {faInt(Number(period?.tasks))} کار ثبت شد. هزینه زمان ثبت‌شده: {Number.isFinite(rate) && rate > 0 && period?.minutes != null ? faInt(Math.round(Number(period?.minutes) * rate / 60)) + ' تومان' : 'برای محاسبه به زمان ثبت‌شده و نرخ ساعتی پشتیبانی نیاز است'}.</p>}
+            {period&&<p>{period?.contract ? 'دوره قرارداد' : '۹۰ روز اخیر'}: زمان {faInt(Number(period?.timed))} از {faInt(Number(period?.tasks))} کار ثبت شد. هزینه زمان ثبت‌شده: {Number.isFinite(rate) && rate > 0 && period?.minutes != null ? faInt(Math.round(Number(period?.minutes) * rate / 60)) + ' تومان' : 'برای محاسبه به زمان ثبت‌شده و نرخ ساعتی مربی نیاز است'}.</p>}
             <h3 style={{ marginBlock: 8 }}>امروز</h3>
             {daily.length === 0 ? <p className="muted">امروز کار فوری‌ای نیست.</p> : daily.map((t) => <Task key={t.key} t={t} seller={store.seller_id} current={store.current} />)}
             <h3 style={{ marginBlock: 8 }}>این هفته (از {faDate(tasks.week)})</h3>

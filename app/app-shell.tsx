@@ -101,10 +101,10 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   ] },
 ];
 const FOOT: NavItem[] = [
-  { href:'/care', label:'تماس و شکایت از پشتیبانی', icon:'inquiry', ownerOnly:true },
+  { href:'/care', label:'ارتباط با سرپرست و ثبت شکایت', icon:'inquiry', ownerOnly:true },
   { href: '/guide', label: 'راهنما', icon: 'inquiry' },
   { href: '/settings', label: 'تنظیمات', icon: 'settings' },
-  { href: '/support', label: 'میز پشتیبان', icon: 'status', supportOnly: true },
+  { href: '/support', label: 'میز مربی', icon: 'status', supportOnly: true },
   { href: '/status', label: 'وضعیت سامانه', icon: 'status', ownerView: true },
 ];
 
@@ -156,9 +156,9 @@ function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, ind
         );
       })}
       {permitted(blocked,ASK.href) && <NavLink i={ASK} path={current} />}
-      <div className="nav-group">{mine(FOOT).map((i) => i.href==='/support'?<form key={i.href} action={returnSupportDeskAction}><button className="nav-link"><Icon name="status"/><span>میز پشتیبان</span></button></form>:<NavLink key={i.href} i={i} path={current} />)}</div>
+      <div className="nav-group">{mine(FOOT).map((i) => i.href==='/support'?<form key={i.href} action={returnSupportDeskAction}><button className="nav-link"><Icon name="status"/><span>میز مربی</span></button></form>:<NavLink key={i.href} i={i} path={current} />)}</div>
       {monitor && <Link href="/kimia-team" className="nav-link"><Icon name="status"/><span>مدیریت تیم کیمیا</span></Link>}
-      {monitor && <Link href="/oversight"  className="nav-link"><Icon name="status"/><span>پایش تیم پشتیبانی</span></Link>}
+      {monitor && <Link href="/oversight"  className="nav-link"><Icon name="status"/><span>پایش تیم مربیان</span></Link>}
       {isOperator && (
         <div className="nav-group"><div className="nav-title">سرویس</div>
           <Link href="/admin" className={`nav-link${isActive(path, '/admin') ? ' active' : ''}`}><Icon name="settings" /><span>مدیریت سرویس</span></Link>

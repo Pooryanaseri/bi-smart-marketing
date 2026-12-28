@@ -1,7 +1,7 @@
 import {faDateTime} from '@/lib/format';
 import type {Visit} from '@/modules/monitor/visits';
 
-const kind={admin:'مدیر اپ',lead:'سرپرست',support:'پشتیبان'};
+const kind={admin:'مدیر اپ',lead:'سرپرست',support:'مربی'};
 const reasons={switch:'تغییر کسب‌وکار',return:'بازگشت به میز کار',logout:'خروج از حساب'};
 export function VisitHistory({visits}:{visits:Visit[]|null}) {
   if (visits===null) return null;

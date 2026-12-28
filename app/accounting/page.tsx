@@ -81,7 +81,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
     return (
       <main className="shell">
         <header className="topbar"><div><h1>حسابداری</h1></div></header>
-        <p className="notice">پشتیبان این فروشگاه ناظر است و در حسابداری چیزی ثبت نمی‌کند. برای ورود داده به مجوز مالک نیاز دارید.</p>
+        <p className="notice">مربی این فروشگاه ناظر است و در حسابداری چیزی ثبت نمی‌کند. برای ورود داده به مجوز مالک نیاز دارید.</p>
       </main>
     );
   }

@@ -219,7 +219,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           <h2 id="costs-h" style={{ margin: 0, fontSize: 17 }}>سود بعد از هزینه‌ها</h2>
           {costs.source === 'none' ? (
             <p style={{ margin: 0 }}>سود هدف، سود فاکتورهاست (فروش منهای قیمت خرید و تخفیف)؛ اجاره، حقوق و قبض‌ها در آن نیست.{' '}
-              {owner ? <Link href="/#target-h" className="tap-link">هزینه‌های ثابت ماهانه را وارد کنید</Link> : 'مالک یا پشتیبان می‌تواند هزینه‌های ثابت ماهانه را در صفحه «امروز» وارد کند'} تا ببینید بعد از هزینه‌ها چه می‌ماند.</p>
+              {owner ? <Link href="/#target-h" className="tap-link">هزینه‌های ثابت ماهانه را وارد کنید</Link> : 'مالک یا مربی می‌تواند هزینه‌های ثابت ماهانه را در صفحه «امروز» وارد کند'} تا ببینید بعد از هزینه‌ها چه می‌ماند.</p>
           ) : (
             <>
               <p style={{ margin: 0 }}>
@@ -384,7 +384,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
               <th scope="col" className="num">فاکتور</th><th scope="col" className="num">مشتری شناخته</th><th scope="col" className="num">پیشنهاد سر صندوق</th><th scope="col" className="num">تخفیف دستی</th></tr></thead>
             <tbody>{board.map((r, k) => (
               <tr key={r.user_id ?? 'system'}>
-                <td>{r.user_id == null ? <span className="muted">ورود فایل و سیستم</span> : <>{r.display_name ?? (r.role === 'owner' ? 'مالک' : r.role === 'support' ? 'پشتیبان' : `کارمند ${faInt(k + 1)}`)}{r.is_me && <span className="muted"> (شما)</span>}</>}</td>
+                <td>{r.user_id == null ? <span className="muted">ورود فایل و سیستم</span> : <>{r.display_name ?? (r.role === 'owner' ? 'مالک' : r.role === 'support' ? 'مربی' : `کارمند ${faInt(k + 1)}`)}{r.is_me && <span className="muted"> (شما)</span>}</>}</td>
                 <td className="num">{toman(r.net_profit)}</td>
                 <td className="num">{r.profit_share == null ? '—' : pct(r.profit_share * 100)}</td>
                 {s.goal && <td className="num">{pct((r.net_profit / Number(s.goal.target)) * 100)}</td>}

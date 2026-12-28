@@ -55,7 +55,7 @@ export async function changeMember(form: FormData) {
         payload.reports = form.getAll('reports').map(String);
       }
       if (op === 'transfer') {
-        if (!field('supervisor')) throw new Error('مسئول پشتیبان را انتخاب کنید.');
+        if (!field('supervisor')) throw new Error('مربی مسئول را انتخاب کنید.');
         if (field('supervisor') !== 'admin') payload.supervisor = field('supervisor');
       }
       if (field('store')) payload.store = field('store');

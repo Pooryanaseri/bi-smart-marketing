@@ -53,18 +53,18 @@ function Action({
   const shared=data.shared;
   if(shared && (!shared.result||shared.closedDay===day) && !data.waiting && !data.hold && day===businessToday() && day===analyticsAsOf())
     return <section className="card card-body daily-focus" aria-label="اولویت مشترک رشد">
-      <small>کار تیم · {shared.target==='support'?'پشتیبان':'صندوق'}</small>
+      <small>کار تیم · {shared.target==='support'?'مربی':'صندوق'}</small>
       <h2>{work[shared.task][0]}</h2>
-      <p>{!shared.result?work[shared.task][1]:shared.result==='done'?'انجام کار ثبت شد. نتیجه را با فروش و درخواست‌ها بررسی کن.':'کار متوقف شده و در میز پشتیبان دیده می‌شود.'}</p>
+      <p>{!shared.result?work[shared.task][1]:shared.result==='done'?'انجام کار ثبت شد. نتیجه را با فروش و درخواست‌ها بررسی کن.':'کار متوقف شده و در میز مربی دیده می‌شود.'}</p>
       {!shared.result&&shared.instruction&&<p>{shared.instruction}</p>}
       {data.team&&<Plan owner r={data.team}/>}
       {!shared.result&&shared.target==='counter'&&(shared.branchScope?<Link href="/pos">صندوق شعبه {shared.branchScope}</Link>:<Link href="/sell">باز کردن صندوق</Link>)}
       <Link href="/value">نتیجه کار تیم</Link>
     </section>;
   if(data.team?.f.session&&!data.waiting&&!data.hold&&day===businessToday()&&day===analyticsAsOf())return <section className="card card-body daily-focus">
-   <small>جمع‌بندی جلسه با پشتیبان · {data.team.f.session.answers.product}</small>
+   <small>جمع‌بندی جلسه با مربی · {data.team.f.session.answers.product}</small>
    <h2>{work[data.team.next][0]}</h2><p>{data.team.reason}</p><Plan owner r={data.team}/>
-   <small>پشتیبان کار را هماهنگ می‌کند. تا واگذاری، لازم نیست کاری را دوباره انجام بدهی.</small>
+   <small>مربی کار را هماهنگ می‌کند. تا واگذاری، لازم نیست کاری را دوباره انجام بدهی.</small>
    <Link href="/value">نتیجه از روز جلسه</Link></section>;
   if(data.start && day===businessToday() && day===analyticsAsOf())return <FirstMonth data={data.start} store={data.store} day={day}/>;
   const reminders = (

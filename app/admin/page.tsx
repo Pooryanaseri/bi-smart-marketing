@@ -71,12 +71,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <OwnerFields />
                 <Term />
                 <small>دوره از زمان ثبت فروشگاه شروع می‌شود. پرداخت را پیش از ثبت، خارج از اپ بررسی کنید.</small>
-                <label>شماره همراه پشتیبان (اختیاری؛ یک پشتیبان برای هر فروشگاه)<input name="support_phone" inputMode="tel" dir="ltr" /></label>
-                <label><input type="checkbox" name="support_existing"/> پشتیبان از قبل حساب دارای رمز دارد</label>
+                <label>شماره همراه مربی (اختیاری؛ یک مربی برای هر فروشگاه)<input name="support_phone" inputMode="tel" dir="ltr" /></label>
+                <label><input type="checkbox" name="support_existing"/> مربی از قبل حساب دارای رمز دارد</label>
                 <button type="submit" className="btn btn-primary">ساختن فروشگاه</button>
                 <p className="muted" style={{ margin: 0 }}>
                   برای هر حساب جدید پیوند خصوصی جداگانه ساخته می‌شود. حساب موجود با همان رمز قبلی وارد می‌شود. منو و مرزهای تحلیلِ صنف در اولین ورود مالک چیده می‌شود.
-                  اجازه ورود داده پشتیبان را مالک در «تیم» می‌دهد.
+                  اجازه ورود داده مربی را مالک در «تیم» می‌دهد.
                 </p>
               </InviteForm>
             )}
@@ -109,11 +109,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   </form>}
                   <form action={openStoreMonitor}><input type="hidden" name="seller" value={st.id}/><button className="btn btn-primary">ورود به کسب‌وکار (مشاهده)</button></form>
                   <p style={{ margin: 0 }}>مالک: <bdi dir="ltr">{(st.owners ?? []).map((o) => (o.phone ? `0${o.phone.slice(3)}` : o.email)).join('، ') || '—'}</bdi>
-                    {' · '}پشتیبان: {st.support ? <><bdi dir="ltr">{st.support.phone ? `0${st.support.phone.slice(3)}` : '—'}</bdi>{st.support.name ? ` (${st.support.name})` : ''}{st.support.enters_data ? ' · اجازه ورود داده دارد' : ''}</> : 'ندارد'}</p>
+                    {' · '}مربی: {st.support ? <><bdi dir="ltr">{st.support.phone ? `0${st.support.phone.slice(3)}` : '—'}</bdi>{st.support.name ? ` (${st.support.name})` : ''}{st.support.enters_data ? ' · اجازه ورود داده دارد' : ''}</> : 'ندارد'}</p>
                   <InviteForm action={operatorStoreAction} className="inline-form">
                     <input type="hidden" name="seller" value={st.id} /><input type="hidden" name="what" value="support" /><input type="hidden" name="q" value={q} />
-                    <label>پشتیبان (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label><label><input type="checkbox" name="support_existing"/> پشتیبان از قبل حساب دارای رمز دارد</label>
-                    <button type="submit" className="btn">ذخیره پشتیبان</button>
+                    <label>مربی (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label><label><input type="checkbox" name="support_existing"/> مربی از قبل حساب دارای رمز دارد</label>
+                    <button type="submit" className="btn">ذخیره مربی</button>
                   </InviteForm>
                   <details>
                     <summary>{st.term_months ? 'آخرین دوره ثبت‌شده ' + faInt(st.term_months) + ' ماهه · ' : ''}ثبت یا تمدید اشتراک</summary>

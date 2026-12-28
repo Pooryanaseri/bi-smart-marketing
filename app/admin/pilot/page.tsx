@@ -12,7 +12,7 @@ const fields = {
   earned: 'سهم درآمد اشتراک این ماه',
   marketing: 'هزینه جذب فروشگاه',
   other_cost: 'سایر هزینه‌ها',
-  minutes: 'دقیقه پشتیبانی',
+  minutes: 'دقیقه مربیگری',
   hourly: 'هزینه هر ساعت',
 };
 function period(v: string) {
@@ -117,7 +117,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
           <input name="q" maxLength={80} defaultValue={q} />
         </label>
         <label>
-          ظرفیت ماهانه هر پشتیبان به ساعت
+          ظرفیت ماهانه هر مربی به ساعت
           <input inputMode="numeric" name="hours" defaultValue={hours ?? ''} />
         </label>
         <button className="btn">نمایش</button>
@@ -186,7 +186,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
               مفید {a?.first && ' · اولین گزارش مفید ماه ' + faDate(a.first)}
             </p>
             <p>
-              زمان حضور پشتیبان در بازدیدهای بسته‌شده ·{' '}
+              زمان حضور مربی در بازدیدهای بسته‌شده ·{' '}
               {measured?.minutes == null ? 'ثبت نشده' : n(measured.minutes) + ' دقیقه'} · شروع تمدید{' '}
               {n(measured?.renewals ?? 0)} بار
             </p>
@@ -197,7 +197,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
               <input type="hidden" name="period" value={month} />
               <input type="hidden" name="hours" value={hours ?? ''} />
               <label>
-                شناسه ثابت پشتیبان
+                شناسه ثابت مربی
                 <input
                   required
                   maxLength={60}

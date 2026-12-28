@@ -52,7 +52,7 @@ export const readiness = {
 };
 export const methods = {
   none: 'مشخص نیست',
-  review: 'بررسی شواهد با پشتیبان',
+  review: 'بررسی شواهد با مربی',
   capture: 'ثبت فروش',
   display: 'نمایش محصول',
   basket: 'فروش مکمل',

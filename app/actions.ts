@@ -1166,7 +1166,7 @@ async function operatorCreateStoreAction_(formData: FormData) {
   if (!self && !t('owner_phone') && !t('owner_email')) throw new Error('شماره یا ایمیل مالک را وارد کنید یا مالکیت خودتان را انتخاب کنید.');
   const key = t('idempotency_key');
   const owner=self||t('owner_existing')?null:await issueActivation('مالک · '+(t('owner_phone')||t('owner_email')));
-  const support=t('support_phone')&&!t('support_existing')?await issueActivation('پشتیبان · '+t('support_phone')):null;
+  const support=t('support_phone')&&!t('support_existing')?await issueActivation('مربی · '+t('support_phone')):null;
   const r = await withTenant(claims, async (db) => {await setTermFee(db,formData); return operatorCreateStore(db, {
     idempotency_key: key, name: t('name'), industry, city: t('city') || undefined, self_owner:self, owner_phone: self ? undefined : t('owner_phone') || undefined,
     owner_email: self ? undefined : t('owner_email').toLowerCase() || undefined, billing:'managed', term_months:months,
@@ -1188,7 +1188,7 @@ async function operatorStoreAction_(formData: FormData) {
   const invitations:Invitation[]=[];
   if (what === 'support') {
     const phone = String(formData.get('support_phone') ?? '').trim();
-    const invite=phone&&!formData.has('support_existing')?await issueActivation('پشتیبان · '+phone):null;
+    const invite=phone&&!formData.has('support_existing')?await issueActivation('مربی · '+phone):null;
     if(invite)invitations.push(invite.invitation);
     await withTenant(claims, (db) => operatorSetSupport(db, id, phone || null,invite?.verifier));
   } else if (what === 'term') {
@@ -1226,7 +1226,7 @@ async function inviteMemberAction_(formData: FormData) {
   const id = loginIdentifier(formData.get('email'));
   const role = String(formData.get('role') ?? '');
   if (!id || id.value.length > 254) throw new Error('ایمیل یا شماره همراه درست نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).');
-  if (role !== 'owner' && role !== 'staff' && role !== 'support') throw new Error('نقش باید «مالک»، «کارمند» یا «پشتیبان» باشد.');
+  if (role !== 'owner' && role !== 'staff' && role !== 'support') throw new Error('نقش باید «مالک»، «کارمند» یا «مربی» باشد.');
   const invite=formData.has('existing')?null:await issueActivation(id.value);
   await withTenant(claims, (db) => inviteMember(db, id.value, role,invite?.verifier));
   revalidatePath('/team');
@@ -1237,7 +1237,7 @@ async function inviteMemberAction_(formData: FormData) {
 /** 0184: the owner lets a supporter enter data (customers, sales, …), from «همراه» up; the database checks it. */
 async function supportDataAction_(formData: FormData) {
   const claims = await getSessionClaims('/team');
-  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اجازه پشتیبان را تعیین می‌کند.');
+  if (!claims || claims.seller_role !== 'owner') throw new Error('فقط مالک فروشگاه اجازه مربی را تعیین می‌کند.');
   const id = String(formData.get('userId') ?? '');
   if (!UUID_RE.test(id)) throw new Error('درخواست نامعتبر');
   await withTenant(claims, (db) => setSupportData(db, id, formData.get('on') === 'true'));

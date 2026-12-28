@@ -35,7 +35,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
         <div className="topbar-actions"><Link href="/settings" className="btn">تنظیمات</Link></div>
       </header>
       <p><Link className="btn" href="/care">تماس با سرپرست، شکایت و مشاهده عملکرد</Link></p>
-      {(await searchParams).permissions==='saved' && <p role="status" className="notice">مجوزهای پشتیبان ذخیره شد.</p>}
+      {(await searchParams).permissions==='saved' && <p role="status" className="notice">مجوزهای مربی ذخیره شد.</p>}
       <SupportAccess team={team}/>
       <p className="notice">کارمند و صندوق‌دار یک حساب دارند. برای محدود کردن دسترسی به ثبت فروش، «فقط صندوق» را فعال کنید. سپس در <Link href="/settings/branches">شعبه‌ها و صندوق‌ها</Link> دستگاه را متصل کنید و از حساب مالک خارج شوید.</p>
 
@@ -63,14 +63,14 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
               <p className="muted" style={{ margin: 0 }}>
                 شماره همراه یا ایمیل را وارد کنید. پیوند خصوصی را فقط به همان فرد بدهید تا خودش رمز تعیین کند. برای صندوق‌دار، قبل از تحویل پیوند، دسترسی را به صندوق محدود کنید.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
-                پشتیبان همین فروشگاه، مربی رشد آن است. مجوزهای کاری پشتیبان جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی پشتیبان‌ها تنظیم کنید.
+                مجوزهای کاری مربی جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی مربیان تنظیم کنید.
               </p>
               <InviteForm action={inviteMemberAction} className="inline-form">
                 <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
                 <select name="role" defaultValue="staff" aria-label="نقش">
                   <option value="staff">کارمند (صندوق‌دار)</option>
                   <option value="owner">مالک</option>
-                  <option value="support">پشتیبان (مربی رشد)</option>
+                  <option value="support">مربی</option>
                 </select>
                 <label><input type="checkbox" name="existing"/> این فرد از قبل حساب دارای رمز دارد</label><button type="submit" className="btn btn-primary">افزودن</button>
               </InviteForm>
@@ -101,7 +101,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
               ))}</tbody>
             </table></div></div>
             <p className="muted">با برداشتن دسترسی، آن شخص همان لحظه از همه دستگاه‌ها خارج می‌شود.</p>
-            {hasSupport && <p className="muted">کار پشتیبان این هفته: {faInt(week.tasks)} کار، {faInt(week.minutes)} دقیقه (از «میز پشتیبان»).</p>}
+            {hasSupport && <p className="muted">کار مربی این هفته: {faInt(week.tasks)} کار، {faInt(week.minutes)} دقیقه (از «میز مربی»).</p>}
           </section>
         </>
       )}

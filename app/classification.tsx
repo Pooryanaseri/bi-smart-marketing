@@ -46,7 +46,7 @@ export default async function Classification({ section, query }: { section: Sect
   }
   return (
     <main className="shell">
-      <Link href={section}>بازگشت به {section === '/admin' ? 'مدیریت اپ' : 'میز پشتیبان'}</Link>
+      <Link href={section}>بازگشت به {section === '/admin' ? 'مدیریت اپ' : 'میز مربی'}</Link>
       <h1>نوع کسب‌وکار · {x.shop}</h1>
       {query.state && (
         <p role="status" className="notice">

@@ -40,7 +40,7 @@ async function guide(store: string, day: string, version: string, meetingVersion
   'use server';
   return guarded(async () => {
     const c = await getSessionClaims('/support');
-    if (c?.seller_role !== 'support' || businessToday() !== day) throw Error('میز پشتیبان را تازه کن.');
+    if (c?.seller_role !== 'support' || businessToday() !== day) throw Error('میز مربی را تازه کن.');
     await withTenant(claimsFor(c, store), async (db) => {
       await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
       const route = await road(db, day);
@@ -189,7 +189,7 @@ async function CounterTask({ claims, station }: { claims: TenantClaims; station:
   if (last.result)
     return last.closedDay === businessToday() && last.result !== 'replace' ? (
       <small role="status">
-        {last.result === 'done' ? 'انجام کار ثبت شد.' : 'مانع در میز پشتیبان ثبت شد.'}
+        {last.result === 'done' ? 'انجام کار ثبت شد.' : 'مانع در میز مربی ثبت شد.'}
       </small>
     ) : null;
   return (
@@ -242,7 +242,7 @@ function Proof({ r }: { r: Road }) {
   return (
     <>
       <p>
-        از {faDate(last.since)} · {work[last.task][0]} · {last.target === 'counter' ? 'صندوق' : 'پشتیبان'} ·{' '}
+        از {faDate(last.since)} · {work[last.task][0]} · {last.target === 'counter' ? 'صندوق' : 'مربی'} ·{' '}
         {last.result === 'blocked'
           ? 'مانع داشت'
           : last.result === 'replace'
@@ -289,7 +289,7 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
       <form action={save}>
         <input type="hidden" name="task" value={task} />
         <button className="btn btn-primary" name="op" value="assign">
-          {guideOnly(task) ? 'شروع کار پشتیبان' : f.staff ? 'واگذاری به صندوق' : 'واگذاری به مالک در صندوق'}
+          {guideOnly(task) ? 'شروع کار مربی' : f.staff ? 'واگذاری به صندوق' : 'واگذاری به مالک در صندوق'}
         </button>
       </form>
     );
@@ -302,7 +302,7 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
         <small role="status">
           {last?.target === 'counter'
             ? 'در صندوق فروشگاه قرار گرفت. فقط یک نفر نتیجه را ثبت کند.'
-            : 'کار پشتیبان در جریان است.'}
+            : 'کار مربی در جریان است.'}
         </small>
       )}
       {automatic(r) && <Queue action={auto.bind(null, id, r.day)} />}

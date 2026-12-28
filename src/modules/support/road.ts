@@ -1,3 +1,4 @@
+import { latest, decide, type Session } from './interview.ts';
 import { launch, opportunity, type Launch } from '../acquisition/launch.ts';
 import type { PoolClient } from 'pg';
 
@@ -103,6 +104,7 @@ type Entry = {
   closedDay: string | null;
 };
 export type Facts = {
+  session?: Session | null;
   trial?: Launch | null;
   afterBasket?: number;
   trade: string;
@@ -250,7 +252,26 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
             : 'برای کم کردن فاصله تا هدف، یک اقدام را امتحان کن.';
     }
   }
-  if (stalled || repeated || (active && last.target === 'counter' && !f.staff)) {
+  const meeting = f.session;
+  if (meeting && !active && !recent && !f.todo) {
+    const pick = decide(meeting);
+    const limited =
+      f.trial &&
+      !f.trial.expired &&
+      (!f.trial.gap || f.trial.barrier === 'full' || (f.trial.profit != null && f.trial.profit < 0));
+    next = limited ? 'review' : pick.job;
+    reason = limited ? 'قبل از ادامه، فروش و سود را با مالک مرور کن.' : pick.why;
+    if (last?.result === 'blocked' && next === last.task) {
+      next = 'review';
+      reason = 'مانع اجرای قبلی را رفع کن.';
+    }
+    if (!guideOnly(next) && !f.staff) {
+      next = 'setup';
+      reason = 'اول مسئول ثبت فروش را مشخص کن.';
+    }
+    rank = 1;
+  }
+  if ((stalled && (!meeting || active)) || repeated || (active && last.target === 'counter' && !f.staff)) {
     rank = 0;
     reason = repeated
       ? 'دو مانع در هفته اخیر ثبت شد. با فروشگاه صحبت کن.'
@@ -341,7 +362,14 @@ export async function road(db: PoolClient, day: string) {
         [day],
       )
     ).rowCount;
+  if (allowed) f.session = await latest(db, day);
   if (canLaunch) f.trial = await launch(db, day);
-  return { canLaunch, ...planRoad(f, last, f.failures, day), edit: !!access.guide && access.edit, day };
+  return {
+    allowed,
+    canLaunch,
+    ...planRoad(f, last, f.failures, day),
+    edit: !!access.guide && access.edit,
+    day,
+  };
 }
 export type Road = NonNullable<Awaited<ReturnType<typeof road>>>;

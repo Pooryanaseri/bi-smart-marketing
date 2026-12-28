@@ -34,15 +34,23 @@ export function estimate(form: FormData, observedTicket: number | null = null) {
   const capacity = days && buyers && ticket ? days * buyers * ticket : null;
   if (capacity && capacity > 1e13) throw Error('تعداد خرید یا مبلغ را بررسی کن.');
   const breakeven = cost && margin ? Math.ceil((cost * 100) / margin) : null;
-  const candidate = desired ?? capacity ?? baseline ?? breakeven;
-  if (!candidate) throw Error('یک برآورد فروش، هدف دلخواه، ظرفیت کامل یا هزینه و حاشیه را وارد کن.');
+  const current =
+    toLatinDigits(String(form.get('purchases') ?? '')).trim() === '0' ? null : number('purchases', 100000);
+  const reference =
+    baseline ?? (kind !== 'new' && current && ticket && days ? current * ticket * days : null);
+  const agreed = number('agreed');
+  const candidate = agreed ?? desired ?? reference;
+  if (agreed && capacity && agreed > capacity)
+    throw Error('هدف توافقی بیشتر از ظرفیت است. عدد قابل اجرا را با مالک مرور کن.');
+  if (!candidate)
+    throw Error('فروش معمول یا یک هدف عملیاتی وارد کن. ظرفیت و نقطه سربه‌سر برای تعیین هدف کافی نیستند.');
   const target = Math.min(
     candidate,
     capacity ?? candidate,
-    barrier === 'full' && baseline ? baseline : candidate,
+    barrier === 'full' && reference ? reference : candidate,
   );
   if (target > 1e13) throw Error('مبلغ هدف را بررسی کن.');
-  return { kind, barrier, target, baseline, capacity, desired, breakeven, ticket };
+  return { kind, barrier, target, baseline: reference, capacity, desired, breakeven, ticket };
 }
 export async function saveLaunch(db: PoolClient, day: string, form: FormData) {
   // The average can estimate basket size, never full-month traffic from a partial file.
@@ -70,6 +78,7 @@ export async function saveLaunch(db: PoolClient, day: string, form: FormData) {
   if (!result.rowCount) throw Error('روز تغییر کرده یا هدف فعال است. صفحه را تازه کن.');
 }
 type Row = Omit<ReturnType<typeof estimate>, 'kind' | 'barrier'> & {
+  slow?: boolean;
   started: string;
   ends: string;
   elapsed: number;
@@ -101,7 +110,7 @@ export function progress(r: Row) {
     review,
     daily: Math.ceil(gap / left),
     extra: avg && r.baseline != null ? Math.ceil(Math.max(0, r.target - r.baseline) / avg) : null,
-    behind: r.elapsed >= 7 && r.actual < (r.target * (r.elapsed - 1)) / 30,
+    behind: !r.slow && r.elapsed >= 7 && r.actual < (r.target * (r.elapsed - 1)) / 30,
     expired: r.elapsed > 30,
   };
 }
@@ -112,7 +121,7 @@ export async function launch(db: PoolClient, day: string) {
       `with g as (select * from public.launch_goals where seller_id=app.current_seller_id() and started<=$1::date
  and not exists(select from public.revenue_goals where seller_id=app.current_seller_id() and $1::date between month_start and month_end)
  order by started desc limit 1)
- select g.started::text,(g.started+29)::text ends,$1::date-g.started+1 elapsed,kind,barrier,target::float8,baseline::float8,desired::float8,
+ select coalesce((select (answers->>'slow')::boolean from public.store_interviews m where m.seller_id=g.seller_id and m.started<app.day_start(least(g.started+30,$1::date+1)) order by m.started desc limit 1),false) slow,g.started::text,(g.started+29)::text ends,$1::date-g.started+1 elapsed,kind,barrier,target::float8,baseline::float8,desired::float8,
  breakeven::float8,capacity::float8,ticket::float8,s.* from g cross join lateral (
  select coalesce(sum(v.subtotal-v.discount_amount),0)::float8 actual,count(*)::int orders,
  count(distinct (v.purchased_at at time zone app.business_tz())::date)::int days,

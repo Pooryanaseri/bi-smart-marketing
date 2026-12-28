@@ -56,6 +56,11 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
     <main className="shell">
       <h1>ارزش اقتصادی برای فروشگاه</h1>
       <Link href="/">امروز</Link>
+      {teamRoad?.f.session&&<section className="card card-body"><h2>از جلسه {faDate(teamRoad.f.session.day)} تا امروز</h2>
+      <p>{teamRoad.f.session.answers.product} · {faInt(teamRoad.f.session.requests)} درخواست و {faInt(teamRoad.f.session.followed)} پیگیری</p>
+      <p>{faInt(teamRoad.f.session.matched)} فاکتور متصل به درخواست به ارزش {faToman(teamRoad.f.session.linked)}</p>
+      <small>این اعداد مربوط به کل فروشگاه از زمان آخرین جلسه‌اند. هر فاکتور فقط یک بار شمارش شده و فروش افزایشی قطعی نیست. هزینه و سود را در گزارش چهار هفته‌ای پایین ببین.</small>
+      </section>}
       {teamRoad?.f.trial&&<LaunchCard g={teamRoad.f.trial} day={day} store={c.seller_id} edit={false}/>}
       {teamRoad?.last&&<TeamValue r={teamRoad}/>}
       <Observed report={report} day={day} state={(await searchParams).state} />

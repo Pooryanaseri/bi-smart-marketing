@@ -72,6 +72,7 @@ where through_day<$1::date order by through_day desc limit 12`,
       (select round(sum(fee*extract(epoch from least(hi,ends)-greatest(lo,starts))/extract(epoch from ends-starts)))::float8
        from public.store_term_costs where seller_id=app.current_seller_id() and starts<hi and ends>lo) known_fee
       from bounds`,[day])).rows[0],
+    bridge: await priceBridge(db,day),
     periods: (await db.query<{end_day:string;due:number|null;received:number|null;mg:number|null}>(`
       select d::text end_day,due::float8,received::float8,mg::float8 from
       (values ($1::date-1),($1::date-29)) dates(d)
@@ -82,4 +83,23 @@ where through_day<$1::date order by through_day desc limit 12`,
     end,
     saved: costs.find((c) => c.day === end),
   };
+}
+
+// Compare completed, reconciled receipts over equal closed windows. Allocate header discounts
+// proportionally, so amounts for matched + unmatched products cannot exceed paid revenue.
+export async function priceBridge(db:PoolClient,day:string){
+return (await db.query<{matched:number;price:number|null;volume:number|null;prior:number|null;recent:number|null}>(`
+with lines as (
+ select i.id,t.product_id,t.quantity q,i.subtotal-i.discount_amount paid,
+ i.purchased_at>=app.day_start($1::date-28) recent,
+ t.quantity*t.unit_price-coalesce(t.discount_amount,0) amount
+ from public.v_valid_invoices i join public.invoice_items t on t.invoice_id=i.id and t.seller_id=i.seller_id
+ where i.seller_id=app.current_seller_id() and i.status='completed' and i.purchased_at>=app.day_start($1::date-56)
+ and i.purchased_at<app.day_start($1::date) and i.subtotal>i.discount_amount),
+ checked as (select *,sum(amount) over(partition by id) total,bool_and(q>0 and amount>=0) over(partition by id) valid from lines),
+ totals as (select product_id,sum(q) filter(where recent) q1,sum(q) filter(where not recent) q0,
+ sum(amount::numeric*paid/total) filter(where recent) r1,sum(amount::numeric*paid/total) filter(where not recent) r0
+ from checked where valid and product_id is not null and total>=paid group by product_id)
+ select count(*)::int matched,round(sum(r1-q1*r0/q0))::float8 price,round(sum((q1-q0)*r0/q0))::float8 volume,
+ round(sum(r0))::float8 prior,round(sum(r1))::float8 recent from totals where q0>0 and q1>0 and r0>0`,[day])).rows[0];
 }

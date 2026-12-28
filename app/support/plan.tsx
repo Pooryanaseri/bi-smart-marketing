@@ -65,6 +65,27 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
       {r.f.visit?.state === 'sold' && (
         <p>{r.f.visit.matched ? 'خرید با فاکتور معتبر ثبت شد' : 'اعتبار فاکتور را بررسی کنید'}</p>
       )}
+      {a.branchScope && (
+        <p>
+          شعبه {a.branchScope} · فقط فاکتورهای صندوق متصل{' '}
+          {r.f.branchCompare && (
+            <>
+              · از روز جلسه {n(r.f.branchCompare.current)}، دوره هم‌طول قبلی {n(r.f.branchCompare.prior)} ·
+              این مقایسه اثر قطعی اقدام را نشان نمی‌دهد.
+            </>
+          )}
+        </p>
+      )}
+      {!owner && a.guided && (
+        <>
+          {a.distinction && (
+            <p>
+              احتمال دیگر · {causes[a.alternative]} · {a.distinction}
+            </p>
+          )}
+          {a.moneyNote && <p>هزینه و توان تحویل · {a.moneyNote}</p>}
+        </>
+      )}
       {owner ? (
         <Link href={path}>{title}</Link>
       ) : (

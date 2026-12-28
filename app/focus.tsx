@@ -58,7 +58,7 @@ function Action({
       <p>{!shared.result?work[shared.task][1]:shared.result==='done'?'انجام کار ثبت شد. نتیجه را با فروش و درخواست‌ها بررسی کن.':'کار متوقف شده و در میز پشتیبان دیده می‌شود.'}</p>
       {!shared.result&&shared.instruction&&<p>{shared.instruction}</p>}
       {data.team&&<Plan owner r={data.team}/>}
-      {!shared.result&&shared.target==='counter'&&<Link href="/sell">باز کردن صندوق</Link>}
+      {!shared.result&&shared.target==='counter'&&(shared.branchScope?<Link href="/pos">صندوق شعبه {shared.branchScope}</Link>:<Link href="/sell">باز کردن صندوق</Link>)}
       <Link href="/value">نتیجه کار تیم</Link>
     </section>;
   if(data.team?.f.session&&!data.waiting&&!data.hold&&day===businessToday()&&day===analyticsAsOf())return <section className="card card-body daily-focus">

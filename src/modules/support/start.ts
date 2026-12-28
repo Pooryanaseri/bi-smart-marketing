@@ -94,6 +94,7 @@ export function kit(a: Answers, job: Job) {
 export function automatic(r: Road) {
   const s = r.f.session;
   return !!(
+    !r.pendingDraft &&
     r.edit &&
     r.allowed &&
     s?.answers.auto &&

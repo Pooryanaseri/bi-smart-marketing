@@ -1,3 +1,4 @@
+import {checks,Supervision} from '../support/supervision';
 import {VisitHistory} from '../oversight/store/visit-history';
 import {visitHistory} from '@/modules/monitor/visits';
 import { FilterLink } from "../filter-link";
@@ -198,7 +199,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
   const portfolio = monitor ? await withTenant(claims, async db=>{
     const stores=await readPortfolio(db,analyticsAsOf());
     const board=stores===null?null:(await db.query('SELECT public.kimia_team_board() AS board')).rows[0].board;
-    return {stores,people:board?.people??[],leads:board?.leads??[],visits:claims.session_family?await visitHistory(db):null};
+    return {stores,checks:stores?await checks(db):[],people:board?.people??[],leads:board?.leads??[],visits:claims.session_family?await visitHistory(db):null};
   }):null;
   const agents = data.agents ?? [],
     cases = data.cases ?? [],
@@ -228,6 +229,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       )}
       {monitor ? (
         <>
+          {portfolio?.stores&&<Supervision stores={portfolio.stores} rows={portfolio.checks}/> }
           {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">برای نمایش داشبورد جامع، Migration جدید را نصب کنید. پایش قبلی همچنان فعال است.</p>}
           <VisitHistory visits={portfolio?.visits??null}/>
           <h2>عددهای رسیدگی و عملکرد پشتیبانی</h2>

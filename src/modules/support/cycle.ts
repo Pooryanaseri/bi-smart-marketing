@@ -52,6 +52,7 @@ export const readiness = {
 };
 export const methods = {
   none: 'مشخص نیست',
+  review: 'بررسی شواهد با پشتیبان',
   capture: 'ثبت فروش',
   display: 'نمایش محصول',
   basket: 'فروش مکمل',
@@ -170,12 +171,12 @@ export const advice = {
 };
 
 export function specialty(a: Answers) {
-  if (a.priority === 'cash' || a.cause === 'cash')
+  if (a.priority === 'cash' || a.cause === 'cash' || a.economy === 'cash')
     return ['/accounting', 'بررسی وصول و هزینه‌ها', 'شکاف هزینه و وصول مشخص شد'];
-  if (a.priority === 'team' || a.cause === 'capacity')
+  if (a.priority === 'team' || a.cause === 'capacity' || a.economy === 'full' || a.priority === 'full')
     return ['/team', 'بررسی عملکرد تیم', 'مانع اجرای سفارش رفع شد'];
   if (a.cause === 'price') return ['/pricing', 'بررسی قیمت و حاشیه سود', 'مانع قیمت مشخص شد'];
-  if (a.cause === 'stock' || a.barrier === 'stock')
+  if (a.cause === 'stock' || a.barrier === 'stock' || a.economy === 'stock')
     return ['/replenishment', 'بررسی موجودی و تأمین', 'راه تأمین مشخص شد'];
   if (a.barrier === 'reach' || a.cause === 'traffic')
     return ['/acquisition/hub', 'جذب و پیگیری مشتری', 'مسیر جذب مشخص شد'];

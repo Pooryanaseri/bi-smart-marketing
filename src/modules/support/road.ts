@@ -1,4 +1,5 @@
-import {automatic,kit,paths} from './start.ts';
+import { evaluate, advice, obstacle } from './cycle.ts';
+import { automatic, kit, paths } from './start.ts';
 import { latest, decide, type Session } from './interview.ts';
 import { launchReady, launch, opportunity, type Launch } from '../acquisition/launch.ts';
 import type { PoolClient } from 'pg';
@@ -53,8 +54,8 @@ export const work = {
   ],
   booking: [
     'نوبت بعدی',
-    'هنگام تسویه یک زمان خالی برای نوبت بعدی پیشنهاد بده. فقط با رضایت مشتری هماهنگ کن.',
-    'درخواست یا فروش',
+    'زمان نیاز بعدی را بپرس. با اجازه مشتری در پیگیری درخواست، موعد بعدی را ثبت کن.',
+    'موعد ثبت‌شده',
   ],
   source: [
     'مسیر آشنایی',
@@ -95,8 +96,12 @@ export const stages = [
   'اصلاح مسیر',
   'پایش فروش',
 ];
-type Entry = {
- instruction?:string|null;
+export type Entry = {
+  appointment?: string | null;
+  meetingId?: string | null;
+  reviewDays?: number;
+  reviewDay?: string;
+  instruction?: string | null;
   id: string;
   task: Job;
   target: Target;
@@ -109,6 +114,9 @@ export type Facts = {
   session?: Session | null;
   trial?: Launch | null;
   afterBasket?: number;
+  afterBasketDays?: number;
+  afterBookings?: number;
+  owners?: number;
   trade: string;
   mode: string;
   age: number;
@@ -147,6 +155,8 @@ export function signal(k: Job, f: Facts) {
   switch (k) {
     case 'basket':
       return f.afterBasket ?? 0;
+    case 'booking':
+      return f.afterBookings ?? 0;
     case 'capture':
       return f.afterSales;
     case 'source':
@@ -168,9 +178,18 @@ export function signal(k: Job, f: Facts) {
   }
 }
 export function planRoad(f: Facts, last: Entry | undefined, failures: number, day: string) {
+  const canSell = !!(f.staff || (f.session && f.owners));
   const empty = !f.orders && !f.requests;
   const active = !!last && !last.result;
-  const evidence = last ? signal(last.task, f) : 0;
+  const evidence = last
+    ? last.task === 'booking' &&
+      last.appointment &&
+      last.closedDay &&
+      last.reviewDay &&
+      last.closedDay <= last.reviewDay
+      ? Math.max(1, signal(last.task, f))
+      : signal(last.task, f)
+    : 0;
   const stalled =
     (active && last.age >= 2 && !evidence) || (!last && empty && f.age >= 3) || (!empty && f.stale >= 7);
   const recent = last?.closedDay === day;
@@ -184,7 +203,7 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
   const gap: Job =
     route ??
     (f.price >= 2 && f.price > f.lost ? 'offer' : f.lost >= 2 && f.lost > f.price ? 'stock' : suitable(f));
-  let next: Job = !f.staff
+  let next: Job = !canSell
     ? 'setup'
     : f.todo
       ? 'quote'
@@ -204,7 +223,7 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
         : f.lost >= 2 && gap === 'stock'
           ? 'چند درخواست ناموجود ثبت شده.'
           : 'با یک کار کوچک وضعیت را روشن کن.';
-  if (!f.staff) {
+  if (!canSell) {
     reason = 'کارمند فعالی برای صندوق پیدا نشد. اول مسئول ثبت را مشخص کن.';
     rank = 1;
   }
@@ -241,7 +260,7 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
       if (next === last.task) next = f.staff ? (next === 'display' ? 'basket' : 'display') : 'handoff';
     }
   }
-  if (f.trial && !f.trial.expired && !active && f.staff && !f.todo && !recent) {
+  if (f.trial && !f.trial.expired && !active && canSell && !f.todo && !recent) {
     if (route && !failures && last?.result !== 'replace' && (last?.task !== route || route === 'review'))
       next = route;
     if (route === 'review' || f.trial.behind || !last) {
@@ -263,23 +282,32 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
       (!f.trial.gap || f.trial.barrier === 'full' || (f.trial.profit != null && f.trial.profit < 0));
     next = limited ? 'review' : pick.job;
     reason = limited ? 'قبل از ادامه، فروش و سود را با مالک مرور کن.' : pick.why;
-    if(!limited&&f.trial&&!f.trial.expired&&!meeting.answers.slow&&next==='basket'&&paths(meeting.answers,f.trial).attainable===false){
-      next='review';reason='تعداد مراجعه برای این هدف کافی نیست. مبلغ سبد یا مسیر جذب را با مالک بازبینی کن.';
+    if (
+      !limited &&
+      f.trial &&
+      !f.trial.expired &&
+      !meeting.answers.slow &&
+      next === 'basket' &&
+      paths(meeting.answers, f.trial).attainable === false
+    ) {
+      next = 'review';
+      reason = 'تعداد مراجعه برای این هدف کافی نیست. مبلغ سبد یا مسیر جذب را با مالک بازبینی کن.';
     }
-    if(last?.result==='done'&&last.task===next&&!evidence&&meeting.attempts>=2){
-      next='review';reason='دو اقدام ثبت شده ولی برای تکرار کار آخر نشانه کافی نداریم. روش یا پیشنهاد را تغییر بده.';
+    if (last?.result === 'done' && last.task === next && !evidence && meeting.attempts >= 2) {
+      next = 'review';
+      reason = 'دو اقدام ثبت شده ولی برای تکرار کار آخر نشانه کافی نداریم. روش یا پیشنهاد را تغییر بده.';
     }
     if (last?.result === 'blocked' && next === last.task) {
       next = 'review';
       reason = 'مانع اجرای قبلی را رفع کن.';
     }
-    if (!guideOnly(next) && !f.staff) {
+    if (!guideOnly(next) && !canSell) {
       next = 'setup';
       reason = 'اول مسئول ثبت فروش را مشخص کن.';
     }
     rank = 1;
   }
-  if ((stalled && (!meeting || active)) || repeated || (active && last.target === 'counter' && !f.staff)) {
+  if ((stalled && (!meeting || active)) || repeated || (active && last.target === 'counter' && !canSell)) {
     rank = 0;
     reason = repeated
       ? 'دو مانع در هفته اخیر ثبت شد. با فروشگاه صحبت کن.'
@@ -289,20 +317,28 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
       stage = 5;
     }
   }
-  if (active && last && last.age >= 7) {
+  if (active && last && last.age >= (last.reviewDays ?? 7)) {
     rank = 0;
-    reason = 'هفته بررسی تمام شده. وضعیت کار را با مسئول اجرا روشن کن.';
+    reason = 'مهلت بررسی تمام شده. وضعیت کار را با مسئول اجرا روشن کن.';
   }
   if (f.todo && rank === 3) {
     rank = 1;
     reason = 'یک یا چند درخواست منتظر پاسخ است. قبل از کار تازه، پیگیری را بررسی کن.';
   }
-  return { f, last, active, stage, rank, next, reason, evidence, recent };
+  const decision = evaluate(f, last, evidence);
+  if (decision && !active && !f.todo) {
+    next = 'review';
+    reason = advice[decision];
+    rank = decision === 'wait' ? 3 : decision === 'stop' ? 0 : 1;
+    stage = decision === 'stop' || decision === 'adjust' ? 5 : 4;
+  }
+  return { f, last, active, stage, rank, next, reason, evidence, recent, decision };
 }
 export async function currentWork(db: PoolClient, day: string) {
   return (
     await db.query<Entry>(
-      `select id,task,target,result,to_jsonb(shop_work)->>'instruction' instruction,$1::date-(opened at time zone app.business_tz())::date age,
+      `select id,task,target,result,to_jsonb(shop_work)->>'appointment' appointment,to_jsonb(shop_work)->>'meeting_id' "meetingId",coalesce((to_jsonb(shop_work)->>'review_days')::int,7) "reviewDays",
+ ((opened at time zone app.business_tz())::date+coalesce((to_jsonb(shop_work)->>'review_days')::int,7))::text "reviewDay",to_jsonb(shop_work)->>'instruction' instruction,$1::date-(opened at time zone app.business_tz())::date age,
  (opened at time zone app.business_tz())::date::text since,(closed at time zone app.business_tz())::date::text "closedDay"
  from public.shop_work where seller_id=app.current_seller_id() order by opened desc,id desc limit 1`,
       [day],
@@ -318,21 +354,22 @@ export async function road(db: PoolClient, day: string) {
   if (access.who !== 'owner' && !access.guide) return null;
   const previous = await currentWork(db, day);
   // A prior closed task must not keep an inactive shop green indefinitely.
-  const last = previous?.result && previous.age >= 30 ? undefined : previous;
+  const last = previous?.result && !previous.meetingId && previous.age >= 30 ? undefined : previous;
   const f = (
     await db.query<Facts & { failures: number }>(
       `
  with cfg as (select app.current_seller_id() sid,app.day_start($1::date-29) lo,
  (select opened from public.shop_work where seller_id=app.current_seller_id() and id=$2::uuid) start),
  sales as materialized (select v.id,v.purchased_at,v.customer_id,v.created_at,c.acquisition_channel,
- v.created_at>=start and v.purchased_at>=start and v.purchased_at<start+interval '7 days' as happened
+ v.created_at>=start and v.purchased_at>=start and v.purchased_at<start+make_interval(days=>$3::int) as happened
  from cfg join public.v_valid_invoices v on v.seller_id=sid left join public.customers c on c.id=v.customer_id and c.seller_id=sid and c.erased_at is null and c.created_at>=start
  where v.status='completed' and v.purchased_at>=lo and v.purchased_at<=now()),
- asks as materialized (select i.*,created_at>=start and created_at<start+interval '7 days' as happened,
- followed_up_at>=start and followed_up_at<start+interval '7 days' as contacted
+ asks as materialized (select i.*,created_at>=start and created_at<start+make_interval(days=>$3::int) as happened,
+ followed_up_at>=start and followed_up_at<start+make_interval(days=>$3::int) as contacted
  from cfg join public.inquiries i on i.seller_id=sid where i.created_at<=now() and (i.created_at>=lo or i.followed_up_at>=lo)),
  stats as (select count(*)::int orders,count(distinct (purchased_at at time zone app.business_tz())::date)::int days,
  count(*) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasket",
+ count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasketDays",
  max(purchased_at) sale,count(*) filter(where happened)::int "afterSales",
  count(distinct customer_id) filter(where happened and acquisition_channel is not null)::int "afterSources",
  count(distinct customer_id) filter(where happened and acquisition_channel='referral')::int "afterRefs" from sales),
@@ -340,28 +377,31 @@ export async function road(db: PoolClient, day: string) {
  count(*) filter(where i.created_at>=lo and i.outcome='out_of_stock')::int lost,
  count(*) filter(where i.created_at>=lo and i.outcome='too_expensive')::int price,
  count(distinct v.id) filter(where i.created_at>=lo)::int matched,
- count(*) filter(where i.happened)::int "afterRequests", count(*) filter(where i.happened and i.outcome='out_of_stock')::int "afterStock",
+ count(*) filter(where i.happened and exists(select from public.hub_contacts h where h.inquiry_id=i.id and h.seller_id=i.seller_id and h.due is not null and h.stage<>'lost'))::int "afterBookings",
+ count(*) filter(where i.happened)::int "afterRequests" , count(*) filter(where i.happened and i.outcome='out_of_stock')::int "afterStock",
  count(*) filter(where i.contacted)::int "afterFollow",count(distinct v.id) filter(where (i.happened or i.contacted) and v.happened)::int "afterMatch"
  from cfg,asks i left join sales v on v.id=i.converted_invoice_id and v.purchased_at>=i.created_at)
  select coalesce(nullif(b.industry_key,'other'),s.industry,'other') trade,h.growth_mode mode,
  $1::date-(s.created_at at time zone app.business_tz())::date age,
+ (select count(*)::int from public.seller_members m where m.seller_id=sid and m.role='owner' and m.status='active') owners,
  (select count(*)::int from public.seller_members m where m.seller_id=sid and m.role='staff' and m.status='active') staff,
  (select count(*)::int from public.shop_work w where w.seller_id=sid and result='blocked' and opened>=app.day_start($1::date-6)) failures,
  (select count(*)::int from public.v_acquisition_followup where pending and due<=$1) todo,
  $1::date-(greatest(sale,ask) at time zone app.business_tz())::date stale,stats.*,leads.*
  from cfg join public.sellers s on s.id=sid left join public.business_profiles b on b.seller_id=sid
  left join public.hub_rules h on h.seller_id=sid cross join stats cross join leads`,
-      [day, last?.id ?? null],
+      [day, last?.id ?? null, last?.reviewDays ?? 7],
     )
   ).rows[0];
   if (!f) return null;
-  const allowed = (await launchReady(db)) && (
-    access.who === 'owner' ||
-    (
-      await db.query(
-        `select 1 from public.seller_members where seller_id=app.current_seller_id() and user_id=app.current_user_id() and status='active' and role='support' and not(support_blocks && ARRAY['goal','finance','reports','sales','tasks'])`,
-      )
-    ).rowCount === 1);
+  const allowed =
+    (await launchReady(db)) &&
+    (access.who === 'owner' ||
+      (
+        await db.query(
+          `select 1 from public.seller_members where seller_id=app.current_seller_id() and user_id=app.current_user_id() and status='active' and role='support' and not(support_blocks && ARRAY['goal','finance','reports','sales','tasks'])`,
+        )
+      ).rowCount === 1);
   const canLaunch =
     allowed &&
     !(
@@ -382,17 +422,33 @@ export async function road(db: PoolClient, day: string) {
 }
 export type Road = NonNullable<Awaited<ReturnType<typeof road>>>;
 
-export async function assignWork(db:PoolClient,r:Road,job:Job){
- const target=guideOnly(job)?'support':'counter';
- if(!r.edit||r.active||!Object.hasOwn(work,job))throw Error('اجازه واگذاری کار وجود ندارد.');
- if(target==='counter'&&!r.f.staff)throw Error('صندوق‌دار فعالی وجود ندارد.');
- const message=r.f.session?kit(r.f.session.answers,job):null;
- const result=message?await db.query('insert into public.shop_work(task,target,instruction) values($1,$2,$3) on conflict do nothing',[job,target,message]):await db.query('insert into public.shop_work(task,target) values($1,$2) on conflict do nothing',[job,target]);
- return !!result.rowCount;
+export async function assignWork(db: PoolClient, r: Road, job: Job) {
+  const target = guideOnly(job) ? 'support' : 'counter';
+  if (!r.edit || r.active || !Object.hasOwn(work, job)) throw Error('اجازه واگذاری کار وجود ندارد.');
+  const s = r.f.session;
+  if (target === 'counter' && !r.f.staff && !(s && r.f.owners)) throw Error('مسئول فروش فعالی وجود ندارد.');
+  if (s && target === 'counter') {
+    const error = obstacle(s.answers, job);
+    if (error) throw Error(error);
+    if (s.answers.version93 && (job !== r.next || r.decision || s.conflict || s.answers.action !== job))
+      throw Error('اقدام را با نتیجه و توافق جلسه هماهنگ کنید.');
+  }
+  if (s?.answers.version93 && r.decision) throw Error('پیش از واگذاری بعدی، مرور جلسه را ثبت کنید.');
+  const message = s ? kit(s.answers, job) : null;
+  const result = s
+    ? await db.query(
+        'insert into public.shop_work(task,target,instruction,meeting_id,review_days) values($1,$2,$3,$4,$5) on conflict do nothing',
+        [job, target, message, s.id, s.answers.reviewDays ?? 7],
+      )
+    : await db.query('insert into public.shop_work(task,target) values($1,$2) on conflict do nothing', [
+        job,
+        target,
+      ]);
+  return !!result.rowCount;
 }
-export async function dispatch(db:PoolClient,day:string){
- await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
- const r=await road(db,day);
- if(!r||!automatic(r))return false;
- return assignWork(db,r,r.next);
+export async function dispatch(db: PoolClient, day: string) {
+  await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
+  const r = await road(db, day);
+  if (!r || !automatic(r)) return false;
+  return assignWork(db, r, r.next);
 }

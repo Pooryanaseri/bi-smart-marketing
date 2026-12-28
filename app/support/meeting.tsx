@@ -1,4 +1,5 @@
-import { SessionFields } from './session-fields';
+import { methods } from '@/modules/support/cycle';
+import { Discovery, Agreement, SessionFields } from './session-fields';
 import { Plan } from './plan';
 import type { Answers } from '@/modules/support/interview';
 import { revalidatePath } from 'next/cache';
@@ -21,6 +22,7 @@ async function save(store: string, day: string, version: string, form: FormData)
     await withTenant(claimsFor(c, store), async (db) => {
       const r = await road(db, day);
       if (!r?.edit || !r.allowed) throw Error('اجازه ثبت جلسه نداری.');
+      form.set('version', '93');
       await recordMeeting(db, day, version, form);
       await dispatch(db, day);
     });
@@ -91,10 +93,21 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
         </section>
       )}
       <Plan r={r} store={store} />
-      {r.edit && (
+      {r.edit && !r.active && (
         <details className="home-more">
           <summary>{s ? 'مرور و ثبت جلسه بعدی' : 'جلسه شروع با مالک'}</summary>
-          <form className="stack-form" action={save.bind(null, store, r.day, s?.id ?? '')}>
+          <form
+            key={s?.id ?? store}
+            className="stack-form"
+            action={save.bind(null, store, r.day, s?.id ?? '')}
+          >
+            {s && (
+              <label>
+                از کار قبلی چه یاد گرفتیم و چرا ادامه می‌دهیم یا تغییر می‌دهیم؟
+                <input name="learning" maxLength={100} />
+              </label>
+            )}
+            <Discovery a={a} />
             <p>
               با مالک روی یک محصول یا خدمت تمرکز کنید. سؤال‌های عددی اختیاری‌اند. صفر یعنی هیچ، جای خالی یعنی
               نمی‌دانیم.
@@ -119,6 +132,8 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
               {note('competitor', 'مشتری چه جایگزینی دارد و چرا؟')}
               {note('worked', 'کدام کار قبلاً مشتری آورد؟ نتیجه چه بود؟')}
               {note('failed', 'چه کاری جواب نداد و چرا؟')}
+              {select('historyGood', 'کدام روش قبلاً جواب داد؟', methods, a?.historyGood)}
+              {select('historyBad', 'کدام روش را بدون تغییر تکرار نکنیم؟', methods, a?.historyBad)}
               {note('peak', 'روزهای شلوغ، تعطیلی و تغییرات فصلی؟')}
               {note('complement', 'کدام مکمل موجود و قابل پیشنهاد است؟')}
               {field('publicPrice', 'قیمت قابل اعلام به تومان، برای قیمت متغیر خالی بگذار', a?.publicPrice)}
@@ -130,6 +145,12 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
               {note('evidenceSource', 'مبنای اعداد و تاریخ آن چیست؟ تخمین یا سند؟')}
               {field('visits', 'چند نفر مراجعه یا پیام می‌دهند؟', a?.visits)}
               {field('purchases', 'از همان‌ها چند نفر می‌خرند؟', a?.purchases)}
+              <details>
+                <summary>روز مشابهی برای مقایسه داریم؟</summary>
+                <small>فقط برای همان کانال و مشتریانی که زمان تصمیمشان گذشته است.</small>
+                {field('previousVisits', 'تعداد مراجعه در روز مشابه قبلی', a?.previousVisits)}
+                {field('previousPurchases', 'تعداد خریدار از همان مراجعه‌ها', a?.previousPurchases)}
+              </details>
               {field('buyers', 'حداکثر چند خرید را می‌توانید انجام دهید؟', a?.buyers)}
               {field('ticket', 'میانگین یک خرید به تومان', a?.ticket)}
               {field('days', 'تعداد روز کاری در کل دوره', a?.days)}
@@ -138,18 +159,14 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
             {select('coach', 'مشاهده مستقل پشتیبان از مانع اصلی', barriers, a?.coach)}
             {note('stockLimit', 'محدودیت موجودی، زمان تحویل یا ظرفیت چیست؟')}
             {note('source', '۴ · فروش و درخواست‌ها کجا و چه زمانی ثبت می‌شود؟')}
-            {note('responsible', 'کدام نقش مسئول اجرای اولین کار است؟')}
+
             {select('budget', 'مجوز هزینه جذب', budgets, a?.budget)}
             {note('restriction', 'خط قرمز مالک در تماس، پیشنهاد یا اجرا چیست؟')}
-            <p>
-              با مالک جمع‌بندی کنید. محصول، مانع، مسئول و روش ثبت نتیجه را بلند بخوانید. هفتهٔ بعد اولین نشانه
-              را با هم مرور کنید.
-            </p>
-            <label>
-              <input type="checkbox" name="auto" value="yes" defaultChecked={a?.auto ?? false} />
-              با توافق مالک، کار ساده و بدون هزینه به صندوق واگذار شود. هنگام ثبت جلسه یا باز شدن میز بررسی
-              می‌شود. کار باز قبلی ادامه دارد.
-            </label>
+            <Agreement
+              a={a}
+              solo={!r.f.staff && !!r.f.owners}
+              suggested={s && !r.decision ? r.next : 'none'}
+            />
             {r.canLaunch && (!r.f.trial || r.f.trial.expired) ? (
               <details>
                 <summary>۵ · هدف اختیاری فروش در دوره</summary>

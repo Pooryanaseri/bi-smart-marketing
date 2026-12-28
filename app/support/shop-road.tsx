@@ -1,9 +1,11 @@
-import {Queue} from './session-fields';
-import {automatic,checks} from '@/modules/support/start';
-import {assignWork,dispatch} from '@/modules/support/road';
-import {analyticsAsOf} from '@/lib/as-of';
-import {Meeting} from './meeting';
-import {LaunchCard} from '../launch';
+import { toLatinDigits } from '@/lib/digits.mjs';
+import { obstacle } from '@/modules/support/cycle';
+import { Queue } from './session-fields';
+import { automatic, checks } from '@/modules/support/start';
+import { assignWork, dispatch } from '@/modules/support/road';
+import { analyticsAsOf } from '@/lib/as-of';
+import { Meeting } from './meeting';
+import { LaunchCard } from '../launch';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -24,13 +26,13 @@ import {
   type Road,
 } from '@/modules/support/road';
 
-async function auto(store:string,day:string){
- 'use server';
- const c=await getSessionClaims('/support');
- if(c?.seller_role!=='support'||day!==businessToday()||day!==analyticsAsOf())return;
- if(await withTenant(claimsFor(c,store),db=>dispatch(db,day)))revalidatePath('/','layout');
+async function auto(store: string, day: string) {
+  'use server';
+  const c = await getSessionClaims('/support');
+  if (c?.seller_role !== 'support' || day !== businessToday() || day !== analyticsAsOf()) return;
+  if (await withTenant(claimsFor(c, store), (db) => dispatch(db, day))) revalidatePath('/', 'layout');
 }
-async function guide(store: string, day: string, version: string, meetingVersion:string, form: FormData) {
+async function guide(store: string, day: string, version: string, meetingVersion: string, form: FormData) {
   'use server';
   return guarded(async () => {
     const c = await getSessionClaims('/support');
@@ -38,14 +40,18 @@ async function guide(store: string, day: string, version: string, meetingVersion
     await withTenant(claimsFor(c, store), async (db) => {
       await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
       const route = await road(db, day);
-      if (!route?.edit || (route.f.session?.id??'')!==meetingVersion || (route.last?.id ?? '') !== version)
+      if (
+        !route?.edit ||
+        (route.f.session?.id ?? '') !== meetingVersion ||
+        (route.last?.id ?? '') !== version
+      )
         throw Error('وضعیت یا دسترسی تغییر کرده. صفحه را تازه کن.');
       const op = String(form.get('op'));
       if (op === 'assign') {
         const task = String(form.get('task')) as Job;
         if (!Object.hasOwn(work, task) || route.active || (route.recent && route.last?.result === 'done'))
           throw Error('وضعیت کار تغییر کرد.');
-        if(!await assignWork(db,route,task))throw Error('کار دیگری باز است.');
+        if (!(await assignWork(db, route, task))) throw Error('کار دیگری باز است.');
       } else {
         if (!['done', 'blocked', 'replace'].includes(op) || !route.active || !version)
           throw Error('این کار بسته شد.');
@@ -57,7 +63,7 @@ async function guide(store: string, day: string, version: string, meetingVersion
       }
     });
     revalidatePath('/', 'layout');
-    redirect('/support?route='+encodeURIComponent(store)+'#work-'+store);
+    redirect('/support?route=' + encodeURIComponent(store) + '#work-' + store);
   });
 }
 async function counter(store: string, id: string, form: FormData) {
@@ -72,42 +78,90 @@ async function counter(store: string, id: string, form: FormData) {
       !['done', 'blocked'].includes(result)
     )
       throw Error('دسترسی ثبت کار را بررسی کن.');
-    await withTenant(c, (db) =>
-      db.query(
-        "update public.shop_work set result=$1 where id=$2 and seller_id=$3 and target='counter' and result is null",
-        [result, id, store],
-      ),
-    );
+    const raw = toLatinDigits(String(form.get('daysUntil') ?? '')).trim();
+    if (result === 'done' && raw && (!/^\d+$/.test(raw) || Number(raw) > 365))
+      throw Error('فاصله تا موعد را از صفر تا ۳۶۵ روز وارد کنید.');
+    await withTenant(c, async (db) => {
+      const booked = result === 'done' && raw !== '';
+      const changed = booked
+        ? await db.query(
+            "update public.shop_work set result='done',appointment=(now() at time zone app.business_tz())::date+$1::int where id=$2 and seller_id=$3 and task='booking' and target='counter' and result is null",
+            [Number(raw), id, store],
+          )
+        : await db.query(
+            "update public.shop_work set result=$1 where id=$2 and seller_id=$3 and target='counter' and result is null",
+            [result, id, store],
+          );
+      if (!changed.rowCount) throw Error('نتیجه قبلاً ثبت شده یا کار تغییر کرده است.');
+    });
     revalidatePath('/', 'layout');
   });
 }
 
 export async function CounterWork({ claims }: { claims: TenantClaims }) {
   if (!['owner', 'staff'].includes(claims.seller_role ?? '')) return null;
-  return <><TradeCheck claims={claims}/><CounterTask claims={claims}/></>;
+  return (
+    <>
+      <TradeCheck claims={claims} />
+      <CounterTask claims={claims} />
+    </>
+  );
 }
-async function check(store:string,today:string,form:FormData){
- 'use server';
- return guarded(async()=>{
- const c=await saleClaims(),state=String(form.get('state'));
- if(!c||!['owner','staff'].includes(c.seller_role??'')||c.seller_id!==store||today!==businessToday()||!Object.hasOwn(checks,state))throw Error('روز یا فروشگاه تغییر کرده است.');
- await withTenant(c,db=>db.query('insert into public.trade_checks(day,state) values($1::date-1,$2)',[today,state]));
- revalidatePath('/','layout');
- });
+async function check(store: string, today: string, form: FormData) {
+  'use server';
+  return guarded(async () => {
+    const c = await saleClaims(),
+      state = String(form.get('state'));
+    if (
+      !c ||
+      !['owner', 'staff'].includes(c.seller_role ?? '') ||
+      c.seller_id !== store ||
+      today !== businessToday() ||
+      !Object.hasOwn(checks, state)
+    )
+      throw Error('روز یا فروشگاه تغییر کرده است.');
+    await withTenant(c, (db) =>
+      db.query('insert into public.trade_checks(day,state) values($1::date-1,$2)', [today, state]),
+    );
+    revalidatePath('/', 'layout');
+  });
 }
-async function TradeCheck({claims}:{claims:TenantClaims}){
- const day=businessToday();
- if(day!==analyticsAsOf())return null;
- const row=await withTenant(claims,async db=>{
- if(!(await db.query("select to_regclass('public.trade_checks') ready")).rows[0].ready)return null;
- return (await db.query(`select (select state from public.trade_checks where seller_id=app.current_seller_id() and day=$1::date-1 order by checked desc limit 1) state,
- exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=app.day_start($1::date-1) and purchased_at<app.day_start($1::date)) sales`,[day])).rows[0];
- });
- if(!row)return null;
- return <details className="home-more"><summary>{row.state?'وضعیت دیروز · '+checks[row.state as keyof typeof checks]:row.sales?'اصلاح وضعیت ثبت دیروز':'دیروز فروش ثبت نشده، چه خبر بود؟'}</summary>
- <form action={check.bind(null,claims.seller_id,day)} className="inline-form">{Object.entries(checks).filter(([v])=>v!=='recorded'||row.sales).map(([v,t])=><button key={v} className="btn" name="state" value={v}>{t}</button>)}</form></details>
+async function TradeCheck({ claims }: { claims: TenantClaims }) {
+  const day = businessToday();
+  if (day !== analyticsAsOf()) return null;
+  const row = await withTenant(claims, async (db) => {
+    if (!(await db.query("select to_regclass('public.trade_checks') ready")).rows[0].ready) return null;
+    return (
+      await db.query(
+        `select (select state from public.trade_checks where seller_id=app.current_seller_id() and day=$1::date-1 order by checked desc limit 1) state,
+ exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=app.day_start($1::date-1) and purchased_at<app.day_start($1::date)) sales`,
+        [day],
+      )
+    ).rows[0];
+  });
+  if (!row) return null;
+  return (
+    <details className="home-more">
+      <summary>
+        {row.state
+          ? 'وضعیت دیروز · ' + checks[row.state as keyof typeof checks]
+          : row.sales
+            ? 'اصلاح وضعیت ثبت دیروز'
+            : 'دیروز فروش ثبت نشده، چه خبر بود؟'}
+      </summary>
+      <form action={check.bind(null, claims.seller_id, day)} className="inline-form">
+        {Object.entries(checks)
+          .filter(([v]) => v !== 'recorded' || row.sales)
+          .map(([v, t]) => (
+            <button key={v} className="btn" name="state" value={v}>
+              {t}
+            </button>
+          ))}
+      </form>
+    </details>
+  );
 }
-async function CounterTask({claims}:{claims:TenantClaims}){
+async function CounterTask({ claims }: { claims: TenantClaims }) {
   const last = await withTenant(claims, (db) => currentWork(db, businessToday()));
   if (!last || last.target !== 'counter') return null;
   if (last.result)
@@ -119,8 +173,16 @@ async function CounterTask({claims}:{claims:TenantClaims}){
   return (
     <aside className="card card-body" aria-label="کار مشترک صندوق">
       <strong>در اولین فرصت · {work[last.task][0]}</strong>
-      <p>{work[last.task][1]}</p>{last.instruction&&<p>پیشنهاد گفت‌وگو · {last.instruction}</p>}
+      <p>{work[last.task][1]}</p>
+      {last.instruction && <p>پیشنهاد گفت‌وگو · {last.instruction}</p>}
       <form action={counter.bind(null, claims.seller_id, last.id)} className="inline-form">
+        {last.task === 'booking' && (
+          <label>
+            موعد مورد توافق چند روز دیگر است؟ فقط با رضایت مشتری؛ اگر موعد نگرفتید خالی بگذارید. مشخصات را در
+            دفتر نوبت خودتان نگه دارید.
+            <input name="daysUntil" inputMode="numeric" maxLength={3} />
+          </label>
+        )}
         <button className="btn" name="result" value="done">
           انجام دادم
         </button>
@@ -150,10 +212,11 @@ function Proof({ r }: { r: Road }) {
       <p>
         {work[last.task][2]} · {n(r.evidence)} مورد
       </p>
+      {last.appointment && <p>موعد اعلام‌شده در صندوق · {faDate(last.appointment)}</p>}
       <small>
-        تا هفت روز پس از واگذاری، {n(f.afterRequests)} درخواست، {n(f.afterFollow)} پیگیری و {n(f.afterSales)}{' '}
-        فروش ثبت شده. {n(f.afterMatch)} فاکتور مستقیماً به این درخواست‌ها یا پیگیری‌ها وصل است. این اعداد اثر
-        قطعی کار را ثابت نمی‌کنند.
+        در بازه {n(last.reviewDays ?? 7)} روزه پس از واگذاری، {n(f.afterRequests)} درخواست، {n(f.afterFollow)}{' '}
+        پیگیری و {n(f.afterSales)} فروش ثبت شده. {n(f.afterMatch)} فاکتور مستقیماً به این درخواست‌ها یا
+        پیگیری‌ها وصل است. این اعداد اثر قطعی کار را ثابت نمی‌کنند.
       </small>
     </>
   );
@@ -171,27 +234,37 @@ export function TeamValue({ r }: { r: Road }) {
   );
 }
 type Row = { id: string; name: string; r: Road };
-function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
+function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
   const { id, r, name } = row;
   const { last, next, f } = r;
-  const save = guide.bind(null, id, r.day, last?.id ?? '', f.session?.id??'');
-  const assign = (task: Job) => (
-    <form action={save}>
-      <input type="hidden" name="task" value={task} />
-      <button className="btn btn-primary" name="op" value="assign">
-        {guideOnly(task) ? 'شروع کار پشتیبان' : 'واگذاری به صندوق'}
-      </button>
-    </form>
-  );
+  const save = guide.bind(null, id, r.day, last?.id ?? '', f.session?.id ?? '');
+  const assign = (task: Job) =>
+    f.session &&
+    !guideOnly(task) &&
+    (obstacle(f.session.answers, task) ||
+      (f.session.answers.version93 && (r.decision || task !== next || f.session.conflict))) ? null : (
+      <form action={save}>
+        <input type="hidden" name="task" value={task} />
+        <button className="btn btn-primary" name="op" value="assign">
+          {guideOnly(task) ? 'شروع کار پشتیبان' : f.staff ? 'واگذاری به صندوق' : 'واگذاری به مالک در صندوق'}
+        </button>
+      </form>
+    );
   return (
-    <details className="card card-body" data-road={id} id={"work-"+id} open={selected||undefined}>
+    <details className="card card-body" data-road={id} id={'work-' + id} open={selected || undefined}>
       <summary>
         <strong>{name}</strong> · {stages[r.stage]} · {work[next][0]}
       </summary>
-      {r.active&&<small role="status">{last?.target==='counter'?'در صندوق فروشگاه قرار گرفت. فقط یک نفر نتیجه را ثبت کند.':'کار پشتیبان در جریان است.'}</small>}
-      {automatic(r)&&<Queue action={auto.bind(null,id,r.day)}/>}
-      {r.allowed&&<Meeting route={r} store={id}/>}
-      {f.trial&&<LaunchCard g={f.trial} store={id} day={r.day} edit={false} support/>}
+      {r.active && (
+        <small role="status">
+          {last?.target === 'counter'
+            ? 'در صندوق فروشگاه قرار گرفت. فقط یک نفر نتیجه را ثبت کند.'
+            : 'کار پشتیبان در جریان است.'}
+        </small>
+      )}
+      {automatic(r) && <Queue action={auto.bind(null, id, r.day)} />}
+      {r.allowed && <Meeting route={r} store={id} />}
+      {f.trial && <LaunchCard g={f.trial} store={id} day={r.day} edit={false} support />}
       <p>{r.reason}</p>
       <p>
         <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}
@@ -219,18 +292,24 @@ function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
         <p>کار امروز تمام شد.</p>
       ) : (
         <>
-          {r.rank !== 3 && assign(next)}
-          <details>
-            <summary>انتخاب راه دیگر</summary>
-            {(Object.keys(work) as Job[])
-              .filter((k) => (guideOnly(k) || f.staff > 0) && (k !== next || r.rank === 3))
-              .map((k) => (
-                <div key={k}>
-                  <p>{work[k][1]}</p>
-                  {assign(k)}
-                </div>
-              ))}
-          </details>
+          {!r.decision && r.rank !== 3 && assign(next)}
+          {!r.decision && (
+            <details>
+              <summary>انتخاب راه دیگر</summary>
+              {(Object.keys(work) as Job[])
+                .filter(
+                  (k) =>
+                    (guideOnly(k) || (!f.session?.answers.version93 && (f.staff > 0 || !!f.owners))) &&
+                    (k !== next || r.rank === 3),
+                )
+                .map((k) => (
+                  <div key={k}>
+                    <p>{work[k][1]}</p>
+                    {assign(k)}
+                  </div>
+                ))}
+            </details>
+          )}
         </>
       )}
       <p>
@@ -258,7 +337,7 @@ function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
     </details>
   );
 }
-export function ShopRoads({ rows,selected }: { rows: Row[];selected?:string }) {
+export function ShopRoads({ rows, selected }: { rows: Row[]; selected?: string }) {
   if (!rows.length) return null;
   return (
     <section aria-label="نقشه رشد فروشگاه‌ها">
@@ -272,13 +351,17 @@ export function ShopRoads({ rows,selected }: { rows: Row[];selected?:string }) {
           <details
             key={label}
             className="home-more"
-            open={list.some(item=>item.id===selected)||(rank === Math.min(...rows.map((x) => x.r.rank)) && rank !== 3) || undefined}
+            open={
+              list.some((item) => item.id === selected) ||
+              (rank === Math.min(...rows.map((x) => x.r.rank)) && rank !== 3) ||
+              undefined
+            }
           >
             <summary>
               {label} · {n(list.length)}
             </summary>
             {list.map((row) => (
-              <StoreRoad key={row.id} row={row} selected={row.id===selected} />
+              <StoreRoad key={row.id} row={row} selected={row.id === selected} />
             ))}
           </details>
         );

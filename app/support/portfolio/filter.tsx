@@ -9,8 +9,8 @@ export function PortfolioFilter({entries,supervisors=[],exceptions=false,initial
  const total=Math.max(1,Math.ceil(filtered.length/12)), current=Math.min(page,total);
  return <section className="portfolio-list" aria-label="کسب‌وکارها">
  <div className="card card-body portfolio-filters">
- <label>جست‌وجوی کسب‌وکار یا پشتیبان<input value={q} onChange={e=>{setQ(e.target.value);if(exceptions)setFilter(e.target.value?'all':'attention');setPage(1)}} placeholder="نام کسب‌وکار یا پشتیبان" /></label>
- <label>وضعیت<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}> {exceptions&&<option value="attention">نیازمند راهبری</option>}<option value="all">همه وضعیت‌ها</option><option value="urgent">نیازمند اقدام فوری</option><option value="goal">عقب‌تر از هدف درآمد</option><option value="renewal">اشتراک رو به پایان یا پایان‌یافته</option>{supervisors.length>0&&<option value="unassigned">بدون پشتیبان فعال</option>}</select></label>
+ <label>جست‌وجوی کسب‌وکار یا مربی<input value={q} onChange={e=>{setQ(e.target.value);if(exceptions)setFilter(e.target.value?'all':'attention');setPage(1)}} placeholder="نام کسب‌وکار یا مربی" /></label>
+ <label>وضعیت<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}> {exceptions&&<option value="attention">نیازمند راهبری</option>}<option value="all">همه وضعیت‌ها</option><option value="urgent">نیازمند اقدام فوری</option><option value="goal">عقب‌تر از هدف درآمد</option><option value="renewal">اشتراک رو به پایان یا پایان‌یافته</option>{supervisors.length>0&&<option value="unassigned">بدون مربی فعال</option>}</select></label>
  {supervisors.length>0&&<label>تیم<select value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">همه کسب‌وکارها</option>{supervisors.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
  </div>
  {exceptions&&filter!=='all'&&<button type="button" className="btn" onClick={()=>{setFilter('all');setQ('');setPage(1)}}>همه فروشگاه‌ها</button>}

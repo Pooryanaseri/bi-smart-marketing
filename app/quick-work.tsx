@@ -76,9 +76,9 @@ export default function QuickWork({ data }: { data: Awaited<ReturnType<typeof fo
   if (key === 'review')
     return (
       <>
-        <p>{obstacle ? obstacles[obstacle][1] : 'از پشتیبان بخواه یک راه دیگر پیشنهاد کند.'}</p>
+        <p>{obstacle ? obstacles[obstacle][1] : 'از مربی بخواه یک راه دیگر پیشنهاد کند.'}</p>
         <Link className="btn" href="/growth#human">
-          مشورت با پشتیبان
+          مشورت با مربی
         </Link>
       </>
     );

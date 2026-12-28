@@ -969,7 +969,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       <section id="sms">
         <h2>۵ · متن پیامک جذب</h2>
         <Link href="/settings/coach-copy">بازنویسی و ویرایش پیامک جذب</Link>
-        <p>مالک و پشتیبان (مربی رشد) با مجوز ورود داده و دسترسی تنظیمات و بازاریابی می‌توانند متن‌ها را ویرایش کنند.</p>
+        <p>مالک و مربی با مجوز ورود داده و دسترسی تنظیمات و بازاریابی می‌توانند متن‌ها را ویرایش کنند.</p>
       </section>
     </main>
   );

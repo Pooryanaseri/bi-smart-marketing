@@ -133,14 +133,14 @@ export function Cases({
   const late = rows.filter((r) => !r.finished && r.due < today);
   return (
     <section className="card card-body">
-      <h2>پیگیری تعهدها · {store?.name ?? 'تیم پشتیبانی'}</h2>
+      <h2>پیگیری تعهدها · {store?.name ?? 'تیم مربیان'}</h2>
       <p>
         {faInt(late.length)} معوق · {faInt(closed.length)} مرور شده · اجرای کامل در{' '}
         {faInt(closed.filter((r) => r.complete).length)} مرور
       </p>
       {!store && (
         <details>
-          <summary>اولویت تمرین پشتیبان‌ها</summary>
+          <summary>اولویت تمرین مربیان</summary>
           {[...new Set(rows.map((r) => r.agent!))].map((id) => {
             const cases = rows.filter((x) => x.agent === id);
             const overdue = cases.filter((x) => !x.finished && x.due < today).length;
@@ -148,7 +148,7 @@ export function Cases({
             const reviewed = cases.filter((x) => x.finished).length;
             return (
               <p key={id}>
-                {names?.[id] ?? 'پشتیبان'} · {faInt(overdue)} معوق · {faInt(missing)} بدون پیگیری از{' '}
+                {names?.[id] ?? 'مربی'} · {faInt(overdue)} معوق · {faInt(missing)} بدون پیگیری از{' '}
                 {faInt(reviewed)} مرور ·{' '}
                 {overdue
                   ? 'اولویت با زمان‌بندی پیگیری است'
@@ -214,7 +214,7 @@ export function Cases({
         return (
           <details key={r.id} open={!r.finished && r.due < today}>
             <summary>
-              {r.agent ? (names?.[r.agent] ?? 'پشتیبان') + ' · ' : ''}
+              {r.agent ? (names?.[r.agent] ?? 'مربی') + ' · ' : ''}
               {words[r.focus]} · {faDate(r.due)} ·{' '}
               {r.finished ? (r.complete ? 'اجرای کامل' : 'اجرای ناقص') : r.due < today ? 'معوق' : 'در جریان'}{' '}
               · {r.id.slice(0, 6)}
@@ -268,7 +268,7 @@ export function Cases({
                   label="ثبت ارزیابی تمرین"
                 />
               ) : (
-                <p>بعد از تعیین تمرین، یک تعهد جدید همین پشتیبان باید پیگیری و مرور شود.</p>
+                <p>بعد از تعیین تمرین، یک تعهد جدید همین مربی باید پیگیری و مرور شود.</p>
               ))}
             {admin && r.net != null && (
               <p>
@@ -297,7 +297,7 @@ export function Cases({
             {admin && r.reconsider && r.reconsider <= today && !r.conclusion && (
               <>
                 <p>
-                  برای تأیید ادامه، یک تعهد جدید پس از تصمیم مدیر در همین فروشگاه، موضوع و پشتیبان با پیگیری و
+                  برای تأیید ادامه، یک تعهد جدید پس از تصمیم مدیر در همین فروشگاه، موضوع و مربی با پیگیری و
                   اجرای کامل و بدون زیان ثبت‌شده لازم است. این شاهد فقط اجرای فرایند را تأیید می‌کند.
                 </p>
                 {eligible.length > 0 ? (

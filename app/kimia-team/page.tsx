@@ -45,7 +45,7 @@ const labels: Record<string, string> = {
   'team.resume': 'فعال‌سازی',
   'team.assign': 'تخصیص فروشگاه',
   'team.handoff': 'واگذاری تیم',
-  'team.transfer': 'تغییر مسئول پشتیبان',
+  'team.transfer': 'تغییر مربی مسئول',
   'team.detach': 'لغو تخصیص',
 };
 function Handoff({ source, members, leads, later = false }: {
@@ -54,7 +54,7 @@ function Handoff({ source, members, leads, later = false }: {
   if (!members.length) return null;
   const choices = leads.filter(l => l.enabled && l.id !== source);
   return <div className={css.handoff}>
-    <p>{faInt(members.length)} پشتیبان · فروشگاه‌ها، مجوزها و وضعیت فعال یا معلق حفظ می‌شوند.</p>
+    <p>{faInt(members.length)} مربی · فروشگاه‌ها، مجوزها و وضعیت فعال یا معلق حفظ می‌شوند.</p>
     <ul>{members.map(m => <li key={m.id}>{m.name}{!m.enabled && ' (معلق)'}
       <input type="hidden" name="reports" value={m.id} /></li>)}</ul>
     {choices.length ? <>
@@ -89,7 +89,7 @@ function MemberCard({
       <div className={css.line}>
         <h3>{p.name}</h3>
         <span className={'badge ' + (p.enabled ? 'neutral' : 'warning')}>{p.enabled ? 'فعال' : 'معلق'}</span>
-        <span>{p.kind === 'lead' ? 'سرپرست پشتیبانی' : 'پشتیبان'}</span>
+        <span>{p.kind === 'lead' ? 'سرپرست مربیان' : 'مربی'}</span>
       </div>
       <div className={css.line}>
         <bdi>{p.phone}</bdi>
@@ -101,7 +101,7 @@ function MemberCard({
       </p>
       {p.kind === 'agent' && (
         <>
-          <p>پشتیبان فعال، مربی رشد فروشگاه‌های تخصیص‌یافته است. فقط پرسش‌ها و پیگیری‌هایی را می‌بیند که مالک با او به اشتراک گذاشته است.</p>
+          <p>مربی در هر فروشگاه فقط پرسش‌ها و پیگیری‌هایی را می‌بیند که مالک با او به اشتراک گذاشته است.</p>
           <h4>فروشگاه‌های تخصیص‌یافته</h4>
           {!assigned.length && <p className="muted">هنوز فروشگاهی به این حساب وصل نشده است.</p>}
           {assigned.map((s) => (
@@ -150,7 +150,7 @@ function MemberCard({
       )}
       {leads && p.kind === 'agent' && (p.supervisor || leads.some((l) => l.enabled)) && (
         <details className={css.manage}>
-          <summary>تغییر مسئول پشتیبان</summary>
+          <summary>تغییر مربی مسئول</summary>
           <InviteForm action={changeMember} className={css.line}>
             <input type="hidden" name="person" value={p.id} />
             <select
@@ -199,15 +199,15 @@ function MemberCard({
       </details>
       {admin && (
         <details className={css.remove}>
-          <summary>حذف {p.kind === 'lead' ? 'سرپرست' : 'پشتیبان'} از تیم</summary>
+          <summary>حذف {p.kind === 'lead' ? 'سرپرست' : 'مربی'} از تیم</summary>
           <InviteForm action={changeMember}>
             <input type="hidden" name="op" value="delete" />
             <input type="hidden" name="person" value={p.id} />
             <p>دسترسی {p.name} قطع می‌شود. سوابق حفظ می‌شوند و شناسه ورود برای ثبت دوباره آزاد نمی‌شود. برای قطع موقت، تعلیق را انتخاب کنید.</p>
             {p.kind === 'lead'
-              ? <>{reports.length > 0 && <p>تا زمان واگذاری، پشتیبان‌ها زیر نظر مدیر اپ خواهند بود.</p>}
+              ? <>{reports.length > 0 && <p>تا زمان واگذاری، مربیان زیر نظر مدیر اپ خواهند بود.</p>}
                   {leads && <Handoff source={p.id} members={reports} leads={leads} />}</>
-              : <p>تخصیص {faInt(assigned.length)} فروشگاه و دسترسی مربی رشد لغو می‌شود. در صورت نیاز پشتیبان جایگزین تعیین کنید.</p>}
+              : <p>تخصیص {faInt(assigned.length)} فروشگاه و دسترسی مربی رشد لغو می‌شود. در صورت نیاز مربی جایگزین تعیین کنید.</p>}
             <label><input type="checkbox" name="confirm" required value={p.id} /> حذف {p.name} از تیم را تأیید می‌کنم</label>
             <button type="submit" className="btn">تأیید حذف از تیم</button>
           </InviteForm>
@@ -242,7 +242,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         <p className="notice">
           {data === 'install'
             ? 'به‌روزرسانی پایگاه دادهٔ مدیریت تیم هنوز نصب نشده است.'
-            : 'دسترسی مدیریت تیم برای این حساب فعال نیست. اگر پشتیبان هستید، پس از تخصیص فروشگاه خارج شوید و دوباره وارد شوید.'}
+            : 'دسترسی مدیریت تیم برای این حساب فعال نیست. اگر مربی هستید، پس از تخصیص فروشگاه خارج شوید و دوباره وارد شوید.'}
         </p>
         {logout}
       </main>
@@ -255,21 +255,21 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     done = labels['team.' + (await searchParams).done];
   const groups = admin
     ? [
-        { id: 'direct', title: 'پشتیبان‌های مستقیم مدیر اپ', members: agents.filter((p) => !p.supervisor) },
+        { id: 'direct', title: 'مربیان مستقیم مدیر اپ', members: agents.filter((p) => !p.supervisor) },
         ...leads.map((l) => ({
           id: l.id,
           title: 'تیم ' + l.name + (l.enabled ? '' : ' · سرپرست غیرفعال'),
           members: agents.filter((p) => p.supervisor === l.id),
         })),
       ]
-    : [{ id: 'mine', title: 'پشتیبان‌های من', members: agents }];
+    : [{ id: 'mine', title: 'مربیان من', members: agents }];
   return (
     <main className={'shell ' + css.team}>
       <header className="topbar">
         <div>
           <h1>مدیریت تیم کیمیا</h1>
           <span className="muted">
-            {admin ? 'مدیر اپ' : 'سرپرست پشتیبانی'} · {faInt(people.filter((p) => p.enabled).length)} عضو فعال در
+            {admin ? 'مدیر اپ' : 'سرپرست مربیان'} · {faInt(people.filter((p) => p.enabled).length)} عضو فعال در
             فهرست
           </span>
         </div>
@@ -294,7 +294,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       )}
       {admin && !!data.pending?.length && <section>
         <h2>واگذاری تیم‌های بدون سرپرست فعال</h2>
-        <p>فقط اعضایی منتقل می‌شوند که هنوز به سرپرست دیگری واگذار نشده‌اند. برای انتقال تکی از کارت هر پشتیبان استفاده کنید.</p>
+        <p>فقط اعضایی منتقل می‌شوند که هنوز به سرپرست دیگری واگذار نشده‌اند. برای انتقال تکی از کارت هر مربی استفاده کنید.</p>
         <div className={css.grid}>
           {data.pending.map(group => <section key={group.id} className="card card-body">
             <h3>تیم {group.name} · {group.removed ? 'سرپرست حذف‌شده' : 'سرپرست معلق'}</h3>
@@ -314,7 +314,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         </p>
         {admin && (
           <p className="muted">
-            سرپرست به عملکرد و شکایت‌های همهٔ فروشگاه‌ها دسترسی دارد. پشتیبان فقط به فروشگاه‌های تخصیص‌یافته دسترسی
+            سرپرست به عملکرد و شکایت‌های همهٔ فروشگاه‌ها دسترسی دارد. مربی فقط به فروشگاه‌های تخصیص‌یافته دسترسی
             دارد.
           </p>
         )}
@@ -326,14 +326,14 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           <label>
             نقش و مسئول مستقیم
             <select className="input" name="kind">
-              <option value="agent">{admin ? 'پشتیبان مستقیم مدیر اپ' : 'پشتیبان تیم من'}</option>
-              {admin && <option value="lead">سرپرست پشتیبانی</option>}
+              <option value="agent">{admin ? 'مربی مستقیم مدیر اپ' : 'مربی تیم من'}</option>
+              {admin && <option value="lead">سرپرست مربیان</option>}
               {admin &&
                 leads
                   .filter((l) => l.enabled)
                   .map((l) => (
                     <option key={l.id} value={'agent:' + l.id}>
-                      پشتیبان تیم {l.name} · {l.id.slice(0, 8)}
+                      مربی تیم {l.name} · {l.id.slice(0, 8)}
                     </option>
                   ))}
             </select>
@@ -368,7 +368,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       </section>
       {admin && (
         <section>
-          <h2>سرپرستان پشتیبانی · {faInt(leads.length)}</h2>
+          <h2>سرپرستان مربیان · {faInt(leads.length)}</h2>
           <p className="muted">
             هر سرپرست اعضای تیم خودش را مدیریت می‌کند. با تعلیق سرپرست، اعضای تیم او همچنان فعال می‌مانند و مدیر
             می‌تواند آن‌ها را منتقل کند.
@@ -387,7 +387,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           <h2>
             {g.title} · {faInt(g.members.length)}
           </h2>
-          {!g.members.length && <p className="muted">هنوز پشتیبانی در این گروه نیست.</p>}
+          {!g.members.length && <p className="muted">هنوز مربی‌ای به این گروه اضافه نشده است.</p>}
           <div className={css.grid}>
             {g.members.map((p) => (
               <MemberCard

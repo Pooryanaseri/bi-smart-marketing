@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { TenantClaims } from '@/lib/auth';
 
-/** «میز پشتیبان» (0187): the supporter's stores and each store's tasks, made in the database from the store's data. */
+/** «میز مربی» (0187): the supporter's stores and each store's tasks, made in the database from the store's data. */
 export interface SupportTask {
   key: string; kind: 'daily' | 'weekly'; priority: number; title: string; why: string; action: string; link: string; period: string;
   done: { at: string; minutes: number | null; note: string | null; period: string } | null;

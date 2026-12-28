@@ -25,7 +25,7 @@ export const dynamic='force-dynamic';
 
 const TABS=[
  ['today','امروز و اهداف'],['sales','فروش و سود'],['books','حسابداری'],['customers','هوش مشتری'],['stock','کالا و موجودی'],
- ['forecast','تقاضا و رقبا'],['actions','پیشنهادها و کمپین‌ها'],['service','پشتیبانی و کیفیت داده']
+ ['forecast','تقاضا و رقبا'],['actions','پیشنهادها و کمپین‌ها'],['service','مربیگری و کیفیت داده']
 ] as const;
 type Tab=typeof TABS[number][0];
 const segment:Record<string,string>={VIP:'ویژه',Opportunity:'فرصت رشد',New:'جدید','At Risk':'احتمال از دست رفتن',Churned:'مدت زیادی است خرید نکرده',Regular:'عادی',Dormant:'غیرفعال',Others:'سایر'};
@@ -118,8 +118,8 @@ async function tabContent(db:PoolClient,tab:Tab,asOf:string):Promise<ReactNode> 
   coach:{open:number;answered:number}
  };
  return <><Section title="کیفیت و تازگی داده"><StatTiles items={[[ 'کالای بدون بهای خرید',q.products_without_cost],['فاکتور ناسازگار',q.invoices_total_mismatch],['خطای ورود داده',q.open_import_errors],['آخرین فروش',faDateTime(f.last_invoice)],['آخرین ورود داده',faDateTime(f.last_import)],['آخرین تحلیل مشتری',faDateTime(f.last_analytics)]]}/></Section>
- <Section title="پشتیبانی و کوچینگ"><p>پرسش‌های اشتراکی مالک: {faInt(service.coach.open)} باز، {faInt(service.coach.answered)} پاسخ‌داده‌شده. دفترچه خصوصی مالک و متن پرسش‌ها در این نما افشا نمی‌شوند.</p>
-  <Table headers={['پشتیبان','اقدام','زمان ثبت','دقیقه','نتیجه']} rows={service.tasks.map(t=>[t.name,t.task_key,faDateTime(t.done_at),faInt(t.minutes),t.note??'—'])}/></Section>
+ <Section title="گفت‌وگو با مربی"><p>پرسش‌های اشتراکی مالک: {faInt(service.coach.open)} باز، {faInt(service.coach.answered)} پاسخ‌داده‌شده. دفترچه خصوصی مالک و متن پرسش‌ها در این نما افشا نمی‌شوند.</p>
+  <Table headers={['مربی','اقدام','زمان ثبت','دقیقه','نتیجه']} rows={service.tasks.map(t=>[t.name,t.task_key,faDateTime(t.done_at),faInt(t.minutes),t.note??'—'])}/></Section>
  <Section title="آخرین عملیات ثبت‌شده در حسابرسی"><Table headers={['عامل','نقش','عملیات','موضوع','زمان']} rows={service.events.map(e=>[e.name,e.role,e.action,e.entity,faDateTime(e.at)])}/><p className="muted">۵۰ رخداد اخیر از ثبت حسابرسی موجود؛ محتویات حساس قبل و بعد تغییر نمایش داده نمی‌شود.</p></Section></>;
 }
 export default async function MonitorStorePage({params,searchParams}:{params:Promise<{seller:string}>;searchParams:Promise<{visit?:string;tab?:string}>}){
@@ -151,7 +151,7 @@ export default async function MonitorStorePage({params,searchParams}:{params:Pro
  const base='/oversight/store/'+seller+'?visit='+visit;
  return <main className="shell monitor-workspace">
   <header className="kimia-context monitor-context">
-   <div><h1>{store.name}</h1><p>شما در جایگاه {directory.level==='admin'?'مدیر اپ':'سرپرست پشتیبانی'} هستید · فقط مشاهده · تحلیل تا {faDate(asOf)}</p></div>
+   <div><h1>{store.name}</h1><p>شما در جایگاه {directory.level==='admin'?'مدیر اپ':'سرپرست مربیان'} هستید · فقط مشاهده · تحلیل تا {faDate(asOf)}</p></div>
    <form action={openStoreMonitor} className="portfolio-switch"><label htmlFor="monitor-store">تغییر کسب‌وکار</label><select name="seller" id="monitor-store" required defaultValue={seller}>{directory.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><button className="btn btn-primary">ورود</button></form>
    <form action={closeStoreMonitor}><button className="btn">بازگشت به میز کار</button></form>
    <form action="/api/logout" method="post"><button className="btn">خروج از حساب</button></form>

@@ -7,10 +7,10 @@ export function portfolioSignal(s, urgentTasks = 0) {
   const reasons = [];
   if (Number(s.openCases) > 0) reasons.push({level:3, key:'case', text:'پرونده باز رسیدگی'});
   if (Number(s.due) > 0) reasons.push({level:3, key:'due', text:'موعد پیگیری رسیده است'});
-  if (urgentTasks > 0) reasons.push({level:3, key:'task', text:'کار فوری ثبت‌شده در برنامه پشتیبانی'});
+  if (urgentTasks > 0) reasons.push({level:3, key:'task', text:'کار فوری ثبت‌شده در برنامهٔ مربی'});
   if (gap !== null && gap > 10 && remaining > 0) reasons.push({level:gap >= 25 || Number(s.remainingDays) <= 7 ? 3 : 2,key:'goal',text:'عقب‌تر از مسیر درآمد فروش'});
   if (s.subscriptionDays != null && Number(s.subscriptionDays) <= 10) reasons.push({level:Number(s.subscriptionDays) <= 3 ? 3 : 2,key:'renewal',text:Number(s.subscriptionDays) < 0 ? 'پایان دوره اشتراک' : 'اشتراک رو به پایان'});
-  if (Array.isArray(s.agents) && !s.agents.length) reasons.push({level:3,key:'unassigned',text:'بدون پشتیبان فعال'});
+  if (Array.isArray(s.agents) && !s.agents.length) reasons.push({level:3,key:'unassigned',text:'بدون مربی فعال'});
   if (s.tasksVisible && s.agents?.some(a => a.idle)) reasons.push({level:2,key:'idle',text:'۷ روز بدون ثبت کار'});
   if (Number(s.pending) > 0) reasons.push({level:1,key:'pending',text:'پیشنهاد منتظر تصمیم مالک'});
   if (s.goalVisible && !known) reasons.push({level:1,key:'missing',text:'هدف درآمد فعال ندارد'});

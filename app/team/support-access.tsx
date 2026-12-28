@@ -22,7 +22,7 @@ export function SupportAccess({ team }: { team: TeamMember[] }) {
   if (!people.length) return null;
   return (
     <section id="support-access" className="card card-body">
-      <h2>دسترسی پشتیبان‌ها</h2>
+      <h2>دسترسی مربیان</h2>
       <p>
         برای بستن هر بخش، تیک آن را بردارید و ذخیره کنید. صفحه‌ای که اطلاعات چند بخش را نشان می‌دهد فقط با دسترسی به همه
         آن‌ها باز می‌شود. مجوزها در سطح بخش هستند. برای نمونه بستن خروجی، مشاهده اطلاعات روی صفحه را محدود نمی‌کند.

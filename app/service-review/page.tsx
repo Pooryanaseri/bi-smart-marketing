@@ -45,7 +45,7 @@ export default async function ServiceReview() {
     </div></section>
     <section className="card"><div className="card-body"><h2>{summary.contract ? 'گزارش قرارداد سه‌ماهه تا تاریخ بررسی':'گزارش ۹۰ روز اخیر'}</h2>
       <p>{faDate(summary.lo)} تا {faDate(summary.hi)}</p>
-      <p>پشتیبانی: {faInt(Number(summary.tasks))} کار انجام شد. زمان {faInt(Number(summary.timed))} کار ثبت شده است{summary.minutes != null ? '، جمعاً ' + faInt(Number(summary.minutes)) + ' دقیقه' : ''}.</p>
+      <p>عملکرد مربی: {faInt(Number(summary.tasks))} کار انجام شد. زمان {faInt(Number(summary.timed))} کار ثبت شده است{summary.minutes != null ? '، جمعاً ' + faInt(Number(summary.minutes)) + ' دقیقه' : ''}.</p>
       <p>{faInt(Number(summary.contacts))} پیگیری ثبت شده است. از {faInt(Number(summary.invoices))} فاکتور تکمیل‌شده، {faInt(Number(summary.identified))} فاکتور مشتری مشخص دارد.</p>
       <p>درآمد فروش کالا پس از تخفیف، بدون مالیات و ارسال: {summary.sales == null ? 'فاکتوری در این بازه ثبت نشده' : faInt(Number(summary.sales)) + ' تومان'}. برای سنجش سهم بازاریابی، نتیجه کمپین و گروه مقایسه را ببین.</p>
       <p>کمپین‌های مشوق‌دار شروع‌شده در دوره با نتیجه ثبت‌شده: {faInt(Number(summary.measured))}. سود اضافه برآوردشده نسبت به گروه مقایسه: {summary.delta == null ? 'هنوز نتیجه قابل محاسبه نداریم' : faInt(Number(summary.delta)) + ' تومان'}.</p>

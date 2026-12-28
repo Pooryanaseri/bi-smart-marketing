@@ -88,7 +88,7 @@ export function FirstMonth({ data: d, store, day }: { data: Start; store: string
       )}
       {d.help && (
         <p>
-          <Link href="/growth#human">برای رفع مانع از پشتیبان کمک بگیر</Link>
+          <Link href="/growth#human">برای رفع مانع از مربی کمک بگیر</Link>
         </p>
       )}
       <p>

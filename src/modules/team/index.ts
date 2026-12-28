@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 /** The owner's team (0115, local login): who may log in to this store. The database checks the owner role. */
 export interface TeamMember { support_blocks:string[]|null; support_data:boolean; pos_only: boolean | null; user_id: string; email: string | null; role: 'owner' | 'staff' | 'support'; status: 'active' | 'revoked'; created_at: string; is_me: boolean; display_name: string | null }
 
-export const ROLE_FA: Record<string, string> = { owner: 'مالک', staff: 'کارمند (صندوق‌دار)', support: 'پشتیبان (مربی رشد)' };
+export const ROLE_FA: Record<string, string> = { owner: 'مالک', staff: 'کارمند (صندوق‌دار)', support: 'مربی' };
 
 export async function listTeam(db: PoolClient): Promise<TeamMember[]> {
   return (await db.query(`SELECT t.*,to_jsonb(m)->'support_blocks' AS support_blocks,m.support_data, (to_jsonb(m)->>'pos_only')::boolean AS pos_only, m.display_name FROM public.team_members() t

@@ -215,7 +215,7 @@ function propose(s: Session): { job: Job; why: string } {
   if (s.conflict && !s.orders && !s.requests && a.visits !== 0)
     return step(
       'review',
-      'نظر مالک، مشاهده پشتیبان یا اعداد با هم نمی‌خوانند. یک نوبت مراجعه و خرید را قبل از تغییر روش بشمار.',
+      'نظر مالک، مشاهده مربی یا اعداد با هم نمی‌خوانند. یک نوبت مراجعه و خرید را قبل از تغییر روش بشمار.',
     );
   if (s.age >= Math.max(a.duration ?? 30, a.cycle ?? 0) || s.blocked >= 2)
     return step('review', 'با مالک نتیجه را مرور و جلسه را به‌روز کن.');

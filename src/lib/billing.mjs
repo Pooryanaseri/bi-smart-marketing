@@ -78,11 +78,11 @@ export function daysLeft(iso, now = new Date()) {
 /** What each support level includes (shown with the tier; the operator delivers it). */
 export const SUPPORT_FA = {
   // 0184: every tier has a supporter; on «پایه» the supporter watches and follows up and enters no data
-  monitor: { title: 'پشتیبان ناظر', includes: ['همه ابزارهای آپ و هدف سود', 'دستیار بله و گزارش صبح',
-    'پشتیبان پیشرفت هدف را دنبال می‌کند و کارهای عقب‌مانده را یادآوری می‌کند (داده وارد نمی‌کند)'] },
+  monitor: { title: 'مربی ناظر', includes: ['همه ابزارهای آپ و هدف سود', 'دستیار بله و گزارش صبح',
+    'مربی پیشرفت هدف را دنبال می‌کند و کارهای عقب‌مانده را یادآوری می‌کند (داده وارد نمی‌کند)'] },
   // 0185: «همراه» and «ویژه» are one tier
-  standard: { title: 'پشتیبان همراه', includes: ['همه موارد «پایه»', 'با اجازه شما، پشتیبان مشتری‌ها و فاکتورها را وارد می‌کند',
-    'راه‌اندازی و ورود داده با کمک پشتیبان', 'بازبینی هفتگی پیشرفت هدف و تماس بازبینی هر ماه',
+  standard: { title: 'مربی همراه', includes: ['همه موارد «پایه»', 'با اجازه شما، مربی مشتری‌ها و فاکتورها را وارد می‌کند',
+    'راه‌اندازی و ورود داده با کمک مربی', 'بازبینی هفتگی پیشرفت هدف و تماس بازبینی هر ماه',
     'آماده کردن کمپین‌ها و پیشنهادها برای تأیید شما', 'پاسخ در همان روز کاری'] },
 };
 // a plan still marked with the old third level reads as «همراه»
@@ -157,13 +157,13 @@ export function sizeText(size) {
  */
 export function recommendTier(s) {
   const needs = [];
-  if (s.minutes != null && s.minutes < 30) needs.push({ key: 'time', text: `وقت روزانه شما برای کارهای هدف ${fa(s.minutes)} دقیقه است؛ پشتیبان بخشی از کار را برمی‌دارد.` });
-  if (s.sold >= 5 && s.noCost / s.sold > 0.2) needs.push({ key: 'cost', text: `${fa(s.noCost)} کالا از ${fa(s.sold)} کالای فروخته‌شده قیمت خرید ندارد؛ بدون آن سود درست حساب نمی‌شود و پشتیبان در ورودش کمک می‌کند.` });
-  if (s.customers >= 20 && s.reachable / s.customers < 0.5) needs.push({ key: 'reach', text: `فقط ${fa(s.reachable)} نفر از ${fa(s.customers)} مشتری شماره و اجازه پیامک دارند؛ جمع کردن آن‌ها کار پشتیبان است.` });
+  if (s.minutes != null && s.minutes < 30) needs.push({ key: 'time', text: `وقت روزانه شما برای کارهای هدف ${fa(s.minutes)} دقیقه است؛ مربی بخشی از کار را برمی‌دارد.` });
+  if (s.sold >= 5 && s.noCost / s.sold > 0.2) needs.push({ key: 'cost', text: `${fa(s.noCost)} کالا از ${fa(s.sold)} کالای فروخته‌شده قیمت خرید ندارد؛ بدون آن سود درست حساب نمی‌شود و مربی در ورودش کمک می‌کند.` });
+  if (s.customers >= 20 && s.reachable / s.customers < 0.5) needs.push({ key: 'reach', text: `فقط ${fa(s.reachable)} نفر از ${fa(s.customers)} مشتری شماره و اجازه پیامک دارند؛ جمع کردن آن‌ها کار مربی است.` });
   if (s.unusedTools != null && s.unusedTools >= 3) needs.push({ key: 'tools', text: `${fa(s.unusedTools)} ابزار هدف سود که برای شما سود دارد هنوز استفاده نشده است.` });
   const tier = needs.length === 0 ? 'base' : 'support';
   const why = needs.length === 0
-    ? ['داده فروشگاه کامل است و ابزارها را خودتان به کار می‌برید؛ «پایه» کافی است: پشتیبان ناظر پیشرفت را دنبال می‌کند.']
+    ? ['داده فروشگاه کامل است و ابزارها را خودتان به کار می‌برید؛ «پایه» کافی است: مربی ناظر پیشرفت را دنبال می‌کند.']
     : needs.map((n) => n.text);
   if (s.minutes == null) why.push('وقت روزانه‌تان را در صفحه «هدف سود» ننوشته‌اید؛ اگر وقت کمی دارید، «همراه» را در نظر بگیرید.');
   return { tier, needs: needs.map((n) => n.key), why };

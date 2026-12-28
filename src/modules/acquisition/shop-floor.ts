@@ -8,7 +8,7 @@ export const obstacles = {
   words: ['نمی‌دانستم چه بگویم', 'از متن آماده استفاده کن و فقط نیاز فعلی مشتری را بپرس.'],
   silent: ['جواب نگرفتم', 'امروز دوباره پیام نده. زمان دیگری را با مشتری هماهنگ کن.'],
   forgot: ['یادم رفت', 'برای درخواست باز، گزینه پیگیری فردا را بزن تا به صف فردا برود.'],
-  help: ['کمک می‌خواهم', 'موضوع را با پشتیبانت در میان بگذار.'],
+  help: ['کمک می‌خواهم', 'موضوع را با مربی‌ات در میان بگذار.'],
 } as const;
 export type Obstacle = keyof typeof obstacles;
 export async function todayContext(db: PoolClient, day: string) {

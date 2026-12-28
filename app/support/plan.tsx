@@ -167,7 +167,7 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
         {!owner && (
           <>
             <p>
-              مشاهده پشتیبان · {barriers[a.coach] ?? 'نامشخص'} | نشانه عددی ·{' '}
+              مشاهده مربی · {barriers[a.coach] ?? 'نامشخص'} | نشانه عددی ·{' '}
               {barriers[a.evidence] ?? 'نامشخص'}
             </p>
             {a.branch && <p>محل اجرا · {a.branch}</p>}

@@ -18,7 +18,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** «انجام شد»: a task of one of the supporter's stores, with minutes and a note (0187). */
 async function taskDoneAction_(formData: FormData) {
   const claims = await getSessionClaims('/support');
-  if (!claims || claims.seller_role !== 'support') throw new Error('این بخش مخصوص پشتیبان است.');
+  if (!claims || claims.seller_role !== 'support') throw new Error('این بخش مخصوص مربی است.');
   const seller = String(formData.get('seller') ?? '');
   const key = String(formData.get('key') ?? '');
   const period = String(formData.get('period') ?? '');

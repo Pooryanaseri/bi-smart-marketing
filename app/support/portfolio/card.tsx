@@ -27,8 +27,8 @@ export function StoreCard({s,children,monitor=false,open}:{s:Scored;children?:Re
  {signal.reasons.length>0&&<div className="portfolio-next"><strong>علت اولویت</strong><ul>{signal.reasons.map(r=><li key={r.key}>{r.text}</li>)}</ul></div>}
  {s.goalVisible&&s.recent!=null&&<p className="muted">فروش ۷ روز کامل گذشته: {faTomanCompact(s.recent)}{Number(s.prior)>0?' · تغییر نسبت به هفته قبل '+faInt((s.recent-Number(s.prior))*100/Number(s.prior))+'٪':''}</p>}
  {s.tasksVisible&&<p className="muted">آخرین پیگیری ثبت‌شده: {faDateTime(s.lastFollowup??s.agents.map(a=>a.last).filter((x):x is string=>!!x).sort().at(-1))}</p>}
- {monitor&&<details><summary>پشتیبان‌ها و عملکرد ثبت‌شده ({faInt(s.agents.length)})</summary>{s.agents.map(a=><div className="portfolio-agent" key={a.id}><strong>{a.name}</strong><p>{a.supervisorName} · {faInt(a.weekDone)} کار و {faInt(a.weekMinutes)} دقیقه در ۷ روز · آخرین ثبت {faDateTime(a.last)}</p></div>)}</details>}
- {monitor&&s.followups.length>0&&<details><summary>سوابق پیگیری (حداکثر ۵۰ مورد)</summary>{s.followups.map(f=><div className="portfolio-agent" key={f.id}><strong>{s.agents.find(a=>a.id===f.agent_id)?.name??'پشتیبان سابق'} · {faDate(f.due_date)} · {f.completed_at?'انجام شد':'باز'}</strong><p>{f.note}</p>{f.result&&<p>نتیجه: {f.result}</p>}</div>)}</details>}
+ {monitor&&<details><summary>مربیان و عملکرد ثبت‌شده ({faInt(s.agents.length)})</summary>{s.agents.map(a=><div className="portfolio-agent" key={a.id}><strong>{a.name}</strong><p>{a.supervisorName} · {faInt(a.weekDone)} کار و {faInt(a.weekMinutes)} دقیقه در ۷ روز · آخرین ثبت {faDateTime(a.last)}</p></div>)}</details>}
+ {monitor&&s.followups.length>0&&<details><summary>سوابق پیگیری (حداکثر ۵۰ مورد)</summary>{s.followups.map(f=><div className="portfolio-agent" key={f.id}><strong>{s.agents.find(a=>a.id===f.agent_id)?.name??'مربی سابق'} · {faDate(f.due_date)} · {f.completed_at?'انجام شد':'باز'}</strong><p>{f.note}</p>{f.result&&<p>نتیجه: {f.result}</p>}</div>)}</details>}
  {children}
  </article>;
 }

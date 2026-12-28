@@ -31,7 +31,7 @@ export function Supervision({ stores, rows }: { stores: PortfolioStore[]; rows: 
     <details className="card">
       <summary>کیفیت جلسه‌های شروع · {faInt(attention.length)} مورد برای بازبینی</summary>
       <p>
-        آخرین وضعیت هر پشتیبان در هر فروشگاه. امتیاز کیفیت ثبت و تصمیم‌گیری است. پیش‌نویس جزو جلسه‌های
+        آخرین وضعیت هر مربی در هر فروشگاه. امتیاز کیفیت ثبت و تصمیم‌گیری است. پیش‌نویس جزو جلسه‌های
         تکمیل‌شده نیست.
       </p>
       {list.map((r) => (
@@ -43,7 +43,7 @@ export function Supervision({ stores, rows }: { stores: PortfolioStore[]; rows: 
           {feedback(r.flags).map((note) => (
             <p key={note}>{note}</p>
           ))}
-          {!r.flags && <p>در مرور بعد، شاهد اجرای توافق و نتیجه را با پشتیبان بررسی کن.</p>}
+          {!r.flags && <p>در مرور بعد، شاهد اجرای توافق و نتیجه را با مربی بررسی کن.</p>}
         </details>
       ))}
     </details>

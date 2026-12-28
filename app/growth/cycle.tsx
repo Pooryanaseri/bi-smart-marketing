@@ -257,7 +257,7 @@ export function Cycle({ data: d, today }: { data: Context; today: string }) {
         {m.trend.map((t) => (
           <p key={t.label}>
             {t.label} · {faInt(t.met)} تمرین با گزارش و تعهد کامل از {faInt(t.n)} مرور، {faInt(t.supported)}{' '}
-            مورد با ثبت پشتیبان مستقل از متن مرور
+            مورد با ثبت مربی مستقل از متن مرور
             {t.change != null &&
               ' · تغییر سهم شواهد در سه مرور اخیر نسبت به سه مرور قبل ' + faInt(t.change) + ' واحد درصد'}{' '}
             {t.change == null &&

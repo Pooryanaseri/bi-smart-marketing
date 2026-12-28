@@ -19,7 +19,7 @@ async function save(store: string, day: string, version: string, form: FormData)
   return guarded(async () => {
     const c = await getSessionClaims('/support');
     if (c?.seller_role !== 'support' || day !== businessToday() || day !== analyticsAsOf())
-      throw Error('میز پشتیبان را تازه کن.');
+      throw Error('میز مربی را تازه کن.');
     await withTenant(claimsFor(c, store), async (db) => {
       const r = await road(db, day);
       if (!r?.edit || !r.allowed) throw Error('اجازه ثبت جلسه نداری.');
@@ -197,7 +197,7 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
                     {field('days', 'تعداد روز کاری در کل دوره', a?.days)}
                     {field('cycle', 'از اولین تماس تا تصمیم چند روز طول می‌کشد؟', a?.cycle)}
                   </details>
-                  {select('coach', 'مشاهده مستقل پشتیبان از مانع اصلی', barriers, a?.coach)}
+                  {select('coach', 'مشاهده مستقل مربی از مانع اصلی', barriers, a?.coach)}
                   <div className="deep-intake intake-section">
                     {select(
                       'branchScope',

@@ -175,15 +175,15 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
   if (data === 'restricted')
     return (
       <main className="shell">
-        <h1>پایش تیم پشتیبانی</h1>
+        <h1>پایش تیم مربیان</h1>
         <section className="card">
           <div className="card-body">
             <h2>این حساب دسترسی پایش ندارد</h2>
-            <p>پایش همهٔ فروشگاه‌ها فقط برای مدیر اپ و سرپرست پشتیبانی فعال است.</p>
+            <p>پایش همهٔ فروشگاه‌ها فقط برای مدیر اپ و سرپرست مربیان فعال است.</p>
             <p>اگر سرپرست هستید، شناسهٔ زیر را برای مدیر اپ بفرستید تا در «مدیریت سرپرستان و شماره تماس» ثبت کند.</p>
             <p>شناسهٔ حساب فعلی <bdi dir="ltr">{claims.sub}</bdi></p>
             {claims.seller_role === 'owner' && (
-              <FilterLink className="btn btn-primary" href="/care">عملکرد پشتیبان فروشگاه من و ثبت شکایت</FilterLink>
+              <FilterLink className="btn btn-primary" href="/care">عملکرد مربی فروشگاه من و ثبت شکایت</FilterLink>
             )}{' '}
             <Link className="btn" href="/">بازگشت به امروز</Link>
           </div>
@@ -193,7 +193,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
   if (!data)
     return (
       <main className="shell">
-        <p className="notice">برای راه‌اندازی این بخش، به‌روزرسانی پایگاه داده پشتیبانی لازم است.</p>
+        <p className="notice">برای راه‌اندازی این بخش، به‌روزرسانی پایگاه دادهٔ مربیان لازم است.</p>
       </main>
     );
   const portfolio = monitor ? await withTenant(claims, async db=>{
@@ -213,12 +213,12 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
   return (
     <main className={'shell ' + styles.desk + (monitor?' portfolio-shell':'')}>
       <header className="topbar">
-        <h1>{monitor ? 'پایش تیم پشتیبانی' : 'ارتباط با سرپرست پشتیبانی'}</h1>
+        <h1>{monitor ? 'پایش تیم مربیان' : 'ارتباط با سرپرست مربیان'}</h1>
         {monitor ? (
           <><Link className="btn" href="/kimia-team">مدیریت تیم کیمیا</Link><Watch /></>
         ) : (
           <Link className="btn" href="/team">
-            دسترسی پشتیبان‌ها
+            دسترسی مربیان
           </Link>
         )}
       </header>
@@ -232,7 +232,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
           {portfolio?.stores&&<Supervision stores={portfolio.stores} rows={portfolio.checks}/> }
           {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">برای نمایش داشبورد جامع، Migration جدید را نصب کنید. پایش قبلی همچنان فعال است.</p>}
           <VisitHistory visits={portfolio?.visits??null}/>
-          <h2>عددهای رسیدگی و عملکرد پشتیبانی</h2>
+          <h2>عددهای رسیدگی و عملکرد مربیان</h2>
           <div className={styles.stats}>
             {stats.map(([k, n]) => (
               <div key={k} className="card card-body">
@@ -308,12 +308,12 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
           ) : (
             <p>شماره تماس هنوز ثبت نشده است. همین‌جا درخواست خود را ثبت کنید.</p>
           )}
-          <p>پشتیبان عادی به پرونده دسترسی ندارد. پاسخ سرپرست یا مدیر اپ را در همین صفحه می‌بینید.</p>
+          <p>مربی عادی به پرونده دسترسی ندارد. پاسخ سرپرست یا مدیر اپ را در همین صفحه می‌بینید.</p>
           <form action={manage}>
             <label>
               موضوع مربوط به{' '}
               <select name="person">
-                <option value="">کل خدمات پشتیبانی</option>
+                <option value="">همهٔ خدمات مربیگری</option>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -342,12 +342,12 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       {cases.map((c) => (
         <TicketCard key={c.id} c={c} monitor={monitor} />
       ))}
-      <h2>عملکرد پشتیبان‌ها</h2>
+      <h2>عملکرد مربیان</h2>
       <p className="muted">
         فروش نتیجه مشترک فروشگاه و تیم است. امتیاز، رضایت از رسیدگی به پرونده را نشان می‌دهد. تعداد کار و زمان بر اساس
-        گزارش خود پشتیبان است.
+        گزارش خود مربی است.
       </p>
-      {!agents.length && <p>پشتیبان فعالی ثبت نشده است.</p>}
+      {!agents.length && <p>مربی فعالی ثبت نشده است.</p>}
       {agents.map((a) => (
         <article key={a.seller + a.id} className="card card-body">
           <h3>
@@ -390,7 +390,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
             <summary>جزئیات ۳۰ روز و مجوزها</summary>
             {monitor && (
               <p>
-                شناسه پشتیبان <bdi>{a.id}</bdi>
+                شناسه مربی <bdi>{a.id}</bdi>
               </p>
             )}
             <p>

@@ -1,3 +1,6 @@
+import { attach } from '@/modules/support/appointments';
+import { Appointments } from './appointments';
+import { observation } from '@/modules/support/cycle';
 import { toLatinDigits } from '@/lib/digits.mjs';
 import { obstacle } from '@/modules/support/cycle';
 import { Queue } from './session-fields';
@@ -55,10 +58,10 @@ async function guide(store: string, day: string, version: string, meetingVersion
       } else {
         if (!['done', 'blocked', 'replace'].includes(op) || !route.active || !version)
           throw Error('این کار بسته شد.');
-        const r = await db.query('update public.shop_work set result=$1 where id=$2 and result is null', [
-          op,
-          version,
-        ]);
+        const r = await db.query(
+          'update public.shop_work set result=$1,outcome_confirmed=$3 where id=$2 and result is null',
+          [op, version, op === 'done' && form.get('proof') === 'yes'],
+        );
         if (!r.rowCount) throw Error('وضعیت کار تغییر کرد.');
       }
     });
@@ -89,9 +92,10 @@ async function counter(store: string, id: string, form: FormData) {
             [Number(raw), id, store],
           )
         : await db.query(
-            "update public.shop_work set result=$1 where id=$2 and seller_id=$3 and target='counter' and result is null",
-            [result, id, store],
+            "update public.shop_work set result=$1,outcome_confirmed=$4 where id=$2 and seller_id=$3 and target='counter' and result is null",
+            [result, id, store, result === 'done' && form.get('proof') === 'yes'],
           );
+      if (booked) await attach(db, id, form);
       if (!changed.rowCount) throw Error('نتیجه قبلاً ثبت شده یا کار تغییر کرده است.');
     });
     revalidatePath('/', 'layout');
@@ -102,6 +106,7 @@ export async function CounterWork({ claims }: { claims: TenantClaims }) {
   if (!['owner', 'staff'].includes(claims.seller_role ?? '')) return null;
   return (
     <>
+      <Appointments claims={claims} />
       <TradeCheck claims={claims} />
       <CounterTask claims={claims} />
     </>
@@ -183,6 +188,26 @@ async function CounterTask({ claims }: { claims: TenantClaims }) {
             <input name="daysUntil" inputMode="numeric" maxLength={3} />
           </label>
         )}
+        {last.task === 'booking' && (
+          <details>
+            <summary>اتصال به پرونده مشتری، اختیاری</summary>
+            <label>
+              کد مشتری موجود
+              <input name="customerCode" maxLength={70} />
+            </label>
+            <label>
+              <input type="checkbox" name="consent" value="yes" />
+              مشتری برای ثبت موعد در پرونده و پیگیری موافق است.
+            </label>
+            <small>بدون کد، یادآوری داخلی در صندوق و امروز نمایش داده می‌شود.</small>
+          </details>
+        )}
+        {last.meetingId && observation(last.task) && (
+          <label>
+            <input type="checkbox" name="proof" value="yes" />
+            {observation(last.task)}
+          </label>
+        )}
         <button className="btn" name="result" value="done">
           انجام دادم
         </button>
@@ -210,7 +235,8 @@ function Proof({ r }: { r: Road }) {
               : 'در دست اجرا'}
       </p>
       <p>
-        {work[last.task][2]} · {n(r.evidence)} مورد
+        {(last.meetingId && observation(last.task, f.session?.answers)) || work[last.task][2]} ·{' '}
+        {n(r.evidence)} مورد
       </p>
       {last.appointment && <p>موعد اعلام‌شده در صندوق · {faDate(last.appointment)}</p>}
       <small>
@@ -263,19 +289,33 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
         </small>
       )}
       {automatic(r) && <Queue action={auto.bind(null, id, r.day)} />}
+      {!!f.nextVisit && (
+        <p>
+          نزدیک‌ترین موعد صندوق · {faDate(f.nextVisit)} · {n(f.dueVisits ?? 0)} سررسید. ثبت نتیجه با مالک یا
+          صندوق است.
+        </p>
+      )}
       {r.allowed && <Meeting route={r} store={id} />}
       {f.trial && <LaunchCard g={f.trial} store={id} day={r.day} edit={false} support />}
-      <p>{r.reason}</p>
-      <p>
-        <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}
-        {work[next][1]}
-      </p>
+      {!r.decision && next !== 'review' && <p>{r.reason}</p>}
+      {!r.decision && (
+        <p>
+          <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}
+          {r.decision || f.dueVisits || next === 'review' ? r.reason : work[next][1]}
+        </p>
+      )}
       {!r.edit ? (
         <small>دسترسی مشاهده داری. ثبت و واگذاری به اجازه ورود اطلاعات نیاز دارد.</small>
       ) : r.active ? (
         <form action={save} className="inline-form">
           {last?.target === 'support' && (
             <>
+              {last.meetingId && observation(last.task, f.session?.answers) && (
+                <label>
+                  <input type="checkbox" name="proof" value="yes" />
+                  {observation(last.task, f.session?.answers)}
+                </label>
+              )}
               <button className="btn" name="op" value="done">
                 انجام دادم
               </button>
@@ -330,7 +370,8 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
         </ol>
         <p>
           برای شروع، یک فروش یا درخواست واقعی ثبت کن. مانع تکراری را امتحان کن. نتیجه کار را با{' '}
-          {work[next][2]} بسنج و اگر شاهدی ندیدی، روش را عوض کن.
+          {(f.session && observation(next, f.session.answers)) || work[next][2]} بسنج و اگر شاهدی ندیدی، روش
+          را عوض کن.
         </p>
         <Link href={'/support/classify?store=' + id}>بررسی صنف و الگوی خرید</Link>
       </details>

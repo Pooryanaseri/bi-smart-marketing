@@ -1165,3 +1165,9 @@ main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
 
 .kimia-context.support-context { position:sticky; top:0; z-index:12; }
 @media (max-width:640px) { .kimia-context.support-context { position:static; } }
+
+/* Optional interview sections remain mounted when switching depth. */
+.intake[data-level="quick"] .standard-intake,
+.intake:not([data-level="deep"]) .deep-intake { display:none !important }
+.intake .intake-section { display:grid; gap:.75rem; min-width:0 }
+.intake :is(input,textarea,select){max-width:100%; min-width:0}

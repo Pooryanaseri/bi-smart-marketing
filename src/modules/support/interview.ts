@@ -115,6 +115,10 @@ export function interview(form: FormData) {
           : reported;
   const conflict = new Set([coach, reported, evidence].filter((x) => x !== 'unknown')).size > 1;
   return {
+    depth: option('depth', { quick: 'سریع', standard: 'استاندارد', deep: 'عمیق' }, 'standard'),
+    branch: note('branch'),
+    constraint: note('constraint'),
+    comparison: note('comparison'),
     version93,
     previousVisits,
     previousPurchases,

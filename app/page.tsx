@@ -1,3 +1,4 @@
+import {Appointments} from './support/appointments';
 import { todayContext } from '@/modules/acquisition/shop-floor';
 import {AcquisitionToday} from './acquisition/today';
 import { displayPulse, readPulse } from './growth/pulse';
@@ -63,6 +64,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const limits = owner ? (await todayContext(db,asOf)).limits : null;
     const canMessage = owner && !limits?.contacts && !limits?.noSms;
     return {
+    gettingStarted:owner && !(await db.query("select 1 from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1) offset 4 limit 1",[asOf])).rowCount,
     growth, pulse: await readPulse(db, growth),
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getWeeklySalesComparison(db, asOf),
@@ -100,6 +102,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (data.sellerName === '—') return <AccessInactive />;
   const c = data.week.current, p = data.week.previous;
   const waiting = data.items.filter((i) => i.decidable).length;
+  const compact=owner&&!goal&&!done&&!waiting&&!data.calls.list.length&&data.gettingStarted;
   const week = explainSales(c, p, { period: 'هفته', vs: 'هفته قبل' });
 
   return (
@@ -117,7 +120,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
+      {owner&&<Appointments claims={claims}/>}
       {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
+      {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
+      <HomeDetails compact={compact}>
       {owner && !data.quality.last_purchase_at && !goal ? <details className="home-more"><summary>هدف مالی دلخواه و وضعیت فروش</summary>
         <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
         <ProfitProgress period={goalPeriod} owner={owner} />
@@ -127,7 +133,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </Suspense>}
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
-      {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />
 
@@ -180,6 +185,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Suspense fallback={null}>
         <HomeMore claims={claims} asOf={asOf} owner={owner} week={week} />
       </Suspense>
+      </HomeDetails>
     </main>
   );
 }
@@ -236,4 +242,8 @@ function GoalWaiting() {
       </div>
     </section>
   );
+}
+
+function HomeDetails({compact,children}:{compact:boolean;children:React.ReactNode}){
+ return compact?<details className="home-more"><summary>هدف، ورود فایل و سایر امکانات</summary>{children}</details>:<>{children}</>;
 }

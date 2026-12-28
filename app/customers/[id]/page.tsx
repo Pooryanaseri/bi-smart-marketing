@@ -1,3 +1,4 @@
+import {Appointments} from '../../support/appointments';
 import Link from 'next/link';
 import { customerVipOffers } from '@/modules/products';
 import { notFound, redirect } from 'next/navigation';
@@ -105,6 +106,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         </div>
         <Link href="/customers" className="btn">همه مشتریان</Link>
       </header>
+      {!c.erased&&<Appointments claims={claims} customer={id}/>}
 
       {vipOffers.map((o) => (
         <p key={o.campaign_id} className="notice" role="status">

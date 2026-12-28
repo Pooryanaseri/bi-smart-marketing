@@ -132,44 +132,50 @@ export function Discovery({ a }: { a?: Answers }) {
           {options(priorities)}
         </select>
       </label>
-      <label>
-        {probes[priority]}
-        <input
-          key={priority}
-          name="example"
-          maxLength={100}
-          defaultValue={priority === a?.priority ? a.example : ''}
-        />
-      </label>
-      <label>
-        علت احتمالی به نظر شما چیست؟
-        <select name="cause" value={cause} onChange={(e) => setCause(e.target.value as typeof cause)}>
-          {options(causes)}
-        </select>
-      </label>
-      <div key={priority + cause}>
+      <div
+        className={
+          ['cash', 'team', 'convert'].includes(priority) ? 'intake-section' : 'standard-intake intake-section'
+        }
+      >
         <label>
-          {why[cause]}
+          {probes[priority]}
           <input
-            name="reason"
+            key={priority}
+            name="example"
             maxLength={100}
-            defaultValue={cause === a?.cause && priority === a.priority ? a.reason : ''}
+            defaultValue={priority === a?.priority ? a.example : ''}
           />
         </label>
         <label>
-          چه شاهدی داریم؟
-          <select
-            name="proof"
-            defaultValue={cause === a?.cause && priority === a.priority ? a.proof : 'guess'}
-          >
-            {options(proofs)}
+          علت احتمالی به نظر شما چیست؟
+          <select name="cause" value={cause} onChange={(e) => setCause(e.target.value as typeof cause)}>
+            {options(causes)}
           </select>
         </label>
+        <div key={priority + cause}>
+          <label>
+            {why[cause]}
+            <input
+              name="reason"
+              maxLength={100}
+              defaultValue={cause === a?.cause && priority === a.priority ? a.reason : ''}
+            />
+          </label>
+          <label>
+            چه شاهدی داریم؟
+            <select
+              name="proof"
+              defaultValue={cause === a?.cause && priority === a.priority ? a.proof : 'guess'}
+            >
+              {options(proofs)}
+            </select>
+          </label>
+        </div>
+        <small>
+          اگر مطمئن نیستید علت را باز بگذارید. تا رسیدن به یک عامل قابل تغییر بپرسید چرا و یک نمونه واقعی را
+          بررسی کنید.
+        </small>
       </div>
-      <small>
-        اگر مطمئن نیستید علت را باز بگذارید. تا رسیدن به یک عامل قابل تغییر بپرسید چرا و یک نمونه واقعی را
-        بررسی کنید.
-      </small>
     </>
   );
 }
@@ -250,5 +256,30 @@ export function Agreement({ a, solo, suggested }: { a?: Answers; solo: boolean; 
         <small>می‌توانی جلسه را ذخیره کنی و بعد از دیدن پیشنهاد، توافق را تکمیل کنی.</small>
       )}
     </>
+  );
+}
+
+export function Intake({ initial, children }: { initial?: string; children: React.ReactNode }) {
+  const [level, setLevel] = useState(initial || 'standard');
+  return (
+    <div className="intake stack-form" data-level={level}>
+      <label>
+        نوع جلسه
+        <select name="depth" value={level} onChange={(e) => setLevel(e.target.value)}>
+          <option value="quick">شروع سریع · بدون سابقه یا وقت محدود</option>
+          <option value="standard">شناخت استاندارد · وضعیت معمول</option>
+          <option value="deep">بررسی عمیق · چند شعبه یا مشکل پیچیده</option>
+        </select>
+      </label>
+      <small>
+        {level === 'quick'
+          ? 'دغدغه، روش ثبت و اولین کار را مشخص کنید. اعداد و هدف مالی لازم نیست.'
+          : level === 'deep'
+            ? 'تفاوت شعبه‌ها، هزینه، شواهد و ظرفیت را با هم مرور کنید.'
+            : 'یک نمونه واقعی و محدودیت اجرا را بررسی کنید.'}{' '}
+        با تغییر سطح، پاسخ‌های قبلی حفظ می‌شوند.
+      </small>
+      {children}
+    </div>
   );
 }

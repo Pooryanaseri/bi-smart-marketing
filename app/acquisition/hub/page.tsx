@@ -59,7 +59,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       ...(await details(db, day, report?.liveNeed ?? null, acquisitionFirst(adaptive))),
       cap,
       adaptive,
-      pipeline: await pipeline(db, day, target.month_end),
+      pipeline: await pipeline(db, day, cap.active?.ends??target.month_end),
       advocates: await advocates(db, day),
       p,
       goal,
@@ -160,7 +160,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       </nav>
       <Launch p={p} day={day} f={stats} report={report} />
       <section id="model">
-        <Adaptive m={data.adaptive} p={data.pipeline} hub />
+        <Adaptive m={data.adaptive} p={data.pipeline} gap={data.cap.active?.gap} hub />
         <form action={change}>
           <Op op="model" />
           <label>

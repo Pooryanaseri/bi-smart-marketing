@@ -295,7 +295,7 @@ export default async function PlanPage({
       history: await archive(db),
       goal,
       adaptive,
-      pipeline: await pipeline(db, day, goal.month_end),
+      pipeline: await pipeline(db, day, balance.active?.ends??goal.month_end),
       balance,
       shop: await getStorefront(db),
       market: await discovery(db, day),
@@ -311,7 +311,7 @@ export default async function PlanPage({
       </main>
     );
   const { goal: g, market: m, p, history, rows } = info;
-  const sales = g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : null;
+  const sales = g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : info.balance.active?.gap??null;
   const profit = g.goal ? Math.max(0, g.goal.target - g.profit_so_far) : null;
   const blocked = history
     .filter(
@@ -323,7 +323,7 @@ export default async function PlanPage({
   const eligible = rows.map((r) => (blocked.some((ch) => ch === r.channel) ? { ...r, payback: null } : r));
   const { known, split } = allocation(eligible, 0);
   const primary = m.audience.find((a) => a.profit != null && a.profit > 0);
-  const anchor = [g.month_start, g.month_end, g.revenue.target, g.goal?.target].join('/');
+  const anchor = info.balance.anchor;
   const capacity = info.balance;
   const decision = p && info.live ? coach(p.spec, info.live.facts, p.days, p.reach, p.spent, capacity) : null;
   return (
@@ -368,7 +368,7 @@ export default async function PlanPage({
         </p>
       )}
       <div className={css.tile}>
-        مانده هدف فروش {money(sales)} · مانده هدف سود {money(profit)} · تا {faDate(g.month_end)}
+        مانده هدف فروش {money(sales)} تا {faDate(info.balance.active?.ends??g.month_end)} · مانده هدف سود {money(profit)} تا {faDate(g.month_end)}
         {p && p.spec.anchor !== anchor && (
           <p>
             هدف یا دوره فروشگاه تغییر کرده است. برنامه قبلی خودکار تغییر نمی‌کند. قبل از هزینه بیشتر آن را

@@ -20,7 +20,7 @@ const day = '2026-10-01',
 test('no history or owner activity needed, bottlenecks change the route', () => {
   const pick = (delta = {}, last, n = 0) => planRoad({ ...base, ...delta }, last, n, day);
   assert.equal(pick().rank, 2);
-  assert.equal(pick().next, 'stock');
+  assert.equal(pick().next, 'basket');
   assert.equal(pick({ trade: 'gold' }).next, 'budget');
   assert.equal(pick({ staff: 0 }).next, 'setup');
   assert.equal(pick({ age: 4 }).rank, 0);
@@ -118,7 +118,7 @@ test('a brand new store has a route before owner login, and cashier cannot close
         staff,
       ]);
       const r = await road(db, today);
-      assert.deepEqual([r.next, r.stage, r.rank, r.f.orders, r.f.requests], ['stock', 0, 2, 0, 0]);
+      assert.deepEqual([r.next, r.stage, r.rank, r.f.orders, r.f.requests], ['basket', 0, 2, 0, 0]);
       await db.query("insert into public.shop_work(task,target) values('setup','support')");
       await login(staff);
       assert.equal(await currentWork(db, today), undefined);

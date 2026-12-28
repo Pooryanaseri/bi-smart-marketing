@@ -1,3 +1,4 @@
+import {LaunchCard} from './launch';
 import {work} from '@/modules/support/road';
 import {FirstMonth} from './first-month';
 import QuickWork from './quick-work';
@@ -35,7 +36,12 @@ async function record(form: FormData) {
   );
   for (const page of ['/', '/growth', '/acquisition/plan', '/value']) revalidatePath(page);
 }
-export function Focus({
+type FocusProps={next?: { href: string; cta: string };data: Awaited<ReturnType<typeof focus>>};
+export function Focus(props:FocusProps){
+ const {data}=props;
+ return <>{(data.trial||data.canLaunch)&&<LaunchCard g={data.trial} store={data.store} day={data.day}/>}<Action {...props}/></>;
+}
+function Action({
   data,
   next,
 }: {

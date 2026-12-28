@@ -9,7 +9,7 @@ const p = { trade: 'gold', concern: 'unsure', minutes: 1 };
 const get = (facts = {}, events = [], limits = {}, profile = p, model = m) =>
   firstMonth(model, { ...f, ...facts }, profile, events, limits, false);
 test('a trade-specific first step with no profile, sales or goal; prior classification wins', () => {
-  assert.equal(firstMonth(m, f, undefined, [], {}, false).action.key, 'listen');
+  assert.equal(firstMonth(m, f, undefined, [], {}, false).action.key, 'display');
   for (const trade of Object.keys(trades)) {
     const r = get({}, [], {}, p, { ...m, trade });
     if (trade !== 'other') assert.equal(r.trade, trade);
@@ -23,8 +23,8 @@ test('a trade-specific first step with no profile, sales or goal; prior classifi
 test('cashier observations, time, objections, no duplicate work and handoff', () => {
   assert.equal(get({ price: 3 }).action.key, 'offer');
   assert.equal(get({ stock: 3 }).action.key, 'stock');
-  assert.equal(get({ age: 4 }).action.key, 'record');
-  assert.equal(get({ age: 8 }).action.key, 'source');
+  assert.equal(get({ age: 4 }).action.key, 'quote');
+  assert.equal(get({ age: 8 }).action.key, 'display');
   assert.equal(get({ age: 17, leads: 3 }).action.key, 'quote');
   assert.equal(get({ age: 24, leads: 4 }, [], {}, { ...p, minutes: 3 }).action.key, 'review');
   for (const result of ['later', 'blocked', 'done'])

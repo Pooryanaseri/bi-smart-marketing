@@ -45,8 +45,11 @@ export async function capacityFor(
         : '';
   return {
     ...b,
+    canLaunch: g.revenue.target == null,
     waiting: b.rates.waiting,
-    anchor: [g.month_start, g.month_end, g.revenue.target, g.goal?.target].join('/'),
+    anchor: b.active
+      ? ['launch', b.active.started, b.active.target, g.goal?.target].join('/')
+      : [g.month_start, g.month_end, g.revenue.target, g.goal?.target].join('/'),
     hold,
   };
 }

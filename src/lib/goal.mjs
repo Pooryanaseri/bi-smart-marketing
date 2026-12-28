@@ -19,7 +19,7 @@ export const GOAL_PROMISE = 'هدف برنامه است، نه تضمین: عد�
 /** Every tool of the app that can add profit, where it lives, and what it is called. */
 export const TOOLS = {
   calls: { label: '💬 پیام شخصی به مشتری‌های همیشگی که مدتی نیامده‌اند', href: '/#calls-h' },
-  winback: { label: '💬 پیام بازگشت به مشتری‌هایی که در حال رفتن‌اند', href: '/#money-h' },
+  winback: { label: '💬 پیام بازگشت به مشتری‌هایی که در حال رفتن‌اند', href: '/?more=1#money-h' },
   till: { label: '🛒 پیشنهاد کالای مکمل سر صندوق', href: '/sell' },
   price: { label: '🏷️ افزایش پله‌ای قیمت کالاهایی که جا دارند', href: '/pricing' },
   replenish: { label: '🔁 یادآوری «وقت خرید دوباره»', href: '/replenishment' },

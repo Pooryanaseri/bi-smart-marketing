@@ -60,7 +60,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const main = withTenant(claims, async (db) => {
     const growth = owner ? await readJournal(db, true) : null;
 
-    const calls = await getCalls(db, asOf, owner);
+    const {list: ranked, ready, ...summary} = await getCalls(db, asOf, owner);
+    const calls = {...summary, list: ready, queued: ranked.filter(c => c.pending_campaign)};
     return {
     gettingStarted:owner && !(await db.query("select 1 from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1) offset 4 limit 1",[asOf])).rowCount,
     growth, pulse: await readPulse(db, growth),
@@ -138,6 +139,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <details id="follow-up" className="home-more" open={!owner || !!done}>
         <summary>پیگیری مشتریان ({faInt(data.calls.list.length)}) و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
+        {data.calls.queued.map(c => <p key={c.customer_id} className="muted">{c.name || c.code} در صف ارسال پیام است و نیازی به پیام جداگانه ندارد.</p>)}
         <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
       {data.items.length > 0 ? <Inbox items={data.items} owner={owner} part="decisions" /> : <p id="dec-h">تصمیمی منتظر تأیید نیست.</p>}
       </details>

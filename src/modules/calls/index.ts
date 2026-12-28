@@ -21,16 +21,23 @@ export async function getCallList(db: PoolClient, asOf: string,
   context?: Awaited<ReturnType<typeof todayContext>>, visits?: Visit[]): Promise<CallRow[]> {
   const { limits } = context ?? await todayContext(db, asOf);
   if (!messagingAllowed(limits)) return [];
-  const { rows } = await db.query<CallRow>(`
-    SELECT f.* FROM public.call_list($1::date,20) f
+  return actionable(await contactPool(db, asOf, visits));
+}
+
+function actionable<T extends { pending_campaign: boolean }>(rows: T[]) {
+  return rows.filter(row => !row.pending_campaign).slice(0, 5);
+}
+
+async function contactPool(db: PoolClient, asOf: string, visits?: Visit[]) {
+  const { rows } = await db.query<CallRow & { pending_campaign: boolean }>(`
+    SELECT f.*, EXISTS (SELECT FROM public.campaign_logs l
+      WHERE l.seller_id=app.current_seller_id() AND l.customer_id=f.customer_id AND l.status='queued') AS pending_campaign FROM public.call_list($1::date,20) f
     WHERE NOT EXISTS (SELECT FROM public.v_acquisition_followup a
       WHERE a.customer_id=f.customer_id AND a.pending AND a.due<=$1::date AND a.stage<>'lost')
-    AND NOT EXISTS (SELECT FROM public.campaign_logs l
-      WHERE l.seller_id=app.current_seller_id() AND l.customer_id=f.customer_id AND l.status='queued')
     ORDER BY f.score DESC,f.customer_id`, [asOf]);
   if (!rows.length) return [];
   const due = new Set((visits ?? await appointments(db, asOf)).filter(v=>v.active && v.late).map(v=>v.customer));
-  return rows.filter(r=>!due.has(r.customer_id)).slice(0,5).map(r=>({
+  return rows.filter(r=>!due.has(r.customer_id)).map(r=>({
     ...r, year_spend: Number(r.year_spend), year_profit: Number(r.year_profit) }));
 }
 
@@ -38,12 +45,11 @@ interface ContactHistory {
   customer_id: string;
   last_personal_at: Date | null;
   last_sent_at: Date | null;
-  pending_campaign: boolean;
 }
 
 export async function getCalls(db: PoolClient, asOf: string, owner = true) {
   const context = owner ? await todayContext(db,asOf) : undefined;
-  const candidates = context ? await getCallList(db, asOf, context) : [];
+  const candidates = context ? await contactPool(db, asOf) : [];
   const history = new Map<string, ContactHistory>();
   if (candidates.length) {
     const { rows } = await db.query<ContactHistory>(`
@@ -51,15 +57,15 @@ export async function getCalls(db: PoolClient, asOf: string, owner = true) {
         (SELECT max(l.called_at) FROM public.call_logs l
          WHERE l.seller_id = c.seller_id AND l.customer_id = c.id) AS last_personal_at,
         (SELECT max(l.sent_at) FROM public.campaign_logs l
-         WHERE l.seller_id = c.seller_id AND l.customer_id = c.id AND l.sent_at IS NOT NULL) AS last_sent_at,
-        EXISTS (SELECT 1 FROM public.campaign_logs l
-         WHERE l.seller_id = c.seller_id AND l.customer_id = c.id AND l.status = 'queued') AS pending_campaign
+         WHERE l.seller_id = c.seller_id AND l.customer_id = c.id AND l.sent_at IS NOT NULL) AS last_sent_at
       FROM public.customers c WHERE c.id = ANY($1::uuid[])`, [candidates.map(c => c.customer_id)]);
     for (const row of rows) history.set(row.customer_id, row);
   }
-  const list = candidates.map(c => ({ ...c, history: history.get(c.customer_id) }));
+  const ranked = candidates.map(c => ({ ...c, history: { ...history.get(c.customer_id), pending_campaign: c.pending_campaign } }));
+  const list = ranked.slice(0, 5);
+  const ready = context && messagingAllowed(context.limits) ? actionable(ranked) : [];
   const results: CallResults = (await db.query('SELECT public.call_results(30) AS r')).rows[0].r;
-  return { context, list, results: { ...results, revenue: Number(results.revenue), net_profit: Number(results.net_profit) } };
+  return { context, list, ready, results: { ...results, revenue: Number(results.revenue), net_profit: Number(results.net_profit) } };
 }
 
 export async function recordCall(db: PoolClient, customerId: string, outcome: Outcome, asOf: string) {

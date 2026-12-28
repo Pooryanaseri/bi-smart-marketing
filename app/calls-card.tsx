@@ -22,7 +22,6 @@ export function CallsCard({ list, results, store, own = null }: { list: Awaited<
                   </div>
                   {c.history?.last_personal_at && <div className="muted">آخرین پیگیری ثبت‌شده: {faDate(c.history.last_personal_at)}</div>}
                   {c.history?.last_sent_at && <div className="muted">آخرین پیام تبلیغاتی ارسال‌شده: {faDate(c.history.last_sent_at)}</div>}
-                  {c.history?.pending_campaign && <div className="muted">یک پیام تبلیغاتی برای این مشتری در صف ارسال است.</div>}
                 </div>
                 <div className="calls-reach">
                   <SmsButton id={c.customer_id} phone={c.phone} text={text} />

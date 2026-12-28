@@ -1,4 +1,4 @@
-import { getCalls } from '../src/modules/calls/index.ts';
+import { getCalls, getCallList } from '../src/modules/calls/index.ts';
 // Migration 0131: «۵ تماس امروز» — late regulars who agreed to marketing, with evidence; one tap records the call,
 // and the customer leaves the list for 14 days. Rolled-back transactions on the dev database.
 import { after, before, test } from 'node:test';
@@ -69,6 +69,9 @@ test('personal follow-up keeps its ranking and shows sent and queued campaign hi
     assert.deepEqual(current.list.map(c => c.customer_id), before.map(c => c.customer_id));
     const history = current.list[0].history;
     assert.equal(history.pending_campaign, true);
+    assert.ok(!current.ready.some(c => c.customer_id === customer));
+    const eligible = await getCallList(db, AS_OF, { limits: {} }, []);
+    assert.ok(!eligible.some(c => c.customer_id === customer));
     assert.equal(history.last_sent_at.toISOString(), sentAt.toISOString());
     assert.equal(history.last_personal_at.toISOString(), '2026-09-01T08:00:00.000Z');
     assert.deepEqual(current.results, (await db.query('SELECT public.call_results(30) AS r')).rows[0].r);

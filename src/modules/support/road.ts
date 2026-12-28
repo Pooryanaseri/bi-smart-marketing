@@ -1,3 +1,5 @@
+import { appointments, type Visit } from './appointments.ts';
+import { observation } from './cycle.ts';
 import { evaluate, advice, obstacle } from './cycle.ts';
 import { automatic, kit, paths } from './start.ts';
 import { latest, decide, type Session } from './interview.ts';
@@ -97,6 +99,7 @@ export const stages = [
   'پایش فروش',
 ];
 export type Entry = {
+  confirmed?: boolean;
   appointment?: string | null;
   meetingId?: string | null;
   reviewDays?: number;
@@ -111,6 +114,15 @@ export type Entry = {
   closedDay: string | null;
 };
 export type Facts = {
+  visit?: Visit;
+  dueVisits?: number;
+  nextVisit?: string;
+  successDays?: number;
+  refDays?: number;
+  sourceDays?: number;
+  contactDays?: number;
+  followDays?: number;
+  bookingDays?: number;
   session?: Session | null;
   trial?: Launch | null;
   afterBasket?: number;
@@ -181,17 +193,22 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
   const canSell = !!(f.staff || (f.session && f.owners));
   const empty = !f.orders && !f.requests;
   const active = !!last && !last.result;
-  const evidence = last
-    ? last.task === 'booking' &&
-      last.appointment &&
-      last.closedDay &&
-      last.reviewDay &&
-      last.closedDay <= last.reviewDay
-      ? Math.max(1, signal(last.task, f))
-      : signal(last.task, f)
-    : 0;
+  const evidence =
+    last?.meetingId && observation(last.task, f.session?.answers)
+      ? Number(!!last.confirmed)
+      : last
+        ? last.task === 'booking' &&
+          last.appointment &&
+          last.closedDay &&
+          last.reviewDay &&
+          last.closedDay <= last.reviewDay
+          ? Math.max(1, signal(last.task, f))
+          : signal(last.task, f)
+        : 0;
   const stalled =
-    (active && last.age >= 2 && !evidence) || (!last && empty && f.age >= 3) || (!empty && f.stale >= 7);
+    (active && last.age >= (last.meetingId ? (last.reviewDays ?? 7) : 2) && !evidence) ||
+    (!last && empty && f.age >= 3) ||
+    (!empty && f.stale >= 7);
   const recent = last?.closedDay === day;
   const repeated = failures >= 2;
   const route = opportunity(
@@ -326,18 +343,30 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
     reason = 'یک یا چند درخواست منتظر پاسخ است. قبل از کار تازه، پیگیری را بررسی کن.';
   }
   const decision = evaluate(f, last, evidence);
-  if (decision && !active && !f.todo) {
+  if (decision && !active && (!f.todo || decision === 'due')) {
     next = 'review';
     reason = advice[decision];
-    rank = decision === 'wait' ? 3 : decision === 'stop' ? 0 : 1;
+    rank =
+      decision === 'wait' || decision === 'commercial'
+        ? 3
+        : decision === 'stop' || decision === 'due'
+          ? 0
+          : 1;
     stage = decision === 'stop' || decision === 'adjust' ? 5 : 4;
+  }
+  if (f.dueVisits) {
+    rank = 0;
+    if (!active) {
+      reason = advice.due;
+      next = 'quote';
+    }
   }
   return { f, last, active, stage, rank, next, reason, evidence, recent, decision };
 }
 export async function currentWork(db: PoolClient, day: string) {
   return (
     await db.query<Entry>(
-      `select id,task,target,result,to_jsonb(shop_work)->>'appointment' appointment,to_jsonb(shop_work)->>'meeting_id' "meetingId",coalesce((to_jsonb(shop_work)->>'review_days')::int,7) "reviewDays",
+      `select id,task,target,result,(to_jsonb(shop_work)->>'outcome_confirmed')::boolean confirmed,to_jsonb(shop_work)->>'appointment' appointment,to_jsonb(shop_work)->>'meeting_id' "meetingId",coalesce((to_jsonb(shop_work)->>'review_days')::int,7) "reviewDays",
  ((opened at time zone app.business_tz())::date+coalesce((to_jsonb(shop_work)->>'review_days')::int,7))::text "reviewDay",to_jsonb(shop_work)->>'instruction' instruction,$1::date-(opened at time zone app.business_tz())::date age,
  (opened at time zone app.business_tz())::date::text since,(closed at time zone app.business_tz())::date::text "closedDay"
  from public.shop_work where seller_id=app.current_seller_id() order by opened desc,id desc limit 1`,
@@ -370,6 +399,8 @@ export async function road(db: PoolClient, day: string) {
  stats as (select count(*)::int orders,count(distinct (purchased_at at time zone app.business_tz())::date)::int days,
  count(*) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasket",
  count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasketDays",
+ count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and acquisition_channel='referral')::int "refDays",
+ count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and acquisition_channel is not null)::int "sourceDays",
  max(purchased_at) sale,count(*) filter(where happened)::int "afterSales",
  count(distinct customer_id) filter(where happened and acquisition_channel is not null)::int "afterSources",
  count(distinct customer_id) filter(where happened and acquisition_channel='referral')::int "afterRefs" from sales),
@@ -377,6 +408,9 @@ export async function road(db: PoolClient, day: string) {
  count(*) filter(where i.created_at>=lo and i.outcome='out_of_stock')::int lost,
  count(*) filter(where i.created_at>=lo and i.outcome='too_expensive')::int price,
  count(distinct v.id) filter(where i.created_at>=lo)::int matched,
+ count(distinct (i.created_at at time zone app.business_tz())::date) filter(where i.happened)::int "contactDays",
+ count(distinct (i.followed_up_at at time zone app.business_tz())::date) filter(where i.contacted)::int "followDays",
+ count(distinct (i.created_at at time zone app.business_tz())::date) filter(where i.happened and exists(select from public.hub_contacts h where h.inquiry_id=i.id and h.seller_id=i.seller_id and h.due is not null and h.stage<>'lost'))::int "bookingDays",
  count(*) filter(where i.happened and exists(select from public.hub_contacts h where h.inquiry_id=i.id and h.seller_id=i.seller_id and h.due is not null and h.stage<>'lost'))::int "afterBookings",
  count(*) filter(where i.happened)::int "afterRequests" , count(*) filter(where i.happened and i.outcome='out_of_stock')::int "afterStock",
  count(*) filter(where i.contacted)::int "afterFollow",count(distinct v.id) filter(where (i.happened or i.contacted) and v.happened)::int "afterMatch"
@@ -410,7 +444,28 @@ export async function road(db: PoolClient, day: string) {
         [day],
       )
     ).rowCount;
-  if (allowed) f.session = await latest(db, day);
+  if (allowed) {
+    f.session = await latest(db, day);
+    const visits = await appointments(db, day);
+    f.visit = visits.find((v) => v.id === last?.id);
+    f.dueVisits = visits.filter((v) => v.late).length;
+    f.nextVisit = visits.find((v) => v.active)?.due;
+    f.todo += f.dueVisits;
+    if (last?.task === 'booking' && f.visit?.matched)
+      f.successDays = (
+        await db.query(
+          `select count(distinct (v.purchased_at at time zone app.business_tz())::date)::int n from public.work_followups e join public.shop_work w on w.seller_id=e.seller_id and w.id=e.work_id join public.store_interviews m on m.id=w.meeting_id and m.seller_id=w.seller_id join public.v_valid_invoices v on v.seller_id=e.seller_id and v.id=e.invoice_id where e.seller_id=app.current_seller_id() and v.status='completed' and v.purchased_at>=app.day_start($1::date-89) and v.purchased_at<app.day_start($1::date+1) and m.answers->>'product'=$2`,
+          [day, f.session?.answers.product],
+        )
+      ).rows[0].n;
+    if (last?.confirmed && last.meetingId)
+      f.successDays = (
+        await db.query(
+          `select count(distinct (w.closed at time zone app.business_tz())::date)::int n from public.shop_work w join public.store_interviews m on m.id=w.meeting_id and m.seller_id=w.seller_id where w.seller_id=app.current_seller_id() and w.task=$1 and w.result='done' and w.outcome_confirmed and w.closed>=app.day_start($2::date-89) and w.closed<app.day_start($2::date+1) and m.answers->>'product'=$3`,
+          [last.task, day, f.session?.answers.product],
+        )
+      ).rows[0].n;
+  }
   if (canLaunch) f.trial = await launch(db, day);
   return {
     allowed,

@@ -53,7 +53,7 @@ async function switchStoreAction_(formData: FormData) {
   jar.set(SESSION_COOKIE, s.accessToken, cookieOptions(s.expiresIn));
   jar.set(REFRESH_COOKIE, s.refreshToken, cookieOptions(REFRESH_MAX_AGE_S));
   const requested=String(formData.get('destination')??'/');
-  const valid=['/','/goal','/report','/support','/customers','/products','/status','/content','/acquisition/hub'];
+  const valid=['/','/goal','/report','/support','/customers','/products','/status','/content','/acquisition/hub','/team','/replenishment','/basket','/pricing','/inquiries','/accounting'];
   const target=valid.includes(requested)&&permitted(blocked,requested)?requested:valid.find(p=>permitted(blocked,p))??'/support';
   revalidatePath('/', 'layout');
   redirect(target);

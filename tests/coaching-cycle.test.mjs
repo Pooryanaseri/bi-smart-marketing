@@ -1,3 +1,5 @@
+import { appointments, attach, finishVisit } from '../src/modules/support/appointments.ts';
+import { evaluate, specialty, observation } from '../src/modules/support/cycle.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { interview } from '../src/modules/support/interview.ts';
@@ -148,13 +150,73 @@ test('sole owner confirms an appointment without exposing interview notes or cre
         ).rowCount,
         1,
       );
+      const date = (n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
+      assert.equal((await appointments(db, date(90)))[0].late, true);
+      const customer = (await db.query("insert into public.customers(code) values('A94') returning id"))
+        .rows[0].id;
+      const link = new FormData();
+      link.set('customerCode', 'A94');
+      await assert.rejects(attach(db, task.id, link));
+      link.set('consent', 'yes');
+      await attach(db, task.id, link);
+      assert.equal((await appointments(db, date(90), customer))[0].id, task.id);
       await login(agent);
       const r = await road(db, day);
       assert.equal(r.evidence, 1);
       assert.equal(r.decision, 'wait');
+      for (const [delta, decision, todo] of [
+        [1, 'wait', 0],
+        [3, 'commercial', 0],
+        [14, 'commercial', 0],
+        [89, 'commercial', 0],
+        [90, 'due', 1],
+      ]) {
+        const route = await road(db, date(delta));
+        assert.equal(route.decision, decision);
+        assert.equal(route.f.todo, todo);
+      }
+      await login(owner);
+      const f = new FormData();
+      f.set('state', 'retry');
+      f.set('days', '۳');
+      await finishVisit(db, date(90), task.id, 0, f);
+      await assert.rejects(finishVisit(db, date(90), task.id, 0, f));
+      assert.equal((await appointments(db, date(91)))[0].late, false);
+      assert.equal((await appointments(db, date(93)))[0].late, true);
+      f.set('state', 'sold');
+      f.set('receipt', 'INV94');
+      await assert.rejects(finishVisit(db, date(93), task.id, 1, f));
+      await db.query(
+        "insert into public.invoices(order_number,customer_id,status,subtotal,discount_amount,total_amount,net_profit,purchased_at) values('INV94',$1,'completed',200000,10000,190000,20000,now())",
+        [customer],
+      );
+      await finishVisit(db, date(93), task.id, 1, f);
+      assert.equal((await appointments(db, date(93)))[0].matched, true);
+      await login(agent);
+      assert.equal((await road(db, date(93))).f.todo, 0);
       assert.equal(await dispatch(db, day), false);
     });
   } finally {
     await db.end();
   }
+});
+
+test('store data, exam dates, specialist routes and repeated outcomes are independent', () => {
+  const last = { task: 'stock', meetingId: 'a', result: 'done', age: 4, reviewDays: 3 };
+  const f = run({ readiness: 'ready' }).f;
+  f.session.state = 'unverified';
+  assert.equal(evaluate(f, last, 0), 'data');
+  assert.equal(evaluate(f, { ...last, age: 1 }, 0), 'wait');
+  f.session.state = null;
+  assert.equal(evaluate(f, last, 0), 'adjust');
+  assert.equal(evaluate({ ...f, successDays: 3 }, { ...last, confirmed: true }, 1), 'expand');
+  assert.equal(evaluate({ ...f, refDays: 2 }, { ...last, task: 'intro' }, 3), 'expand');
+  assert.equal(evaluate({ ...f, bookingDays: 2 }, { ...last, task: 'booking' }, 3), 'expand');
+  assert.equal(specialty({ priority: 'cash' })[0], '/accounting');
+  assert.equal(specialty({ priority: 'team' })[0], '/team');
+  assert.equal(specialty({ barrier: 'basket' })[0], '/basket');
+  assert.notEqual(observation('stock'), observation('terms'));
+  assert.equal(run({ afterStock: 2 }, { afterStock: 2 }, last).evidence, 0);
+  for (const depth of ['quick', 'standard', 'deep'])
+    assert.equal(run({ depth }).f.session.answers.depth, depth);
 });

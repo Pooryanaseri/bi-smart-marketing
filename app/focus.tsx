@@ -40,7 +40,7 @@ async function record(form: FormData) {
 type FocusProps={next?: { href: string; cta: string };data: Awaited<ReturnType<typeof focus>>};
 export function Focus(props:FocusProps){
  const {data}=props;
- return <>{(data.trial||data.canLaunch)&&<LaunchCard g={data.trial} store={data.store} day={data.day}/>}<Action {...props}/></>;
+ return <><Action {...props}/>{(data.trial||data.canLaunch)&&<LaunchCard g={data.trial} store={data.store} day={data.day}/>}</>;
 }
 function Action({
   data,

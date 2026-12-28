@@ -67,7 +67,10 @@ export const methods = {
   budget: 'گزینه اقتصادی',
 };
 export const decisions = {
-  wait: 'انتظار تا موعد',
+  wait: 'انتظار تا مرور اجرا',
+  data: 'تکمیل ثبت‌ها',
+  commercial: 'انتظار تا نتیجه تجاری',
+  due: 'موعد پیگیری مشتری',
   adjust: 'اصلاح',
   stop: 'توقف',
   continue: 'ادامه محدود',
@@ -112,14 +115,40 @@ export function evaluate(f: Facts, last: Entry | undefined, evidence: number): D
   const s = f.session;
   if (!s || !last || !last.result || !last.meetingId || last.meetingId !== s.id) return null;
   if (last.result !== 'done' || s.blocked || s.answers.readiness === 'blocked') return 'stop';
-  if (s.conflict || s.priceOnly || ['missing', 'offline', 'unverified'].includes(s.state ?? ''))
-    return 'adjust';
+  if (f.visit?.late) return 'due';
+  if (f.visit?.state === 'lost') return 'stop';
+  if (f.visit?.state === 'sold' && !f.visit.matched) return 'data';
   if (last.age < (last.reviewDays ?? 7)) return 'wait';
-  if (!evidence) return 'adjust';
+  if (f.visit?.active) return 'commercial';
+  const verified = f.visit?.state === 'sold' && f.visit.matched;
+  if (verified && (f.successDays ?? 0) < 3) return 'continue';
+  if (f.visit?.state === 'closed') return 'adjust';
+  if (['missing', 'offline', 'unverified'].includes(s.state ?? '') && !last.confirmed && !verified)
+    return 'data';
+  if (s.conflict || s.priceOnly) return 'adjust';
+  if (!evidence && !verified) return 'adjust';
+  if (s.answers.slow && s.answers.cycle && last.age < s.answers.cycle && !f.afterMatch && !verified)
+    return 'commercial';
+  const repeated =
+    (last.task === 'basket' && evidence >= 3 && (f.afterBasketDays ?? 0) >= 2) ||
+    (['intro', 'source', 'display', 'quote', 'booking', 'offer', 'terms', 'stock', 'fit', 'budget'].includes(
+      last.task,
+    ) &&
+      ((f.successDays ?? 0) >= 3 ||
+        (evidence >= 3 &&
+          (last.task === 'intro'
+            ? (f.refDays ?? 0)
+            : last.task === 'source'
+              ? (f.sourceDays ?? 0)
+              : last.task === 'display'
+                ? (f.contactDays ?? 0)
+                : last.task === 'quote'
+                  ? (f.followDays ?? 0)
+                  : last.task === 'booking'
+                    ? (f.bookingDays ?? 0)
+                    : 0) >= 2)));
   if (
-    last.task === 'basket' &&
-    evidence >= 3 &&
-    (f.afterBasketDays ?? 0) >= 2 &&
+    repeated &&
     s.answers.readiness === 'ready' &&
     !s.answers.restriction &&
     !s.answers.stockLimit &&
@@ -130,9 +159,43 @@ export function evaluate(f: Facts, last: Entry | undefined, evidence: number): D
   return 'continue';
 }
 export const advice = {
+  data: 'ثبت فروش یا همگام‌سازی را کامل کنید. تا آن زمان درباره اثر اقدام قضاوت نمی‌کنیم.',
+  commercial: 'زمان بررسی اجرا رسیده است. برای نتیجه خرید تا موعد مشتری صبر کنید.',
+  due: 'موعد مشتری رسیده است. نتیجه را در موعدهای صندوق ثبت کنید.',
   wait: 'تا زمان مرور، ثبت‌ها را کامل کنید. کار تازه لازم نیست.',
   stop: 'اجرای قبلی متوقف شد. مانع را با مسئول رفع کنید.',
   adjust: 'شاهد کافی یا سازگار نداریم. اجرا و ثبت را بررسی و یک عامل را تغییر دهید.',
   continue: 'نشانه ثبت شد. با مالک بررسی کنید کدام بخش مؤثر بود و آیا در مقیاس محدود تکرار شود.',
-  expand: 'چند فروش چندقلمی در روزهای متفاوت ثبت شد. قبل از گسترش، سود، ظرفیت و رضایت مالک را بررسی کنید.',
+  expand: 'نشانه‌های مثبت در روزهای مختلف ثبت شد. قبل از گسترش، سود، ظرفیت و رضایت مالک را بررسی کنید.',
 };
+
+export function specialty(a: Answers) {
+  if (a.priority === 'cash' || a.cause === 'cash')
+    return ['/accounting', 'بررسی وصول و هزینه‌ها', 'شکاف هزینه و وصول مشخص شد'];
+  if (a.priority === 'team' || a.cause === 'capacity')
+    return ['/team', 'بررسی عملکرد تیم', 'مانع اجرای سفارش رفع شد'];
+  if (a.cause === 'price') return ['/pricing', 'بررسی قیمت و حاشیه سود', 'مانع قیمت مشخص شد'];
+  if (a.cause === 'stock' || a.barrier === 'stock')
+    return ['/replenishment', 'بررسی موجودی و تأمین', 'راه تأمین مشخص شد'];
+  if (a.barrier === 'reach' || a.cause === 'traffic')
+    return ['/acquisition/hub', 'جذب و پیگیری مشتری', 'مسیر جذب مشخص شد'];
+  if (a.barrier === 'return' || a.model === 'periodic' || a.model === 'booking' || a.cause === 'follow')
+    return ['/customers', 'بررسی مشتریان و بازگشت', 'زمان نیاز بعدی مشخص شد'];
+  if (a.barrier === 'basket' || a.cause === 'mix')
+    return ['/basket', 'بررسی سبد و مکمل‌ها', 'مکمل مناسب مشخص شد'];
+  if (a.barrier === 'convert' || a.slow) return ['/inquiries', 'بررسی درخواست‌ها', 'مرحله توقف مشخص شد'];
+  return ['/report', 'بررسی فروش و سود', 'علت مانع با شاهد بررسی شد'];
+}
+export function observation(k: Job, a?: Answers) {
+  if (k === 'review' && a) return specialty(a)[2];
+  const labels: Partial<Record<Job, string>> = {
+    stock: 'مشتری جایگزین را پذیرفت یا فرصت حفظ شد',
+    terms: 'متقاضی وارد مرحله بعد شد',
+    fit: 'مدل یا سایز مناسب پذیرفته شد',
+    budget: 'گزینه متناسب با بودجه پذیرفته شد',
+    offer: 'مشتری گزینه جایگزین را پذیرفت',
+    handoff: 'مانع اجرا رفع شد',
+    setup: 'مسئول و روش ثبت مشخص شد',
+  };
+  return labels[k];
+}

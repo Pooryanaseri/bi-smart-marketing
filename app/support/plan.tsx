@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { specialty, observation, advice } from '@/modules/support/cycle';
 import { decisions, methods, proofs, causes, obstacle } from '@/modules/support/cycle';
 import { switchStoreAction } from './actions';
 import { questions, kit, paths, checks } from '@/modules/support/start';
@@ -14,7 +16,13 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
     p = g && !g.expired ? paths(a, g) : null,
     last = r.last?.meetingId === s.id ? r.last : null,
     task = last?.task ?? r.next,
-    metric = work[task][2];
+    metric = observation(task, a) ?? work[task][2];
+  const [path, title] = specialty(a);
+  const horizon =
+    last &&
+    new Date(Date.parse(last.since) + 86400000 * Math.max(last.reviewDays ?? 7, a.cycle ?? 0))
+      .toISOString()
+      .slice(0, 10);
 
   const msg = kit(a, r.next);
   const missing = [
@@ -37,13 +45,38 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
       </p>
       {r.decision && (
         <p>
-          تصمیم پیشنهادی · {decisions[r.decision]} · {r.reason}
+          تصمیم پیشنهادی · {decisions[r.decision]} · {advice[r.decision]}
         </p>
       )}
       <small>
-        مرور نتیجه · {faDate(last?.reviewDay ?? s.reviewDay)} ·{' '}
+        مرور اجرا · {faDate(last?.reviewDay ?? s.reviewDay)} ·{' '}
         {a.responsible || 'مسئول را با فروشگاه مشخص کنید'}
       </small>
+      {last && (
+        <p>
+          شروع اجرا · {faDate(last.since)}
+          {r.f.visit?.active ? ' · موعد مشتری ' + faDate(r.f.visit.due) : ''}
+          {horizon
+            ? ' · مرور تجاری ' +
+              faDate(r.f.visit?.active && r.f.visit.due > horizon ? r.f.visit.due : horizon)
+            : ''}
+        </p>
+      )}
+      {r.f.visit?.state === 'sold' && (
+        <p>{r.f.visit.matched ? 'خرید با فاکتور معتبر ثبت شد' : 'اعتبار فاکتور را بررسی کنید'}</p>
+      )}
+      {owner ? (
+        <Link href={path}>{title}</Link>
+      ) : (
+        store && (
+          <form action={switchStoreAction}>
+            <input type="hidden" name="seller" value={store} />
+            <button className="btn" name="destination" value={path}>
+              {title}
+            </button>
+          </form>
+        )
+      )}
       {a.confirmed && a.action !== 'none' && (
         <p>
           توافق · {methods[a.action]} · {a.test}
@@ -116,6 +149,9 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
               مشاهده پشتیبان · {barriers[a.coach] ?? 'نامشخص'} | نشانه عددی ·{' '}
               {barriers[a.evidence] ?? 'نامشخص'}
             </p>
+            {a.branch && <p>محل اجرا · {a.branch}</p>}
+            {a.constraint && <p>منابع · {a.constraint}</p>}
+            {a.comparison && <p>مبنای مقایسه · {a.comparison}</p>}
             {a.concern && <p>دغدغه · {a.concern}</p>}
             {a.cause && (
               <p>

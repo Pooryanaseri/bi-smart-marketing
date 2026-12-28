@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { attach } from '@/modules/support/appointments';
 import { Appointments } from './appointments';
 import { observation } from '@/modules/support/cycle';
@@ -69,6 +70,16 @@ async function guide(store: string, day: string, version: string, meetingVersion
     redirect('/support?route=' + encodeURIComponent(store) + '#work-' + store);
   });
 }
+async function atBranch(db: import('pg').PoolClient, task: { branchScope?: string | null }) {
+  if (!task.branchScope) return true;
+  const token = (await cookies()).get('kimia_pos')?.value;
+  return !!(
+    token &&
+    /^[a-f0-9-]{36}$/i.test(token) &&
+    (await db.query('select public.pos_station($1) as station', [token])).rows[0].station?.branch ===
+      task.branchScope
+  );
+}
 async function counter(store: string, id: string, form: FormData) {
   'use server';
   return guarded(async () => {
@@ -85,6 +96,9 @@ async function counter(store: string, id: string, form: FormData) {
     if (result === 'done' && raw && (!/^\d+$/.test(raw) || Number(raw) > 365))
       throw Error('فاصله تا موعد را از صفر تا ۳۶۵ روز وارد کنید.');
     await withTenant(c, async (db) => {
+      const actual = await currentWork(db, businessToday());
+      if (!actual || actual.id !== id || !(await atBranch(db, actual)))
+        throw Error('کار یا شعبه صندوق تغییر کرده است.');
       const booked = result === 'done' && raw !== '';
       const changed = booked
         ? await db.query(
@@ -102,13 +116,13 @@ async function counter(store: string, id: string, form: FormData) {
   });
 }
 
-export async function CounterWork({ claims }: { claims: TenantClaims }) {
+export async function CounterWork({ claims, station = false }: { claims: TenantClaims; station?: boolean }) {
   if (!['owner', 'staff'].includes(claims.seller_role ?? '')) return null;
   return (
     <>
       <Appointments claims={claims} />
       <TradeCheck claims={claims} />
-      <CounterTask claims={claims} />
+      <CounterTask claims={claims} station={station} />
     </>
   );
 }
@@ -166,8 +180,11 @@ async function TradeCheck({ claims }: { claims: TenantClaims }) {
     </details>
   );
 }
-async function CounterTask({ claims }: { claims: TenantClaims }) {
-  const last = await withTenant(claims, (db) => currentWork(db, businessToday()));
+async function CounterTask({ claims, station }: { claims: TenantClaims; station: boolean }) {
+  const last = await withTenant(claims, async (db) => {
+    const task = await currentWork(db, businessToday());
+    return task && (!task.branchScope || (station && (await atBranch(db, task)))) ? task : null;
+  });
   if (!last || last.target !== 'counter') return null;
   if (last.result)
     return last.closedDay === businessToday() && last.result !== 'replace' ? (
@@ -265,10 +282,10 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
   const { last, next, f } = r;
   const save = guide.bind(null, id, r.day, last?.id ?? '', f.session?.id ?? '');
   const assign = (task: Job) =>
-    f.session &&
-    !guideOnly(task) &&
-    (obstacle(f.session.answers, task) ||
-      (f.session.answers.version93 && (r.decision || task !== next || f.session.conflict))) ? null : (
+    r.pendingDraft || (f.session?.answers.guided && task !== f.session.answers.action) ? null : f.session &&
+      !guideOnly(task) &&
+      (obstacle(f.session.answers, task) ||
+        (f.session.answers.version93 && (r.decision || task !== next || f.session.conflict))) ? null : (
       <form action={save}>
         <input type="hidden" name="task" value={task} />
         <button className="btn btn-primary" name="op" value="assign">
@@ -297,8 +314,9 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
       )}
       {r.allowed && <Meeting route={r} store={id} />}
       {f.trial && <LaunchCard g={f.trial} store={id} day={r.day} edit={false} support />}
-      {!r.decision && next !== 'review' && <p>{r.reason}</p>}
-      {!r.decision && (
+      {r.pendingDraft && !r.active && <p>پیش‌نویس هنوز به تیم واگذار نشده است. ابتدا جلسه را تکمیل کن.</p>}
+      {!r.pendingDraft && !r.decision && next !== 'review' && <p>{r.reason}</p>}
+      {!r.pendingDraft && !r.decision && (
         <p>
           <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}
           {r.decision || f.dueVisits || next === 'review' ? r.reason : work[next][1]}
@@ -333,7 +351,7 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
       ) : (
         <>
           {!r.decision && r.rank !== 3 && assign(next)}
-          {!r.decision && (
+          {!r.pendingDraft && !r.decision && !f.session?.answers.guided && (
             <details>
               <summary>انتخاب راه دیگر</summary>
               {(Object.keys(work) as Job[])

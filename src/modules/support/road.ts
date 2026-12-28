@@ -1,3 +1,4 @@
+import { draft, quality, auditSession } from './discovery.ts';
 import { appointments, type Visit } from './appointments.ts';
 import { observation } from './cycle.ts';
 import { evaluate, advice, obstacle } from './cycle.ts';
@@ -100,6 +101,7 @@ export const stages = [
 ];
 export type Entry = {
   confirmed?: boolean;
+  branchScope?: string | null;
   appointment?: string | null;
   meetingId?: string | null;
   reviewDays?: number;
@@ -114,6 +116,7 @@ export type Entry = {
   closedDay: string | null;
 };
 export type Facts = {
+  branchCompare?: { current: number; prior: number };
   visit?: Visit;
   dueVisits?: number;
   nextVisit?: string;
@@ -366,7 +369,7 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
 export async function currentWork(db: PoolClient, day: string) {
   return (
     await db.query<Entry>(
-      `select id,task,target,result,(to_jsonb(shop_work)->>'outcome_confirmed')::boolean confirmed,to_jsonb(shop_work)->>'appointment' appointment,to_jsonb(shop_work)->>'meeting_id' "meetingId",coalesce((to_jsonb(shop_work)->>'review_days')::int,7) "reviewDays",
+      `select id,task,target,result,to_jsonb(shop_work)->>'branch_scope' "branchScope",(to_jsonb(shop_work)->>'outcome_confirmed')::boolean confirmed,to_jsonb(shop_work)->>'appointment' appointment,to_jsonb(shop_work)->>'meeting_id' "meetingId",coalesce((to_jsonb(shop_work)->>'review_days')::int,7) "reviewDays",
  ((opened at time zone app.business_tz())::date+coalesce((to_jsonb(shop_work)->>'review_days')::int,7))::text "reviewDay",to_jsonb(shop_work)->>'instruction' instruction,$1::date-(opened at time zone app.business_tz())::date age,
  (opened at time zone app.business_tz())::date::text since,(closed at time zone app.business_tz())::date::text "closedDay"
  from public.shop_work where seller_id=app.current_seller_id() order by opened desc,id desc limit 1`,
@@ -390,11 +393,11 @@ export async function road(db: PoolClient, day: string) {
  with cfg as (select app.current_seller_id() sid,app.day_start($1::date-29) lo,
  (select opened from public.shop_work where seller_id=app.current_seller_id() and id=$2::uuid) start),
  sales as materialized (select v.id,v.purchased_at,v.customer_id,v.created_at,c.acquisition_channel,
- v.created_at>=start and v.purchased_at>=start and v.purchased_at<start+make_interval(days=>$3::int) as happened
+ ($4::text is null or v.id in(select invoice_id from public.discovery_receipts($4))) and v.created_at>=start and v.purchased_at>=start and v.purchased_at<start+make_interval(days=>$3::int) as happened
  from cfg join public.v_valid_invoices v on v.seller_id=sid left join public.customers c on c.id=v.customer_id and c.seller_id=sid and c.erased_at is null and c.created_at>=start
  where v.status='completed' and v.purchased_at>=lo and v.purchased_at<=now()),
- asks as materialized (select i.*,created_at>=start and created_at<start+make_interval(days=>$3::int) as happened,
- followed_up_at>=start and followed_up_at<start+make_interval(days=>$3::int) as contacted
+ asks as materialized (select i.*,$4::text is null and created_at>=start and created_at<start+make_interval(days=>$3::int) as happened,
+ $4::text is null and followed_up_at>=start and followed_up_at<start+make_interval(days=>$3::int) as contacted
  from cfg join public.inquiries i on i.seller_id=sid where i.created_at<=now() and (i.created_at>=lo or i.followed_up_at>=lo)),
  stats as (select count(*)::int orders,count(distinct (purchased_at at time zone app.business_tz())::date)::int days,
  count(*) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasket",
@@ -424,7 +427,7 @@ export async function road(db: PoolClient, day: string) {
  $1::date-(greatest(sale,ask) at time zone app.business_tz())::date stale,stats.*,leads.*
  from cfg join public.sellers s on s.id=sid left join public.business_profiles b on b.seller_id=sid
  left join public.hub_rules h on h.seller_id=sid cross join stats cross join leads`,
-      [day, last?.id ?? null, last?.reviewDays ?? 7],
+      [day, last?.id ?? null, last?.reviewDays ?? 7, last?.branchScope ?? null],
     )
   ).rows[0];
   if (!f) return null;
@@ -446,6 +449,13 @@ export async function road(db: PoolClient, day: string) {
     ).rowCount;
   if (allowed) {
     f.session = await latest(db, day);
+    if (f.session?.answers.branchScope)
+      f.branchCompare = (
+        await db.query(
+          `select count(*) filter(where purchased_at>=app.day_start($2::date))::int as current,count(*) filter(where purchased_at<app.day_start($2::date))::int as prior from public.v_valid_invoices v join public.discovery_receipts($1) b on b.invoice_id=v.id where v.seller_id=app.current_seller_id() and v.purchased_at<=now() and v.status='completed' and purchased_at>=app.day_start($2::date-($3::date-$2::date+1)) and purchased_at<app.day_start($3::date+1)`,
+          [f.session.answers.branchScope, f.session.day, day],
+        )
+      ).rows[0];
     const visits = await appointments(db, day);
     f.visit = visits.find((v) => v.id === last?.id);
     f.dueVisits = visits.filter((v) => v.late).length;
@@ -461,13 +471,20 @@ export async function road(db: PoolClient, day: string) {
     if (last?.confirmed && last.meetingId)
       f.successDays = (
         await db.query(
-          `select count(distinct (w.closed at time zone app.business_tz())::date)::int n from public.shop_work w join public.store_interviews m on m.id=w.meeting_id and m.seller_id=w.seller_id where w.seller_id=app.current_seller_id() and w.task=$1 and w.result='done' and w.outcome_confirmed and w.closed>=app.day_start($2::date-89) and w.closed<app.day_start($2::date+1) and m.answers->>'product'=$3`,
-          [last.task, day, f.session?.answers.product],
+          `select count(distinct (w.closed at time zone app.business_tz())::date)::int n from public.shop_work w join public.store_interviews m on m.id=w.meeting_id and m.seller_id=w.seller_id where w.seller_id=app.current_seller_id() and w.task=$1 and w.result='done' and w.outcome_confirmed and w.branch_scope is not distinct from $4::text and w.closed>=app.day_start($2::date-89) and w.closed<app.day_start($2::date+1) and m.answers->>'product'=$3`,
+          [last.task, day, f.session?.answers.product, last.branchScope ?? null],
         )
       ).rows[0].n;
   }
   if (canLaunch) f.trial = await launch(db, day);
+  const editing = allowed && !!access.guide && access.edit;
+  const pendingDraft = editing ? await draft(db, f.session?.id ?? '') : null;
+  const branches: string[] = editing
+    ? (await db.query('select name from public.discovery_branches()')).rows.map((b) => b.name)
+    : [];
   return {
+    pendingDraft,
+    branches,
     allowed,
     canLaunch,
     ...planRoad(f, last, f.failures, day),
@@ -481,6 +498,12 @@ export async function assignWork(db: PoolClient, r: Road, job: Job) {
   const target = guideOnly(job) ? 'support' : 'counter';
   if (!r.edit || r.active || !Object.hasOwn(work, job)) throw Error('اجازه واگذاری کار وجود ندارد.');
   const s = r.f.session;
+  if (r.pendingDraft) throw Error('ابتدا پیش‌نویس را تکمیل کن.');
+  if (
+    s?.answers.guided &&
+    (quality(s.answers).phase !== 'completed' || s.answers.action !== job || r.next !== job || s.conflict)
+  )
+    throw Error('واگذاری با توافق معتبر جلسه هماهنگ نیست.');
   if (target === 'counter' && !r.f.staff && !(s && r.f.owners)) throw Error('مسئول فروش فعالی وجود ندارد.');
   if (s && target === 'counter') {
     const error = obstacle(s.answers, job);
@@ -492,13 +515,14 @@ export async function assignWork(db: PoolClient, r: Road, job: Job) {
   const message = s ? kit(s.answers, job) : null;
   const result = s
     ? await db.query(
-        'insert into public.shop_work(task,target,instruction,meeting_id,review_days) values($1,$2,$3,$4,$5) on conflict do nothing',
-        [job, target, message, s.id, s.answers.reviewDays ?? 7],
+        'insert into public.shop_work(task,target,instruction,meeting_id,review_days,branch_scope) values($1,$2,$3,$4,$5,$6) on conflict do nothing',
+        [job, target, message, s.id, s.answers.reviewDays ?? 7, s.answers.branchScope || null],
       )
     : await db.query('insert into public.shop_work(task,target) values($1,$2) on conflict do nothing', [
         job,
         target,
       ]);
+  if (result.rowCount && s?.answers.guided) await auditSession(db, s.answers, 'running', s.id);
   return !!result.rowCount;
 }
 export async function dispatch(db: PoolClient, day: string) {

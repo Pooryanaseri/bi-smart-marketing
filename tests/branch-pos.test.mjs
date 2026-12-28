@@ -25,6 +25,8 @@ test('two branches share a customer and record each device sale once',async()=>{
     assert.equal((await sale(devices[0],first)).invoice_id,invoice.invoice_id);
     await expectSqlError(db,'SELECT public.pos_sale($1,$2)',[devices[1],JSON.stringify(first)],'P0001');
     assert.equal((await sale(devices[1],payload())).customer_id,invoice.customer_id);
+    assert.equal(await value("select invoice_id v from public.discovery_receipts('جم')"),invoice.invoice_id);
+    assert.notEqual(await value("select invoice_id v from public.discovery_receipts('بوشهر')"),invoice.invoice_id);
     const after=await report();
     assert.equal(after.total.invoices-before.total.invoices,2);
     assert.equal(after.total.customers-before.total.customers,1);

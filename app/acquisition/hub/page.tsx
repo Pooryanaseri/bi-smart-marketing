@@ -153,7 +153,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         ))}
       </nav>
       <Launch p={p} day={day} f={stats} report={report} />
-      <details className="home-more" ><summary>مدل فروش و شاخص‌ها</summary><section id="model">
+      <details className="home-more" ><summary>مدل فروش و عددهای مهم</summary><section id="model">
         <Adaptive m={data.adaptive} p={data.pipeline} gap={data.cap.active?.gap} hub />
         <form action={change}>
           <Op op="model" />

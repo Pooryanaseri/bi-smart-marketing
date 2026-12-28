@@ -97,10 +97,10 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         </div>
         <div className="topbar-actions"><Link href="/inquiries" className="btn">ثبت استعلام</Link></div>
       </header>
-      <details className="home-more"><summary>هدف، شاخص‌ها و نتیجه کارها</summary>
+      <details className="home-more"><summary>هدف، عددهای مهم و نتیجه کارها</summary>
       <nav className="inline-form"><Link href="/goal">فاصله تا هدف</Link>
       {claims.seller_role==='owner'&&<><Link href="/value">نتیجه کوچینگ و جذب</Link><Link href="/service-review">مرور دوره همکاری</Link></>}
-      <Link href="/kpi">شاخص‌ها</Link><Link href="/insights">یافته‌ها</Link><Link href="/uplift">اثر کمپین</Link>
+      <Link href="/kpi">عددهای مهم</Link><Link href="/insights">یافته‌ها</Link><Link href="/uplift">اثر کمپین</Link>
       <Link href="/forecast#buy-h">برنامه تأمین</Link></nav>
       <small>تاریخ مبنا {faDate(asOf)} · دوره هر گزارش کنار اعداد آن مشخص است. مبالغ دو دوره متفاوت را با هم جمع نکنید.</small></details>
 

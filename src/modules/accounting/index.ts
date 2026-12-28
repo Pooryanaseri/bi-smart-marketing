@@ -134,7 +134,8 @@ export async function getJournal(db: PoolClient, from: string, to: string) {
 // ---- writes (each one function, one transaction, one balanced entry) ---------------------------
 const call = async (db: PoolClient, fn: string, arg: unknown) => (await db.query(`SELECT public.${fn}($1::jsonb) AS r`, [JSON.stringify(arg)])).rows[0].r;
 
-export const postSale = (db: PoolClient, p: unknown) => call(db, 'acc_sale', p);
+import { submitSale } from './sale';
+export const postSale = (db: PoolClient, p: Record<string,unknown>) => submitSale(db,p,{type:'books'});
 export const postPurchase = (db: PoolClient, p: unknown) => call(db, 'acc_purchase', p);
 export const postExpense = (db: PoolClient, p: unknown) => call(db, 'acc_expense', p);
 export const createRecurring = (db: PoolClient, p: unknown) => call(db, 'acc_create_recurring', p);

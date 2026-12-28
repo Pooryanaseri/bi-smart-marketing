@@ -97,3 +97,5 @@ left join public.gift_links g on g.id=d.link where state<>'closed' or d.link is 
     deals,
   };
 }
+
+export { dueLeads } from '../inquiries/due.ts';

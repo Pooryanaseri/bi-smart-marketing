@@ -14,6 +14,7 @@ import {
 
 // Every accounting form posts here. The database decides what is allowed (role, balance, lock date);
 // the page shows only fixed messages by key (?ok= / ?err=), never text taken from the URL.
+import { saleLines } from '@/modules/accounting/sale';
 const TABS = ['sale', 'purchase', 'money', 'cheques', 'stock', 'docs', 'reports', 'setup'] as const;
 type Tab = (typeof TABS)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,11 +59,10 @@ async function run(tab: Tab, fn: (db: PoolClient, claims: TenantClaims) => Promi
 export async function saleAction(formData: FormData) {
   await run('sale', async (db) => {
     const p = JSON.parse(String(formData.get('payload') ?? '{}'));
+    if (Array.isArray(p.payments) && p.payments.length > 10) throw Error('تعداد پرداخت‌ها بیش از حد مجاز است.');
     const r = await postSale(db, {
       idempotency_key: text(p.idempotency_key, 80), date: isoDate(p.date), customer_id: uuidOrNull(p.customer_id),
-      items: (Array.isArray(p.items) ? p.items : []).slice(0, 100).map((i: Record<string, unknown>) => ({
-        product_id: uuidOrNull(i.product_id), quantity: Math.trunc(amount(i.quantity)), unit_price: amount(i.unit_price), discount_amount: amount(i.discount_amount),
-      })),
+      items: saleLines(p.items, true),
       discount_amount: amount(p.discount_amount), shipping: amount(p.shipping), tax: amount(p.tax),
       payments: (Array.isArray(p.payments) ? p.payments : []).slice(0, 10).map((x: Record<string, unknown>) => ({ account_id: uuidOrNull(x.account_id), amount: amount(x.amount) })),
       note: text(p.note),

@@ -26,15 +26,15 @@ export function MonitorPortfolio({stores,role,uid,people,leads}:{stores:Portfoli
  {role==='lead'&&<section className="card card-body"><h3>تیم من</h3><StatTiles items={[
  ['اعضای فعال تیم',people.filter(p=>p.kind==='agent'&&p.enabled).length],['کسب‌وکارهای تیم من',own.length],['نیازمند اقدام فوری در تیم',counts(own).urgent],['کار ثبت‌شده تیم در ۷ روز',own.reduce((n,s)=>n+s.agents.filter(a=>a.supervisor===uid).reduce((sum,a)=>sum+Number(a.weekDone),0),0)]
  ]}/><p className="muted">آمار کسب‌وکارها یکتا است. عددهای فروشگاه ممکن است حاصل همکاری چند تیم باشند.</p></section>}
- {role==='admin'&&<section><h3>عملکرد تیم‌ها و بار کاری</h3><div className="portfolio-grid">{teams.filter(t=>t.id!=='unassigned').map(t=>{
+ {role==='admin'&&<details className="home-more"><summary>عملکرد تیم‌ها و بار کاری</summary><div className="portfolio-grid">{teams.filter(t=>t.id!=='unassigned').map(t=>{
    const members=(a:PortfolioAgent)=>(a.supervisor??'direct')===t.id;
    const ss=ranked.filter(s=>s.agents.some(members));
    const peopleInTeam=people.filter(p=>p.kind==='agent'&&(p.supervisor??'direct')===t.id&&p.enabled);
    const activeAgents=new Set(ss.flatMap(s=>s.agents.filter(members).map(a=>a.id)));
    return <article key={t.id} className="card card-body portfolio-card"><h3>{t.name}</h3><p>{faInt(ss.length)} کسب‌وکار · {faInt(activeAgents.size)} پشتیبان دارای فروشگاه · {faInt(peopleInTeam.filter(p=>!activeAgents.has(p.id)).length)} عضو فعال بدون فروشگاه</p><p>{faInt(counts(ss).urgent)} کسب‌وکار فوری · {faInt(ss.reduce((n,s)=>n+s.agents.filter(members).reduce((sum,a)=>sum+Number(a.weekDone),0),0))} کار ثبت‌شده در ۷ روز</p><p className="muted">تخصیص و انتقال در مدیریت تیم</p></article>;
- })}</div></section>}
+ })}</div></details>}
  <p className="muted">اولویت‌ها بر اساس هشدارهای قابل مشاهده محاسبه می‌شوند؛ رتبه، اثر قطعی پشتیبان بر فروش را نشان نمی‌دهد. در فروشگاه مشترک، آمار کل فقط یک بار محاسبه می‌شود؛ آمار گروه‌ها ممکن است هم‌پوشانی داشته باشد.</p>
  <Link className="btn" href="/kimia-team">تخصیص کسب‌وکار و مدیریت اعضا</Link>
- <PortfolioFilter entries={ranked.map(s=>({id:s.id,name:s.name,search:[s.name,...s.agents.flatMap(a=>[a.name,a.supervisorName])].join(' '),priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:s.agents.length===0,supervisors:s.agents.length?[...new Set(s.agents.map(a=>a.supervisor??'direct'))]:['unassigned'],card:<StoreCard s={s} monitor><form action={openStoreMonitor}><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار (مشاهده)</button></form><Link className="btn" href="/kimia-team">مدیریت تخصیص و تیم</Link>{Number(s.openCases)>0&&<a className="btn" href="#support-cases">پرونده‌های رسیدگی</a>}</StoreCard>}))} supervisors={teams} initialScope={role==='lead'?uid:'all'}/>
+ <PortfolioFilter exceptions entries={ranked.map(s=>({id:s.id,name:s.name,search:[s.name,...s.agents.flatMap(a=>[a.name,a.supervisorName])].join(' '),priority:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:s.agents.length===0,supervisors:s.agents.length?[...new Set(s.agents.map(a=>a.supervisor??'direct'))]:['unassigned'],card:<StoreCard s={s} monitor><form action={openStoreMonitor}><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار (مشاهده)</button></form><Link className="btn" href="/kimia-team">مدیریت تخصیص و تیم</Link>{Number(s.openCases)>0&&<a className="btn" href="#support-cases">پرونده‌های رسیدگی</a>}</StoreCard>}))} supervisors={teams} initialScope={role==='lead'?uid:'all'}/>
  </section>;
 }

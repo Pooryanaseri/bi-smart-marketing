@@ -386,7 +386,7 @@ export default function Studio({
         </div>
         <Link href="/acquisition/plan">برنامه جذب مشتری</Link>
       </header>
-      <section className={css.box}>
+      <details className="home-more"><summary>پیشنهاد بر اساس رفتار مشتری</summary><section className={css.box}>
         <h2>پیشنهاد بر اساس رفتار مشتری</h2>
         <p>
           {signal.reason} {strategies[signal.issue][1]}.
@@ -429,7 +429,7 @@ export default function Studio({
         <Link href={'/acquisition/outreach?product=' + p.id + '&issue=' + issue}>
           ساخت پیوند اختصاصی و سنجش خرید اول
         </Link>
-      </section>
+      </section></details>
       <details className={css.box}>
         <summary>پیشنهاد ۷ روز آینده · براساس موجودی و فروش ۳۰ روز گذشته</summary>
         <p>کالاهای موجود به ترتیب تعداد فاکتور، سپس نام کالا. انتخاب هر روز فقط طرح را می‌سازد.</p>
@@ -563,7 +563,7 @@ export default function Studio({
               </label>
             )}
           </section>
-          <section className={css.box}>
+          <details className="home-more"><summary>۲ · هویت و تصویر</summary><section className={css.box}>
             <h2>۲ · هویت و تصویر</h2>
             {buttons(looks, look, style)}
             <div className={css.row}>
@@ -621,7 +621,7 @@ export default function Studio({
             ) : (
               <small>بدون عکس، طرح تزئینی ساخته می‌شود. عکس اصلی در مرورگر می‌ماند.</small>
             )}
-          </section>
+          </section></details>
           <section className={css.box}>
             <h2>۳ · نوشتهٔ {story ? 'اسلاید ' + num(i + 1) : 'تصویر'}</h2>
             {keys(slide).map((k) => (
@@ -809,7 +809,7 @@ export default function Studio({
           {notice}
         </div>
       )}
-      <section className={css.box}>
+      <details className="home-more"><summary>سابقه انتشار</summary><section className={css.box}>
         <h2>سابقه انتشار</h2>
         {!history.length && <p>هنوز پستی در صف ثبت نشده است.</p>}
         {history.map((h) => (
@@ -844,7 +844,7 @@ export default function Studio({
           </article>
         ))}
         <button onClick={() => router.refresh()}>تازه‌سازی سابقه</button>
-      </section>
+      </section></details>
     </main>
   );
 }

@@ -4,7 +4,9 @@
 <form id="unlock" hidden><label id="prompt" for="pin">رمز محلی این صندوق</label><input id="pin" type="password" minlength="8" required autocomplete="off"><button>باز کردن صندوق</button></form>
 <section id="counter" hidden><header><h2 id="station"></h2><button id="lock">قفل</button></header>
 <form id="sale"><label>نام یا شماره مشتری <input id="query" autocomplete="off" placeholder="نام یا چهار رقم آخر"></label><div id="matches"></div>
-<label>نام مشتری <input id="name" required maxlength="80"></label><label>شماره همراه <input id="phone" type="tel" dir="ltr" required></label>
+<small>برای خرید ناشناس نام و شماره را خالی بگذارید. نسیه و ثبت مشخصات به شماره نیاز دارند.</small>
+<label>راه آشنایی مشتری جدید <select id="channel"><option value="">نامشخص</option><option value="offline">حضوری</option><option value="instagram">اینستاگرام</option><option value="telegram">پیام‌رسان</option><option value="marketplace">بازارچه</option><option value="referral">معرفی</option><option value="direct">تماس</option><option value="other">دیگر</option></select></label>
+<label>نام مشتری <input id="name" maxlength="80"></label><label>شماره همراه <input id="phone" type="tel" dir="ltr"></label>
 <details id="aliases" hidden><summary>افزودن شماره به همین پرونده</summary><input id="alias" type="tel" aria-label="شماره دوم"><button id="addAlias" type="button">ذخیره شماره دوم</button></details>
 <fieldset><legend>اقلام فروش</legend><div id="items"></div><button id="add" type="button">افزودن کالا</button></fieldset>
 <label>پرداخت <select id="pay"><option value="pos">کارت‌خوان</option><option value="cash">نقد</option><option value="bank">واریز</option><option value="credit">نسیه</option></select></label>

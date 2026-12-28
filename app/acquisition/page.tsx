@@ -69,11 +69,16 @@ export default async function AcquisitionPage({ searchParams }: { searchParams: 
           <Link href="/kpi" className="btn">عددهای مهم</Link>
         </div>
       </header>
-      {owner && <section className="card card-body">
-        {info&&<Priority info={info.b} active={info.active}/>}<h2>از هدف فروش تا اولین خرید</h2>
+      {owner && <section className="card card-body" style={{display:"grid",gap:12}}>
+        <h2>از معرفی تا خرید</h2>
+        <Link className="btn btn-primary" href="/#daily">کار امروز فروشگاه</Link>
+        <Link href="/follow-ups">پیگیری مشتریان و موعدها</Link>
+        <Link href="/acquisition/hub">ساخت صفحه، معرفی و همکاری</Link>
+        <Link href="/content">محتوا و پیام‌ها</Link>
         <Link href="/acquisition/outreach">آزمایش جذب مخاطب تازه</Link>
-        <p>مخاطب را انتخاب کنید، هزینه را بین کانال‌ها تقسیم کنید و دو پاسخ مختلف را تا اولین خرید بسنجید.</p>
-        <Link className="btn btn-primary" href="/acquisition/plan">برنامه جذب مشتری و توسعه بازار</Link>
+        <Link href="/acquisition/plan">برنامه و بودجه جذب</Link>
+        <Link href="/value">نتیجه جذب و فروش</Link>
+        {info&&<Priority info={info.b} active={info.active}/>}
       </section>}
 
       <p>کانال‌ها بر اساس منبع آشنایی ثبت‌شده مقایسه می‌شوند. برای بررسی تماس‌های بعدی و مقایسه با گروه بدون پیام، <Link href="/acquisition/hub">مرکز جذب</Link> را ببینید.</p>

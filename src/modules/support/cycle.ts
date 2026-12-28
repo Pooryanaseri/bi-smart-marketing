@@ -177,7 +177,7 @@ export function specialty(a: Answers) {
     return ['/team', 'بررسی عملکرد تیم', 'مانع اجرای سفارش رفع شد'];
   if (a.cause === 'price') return ['/pricing', 'بررسی قیمت و حاشیه سود', 'مانع قیمت مشخص شد'];
   if (a.cause === 'stock' || a.barrier === 'stock' || a.economy === 'stock')
-    return ['/replenishment', 'بررسی موجودی و تأمین', 'راه تأمین مشخص شد'];
+    return ['/forecast#buy-h', 'برنامه خرید و تأمین', 'راه تأمین مشخص شد'];
   if (a.barrier === 'reach' || a.cause === 'traffic')
     return ['/acquisition/hub', 'جذب و پیگیری مشتری', 'مسیر جذب مشخص شد'];
   if (a.barrier === 'return' || a.model === 'periodic' || a.model === 'booking' || a.cause === 'follow')

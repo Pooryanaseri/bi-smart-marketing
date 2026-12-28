@@ -107,3 +107,32 @@ test('owner can compare matched periods without mixing collections with sales',(
   assert.deepEqual(r.periods.map(p=>[p.due-p.received,p.mg]),[[80,3500],[10,4500]]);
   await assert.rejects(one('insert into public.owner_real_sales(through_day,due,received) values($1,1,2)',[day]),/check constraint/);
 }));
+
+test('open follow-ups survive a busy register, history stays bounded, completed contacts leave both lists', () =>
+  run(async ({db,root}) => {
+    const { inquiryLists } = await import('../src/modules/inquiries/index.ts');
+    const { id } = await root(`insert into public.inquiries(seller_id,channel,product_text,contact_handle,created_at)
+      values($1,'phone','پیگیری','demo',now()-interval '1 hour') returning id`,[a]);
+    await root(`insert into public.inquiries(seller_id,channel,product_text,followed_up_at)
+      select $1,'phone','انجام شد',now() from generate_series(1,201)`,[a]);
+    const entry = r => r.id === id;
+    const screen = await inquiryLists(db);
+    assert.equal(screen.rows.length,50);
+    assert.ok(!screen.rows.some(entry));
+    assert.equal(screen.manual.filter(entry).length,1);
+    assert.ok((await inquiryLists(db,0)).manual.some(entry));
+    await root('update public.inquiries set followed_up_at=now() where id=$1',[id]);
+    assert.ok(!(await inquiryLists(db)).manual.some(entry));
+    assert.ok(!(await inquiryLists(db,0)).manual.some(entry));
+  }));
+
+test('all receipt forms reject incomplete rows and never silently truncate a basket', async () => {
+  const { saleLines } = await import('../src/modules/accounting/sale.ts');
+  const row = { product_id:a, quantity:'۲', unit_price:'۱۰٬۰۰۰', discount_amount:'۵۰۰' };
+  assert.deepEqual(saleLines([row]),[{product_id:a,quantity:2,unit_price:10000}]);
+  assert.equal(saleLines([row],true)[0].discount_amount,500);
+  for (const bad of [{quantity:0},{quantity:1.5},{unit_price:-1},{product_id:null}])
+    assert.throws(()=>saleLines([row,{...row,...bad}]));
+  assert.throws(()=>saleLines(Array(51).fill(row)));
+  assert.throws(()=>saleLines(Array(101).fill(row),true));
+});

@@ -6,7 +6,7 @@ import { businessToday, analyticsAsOf } from '@/lib/as-of';
 import SmsButton from './sms-button';
 import { recordCall, getCallList } from '@/modules/calls';
 import { quickLead, obstacles } from '@/modules/acquisition/shop-floor';
-import { tasks, type focus } from '@/modules/acquisition/focus';
+import { tasks, saveStep, type focus } from '@/modules/acquisition/focus';
 import { guarded } from '@/lib/flash';
 import { revenueGoalAction } from './goal/revenue-action';
 import { faInt } from '@/lib/format';
@@ -34,10 +34,7 @@ async function finish(store: string, day: string, task: string, id: string, vers
       ) {
         await recordCall(db, id, 'messaged', day);
       } else throw Error('فهرست پیگیری تغییر کرد. صفحه را تازه کن.');
-      await db.query(
-        "insert into public.growth_steps(task,result) values($1,'done') on conflict(seller_id,day,task) do update set result='done',obstacle=null",
-        [task],
-      );
+      await saveStep(db, task, 'done');
     });
     revalidatePath('/', 'layout');
   });
@@ -60,7 +57,7 @@ export default function QuickWork({ data }: { data: Awaited<ReturnType<typeof fo
           </label>
           <label>
             دوره فروش
-            <select name="horizon" defaultValue="3">
+            <select name="horizon" defaultValue={String(data.horizon)}>
               {[3, 6, 12].map((h) => (
                 <option key={h} value={h}>
                   {faInt(h)} ماهه

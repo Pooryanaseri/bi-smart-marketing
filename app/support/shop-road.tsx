@@ -152,13 +152,14 @@ async function TradeCheck({ claims }: { claims: TenantClaims }) {
     if (!(await db.query("select to_regclass('public.trade_checks') ready")).rows[0].ready) return null;
     return (
       await db.query(
-        `select (select state from public.trade_checks where seller_id=app.current_seller_id() and day=$1::date-1 order by checked desc limit 1) state,
+        `select exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date)) history,
+ (select state from public.trade_checks where seller_id=app.current_seller_id() and day=$1::date-1 order by checked desc limit 1) state,
  exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=app.day_start($1::date-1) and purchased_at<app.day_start($1::date)) sales`,
         [day],
       )
     ).rows[0];
   });
-  if (!row) return null;
+  if (!row || (!row.history&&!row.state)) return null;
   return (
     <details className="home-more">
       <summary>
@@ -256,11 +257,11 @@ function Proof({ r }: { r: Road }) {
         {n(r.evidence)} مورد
       </p>
       {last.appointment && <p>موعد اعلام‌شده در صندوق · {faDate(last.appointment)}</p>}
-      <small>
+      {last.branchScope?<small>شعبه {last.branchScope} · {n(f.afterSales)} فروش متصل در بازه واگذاری. درخواست و پیگیری بدون شناسه شعبه قابل انتساب نیست.</small>:<small>
         در بازه {n(last.reviewDays ?? 7)} روزه پس از واگذاری، {n(f.afterRequests)} درخواست، {n(f.afterFollow)}{' '}
         پیگیری و {n(f.afterSales)} فروش ثبت شده. {n(f.afterMatch)} فاکتور مستقیماً به این درخواست‌ها یا
         پیگیری‌ها وصل است. این اعداد اثر قطعی کار را ثابت نمی‌کنند.
-      </small>
+      </small>}
     </>
   );
 }

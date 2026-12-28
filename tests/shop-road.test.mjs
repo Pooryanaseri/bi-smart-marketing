@@ -67,6 +67,12 @@ test('support assigns one store-scoped work item, cashier resolves it once, owne
           outcome: 'out_of_stock',
         },
       ]);
+      await login(agent);
+      const later = (await db.query("select ($1::date+45)::text d",[d])).rows[0].d;
+      const delayed = await road(db,later);
+      assert.equal(delayed.f.afterStock,1);
+      assert.equal(delayed.f.requests,0);
+      await login(tenant(a));
       assert.equal(
         (await db.query("update public.shop_work set result='done' where id=$1", [id])).rowCount,
         1,

@@ -1,9 +1,7 @@
-import { Focus } from '../../focus';
-import { focus } from '@/modules/acquisition/focus';
 import Priority from '../priority';
 import { Adaptive } from '../adaptive';
 import { model, pipeline } from '@/modules/acquisition/adaptive';
-import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
+import { daily, storeGoal } from '@/modules/acquisition/daily';
 import { getStorefront } from '@/modules/storefront';
 import { Publish } from './publish';
 import Link from 'next/link';
@@ -16,7 +14,6 @@ import { CHANNELS, CHANNEL_FA as titles, getAcquisitionReport } from '@/modules/
 import { ASKED_FA } from '@/modules/inquiries';
 import {
   trackingPlans,
-  currentPlan,
   installed,
   archive,
   progress,
@@ -51,9 +48,9 @@ function Running({
   p,
   data,
   day,
-  capacity,
+  decision: c,
 }: {
-  capacity: import('@/lib/acquisition-plan').Capacity;
+  decision: ReturnType<typeof coach>;
   p: Plan;
   data: Awaited<ReturnType<typeof progress>>;
   day: string;
@@ -61,7 +58,6 @@ function Running({
   const { spec: s, reach, spent, days } = p;
   const { facts: f, queue, mix } = data;
   const t = targets(s)!;
-  const c = coach(s, f, days, reach, spent, capacity);
   const result = compare(f.a, f.b, p.ready);
   return (
     <>
@@ -276,19 +272,11 @@ export default async function PlanPage({
   const info = await withTenant(claims, async (db) => {
     if (!(await installed(db))) return null;
     const pending = await trackingPlans(db, day);
-    const p = await currentPlan(db, day, false, pending.find((x) => x.id === selected)?.id ?? null),
-      goal = await storeGoal(db, day);
-    const adaptive = await model(db, day),
-      balance = await capacityFor(db, day, goal),
-      live = p ? await progress(db, p.id) : null;
+    const goal = await storeGoal(db, day);
+    const adaptive = await model(db, day);
+    const {p, b:balance, live, report} = await daily(db,day,goal,undefined,pending.find(x=>x.id===selected)?.id ?? null);
     return {
-      priority: await focus(
-        db,
-        day,
-        adaptive,
-        balance,
-        p && live ? coach(p.spec, live.facts, p.days, p.reach, p.spent, balance).action : null,
-      ),
+      report,
       pending,
       p,
       live,
@@ -311,8 +299,7 @@ export default async function PlanPage({
       </main>
     );
   const { goal: g, market: m, p, history, rows } = info;
-  const sales = g.revenue.target ? Math.max(0, g.revenue.target - g.revenue.actual) : info.balance.active?.gap??null;
-  const profit = g.goal ? Math.max(0, g.goal.target - g.profit_so_far) : null;
+  const { sales, profit } = info.balance.gaps;
   const blocked = history
     .filter(
       (h, i) =>
@@ -324,8 +311,7 @@ export default async function PlanPage({
   const { known, split } = allocation(eligible, 0);
   const primary = m.audience.find((a) => a.profit != null && a.profit > 0);
   const anchor = info.balance.anchor;
-  const capacity = info.balance;
-  const decision = p && info.live ? coach(p.spec, info.live.facts, p.days, p.reach, p.spent, capacity) : null;
+  const decision = info.report;
   return (
     <main className={'shell ' + css.wrap}>
       <header>
@@ -361,7 +347,7 @@ export default async function PlanPage({
           </form>
         </section>
       )}
-      {(!p || p.days > 0) && <Focus data={info.priority} />}
+      <Link className="btn" href="/#daily">کار امروز فروشگاه</Link>
       {result && Object.hasOwn(notices, result) && (
         <p role="status" className="notice">
           {notices[result]}
@@ -376,6 +362,7 @@ export default async function PlanPage({
           </p>
         )}
       </div>
+      {(!p || !info.live || day!==businessToday()) && <p id="responses"><Link href="/follow-ups">پیگیری درخواست‌های باز فروشگاه</Link> · صف آزمایش جذب با اجرای برنامه فعال می‌شود.</p>}
       <Adaptive m={info.adaptive} p={info.pipeline} gap={sales} />
       {!p && (
         <details>
@@ -385,8 +372,8 @@ export default async function PlanPage({
       )}
       {day !== businessToday() ? (
         <p>در تاریخ آزمایشی فقط مرور اطلاعات فعال است.</p>
-      ) : p && info.live ? (
-        <Running capacity={capacity} p={p} data={info.live} day={day} />
+      ) : p && info.live && decision ? (
+        <Running decision={decision} p={p} data={info.live} day={day} />
       ) : null}
       {p && p.days > 0 && decision && !decision.paused && (
         <Publish

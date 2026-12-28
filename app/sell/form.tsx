@@ -231,8 +231,8 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
       </div>
       <div className="sell-checkout">
         <fieldset className="sell-box">
-          <legend>{pos ? 'مشتری فاکتور' : 'مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)'}</legend>
-          <label>شماره همراه<input type="tel" required={pos} inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
+          <legend>{'مشتری اختیاری است. نسیه و ثبت مشخصات یا منبع به شماره نیاز دارند.'}</legend>
+          <label>شماره همراه<input type="tel" required={pay==='credit'||!!name.trim()||!!channel||consent} inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => {setPhone(e.target.value);if(!e.target.value)setConsent(false)}} dir="ltr" /></label>
           {last.length > 0 && (
             <button type="button" className="btn" onClick={() => last.forEach((x) => add(x.product_id, x.qty, x.price))}>
               🔁 تکرار خرید قبلی این مشتری ({fa(last.length)} قلم)
@@ -248,7 +248,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
           </label>
           {/* what the store really gives for the number (lib/counter-pitch.mjs): the customer's own reason to say it */}
           {pitch && !phone && <p className="sell-pitch" style={{ margin: 0 }}>💬 بگویید: «{pitch}»</p>}
-          <p hidden={pos} className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
+          <p hidden={pos} className="muted" style={{ margin: 0 }}>در صورت تمایل مشتری شماره بگیرید. بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
         </fieldset>
 
         <fieldset className="sell-box">

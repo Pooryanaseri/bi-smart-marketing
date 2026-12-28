@@ -17,7 +17,13 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
     last = r.last?.meetingId === s.id ? r.last : null,
     task = last?.task ?? r.next,
     metric = observation(task, a) ?? work[task][2];
-  const [path, title] = specialty(a);
+  const [destination, label] = specialty(a);
+  const [path, title] =
+    !owner && destination === '/team'
+      ? ['/support', 'پیگیری اجرای تیم در میز پشتیبان']
+      : !owner && destination === '/acquisition/hub'
+        ? ['/inquiries', 'پیگیری درخواست‌های مشتریان']
+        : [destination, label];
   const horizon =
     last &&
     new Date(Date.parse(last.since) + 86400000 * Math.max(last.reviewDays ?? 7, a.cycle ?? 0))
@@ -43,6 +49,27 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
           {last ? ' · ' + n(r.evidence) : ''}
         </strong>
       </p>
+      {last && (
+        <details className="home-more">
+          <summary>اجرا و فروش در بازه بررسی</summary>
+          <p>
+            اجرا · {!last.result ? 'در انتظار نتیجه' : last.result === 'done' ? 'انجام شد' : 'متوقف شد'}{' '}
+            {last.confirmed ? '· نشانه را مجری تأیید کرد' : ''}
+          </p>
+          <p>
+            از {faDate(last.since)} برای {n(last.reviewDays ?? 7)} روز · {last.branchScope || 'کل فروشگاه'}
+          </p>
+          <p>
+            {r.f.observedRevenue == null
+              ? 'هنوز فاکتور معتبر در این بازه ثبت نشده'
+              : n(r.f.afterSales) + ' فاکتور · ' + money(r.f.observedRevenue)}
+          </p>
+          <small>
+            فروش مشاهده‌شده در این بازه، اثر قطعی اقدام را نشان نمی‌دهد. امتیاز جلسه نیز جداگانه محاسبه
+            می‌شود.
+          </small>
+        </details>
+      )}
       {r.decision && (
         <p>
           تصمیم پیشنهادی · {decisions[r.decision]} · {advice[r.decision]}
@@ -88,6 +115,8 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
       )}
       {owner ? (
         <Link href={path}>{title}</Link>
+      ) : path === '/support' ? (
+        <a href={'#work-' + store}>{title}</a>
       ) : (
         store && (
           <form action={switchStoreAction}>

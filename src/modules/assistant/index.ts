@@ -10,6 +10,9 @@ import { getActiveGoal, getGoalPlan } from '@/modules/goals';
 import { toman } from '@/lib/explain.mjs';
 import { HORIZONS, HORIZON_FA, pct, revenueFollowUp } from '@/lib/goal.mjs';
 import type { PoolClient } from 'pg';
+import { ownerAction, ownerDay } from '@/modules/acquisition/owner-day';
+import { businessToday } from '@/lib/as-of';
+import { getCustomerOverview } from '@/modules/customer-intelligence';
 import { getInbox } from '@/modules/today';
 import { getCallList } from '@/modules/calls';
 import { plain } from '@/lib/plain-words.mjs';
@@ -153,9 +156,19 @@ export async function runTool(run: Run, name: string, asOf: string, question = '
           [row.first_name, row.last_name].filter(Boolean).join(' ') || 'مشتری بدون نام') };
       });
     case 'today_tasks':
-      return run(async (db) => ({
-        tasks: (await getInbox(db, asOf)).slice(0, 5).map((i) => ({ title: i.title, kind: i.kind, expected_net_profit: i.expectedProfit, needs_your_ok: i.decidable, link: i.link })),
-      }));
+      return run(async db => {
+        const inbox = (await getInbox(db, asOf)).map(i => ({
+          title: i.title, kind: i.kind, expected_net_profit: i.expectedProfit, needs_your_ok: i.decidable, link: i.link,
+        }));
+        if (asOf !== businessToday() || !(await db.query(
+          "select app.current_seller_role()='owner' and to_regclass('public.outreach_hosts') is not null ok"
+        )).rows[0].ok) return { tasks: inbox.slice(0,5) };
+        const choice = ownerAction((await ownerDay(db,asOf)).priority);
+        const title = choice.summary ?? choice.title;
+        if (!title) return { tasks: inbox.slice(0,5) };
+        const rest = inbox.filter(i=>i.title!==title && i.link!=='/#daily');
+        return { tasks: [{ title, kind:'daily', link:'/#daily' }, ...rest.slice(0,4)] };
+      });
     case 'who_to_call':
       return run(async (db) => ({
         // the phone (for the «call» link) stays on the server: the model gets first names only
@@ -184,7 +197,8 @@ export async function runTool(run: Run, name: string, asOf: string, question = '
       }));
     case 'customer_segments':
       return run(async (db) => {
-        const rfm = (await db.query('SELECT segment, count(*)::int AS n FROM public.customer_rfm_fast($1::date) GROUP BY 1', [asOf])).rows;
+        const overview = await getCustomerOverview(db, asOf, null, false);
+        const rfm = overview.segments.map(s => ({segment:s.segment,n:s.customers}));
         const ms = (await db.query('SELECT market_segment, count(*)::int AS n FROM public.customer_market_segments GROUP BY 1')).rows;
         const get = (rows: { n: number }[], k: string, f: string) => (rows as Record<string, unknown>[]).find((x) => x[f] === k)?.n ?? 0;
         return {

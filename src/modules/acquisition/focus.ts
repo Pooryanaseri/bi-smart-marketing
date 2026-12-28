@@ -1,3 +1,4 @@
+import { getCallList } from '../calls/index.ts';
 import {road} from '../support/road.ts';
 import {currentWork} from '../support/road.ts';
 import { readStart } from './first-month.ts';
@@ -108,7 +109,7 @@ export function choose(
       3,
       300,
     );
-  if (!b.hasGoal) add('goal', 'برای سنجش فاصله تا هدف، مبلغ و دوره را مشخص کن.', 5, 240);
+  if (!b.hasGoal && m.orders) add('goal', 'برای سنجش فاصله تا هدف، مبلغ و دوره را مشخص کن.', 5, 240);
   if (!m.orders) add('capture', 'اگر سابقه داری، فایل فروش را وارد کن تا نقطه شروع روشن شود.', 10, 175);
   const repeat = ['regular', 'frequent'].includes(m.mode) && !weak;
   if (repeat && calls && !b.covered)
@@ -177,12 +178,17 @@ export function choose(
   }
   return chosen;
 }
+export type ContactPlan = {
+  context: Awaited<ReturnType<typeof todayContext>>;
+  list: Awaited<ReturnType<typeof getCallList>>;
+};
 export async function focus(
   db: PoolClient,
   day: string,
   m: Model,
   b: Awaited<ReturnType<typeof capacityFor>>,
   plan: string | null,
+  prepared?: ContactPlan,
 ) {
   const steps = (
     await db.query<Step>(
@@ -190,18 +196,12 @@ export async function focus(
       [day],
     )
   ).rows;
-  const context = await todayContext(db, day);
+  const context = prepared?.context ?? await todayContext(db, day);
   const team=b.ready&&(await db.query('select 1 from public.store_interviews where seller_id=app.current_seller_id() and started<app.day_start($1::date+1) limit 1',[day])).rowCount?await road(db,day):null;
   const start = !team && !plan && !b.waiting && !b.hold && !b.rates.near && !steps.some(s=>s.age===0)
     ? await readStart(db,day,m,context.limits,b.hasGoal,b.active) : null;
-  const calls = ['frequent', 'regular'].includes(m.mode)
-    ? (
-        await db.query(
-          'select count(*)::int n from public.call_list($1,5) f join public.customers c on c.id=f.customer_id where c.consent_sms',
-          [day],
-        )
-      ).rows[0].n
-    : 0;
+  const contacts = ['frequent', 'regular'].includes(m.mode) ? (prepared?.list ?? await getCallList(db, day, context)) : [];
+  const calls = contacts.length;
   const performance = (
     await db.query(
       `
@@ -242,15 +242,10 @@ export async function focus(
   const others = options.slice(1);
   const seen = steps.find((s) => s.age === 0 && s.task === first?.key);
   const history = steps.filter((s) => s.task === first?.key);
-  const prior =
-    (
-      await db.query(
-        'select $1::date-min(day) age from public.growth_steps where seller_id=app.current_seller_id() and day<=$1::date',
-        [day],
-      )
-    ).rows[0].age ?? 0;
+  const importPath = !m.orders && !team && !plan && !b.waiting && !b.hold
+    ? (await db.query("select path from public.service_journeys where seller_id=app.current_seller_id() and path in ('history','partial') and delivered_at is null")).rows[0]?.path : null;
   return {
-    trial:b.trial,canLaunch:b.ready&&b.canLaunch,
+    horizon:b.horizon,trial:b.trial,canLaunch:b.ready&&b.canLaunch,
     team,shared:team?.last??await currentWork(db,day),
     start,
     waiting: b.waiting,
@@ -261,7 +256,7 @@ export async function focus(
     follow: await receipts(db, day),
     inPlan: !!plan,
     request: first?.key === 'due' && !plan ? await lead(db, day) : null,
-    customer: first?.key === 'return' ? await personal(db, day, context.name) : null,
+    customer: first?.key === 'return' ? await personal(db, day, context.name, contacts) : null,
     obstacle: steps.find(
       (s) =>
         s.age <= 2 &&
@@ -272,7 +267,7 @@ export async function focus(
     first,
     others,
     seen,
-    age: prior,
+    importPath,
     history,
     steps,
     m,
@@ -281,4 +276,12 @@ export async function focus(
     rest: b.rest,
     net: b.net,
   };
+}
+
+export async function saveStep(db: PoolClient, task: string, result: string, obstacle: string|null = null) {
+  if (!Object.hasOwn(tasks,task)) throw Error('کار روزانه معتبر نیست.');
+  await db.query(`insert into public.growth_steps(task,result,obstacle) values($1,$2,$3)
+    on conflict(seller_id,day,task) do update set result=excluded.result,obstacle=excluded.obstacle
+    where (growth_steps.result,growth_steps.obstacle) is distinct from (excluded.result,excluded.obstacle)`,
+    [task,result,obstacle]);
 }

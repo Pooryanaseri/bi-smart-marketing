@@ -62,18 +62,32 @@ const ROW_SQL = `SELECT case when i.customer_id is null then i.followed_up_at is
   LEFT JOIN public.products p ON p.id = i.product_id
   LEFT JOIN public.customers c ON c.id = i.customer_id`;
 
-/** Recent inquiries; the page splits them into the owner's consent requests, manual follow-ups and the rest. */
-export async function recentInquiries(db: PoolClient, limit = 200): Promise<InquiryRow[]> {
-  return (await db.query(`${ROW_SQL} ORDER BY i.created_at DESC LIMIT $1`, [limit])).rows;
+// Bound history only. Open commitments and permission requests are independent of sales volume.
+export async function inquiryLists(db: PoolClient, history = 50) {
+  const { rows } = await db.query<InquiryRow & { manual: boolean; recent: boolean }>(`
+    WITH recent AS (
+      SELECT id FROM public.inquiries WHERE seller_id=app.current_seller_id()
+      ORDER BY created_at DESC,id LIMIT $1
+    ), candidates AS (
+      ${ROW_SQL}
+      WHERE i.seller_id=app.current_seller_id() AND (
+        i.id IN (SELECT id FROM recent) OR i.consent_request='pending'
+        OR (i.status='open' AND i.outcome<>'bought' AND i.created_at>now()-interval '336 hours')
+      )
+    ), classified AS (
+      SELECT *, id IN (SELECT id FROM recent) recent,
+        (status='open' AND outcome<>'bought' AND created_at>now()-interval '336 hours'
+         AND due_now AND (customer_id IS NULL OR consent_sms IS NOT TRUE)) manual
+      FROM candidates
+    )
+    SELECT * FROM classified WHERE recent OR manual OR consent_request='pending'
+    ORDER BY created_at DESC,id`, [history]);
+  return {
+    rows: rows.filter(r=>r.recent),
+    pending: rows.filter(r=>r.consent_request==='pending'),
+    manual: rows.filter(r=>r.manual).reverse(),
+  };
 }
-
-/**
- * Who needs a person, not an SMS: open, asked in the last 14 days, not followed up, no automatic message possible
- * (no mobile or no SMS consent), and not already bought.
- */
-export const needsManualFollowUp = (r: InquiryRow, now = Date.now()) =>
-  r.status === 'open' && r.outcome !== 'bought' && (r.due_now ?? !r.followed_up_at) && !(r.customer_id && r.consent_sms)
-  && now - Date.parse(r.created_at) < 14 * 86_400_000;
 
 export interface Report {
   inquiries: number; converted: number; with_contact: number; open: number;

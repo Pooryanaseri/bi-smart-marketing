@@ -27,6 +27,8 @@ export function Supervision({ stores, rows }: { stores: PortfolioStore[]; rows: 
   const attention = list.filter(
     (row) => row.score < 75 || ['check', 'incomplete', 'draft'].includes(row.phase),
   );
+  const flagged = new Set(attention);
+  const ordered = [...attention, ...list.filter((r) => !flagged.has(r))];
   return (
     <details className="card">
       <summary>کیفیت جلسه‌های شروع · {faInt(attention.length)} مورد برای بازبینی</summary>
@@ -34,9 +36,10 @@ export function Supervision({ stores, rows }: { stores: PortfolioStore[]; rows: 
         آخرین وضعیت هر پشتیبان در هر فروشگاه. امتیاز کیفیت ثبت و تصمیم‌گیری است. پیش‌نویس جزو جلسه‌های
         تکمیل‌شده نیست.
       </p>
-      {list.map((r) => (
+      {ordered.map((r) => (
         <details key={r.seller_id + r.author}>
           <summary>
+            {flagged.has(r) && 'بازبینی · '}
             {r.agent.name} · {r.store.name} · {phases[r.phase]} · {faInt(r.score)} از ۱۰۰
           </summary>
           {r.previous !== null && <p>امتیاز جلسه تکمیل‌شده قبلی · {faInt(r.previous)}</p>}

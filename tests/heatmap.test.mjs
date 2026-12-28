@@ -50,3 +50,13 @@ test('Tehran day and hour, valid invoices only, per store', async () => {
     assert.ok(!h.cells.some((x) => x.day === 0 && x.hour === 0 && Number(x.net_profit) === 30), 'B does not see A\'s sale');
   });
 });
+
+test('a busy loss-making hour is not treated as an empty hour', () => {
+  const h=heatmap({weeks:1,cells:[
+    {day:0,hour:17,invoices:18,revenue:2000000,net_profit:-10000},
+    {day:0,hour:18,invoices:1,revenue:500000,net_profit:20000},
+  ]});
+  assert.equal(h.quiet[0].hour,18);
+  assert.deepEqual(h.best.map(x=>x.hour),[18]);
+  assert.equal(h.grid[0][0].invoices,18);
+});

@@ -1,3 +1,4 @@
+import { getCallList } from '../calls/index.ts';
 import { reserve, matureReview } from '../../lib/growth-outcome';
 import { quality, refusal } from '../../lib/growth-quality';
 import { actionBoard } from './board';
@@ -33,7 +34,7 @@ import type { Observation, PathGoal, ReflectionLog } from '@/lib/growth-review';
 import { plusDays } from '@/lib/coaching.mjs';
 import { countEvents, windowFacts, planCampaigns, type CampaignSignal } from './events';
 import type { PoolClient } from 'pg';
-import type { WeekDrivers } from '@/lib/whyweek.mjs';
+import { weekDrivers } from '@/modules/profitability';
 import { getCustomerOverview } from '@/modules/customer-intelligence';
 import { getCampaignLedger } from '@/modules/goals/contact-sales';
 import { guidance, counters } from '@/lib/growth-guidance';
@@ -223,7 +224,7 @@ export async function coachInbox(db: PoolClient): Promise<Question[] | null> {
 export async function evidence(db: PoolClient, notes?: Profile['zeroWeeks']) {
   const asOf = analyticsAsOf();
   const g = await getActiveGoal(db, asOf);
-  const w: WeekDrivers = (await db.query('SELECT public.week_drivers($1::date) data', [asOf])).rows[0].data;
+  const w = await weekDrivers(db, asOf);
   // The goal's recent_week excludes today and may be truncated at the period boundary.
   // Align this review KPI with the seven inclusive dates of week_drivers instead.
   const goods = (
@@ -316,12 +317,12 @@ export async function growthContext(db: PoolClient, j: Journal) {
  count(*) FILTER(WHERE feature IN ('pricing','product_pnl'))::int prices,
  count(*) FILTER(WHERE feature='credit')::int credit,
  (SELECT count(*)::int FROM public.product_reorder_points r JOIN public.products p ON p.seller_id=r.seller_id AND p.id=r.product_id
- WHERE p.is_active AND r.order_qty>0 AND r.as_of BETWEEN $1::date-6 AND $1::date) restock,
- (SELECT count(*)::int FROM public.call_list($1::date,5)) calls
+ WHERE p.is_active AND r.order_qty>0 AND r.as_of BETWEEN $1::date-6 AND $1::date) restock
  FROM public.insights WHERE status='open' AND last_seen BETWEEN $1::date-6 AND $1::date`,
       [date],
     )
   ).rows[0];
+  signals.calls = (await getCallList(db,date)).length;
   const finalDay = j.active ? await dayResult(db, j.active) : undefined;
   const campaignsInPlan = j.active ? await planCampaigns(db, j.active, date) : [];
   const assessment = j.active ? await reviewWindow(db, j.active) : undefined;

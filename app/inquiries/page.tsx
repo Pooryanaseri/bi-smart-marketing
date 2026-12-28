@@ -6,7 +6,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
 import {
-  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, needsManualFollowUp, OUTCOME_FA, OUTCOMES, productChoices, recentInquiries,
+  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, inquiryLists, OUTCOME_FA, OUTCOMES, productChoices,
   STATUS_FA, type InquiryRow,
 } from '@/modules/inquiries';
 import { inquiryAction, inquiryConsentAction, inquiryOfferAction, inquiryUpdateAction, storefrontAction } from '../actions';
@@ -49,13 +49,11 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const asOf = analyticsAsOf();
-  const { choices, rows, report, offer, shop } = await withTenant(claims, async (db) => ({
-    choices: await productChoices(db), rows: await recentInquiries(db), report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
+  const { choices, rows, pending, manual, report, offer, shop } = await withTenant(claims, async (db) => ({
+    choices: await productChoices(db), ...await inquiryLists(db), report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
     shop: await getStorefront(db),
   }));
   const shopUrl = shop.code ? `${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/s/${shop.code}` : null;
-  const pending = rows.filter((r) => r.consent_request === 'pending');
-  const manual = rows.filter((r) => needsManualFollowUp(r));
   const err = ERR[sp.err ?? ''] ?? null;
   const ok = OK[sp.ok ?? ''] ?? null;
   const lost = report.products.filter((p) => p.out_of_stock > 0).sort((a, b) => b.out_of_stock - a.out_of_stock);
@@ -65,7 +63,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>استعلام‌ها</h1>
+          <h1>استعلام‌ها</h1>{owner&&<Link href="/follow-ups">صف پیگیری امروز</Link>}
           <Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>
           {owner && <Link href="/acquisition/hub">اولویت پیگیری تا اولین خرید</Link>}
           <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
@@ -189,7 +187,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           <tbody>
             {manual.length === 0 && <tr><td colSpan={6} className="muted">موردی برای پیگیری دستی نیست.</td></tr>}
             {manual.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} id={"manual-"+r.id}>
                 <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td>
                 <td className="wrap">{r.product}{r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}</td>
                 <td>{CHANNEL_FA[r.channel]}</td><td>{OUTCOME_FA[r.outcome]}</td>

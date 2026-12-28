@@ -8,15 +8,14 @@ import {
 } from '@/modules/acquisition/adaptive';
 import { Adaptive } from '../adaptive';
 import { barriers, reply } from '@/modules/hub/commerce';
-import { capacityFor, storeGoal } from '@/modules/acquisition/daily';
+import { daily, storeGoal } from '@/modules/acquisition/daily';
 import { Launch } from './launch';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
-import { currentPlan, progress } from '@/modules/acquisition/plan';
-import { coach, targets } from '@/lib/acquisition-plan';
+import { targets } from '@/lib/acquisition-plan';
 import { CHANNEL_FA, type Channel } from '@/modules/acquisition';
 import { available, details } from '@/modules/hub/data';
 import { tools, stages, response } from '@/modules/hub/guide';
@@ -48,13 +47,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     day = analyticsAsOf();
   const data = await withTenant(c, async (db) => {
     if (!(await available(db))) return null;
-    const p = await currentPlan(db, day),
-      goal = p ? targets(p.spec) : null;
-    const stats = p ? (await progress(db, p.id)).facts : null;
     const adaptive = await model(db, day);
     const target = await storeGoal(db, day);
-    const cap = await capacityFor(db, day, target);
-    const report = p && stats ? coach(p.spec, stats, p.days, p.reach, p.spent, cap) : null;
+    const { p,b:cap,report,facts:stats } = await daily(db, day, target);
+    const goal = p ? targets(p.spec) : null;
     return {
       ...(await details(db, day, report?.liveNeed ?? null, acquisitionFirst(adaptive))),
       cap,
@@ -94,14 +90,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       <header>
         <Link href="/growth">مربی رشد</Link>
         <h1>از معرفی تا اولین خرید</h1>
-        <p>
-          {report?.action ??
-            (data.cap.waiting
-              ? hint.action
-              : data.cap.covered
-                ? 'با برآورد فعلی هدف پوشش دارد. تبلیغ تازه را متوقف کن.'
-                : data.cap.hold || hint.action)}
-        </p>
+        <Link href="/#daily">کار امروز فروشگاه</Link>
+        <Link href="/follow-ups">صف مشترک پیگیری</Link>
         <div className={css.metrics}>
           <span>
             <b>{fa(hint.due)}</b>پیگیری امروز در کل فروشگاه
@@ -131,7 +121,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             <p>{report.forecast}</p>
           </>
         ) : (
-          <p>با تعیین هدف، فاصله تا درآمد و سود مورد نظر اینجا نمایش داده می‌شود.</p>
+          <p>درخواست و خرید اول را ثبت کن. هدف مالی اختیاری است.</p>
         )}
         <Link href="/acquisition/outreach">یافتن مخاطب تازه و بررسی نتیجه هر محل</Link>
         <Link href="/acquisition/plan">برنامه جذب و سنجش نتیجه</Link>
@@ -159,7 +149,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         ))}
       </nav>
       <Launch p={p} day={day} f={stats} report={report} />
-      <section id="model">
+      <details className="home-more" ><summary>مدل فروش و عددهای مهم</summary><section id="model">
         <Adaptive m={data.adaptive} p={data.pipeline} gap={data.cap.active?.gap} hub />
         <form action={change}>
           <Op op="model" />
@@ -182,8 +172,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           </small>
           <button>ذخیره مسیر رشد</button>
         </form>
-      </section>
-      <section id="invite">
+      </section></details>
+      <details className="home-more" ><summary>دعوت و معرفی</summary><section id="invite">
         {s.allow_single ? (
           <form action={change}>
             <Op op="single" />
@@ -338,8 +328,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           ))}
         </details>
         <Link href="/gifts">گزارش هدیه و خرید معرفی‌شده‌ها</Link>
-      </section>
-      <section id="landing">
+      </section></details>
+      <details className="home-more" ><summary>صفحه معرفی کالا</summary><section id="landing">
         <h2>۲ · صفحه جذب بساز</h2>
         {!s.enabled ? (
           <Link href="/inquiries#shop-h">ابتدا ویترین فروشگاه را فعال کن</Link>
@@ -542,8 +532,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             </form>
           </article>
         ))}
-      </section>
-      <section id="leads">
+      </section></details>
+      <details className="home-more" open={hint.due>0}><summary>پیگیری خرید اول</summary><section id="leads">
         <h2>۳ · پیگیری تا خرید اول</h2>
         <p>
           هر نفر یک بار با آخرین درخواست باز می‌آید. آمادگی خرید، تأخیر، تکرار درخواست و مانع قیمت در اولویت
@@ -571,7 +561,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         </form>
         {!leads.length && <p>درخواست باز از مشتری جدید نداریم.</p>}
         {leads.map((x, i) => (
-          <details key={x.id} open={i === 0 && x.active && acquisitionFirst(data.adaptive)}>
+          <details id={"lead-"+x.id} key={x.id} open={i === 0 && x.active && acquisitionFirst(data.adaptive)}>
             <summary>
               {x.code} · {x.product} · {x.deal ? price(x.deal) + ' · ' : ''}
               {stages[x.stage as keyof typeof stages]} ·{' '}
@@ -701,8 +691,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             </form>
           </details>
         ))}
-      </section>
-      <section id="partners">
+      </section></details>
+      <details className="home-more" ><summary>همکاری با فروشگاه‌ها</summary><section id="partners">
         {acquisitionFirst(data.adaptive) && (
           <p>
             یک همکار مکمل برای معرفی با رضایت دو طرف انتخاب کن. به‌جای فرستادن شماره مشتری، پیوند معرفی را در
@@ -965,12 +955,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             </details>
           ))}
         <Link href="/gifts">سنجش عملکرد و ثبت تسویه با معرف</Link>
-      </section>
-      <section id="sms">
+      </section></details>
+      <details className="home-more" ><summary>متن پیامک</summary><section id="sms">
         <h2>۵ · متن پیامک جذب</h2>
         <Link href="/settings/coach-copy">بازنویسی و ویرایش پیامک جذب</Link>
         <p>مالک و پشتیبان (مربی رشد) با مجوز ورود داده و دسترسی تنظیمات و بازاریابی می‌توانند متن‌ها را ویرایش کنند.</p>
-      </section>
+      </section></details>
     </main>
   );
 }

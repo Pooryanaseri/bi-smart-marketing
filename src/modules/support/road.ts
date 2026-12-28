@@ -1,3 +1,4 @@
+import {automatic,kit,paths} from './start.ts';
 import { latest, decide, type Session } from './interview.ts';
 import { launchReady, launch, opportunity, type Launch } from '../acquisition/launch.ts';
 import type { PoolClient } from 'pg';
@@ -95,6 +96,7 @@ export const stages = [
   'پایش فروش',
 ];
 type Entry = {
+ instruction?:string|null;
   id: string;
   task: Job;
   target: Target;
@@ -261,6 +263,12 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
       (!f.trial.gap || f.trial.barrier === 'full' || (f.trial.profit != null && f.trial.profit < 0));
     next = limited ? 'review' : pick.job;
     reason = limited ? 'قبل از ادامه، فروش و سود را با مالک مرور کن.' : pick.why;
+    if(!limited&&f.trial&&!f.trial.expired&&!meeting.answers.slow&&next==='basket'&&paths(meeting.answers,f.trial).attainable===false){
+      next='review';reason='تعداد مراجعه برای این هدف کافی نیست. مبلغ سبد یا مسیر جذب را با مالک بازبینی کن.';
+    }
+    if(last?.result==='done'&&last.task===next&&!evidence&&meeting.attempts>=2){
+      next='review';reason='دو اقدام ثبت شده ولی برای تکرار کار آخر نشانه کافی نداریم. روش یا پیشنهاد را تغییر بده.';
+    }
     if (last?.result === 'blocked' && next === last.task) {
       next = 'review';
       reason = 'مانع اجرای قبلی را رفع کن.';
@@ -294,7 +302,7 @@ export function planRoad(f: Facts, last: Entry | undefined, failures: number, da
 export async function currentWork(db: PoolClient, day: string) {
   return (
     await db.query<Entry>(
-      `select id,task,target,result,$1::date-(opened at time zone app.business_tz())::date age,
+      `select id,task,target,result,to_jsonb(shop_work)->>'instruction' instruction,$1::date-(opened at time zone app.business_tz())::date age,
  (opened at time zone app.business_tz())::date::text since,(closed at time zone app.business_tz())::date::text "closedDay"
  from public.shop_work where seller_id=app.current_seller_id() order by opened desc,id desc limit 1`,
       [day],
@@ -373,3 +381,18 @@ export async function road(db: PoolClient, day: string) {
   };
 }
 export type Road = NonNullable<Awaited<ReturnType<typeof road>>>;
+
+export async function assignWork(db:PoolClient,r:Road,job:Job){
+ const target=guideOnly(job)?'support':'counter';
+ if(!r.edit||r.active||!Object.hasOwn(work,job))throw Error('اجازه واگذاری کار وجود ندارد.');
+ if(target==='counter'&&!r.f.staff)throw Error('صندوق‌دار فعالی وجود ندارد.');
+ const message=r.f.session?kit(r.f.session.answers,job):null;
+ const result=message?await db.query('insert into public.shop_work(task,target,instruction) values($1,$2,$3) on conflict do nothing',[job,target,message]):await db.query('insert into public.shop_work(task,target) values($1,$2) on conflict do nothing',[job,target]);
+ return !!result.rowCount;
+}
+export async function dispatch(db:PoolClient,day:string){
+ await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
+ const r=await road(db,day);
+ if(!r||!automatic(r))return false;
+ return assignWork(db,r,r.next);
+}

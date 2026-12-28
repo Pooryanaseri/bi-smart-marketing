@@ -1,0 +1,153 @@
+import { switchStoreAction } from './actions';
+import { questions, kit, firstWin, paths, checks, indicators } from '@/modules/support/start';
+import { barriers } from '@/modules/acquisition/launch';
+import { work, type Road } from '@/modules/support/road';
+import { faToman as money, faInt as n, faDate } from '@/lib/format';
+import { Copy } from './session-fields';
+
+export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; store?: string }) {
+  const s = r.f.session;
+  if (!s) return null;
+  const a = s.answers,
+    g = r.f.trial,
+    p = g && !g.expired ? paths(a, g) : null,
+    w = firstWin(s);
+  const msg = kit(a, r.next);
+  const missing = [
+    !a.audience && 'مشتری هدف',
+    !a.advantage && 'دلیل انتخاب فروشگاه',
+    !a.responsible && 'مسئول اجرا',
+    !a.source && 'روش ثبت فروش',
+    a.visits == null && 'مراجعه',
+    a.purchases == null && 'خرید',
+    a.slow && !a.cycle && 'زمان تصمیم',
+  ].filter(Boolean);
+  return (
+    <>
+      <p>
+        <strong>
+          {w.done ? 'اولین نشانه ثبت شد' : 'هدف هفتهٔ اول'} · {w.title}
+        </strong>
+      </p>
+      <small>
+        مرور نتیجه · {faDate(s.reviewDay)} · {a.responsible || 'مسئول را با فروشگاه مشخص کنید'}
+      </small>
+      {!w.done && s.age >= 7 && <p>هفته اول گذشت. قبل از تکرار، ثبت‌ها و مانع اجرای کار را مرور کنید.</p>}
+      {s.state && (
+        <p>وضعیت ثبت · {s.state === 'unverified' ? 'نامشخص، نیازمند بررسی صندوق' : checks[s.state]}</p>
+      )}
+      {s.conflict && (
+        <p className="notice">
+          برداشت جلسه و شواهد یکسان نیستند. پیش از هزینه‌کرد، یک نوبت مراجعه و خرید را بررسی کنید.
+        </p>
+      )}
+      {s.priceOnly && (
+        <p>مبلغ فروش اقلام مشترک بالا رفته ولی مقدار رشد نکرده است. سود و تعداد خرید را بررسی کنید.</p>
+      )}
+      {p && (
+        <details>
+          <summary>از چه راهی به هدف برسیم؟</summary>
+          {p.need != null ? (
+            <p>فاصله با فروش معمول دوره {money(p.need)}</p>
+          ) : (
+            <p>هنوز مبنایی برای ادعای رشد نداریم.</p>
+          )}
+          {p.orders != null && (
+            <p>
+              با همین میانگین، {n(p.orders)} خرید در دوره لازم است.
+              {p.extra != null && p.extra > 0 ? ' یعنی ' + n(p.extra) + ' خرید بیشتر.' : ''}
+            </p>
+          )}
+          {p.daily != null && !a.slow && (
+            <p>به طور میانگین روز کاری {p.daily.toLocaleString('fa-IR')} خرید اضافه.</p>
+          )}
+          {p.basket != null && <p>اگر تعداد خرید ثابت بماند، میانگین لازم هر خرید {money(p.basket)} است.</p>}
+          {p.attainable === false ? (
+            <p>
+              حتی اگر همه مراجعه‌کنندگان بخرند، با این مبلغ خرید به هدف نمی‌رسید. مبلغ سبد، مراجعه یا هدف را
+              تغییر دهید.
+            </p>
+          ) : (
+            p.conversion != null && (
+              <p>
+                با همین تعداد مراجعه و میانگین خرید، باید حدود {n(p.conversion)} درصد مراجعه‌ها به خرید برسد.
+              </p>
+            )
+          )}
+          {p.requiredVisits != null && p.requiredVisits > 0 && (
+            <p>اگر نرخ تبدیل ثابت بماند حدود {n(p.requiredVisits)} مراجعه بیشتر در دوره لازم است.</p>
+          )}
+          <small>این راه‌ها جایگزین یکدیگرند. ارقام را با هم جمع نکنید. داده‌های جلسه تقریبی‌اند.</small>
+        </details>
+      )}
+      <details>
+        <summary>
+          خلاصه برنامه از {faDate(s.firstDay)} · {n(s.meetings)} جلسه
+        </summary>
+        <p>
+          {n(s.totalOrders)} فروش · {n(s.totalMatched)} فاکتور مرتبط با درخواست · {money(s.totalLinked)} مبلغ
+          مرتبط · {n(s.pending)} درخواست باز
+        </p>
+        <small>هر فاکتور مرتبط یک بار شمرده می‌شود. این مبلغ، اثر قطعی برنامه نیست.</small>
+        <p>
+          شاخص متناسب با مدل خرید · {indicators[a.model]} · مسئول {a.responsible || 'هنوز مشخص نشده'}
+        </p>
+        {!owner && (
+          <>
+            <p>
+              مشاهده پشتیبان · {barriers[a.coach] ?? 'نامشخص'} | نشانه عددی ·{' '}
+              {barriers[a.evidence] ?? 'نامشخص'}
+            </p>
+            {missing.length > 0 && <p>در مرور بعد تکمیل کن · {missing.join('، ')}</p>}
+            {a.detail && (
+              <p>
+                {questions[a.model]} · {a.detail}
+              </p>
+            )}
+            {a.need && <p>نیاز اصلی · {a.need}</p>}
+            {a.competitor && <p>گزینه جایگزین مشتری · {a.competitor}</p>}
+            {a.stockLimit && <p>محدودیت عرضه · {a.stockLimit}</p>}
+            {a.peak && <p>زمان مناسب اجرا · {a.peak}</p>}
+            {a.source && <p>روش ثبت · {a.source}</p>}
+            {a.evidenceSource && <p>مبنای اعداد · {a.evidenceSource}</p>}
+            {a.failed && <p>قبل از تکرار این روش بررسی کن · {a.failed}</p>}
+            {a.worked && <p>روش موفق قبلی · {a.worked}</p>}
+            {a.restriction && <p>محدودیت اجرا · {a.restriction}</p>}
+          </>
+        )}
+      </details>
+      {!owner && msg && (
+        <details>
+          <summary>ابزار اجرای {work[r.next][0]}</summary>
+          <p>
+            برای {a.audience || 'مشتری هدف'} · {a.product} · {a.responsible || 'تیم فروش'}
+          </p>
+          <p>
+            یک عکس واقعی از {a.product} بگیر.{' '}
+            {a.channel === 'web'
+              ? 'در استوری، روش سفارش را کنار عکس بگذار.'
+              : a.channel === 'referral'
+                ? 'متن معرفی را در اختیار همکار قرار بده.'
+                : 'نمونه و روش سفارش را کنار صندوق بگذار.'}
+          </p>
+          <Copy key={s.id + msg} message={msg} path={s.link} store={s.store} product={a.product} />
+          <p>
+            پیش از انتشار، قیمت، موجودی و شرایط را تأیید کن. هزینه، تخفیف و انتشار عمومی با اجازه مالک است.
+          </p>
+
+          {store && (
+            <form action={switchStoreAction} className="inline-form">
+              <input type="hidden" name="seller" value={store} />
+              <button className="btn" name="destination" value="/content">
+                ساخت محتوا
+              </button>
+              <button className="btn" name="destination" value="/acquisition/hub">
+                پیگیری همین فروشگاه
+              </button>
+            </form>
+          )}
+        </details>
+      )}
+    </>
+  );
+}

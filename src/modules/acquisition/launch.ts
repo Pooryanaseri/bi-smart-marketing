@@ -24,9 +24,11 @@ export function estimate(form: FormData, observedTicket: number | null = null) {
     if (n <= 0 || n > max) throw Error('مقدار وارد شده خارج از محدوده است.');
     return n;
   }
+  const duration=number('duration',365)??30;
+  if(duration<30)throw Error('دوره باید بین ۳۰ تا ۳۶۵ روز باشد.');
   const baseline = kind === 'new' ? null : number('baseline'),
     desired = number('desired'),
-    days = number('days', 30),
+    days = number('days',duration),
     buyers = number('buyers', 100000),
     ticket = number('ticket') ?? (kind === 'limited' ? observedTicket : null),
     cost = number('cost'),
@@ -44,13 +46,14 @@ export function estimate(form: FormData, observedTicket: number | null = null) {
     throw Error('هدف توافقی بیشتر از ظرفیت است. عدد قابل اجرا را با مالک مرور کن.');
   if (!candidate)
     throw Error('فروش معمول یا یک هدف عملیاتی وارد کن. ظرفیت و نقطه سربه‌سر برای تعیین هدف کافی نیستند.');
+  if(agreed&&barrier==='full'&&reference&&agreed>reference)throw Error('ظرفیت پر است. ابتدا مبلغ خرید یا ظرفیت را با مالک بازبینی کن.');
   const target = Math.min(
     candidate,
     capacity ?? candidate,
     barrier === 'full' && reference ? reference : candidate,
   );
   if (target > 1e13) throw Error('مبلغ هدف را بررسی کن.');
-  return { kind, barrier, target, baseline: reference, capacity, desired, breakeven, ticket };
+  return { duration,openDays:days,kind, barrier, target, baseline: reference, capacity, desired, breakeven, ticket };
 }
 export async function saveLaunch(db: PoolClient, day: string, form: FormData) {
   // The average can estimate basket size, never full-month traffic from a partial file.
@@ -68,12 +71,12 @@ export async function saveLaunch(db: PoolClient, day: string, form: FormData) {
   const x = estimate(form, observed);
   await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
   const result = await db.query(
-    `insert into public.launch_goals(kind,barrier,target,baseline,capacity,desired,breakeven,ticket)
- select $1,$2,$3,$4,$5,$6,$7,$8 where $9::date=(now() at time zone app.business_tz())::date
+    `insert into public.launch_goals(kind,barrier,target,baseline,capacity,desired,breakeven,ticket,duration,open_days)
+ select $1,$2,$3,$4,$5,$6,$7,$8,$10,$11 where $9::date=(now() at time zone app.business_tz())::date
  and not exists(select from public.revenue_goals where seller_id=app.current_seller_id() and $9::date between month_start and month_end)
- and not exists(select from public.launch_goals where seller_id=app.current_seller_id() and started>=$9::date-29)
+ and not exists(select from public.launch_goals where seller_id=app.current_seller_id() and started+duration>$9::date)
  on conflict do nothing`,
-    [x.kind, x.barrier, x.target, x.baseline, x.capacity, x.desired, x.breakeven, x.ticket, day],
+    [x.kind, x.barrier, x.target, x.baseline, x.capacity, x.desired, x.breakeven, x.ticket, day,x.duration,x.openDays],
   );
   if (!result.rowCount) throw Error('روز تغییر کرده یا هدف فعال است. صفحه را تازه کن.');
 }
@@ -90,10 +93,11 @@ type Row = Omit<ReturnType<typeof estimate>, 'kind' | 'barrier'> & {
   kind: keyof typeof kinds;
 };
 export function progress(r: Row) {
-  const gap = Math.max(0, r.target - r.actual),
-    left = Math.max(1, 31 - r.elapsed);
+  const duration=r.duration??30;
+  const gap=Math.max(0,r.target-r.actual),left=Math.max(1,duration+1-r.elapsed);
+  const businessLeft=r.openDays?Math.max(1,Math.ceil(r.openDays*left/duration)):null;
   const review =
-    r.elapsed >= 30
+    r.elapsed >= duration
       ? 'مرور دوره و تعیین هدف بعدی'
       : r.elapsed >= 14
         ? 'بررسی ظرفیت و اصلاح روش فروش'
@@ -108,17 +112,17 @@ export function progress(r: Row) {
     gap,
     left,
     review,
-    daily: Math.ceil(gap / left),
+    businessLeft,daily:Math.ceil(gap/(businessLeft??left)),
     extra: avg && r.baseline != null ? Math.ceil(Math.max(0, r.target - r.baseline) / avg) : null,
-    behind: !r.slow && r.elapsed >= 7 && r.actual < (r.target * (r.elapsed - 1)) / 30,
-    expired: r.elapsed > 30,
+    behind: !r.slow && r.elapsed >= 7 && r.actual < (r.target * (r.elapsed - 1)) / duration,
+    expired: r.elapsed > duration,
   };
 }
 export type Launch = ReturnType<typeof progress>;
 // During a rolling upgrade the goals page must stay readable, even before these migrations.
 export async function launchReady(db: PoolClient):Promise<boolean>{
  return (await db.query(`select to_regclass('public.revenue_goals') is not null
- and to_regclass('public.launch_goals') is not null and to_regclass('public.store_interviews') is not null as ready`)).rows[0].ready;
+ and to_regclass('public.launch_goals') is not null and to_regclass('public.store_interviews') is not null and to_regclass('public.trade_checks') is not null as ready`)).rows[0].ready;
 }
 export async function launch(db: PoolClient, day: string) {
   if(!(await launchReady(db)))return null;
@@ -127,14 +131,14 @@ export async function launch(db: PoolClient, day: string) {
       `with g as (select * from public.launch_goals where seller_id=app.current_seller_id() and started<=$1::date
  and not exists(select from public.revenue_goals where seller_id=app.current_seller_id() and $1::date between month_start and month_end)
  order by started desc limit 1)
- select coalesce((select (answers->>'slow')::boolean from public.store_interviews m where m.seller_id=g.seller_id and m.started<app.day_start(least(g.started+30,$1::date+1)) order by m.started desc limit 1),false) slow,g.started::text,(g.started+29)::text ends,$1::date-g.started+1 elapsed,kind,barrier,target::float8,baseline::float8,desired::float8,
+ select coalesce((select (answers->>'slow')::boolean from public.store_interviews m where m.seller_id=g.seller_id and m.started<app.day_start(least(g.started+g.duration,$1::date+1)) order by m.started desc limit 1),false) slow,g.started::text,g.duration,g.open_days as "openDays",(g.started+g.duration-1)::text ends,$1::date-g.started+1 elapsed,kind,barrier,target::float8,baseline::float8,desired::float8,
  breakeven::float8,capacity::float8,ticket::float8,s.* from g cross join lateral (
  select coalesce(sum(v.subtotal-v.discount_amount),0)::float8 actual,count(*)::int orders,
  count(distinct (v.purchased_at at time zone app.business_tz())::date)::int days,
  case when bool_and(v.net_profit is not null and exists(select from public.invoice_items i where i.invoice_id=v.id)
  and not exists(select from public.invoice_items i where i.invoice_id=v.id and coalesce(i.cost_price,0)<=0)) then sum(v.net_profit)::float8 end profit
  from public.v_valid_invoices v where v.seller_id=g.seller_id and v.status='completed' and v.purchased_at>=app.day_start(g.started)
- and v.purchased_at<app.day_start(least(g.started+30,$1::date+1)) and v.purchased_at<=now()) s`,
+ and v.purchased_at<app.day_start(least(g.started+g.duration,$1::date+1)) and v.purchased_at<=now()) s`,
       [day],
     )
   ).rows[0];

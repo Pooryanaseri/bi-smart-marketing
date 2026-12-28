@@ -48,7 +48,7 @@ export function LaunchCard({
       {g && (
         <>
           <strong>
-            {g.expired ? 'نتیجه دوره قبل' : 'هدف آزمایشی ۳۰روزه'} · {money(g.target)}
+            {g.expired ? 'نتیجه دوره قبل' : 'هدف آزمایشی '+n(g.duration)+' روزه'} · {money(g.target)}
           </strong>
           <small>
             از {faDate(g.started)} تا {faDate(g.ends)} · {kinds[g.kind]} · {barriers[g.barrier]}
@@ -59,7 +59,7 @@ export function LaunchCard({
           </p>
           {!g.slow && !g.expired && g.gap > 0 && (
             <small>
-              میانگین لازم از امروز تا پایان دوره، روزی {money(g.daily)} در {n(g.left)} روز تقویمی
+              میانگین لازم از امروز تا پایان دوره، روزی {money(g.daily)} در {g.businessLeft?'حدود '+n(g.businessLeft)+' روز کاری':' '+n(g.left)+' روز تقویمی'}
             </small>
           )}
           {g.review && (
@@ -104,7 +104,7 @@ export function LaunchCard({
       )}
       {edit && (!g || g.expired) && (
         <details>
-          <summary>{g ? 'شروع دوره بعد' : 'هدف فروش ۳۰ روز اول را مشخص کن'}</summary>
+          <summary>{g ? 'شروع دوره بعد' : 'هدف فروش دوره را مشخص کن'}</summary>
           <form action={begin.bind(null, store, day, support)} className="stack-form">
             <small>
               همه مبالغ به تومان است. برای شروع یک برآورد کافی است. اگر عددی نداری، با کار امروز شروع کن.
@@ -129,23 +129,24 @@ export function LaunchCard({
                 ))}
               </select>
             </label>
-            {field('desired', 'هدف عملیاتی ۳۰ روزه')}
-            {field('baseline', 'فروش معمول ۳۰ روزه برای فروشگاه باسابقه')}
+            {field('duration','طول دوره به روز، از ۳۰ تا ۳۶۵، پیش‌فرض ۳۰')}
+            {field('desired', 'هدف عملیاتی دوره')}
+            {field('baseline', 'فروش معمول دوره برای فروشگاه باسابقه')}
             <details>
               <summary>برآورد ظرفیت یا فروش سربه‌سر</summary>
               <small>
                 در حالت سابقه محدود، اگر مبلغ خرید را خالی بگذاری و حداقل سه فاکتور معتبر در ۳۰ روز گذشته
                 داشته باشی، میانگین آن‌ها را استفاده می‌کنیم.
               </small>
-              {field('days', 'روزهای کاری از ۳۰ روز')}
+              {field('days', 'روزهای کاری دوره')}
               {field('buyers', 'حداکثر خرید قابل انجام در روز')}
               {field('ticket', 'میانگین مبلغ یک خرید')}
-              {field('cost', 'هزینه ثابت ۳۰ روز')}
+              {field('cost', 'هزینه ثابت دوره')}
               {field('margin', 'از هر ۱۰۰ تومان فروش پس از هزینه‌های متغیر چند تومان می‌ماند؟')}
             </details>
             <small>
               هدف انتخابی تا سقف ظرفیت ثبت می‌شود. بدون آن، فروش معمول مبناست. ظرفیت و فروش
-              سربه‌سر هدف خودکار نیستند. این برآورد ۳۰ روز ثابت است و تعهد مالک نیست.
+              سربه‌سر هدف خودکار نیستند. این برآورد در طول دوره ثابت است و تعهد مالک نیست.
             </small>
             <button className="btn btn-primary">شروع با هدف آزمایشی</button>
           </form>

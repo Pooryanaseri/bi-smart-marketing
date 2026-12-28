@@ -1,3 +1,7 @@
+import {Queue} from './session-fields';
+import {automatic,checks} from '@/modules/support/start';
+import {assignWork,dispatch} from '@/modules/support/road';
+import {analyticsAsOf} from '@/lib/as-of';
 import {Meeting} from './meeting';
 import {LaunchCard} from '../launch';
 import Link from 'next/link';
@@ -20,6 +24,12 @@ import {
   type Road,
 } from '@/modules/support/road';
 
+async function auto(store:string,day:string){
+ 'use server';
+ const c=await getSessionClaims('/support');
+ if(c?.seller_role!=='support'||day!==businessToday()||day!==analyticsAsOf())return;
+ if(await withTenant(claimsFor(c,store),db=>dispatch(db,day)))revalidatePath('/','layout');
+}
 async function guide(store: string, day: string, version: string, meetingVersion:string, form: FormData) {
   'use server';
   return guarded(async () => {
@@ -35,9 +45,7 @@ async function guide(store: string, day: string, version: string, meetingVersion
         const task = String(form.get('task')) as Job;
         if (!Object.hasOwn(work, task) || route.active || (route.recent && route.last?.result === 'done'))
           throw Error('وضعیت کار تغییر کرد.');
-        const target = guideOnly(task) ? 'support' : 'counter';
-        if (target === 'counter' && !route.f.staff) throw Error('صندوق‌دار فعالی وجود ندارد.');
-        await db.query('insert into public.shop_work(task,target) values($1,$2)', [task, target]);
+        if(!await assignWork(db,route,task))throw Error('کار دیگری باز است.');
       } else {
         if (!['done', 'blocked', 'replace'].includes(op) || !route.active || !version)
           throw Error('این کار بسته شد.');
@@ -76,6 +84,30 @@ async function counter(store: string, id: string, form: FormData) {
 
 export async function CounterWork({ claims }: { claims: TenantClaims }) {
   if (!['owner', 'staff'].includes(claims.seller_role ?? '')) return null;
+  return <><TradeCheck claims={claims}/><CounterTask claims={claims}/></>;
+}
+async function check(store:string,today:string,form:FormData){
+ 'use server';
+ return guarded(async()=>{
+ const c=await saleClaims(),state=String(form.get('state'));
+ if(!c||!['owner','staff'].includes(c.seller_role??'')||c.seller_id!==store||today!==businessToday()||!Object.hasOwn(checks,state))throw Error('روز یا فروشگاه تغییر کرده است.');
+ await withTenant(c,db=>db.query('insert into public.trade_checks(day,state) values($1::date-1,$2)',[today,state]));
+ revalidatePath('/','layout');
+ });
+}
+async function TradeCheck({claims}:{claims:TenantClaims}){
+ const day=businessToday();
+ if(day!==analyticsAsOf())return null;
+ const row=await withTenant(claims,async db=>{
+ if(!(await db.query("select to_regclass('public.trade_checks') ready")).rows[0].ready)return null;
+ return (await db.query(`select (select state from public.trade_checks where seller_id=app.current_seller_id() and day=$1::date-1 order by checked desc limit 1) state,
+ exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=app.day_start($1::date-1) and purchased_at<app.day_start($1::date)) sales`,[day])).rows[0];
+ });
+ if(!row)return null;
+ return <details className="home-more"><summary>{row.state?'وضعیت دیروز · '+checks[row.state as keyof typeof checks]:row.sales?'اصلاح وضعیت ثبت دیروز':'دیروز فروش ثبت نشده، چه خبر بود؟'}</summary>
+ <form action={check.bind(null,claims.seller_id,day)} className="inline-form">{Object.entries(checks).filter(([v])=>v!=='recorded'||row.sales).map(([v,t])=><button key={v} className="btn" name="state" value={v}>{t}</button>)}</form></details>
+}
+async function CounterTask({claims}:{claims:TenantClaims}){
   const last = await withTenant(claims, (db) => currentWork(db, businessToday()));
   if (!last || last.target !== 'counter') return null;
   if (last.result)
@@ -87,7 +119,7 @@ export async function CounterWork({ claims }: { claims: TenantClaims }) {
   return (
     <aside className="card card-body" aria-label="کار مشترک صندوق">
       <strong>در اولین فرصت · {work[last.task][0]}</strong>
-      <p>{work[last.task][1]}</p>
+      <p>{work[last.task][1]}</p>{last.instruction&&<p>پیشنهاد گفت‌وگو · {last.instruction}</p>}
       <form action={counter.bind(null, claims.seller_id, last.id)} className="inline-form">
         <button className="btn" name="result" value="done">
           انجام دادم
@@ -157,6 +189,7 @@ function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
         <strong>{name}</strong> · {stages[r.stage]} · {work[next][0]}
       </summary>
       {r.active&&<small role="status">{last?.target==='counter'?'در صندوق فروشگاه قرار گرفت. فقط یک نفر نتیجه را ثبت کند.':'کار پشتیبان در جریان است.'}</small>}
+      {automatic(r)&&<Queue action={auto.bind(null,id,r.day)}/>}
       {r.allowed&&<Meeting route={r} store={id}/>}
       {f.trial&&<LaunchCard g={f.trial} store={id} day={r.day} edit={false} support/>}
       <p>{r.reason}</p>

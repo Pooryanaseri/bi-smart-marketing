@@ -1,3 +1,6 @@
+import { SessionFields } from './session-fields';
+import { Plan } from './plan';
+import type { Answers } from '@/modules/support/interview';
 import { revalidatePath } from 'next/cache';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -5,7 +8,7 @@ import { guarded } from '@/lib/flash';
 import { businessToday, analyticsAsOf } from '@/lib/as-of';
 import { faDate, faInt as n, faToman } from '@/lib/format';
 import { claimsFor } from '@/modules/support';
-import { road, type Road } from '@/modules/support/road';
+import { road, dispatch, type Road } from '@/modules/support/road';
 import { recordMeeting, models, channels, budgets } from '@/modules/support/interview';
 import { kinds, barriers } from '@/modules/acquisition/launch';
 
@@ -19,6 +22,7 @@ async function save(store: string, day: string, version: string, form: FormData)
       const r = await road(db, day);
       if (!r?.edit || !r.allowed) throw Error('اجازه ثبت جلسه نداری.');
       await recordMeeting(db, day, version, form);
+      await dispatch(db, day);
     });
     revalidatePath('/', 'layout');
   });
@@ -36,6 +40,17 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
           </option>
         ))}
       </select>
+    </label>
+  );
+  const note = (key: keyof Answers, label: string) => (
+    <label>
+      {label}
+      <input
+        name={key}
+        maxLength={100}
+        defaultValue={String(a?.[key] ?? '')}
+        placeholder="اگر مشخص نیست خالی بگذار"
+      />
     </label>
   );
   const field = (key: string, label: string, value?: number | null) => (
@@ -75,6 +90,7 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
           )}
         </section>
       )}
+      <Plan r={r} store={store} />
       {r.edit && (
         <details className="home-more">
           <summary>{s ? 'مرور و ثبت جلسه بعدی' : 'جلسه شروع با مالک'}</summary>
@@ -84,7 +100,7 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
               نمی‌دانیم.
             </p>
             <label>
-              این ماه فروش چه چیزی مهم‌تر است؟
+              ۱ · فروش کدام کالا یا خدمت در اولویت است؟
               <input
                 name="product"
                 required
@@ -93,24 +109,52 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
                 placeholder="مثلاً النگوی سبک، بدون مشخصات مشتری"
               />
             </label>
-            {select('model', 'مشتری چطور خرید می‌کند؟', models, a?.model ?? 'unknown')}
-            {select('channel', 'معمولاً از کجا می‌آید؟', channels, a?.channel ?? 'unknown')}
-            {select('barrier', 'به نظر مالک کجا فروش را از دست می‌دهیم؟', barriers, a?.reported)}
-            {select('budget', 'هزینه جذب', budgets, a?.budget)}
+            <SessionFields previous={a} models={models} />
+            {select('channel', 'مشتری معمولاً از کجا می‌آید؟', channels, a?.channel ?? 'unknown')}
+            {note('audience', 'مشتری اصلی کیست؟ مشخصات شخصی ننویسید.')}
+            {note('need', 'آخرین مشتری برای حل چه مسئله‌ای آمد؟')}
+            {note('advantage', 'به زبان مشتری چرا از شما بخرد؟ فقط عبارت قابل انتشار بنویسید.')}
             <details>
-              <summary>رفت‌وآمد و ظرفیت یک روز معمولی</summary>
+              <summary>۲ · از آخرین فروش موفق و فرصت ازدست‌رفته بپرس</summary>
+              {note('competitor', 'مشتری چه جایگزینی دارد و چرا؟')}
+              {note('worked', 'کدام کار قبلاً مشتری آورد؟ نتیجه چه بود؟')}
+              {note('failed', 'چه کاری جواب نداد و چرا؟')}
+              {note('peak', 'روزهای شلوغ، تعطیلی و تغییرات فصلی؟')}
+              {note('complement', 'کدام مکمل موجود و قابل پیشنهاد است؟')}
+              {field('publicPrice', 'قیمت قابل اعلام به تومان، برای قیمت متغیر خالی بگذار', a?.publicPrice)}
+            </details>
+            {select('barrier', '۳ · به نظر مالک کجا فروش را از دست می‌دهیم؟', barriers, a?.reported)}
+            {field('duration', 'طول برنامه به روز، از ۳۰ تا ۳۶۵', a?.duration ?? 30)}
+            <details>
+              <summary>با هم یک روز عادی را از روی صندوق یا دفتر مرور کنید</summary>
+              {note('evidenceSource', 'مبنای اعداد و تاریخ آن چیست؟ تخمین یا سند؟')}
               {field('visits', 'چند نفر مراجعه یا پیام می‌دهند؟', a?.visits)}
               {field('purchases', 'از همان‌ها چند نفر می‌خرند؟', a?.purchases)}
               {field('buyers', 'حداکثر چند خرید را می‌توانید انجام دهید؟', a?.buyers)}
               {field('ticket', 'میانگین یک خرید به تومان', a?.ticket)}
-              {field('days', 'روز کاری در ۳۰ روز', a?.days)}
+              {field('days', 'تعداد روز کاری در کل دوره', a?.days)}
               {field('cycle', 'از اولین تماس تا تصمیم چند روز طول می‌کشد؟', a?.cycle)}
             </details>
+            {select('coach', 'مشاهده مستقل پشتیبان از مانع اصلی', barriers, a?.coach)}
+            {note('stockLimit', 'محدودیت موجودی، زمان تحویل یا ظرفیت چیست؟')}
+            {note('source', '۴ · فروش و درخواست‌ها کجا و چه زمانی ثبت می‌شود؟')}
+            {note('responsible', 'کدام نقش مسئول اجرای اولین کار است؟')}
+            {select('budget', 'مجوز هزینه جذب', budgets, a?.budget)}
+            {note('restriction', 'خط قرمز مالک در تماس، پیشنهاد یا اجرا چیست؟')}
+            <p>
+              با مالک جمع‌بندی کنید. محصول، مانع، مسئول و روش ثبت نتیجه را بلند بخوانید. هفتهٔ بعد اولین نشانه
+              را با هم مرور کنید.
+            </p>
+            <label>
+              <input type="checkbox" name="auto" value="yes" defaultChecked={a?.auto ?? false} />
+              با توافق مالک، کار ساده و بدون هزینه به صندوق واگذار شود. هنگام ثبت جلسه یا باز شدن میز بررسی
+              می‌شود. کار باز قبلی ادامه دارد.
+            </label>
             {r.canLaunch && (!r.f.trial || r.f.trial.expired) ? (
               <details>
-                <summary>توافق بر سر فروش ۳۰ روز آینده</summary>
+                <summary>۵ · هدف اختیاری فروش در دوره</summary>
                 {select('kind', 'وضعیت فروشگاه', kinds, 'existing')}
-                {field('baseline', 'فروش معمول ۳۰ روز به تومان')}
+                {field('baseline', 'فروش معمول همین تعداد روز به تومان')}
                 {field('desired', 'خواسته مالک به تومان')}
                 {field('agreed', 'هدف عملیاتی توافق‌شده به تومان')}
                 {field('cost', 'هزینه ثابت دوره به تومان')}
@@ -127,8 +171,7 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
               ثبت جلسه بدون تغییر هدف
             </button>
             <small>
-              بعد از ثبت، پیشنهاد را مرور کن و همان یک کار را به مسئول اجرا بسپار. ثبت جلسه جدید سنجش را از
-              امروز شروع می‌کند.
+              جلسه جدید، سنجش مرحله را تازه می‌کند. جمع فروش و درخواست‌های باز در خلاصه برنامه می‌ماند.
             </small>
           </form>
         </details>

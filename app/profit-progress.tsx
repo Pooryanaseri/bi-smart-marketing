@@ -15,33 +15,26 @@ export async function ProfitProgress({ period, owner }: {
   const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
   const percent = path?.percent ?? null;
   const next = revenueFollowUp(path, s.proposal.levers);
-  const bar = Math.max(0, Math.min(100, percent ?? 0));
   return (
     <section className={styles.card} aria-labelledby="revenue-progress-title">
       <header className={styles.header}>
-        <div><h2 id="revenue-progress-title">{target===null?'فروش دوره':'هدف درآمد فروش'} {HORIZON_FA[s.horizon]}</h2><span>{s.name}</span></div>
-        <Link href={`/goal?h=${s.horizon}#revenue-goal`}>{s.revenue.target !== null ? 'جزئیات هدف درآمد' : 'مشاهدهٔ دوره'}</Link>
+        <span>{s.name} · {HORIZON_FA[s.horizon]}</span>
+        <Link href={`/goal?h=${s.horizon}#revenue-goal`}>جزئیات هدف‌ها</Link>
       </header>
-      {path && percent !== null && target !== null ? (
+      <div className={styles.goals}>
+        <Metric id="revenue" label="درآمد فروش" actual={actual} target={target} percent={percent}/>
+        <Metric id="profit" label="سود" actual={s.profit_so_far} target={s.goal?.target ?? null} percent={s.achieved_pct}/>
+      </div>
+      {covered !== null && covered < 100 && <p>سود تقریبی است. بهای خرید کامل فقط برای {pct(covered)} مبلغ فروش ثبت شده است.</p>}
+      {path && percent !== null && target !== null && (
         <>
-          <div className={styles.summary}><strong>{pct(percent)}</strong><span>از هدف درآمد فروش محقق شده</span></div>
-          <div className={styles.track} role="progressbar" aria-label="پیشرفت هدف درآمد فروش" aria-valuemin={0} aria-valuemax={100}
-            aria-valuenow={bar} aria-valuetext={pct(percent)}>
-            <span style={{ inlineSize: `${bar}%` }} />
-          </div>
           <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : path.shortfall === 0 ? 'به سهم فروش تا پایان امروز رسیده‌اید' : 'تا سهم فروش امروز مانده ' + faTomanCompact(path.shortfall)}</b>
             <span>{path.remaining>0?'از امروز، روزی حدود '+faTomanCompact(path.dailyFromToday)+' تا هدف':pct(s.time_pct)+' از دوره گذشته'} · {faInt(s.days_left)} روز مانده</span></div>
-          <dl className={styles.figures}>
-            <div><dt>درآمد فروش ثبت‌شده</dt><dd>{faTomanCompact(actual)}</dd></div>
-            <div><dt>هدف درآمد دوره</dt><dd>{faTomanCompact(target)}</dd></div>
-            <div><dt>مانده تا هدف درآمد</dt><dd>{faTomanCompact(path.remaining)}</dd></div>
-          </dl>
-          {next && <details><summary>کدام فرصت فروش را بررسی کنم؟</summary><p>{next.evidence} {next.reason}</p><Link href={next.href}>{next.label}</Link></details>}
         </>
-      ) : <>
-        <div className={styles.summary}><strong>{faTomanCompact(actual)}</strong><span>درآمد فروش ثبت‌شده در دوره</span></div>
-      </>}
+      )}
       <details><summary>جزئیات هدف و راه‌های جبران</summary>
+      {path && <p>مانده تا هدف درآمد {faTomanCompact(path.remaining)}</p>}
+          {next && <details><summary>کدام فرصت فروش را بررسی کنم؟</summary><p>{next.evidence} {next.reason}</p><Link href={next.href}>{next.label}</Link></details>}
       {owner && pace && <div>
         <b>برای جبران عقب‌ماندگی فروش · {faInt(pace.days)} روز با احتساب امروز</b>
         <p>{[pace.sales && 'درآمد ' + faTomanCompact(pace.sales.left), pace.profit && 'سود ' + faTomanCompact(pace.profit.left)].filter(Boolean).join(' · ')}</p>
@@ -49,11 +42,25 @@ export async function ProfitProgress({ period, owner }: {
       </div>}
       {owner && <><Link href={`/goal/decisions?h=${s.horizon}`}>انتخاب اقدام امروز با وقت و بودجه فروشگاه</Link>
         <Link href={`/assistant?h=${s.horizon}`}>دلیل اولویت اقدام را از کیمیاگر بپرسید</Link></>}
-      <details>
-        <summary id="profit-progress-title">هدف دوم · سود حاصل از فروش</summary>
-        <p>سود ثبت‌شده {faTomanCompact(s.profit_so_far)}{s.goal ? <> از هدف {faTomanCompact(s.goal.target)} · {pct(s.achieved_pct)} تحقق</> : ' · هدف سود تعیین نشده است'}</p>
-        {covered !== null && covered < 100 && <p>بهای خرید همهٔ اقلام برای {pct(covered)} مبلغ فروش ثبت شده است.</p>}
       </details>
-    </details></section>
+    </section>
   );
+}
+
+function Metric({id,label,actual,target,percent}:{
+  id:'revenue'|'profit';label:string;actual:number;target:number|null;percent:number|null
+}) {
+  const bar = Math.max(0, Math.min(100, percent ?? 0));
+  return <div>
+    <div className={styles.summary}>
+      <h2 id={id+'-progress-title'}>هدف {label}</h2>
+      {target !== null && percent !== null && <strong>{pct(percent)}</strong>}
+    </div>
+    <div className={styles.amount}>{faTomanCompact(actual)} <span>{target === null ? '· هدف تعیین نشده' : 'از '+faTomanCompact(target)}</span></div>
+    {target !== null && percent !== null &&
+      <div className={styles.track} role="progressbar" aria-label={'پیشرفت هدف '+label} aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={bar} aria-valuetext={pct(percent)}>
+        <span style={{ inlineSize: `${bar}%` }} />
+      </div>}
+  </div>;
 }

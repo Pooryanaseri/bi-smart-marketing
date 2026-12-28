@@ -51,6 +51,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 interface NavItem { href: string; label: string; icon: IconName; ownerOnly?: boolean; ownerView?: boolean; supportOnly?: boolean }
 const TODAY: NavItem = { href: '/', label: 'امروز', icon: 'today' };
 const ASK: NavItem = { href: '/assistant', label: BRAND.assistant, icon: 'inquiry' };
+const ACCOUNTING: NavItem = { href: '/accounting', label: 'حسابداری', icon: 'book' };
 const SELL: NavItem = { href: '/sell', label: 'ثبت فروش', icon: 'cart' };
 const CUSTOMERS: NavItem = { href: '/customers', label: 'همه مشتریان', icon: 'users' };
 const GROUPS: { title: string; items: NavItem[] }[] = [
@@ -96,8 +97,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
     { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
   ] },
-  { title: 'حسابداری', items: [
-    { href: '/accounting', label: 'دفاتر و حساب اشخاص', icon: 'book' },
+  { title: 'مالیات و ورود داده', items: [
     { href: '/tax', label: 'سامانه مودیان', icon: 'book', ownerView: true },
     { href: '/import', label: 'ورود داده', icon: 'upload' },
   ] },
@@ -122,7 +122,7 @@ function NavLink({ i, path }: { i: NavItem; path: string }) {
   );
 }
 
-function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { monitor:boolean; blocked:string[]; path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
+function Nav({ drawer = false, monitor, blocked, path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { drawer?: boolean; monitor:boolean; blocked:string[]; path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
   const mine = (items: NavItem[]) => items.filter((i) => permitted(blocked,i.href) && (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
   const featured = kitOf(industry)?.featured ?? [];
   const vocabulary = vocabOf(industry);
@@ -134,13 +134,14 @@ function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, ind
     window.addEventListener('popstate', sync);
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync); };
   }, [path]);
-  const all = [TODAY, SELL, ASK, ...GROUPS.flatMap(g => mine(g.items)), ...mine(FOOT)];
+  const all = [TODAY, SELL, ACCOUNTING, ASK, ...GROUPS.flatMap(g => mine(g.items)), ...mine(FOOT)];
   const current = all.find(i => i.href === path + hash)?.href ??
     all.filter(i => isActive(path, i.href)).sort((a,b) => b.href.length-a.href.length)[0]?.href ?? path;
   return (
     <nav aria-label="منوی اصلی" className="nav">
       {permitted(blocked,TODAY.href) && <NavLink i={TODAY} path={current} />}
       {permitted(blocked,SELL.href) && <NavLink i={SELL} path={current} />}
+      {!drawer && permitted(blocked,ACCOUNTING.href) && <NavLink i={ACCOUNTING} path={current} />}
       {GROUPS.map(group => {
         const [first, ...rest] = mine(group.items);
         if (!first) return null;
@@ -312,7 +313,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
   monitor?:boolean; blocked?:string[]; goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; supportPicker?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
-  const tabs:NavItem[]=[TODAY,SELL,{...CUSTOMERS,label:vocabOf(industry).customers}];
+  const tabs:NavItem[]=[TODAY,SELL,{...CUSTOMERS,label:vocabOf(industry).customers},ACCOUNTING];
   if(isOwner)tabs.push({href:'/report',label:'عملکرد',icon:'kpi'});
   const visibleTabs=tabs.filter(i=>permitted(blocked,i.href));
   const goalLink = seesOwner && analysisGoalLink(path);
@@ -412,7 +413,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
           <Brand storeName={storeName} />
           <button type="button" className="appbar-menu" onClick={() => setOpen(false)}><Icon name="close" /><span className="sr-only">بستن منو</span></button>
         </div>
-        <Nav monitor={monitor} blocked={blocked} path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
+        <Nav drawer monitor={monitor} blocked={blocked} path={path} isOwner={isOwner} seesOwner={seesOwner} folded={folded} industry={industry} isOperator={isOperator} />
         </>}
       </dialog>
       {navigating && <div className="nav-progress" role="progressbar" aria-label="در حال آماده کردن صفحه" />}

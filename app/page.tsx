@@ -122,15 +122,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
+      <Suspense fallback={<div role="status" style={{minHeight:155}}>در حال دریافت هدف درآمد و سود…</div>}>
+        <ProfitProgress period={goalPeriod} owner={owner}/>
+      </Suspense>
       <div id="daily" />
       {owner&&<Appointments claims={claims}/>}
       {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
       {owner&&<Link href="/follow-ups" className="btn">صف پیگیری و موعدها</Link>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <HomeDetails compact={compact}>
-      <Suspense fallback={null}>
-        <ProfitProgress period={goalPeriod} owner={owner}/>
-      </Suspense>
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />

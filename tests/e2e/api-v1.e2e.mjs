@@ -372,7 +372,7 @@ test('home headline and progress bar follow the revenue target even with a separ
   const target = 123456789;
   try {
     const {rows:[period]} = await db.query(
-      "SELECT month_start, month_end, horizon_months FROM public.profit_goals WHERE seller_id=$1 AND '2026-10-01'::date BETWEEN month_start AND month_end ORDER BY updated_at DESC LIMIT 1", [A]);
+      "SELECT month_start, month_end, horizon_months FROM public.profit_goals WHERE seller_id=$1 AND horizon_months IN (3,6,12) AND '2026-10-01'::date BETWEEN month_start AND month_end ORDER BY updated_at DESC LIMIT 1", [A]);
     const start = period?.month_start ?? '2026-09-23';
     const end = period?.month_end ?? '2026-12-21';
     const horizon = period?.horizon_months ?? 3;
@@ -380,14 +380,18 @@ test('home headline and progress bar follow the revenue target even with a separ
     const {rows:[old]} = await db.query('SELECT target,updated_at FROM public.revenue_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);
     await db.query('INSERT INTO public.revenue_goals(seller_id,horizon_months,month_start,month_end,target) VALUES($1,$2,$3,$4,$5) ON CONFLICT(seller_id,horizon_months,month_start) DO UPDATE SET target=excluded.target,updated_at=now()', [...key,end,target]);
     try {
+      if (!period) await db.query("INSERT INTO public.profit_goals(seller_id,horizon_months,month_start,month_end,target_profit,baseline,proposed,proposal) VALUES($1,$2,$3,$4,60000000,1,1,'{}')",[...key,end]);
       const body = await (await fetch(new URL('/', BASE), {headers:{cookie:'bi_session='+OWNER}})).text();
       const card = body.split('id="revenue-progress-title"')[1]?.split('</section>')[0] ?? '';
       const {rows:[{actual}]} = await db.query("SELECT coalesce(sum(subtotal-discount_amount),0) AS actual FROM public.v_valid_invoices WHERE seller_id=$1 AND status='completed' AND purchased_at>=app.day_start($2::date) AND purchased_at<app.day_start('2026-10-02'::date)", [A,start]);
       const percentage = (Number(actual)*100/target).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪';
       assert.ok(card.includes('<strong>'+percentage+'</strong>'), 'headline matches revenue from completed invoices');
       assert.ok(card.includes('aria-label="پیشرفت هدف درآمد فروش"'));
-      assert.ok(card.includes('<details><summary id="profit-progress-title">'));
+      assert.ok(card.split('<details')[0].includes('<h2 id="profit-progress-title">'));
+      assert.ok(card.includes('aria-label="پیشرفت هدف سود"'));
+      assert.equal(card.split('<details')[0].match(/role="progressbar"/g)?.length,2);
     } finally {
+      if (!period) await db.query('DELETE FROM public.profit_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);
       if (old) await db.query('UPDATE public.revenue_goals SET target=$4,updated_at=$5 WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',[...key,old.target,old.updated_at]);
       else await db.query('DELETE FROM public.revenue_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);
     }
@@ -764,12 +768,14 @@ test('desktop menu keeps seller workflows under their intelligence areas', async
   assert.ok(nav);
   for (const [group, href] of [
     ['مشتریان','/customers/groups'],['فروش و عملکرد','/inquiries'],['کالا و تأمین','/basket'],
-    ['جذب و بازاریابی','/report#campaigns-h'],['قیمت و سود','/leaks'],['بازار و رقبا','/competitors'],['حسابداری','/accounting'],
+    ['جذب و بازاریابی','/report#campaigns-h'],['قیمت و سود','/leaks'],['بازار و رقبا','/competitors'],['مالیات و ورود داده','/import'],
   ]) {
     const section = nav.split('<summary class="nav-title">'+group+'</summary>')[1]?.split('<summary class="nav-title">')[0];
     assert.ok(section?.includes('href="'+href+'"'),group);
   }
   assert.ok(nav.indexOf('href="/sell"') < nav.indexOf('class="nav-title"'));
+  assert.ok(nav.split('class="nav-title"')[0].includes('href="/accounting"'));
+  assert.equal(nav.split('href="/accounting"').length,2);
   const current = nav.match(/<a [^>]*aria-current="page"[^>]*>/g);
   assert.equal(current?.length, 1);
   assert.match(current[0], /href="\/customers\/groups"/);
@@ -833,6 +839,7 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
       `), path + ' fits the phone and has usable touch targets');
       console.log('PHONE navigation',path,stats.ms,'ms');
       if(path==='/'){
+        assert.ok(await script("return ['revenue','profit'].every(k=>{const x=document.getElementById(k+'-progress-title');return x?.offsetHeight>0 && !x.closest('details') && x.getBoundingClientRect().bottom<=document.getElementById('daily').getBoundingClientRect().top})"));
         assert.equal(await script("return document.querySelectorAll('#drawer a').length"),0);
         await script("document.querySelector('.appbar-menu').click()");
         for (let n=0;n<40 && !await script("return !!document.querySelector('#drawer:modal')");n++) await new Promise(r=>setTimeout(r,50));
@@ -840,7 +847,8 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
         for(const [group, href] of [['مشتریان','/customers'],['کالا و تأمین','/basket'],['جذب و بازاریابی','/report#campaigns-h']]){
           assert.ok(await script("return [...document.querySelectorAll('#drawer .nav-tools')].some(d=>d.querySelector('summary').textContent===arguments[0] && [...d.querySelectorAll('a')].some(a=>a.getAttribute('href')===arguments[1]))",[group,href]));
         }
-        assert.deepEqual(await script("return [...document.querySelectorAll('.tabbar a')].map(a=>a.getAttribute('href')).slice(0,3)"),['/','/sell','/customers']);
+        assert.deepEqual(await script("return [...document.querySelectorAll('.tabbar a')].map(a=>a.getAttribute('href')).slice(0,4)"),['/','/sell','/customers','/accounting']);
+        assert.equal(await script("return [...document.querySelectorAll('#drawer a')].some(a=>a.pathname==='/accounting')"),false);
         await script("document.querySelector('#drawer button').click()");
         assert.equal(await script("return !!document.querySelector('#drawer:modal')"),false);
       }

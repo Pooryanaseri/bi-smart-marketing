@@ -11,7 +11,7 @@ export async function ProfitProgress({ period, owner }: {
   owner: boolean;
 }) {
   const { active: s, pace } = await period;
-  const { actual, target, available, covered } = s.revenue;
+  const { actual, target, covered } = s.revenue;
   const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
   const percent = path?.percent ?? null;
   const next = revenueFollowUp(path, s.proposal.levers);
@@ -19,8 +19,8 @@ export async function ProfitProgress({ period, owner }: {
   return (
     <section className={styles.card} aria-labelledby="revenue-progress-title">
       <header className={styles.header}>
-        <div><h2 id="revenue-progress-title">هدف درآمد فروش {HORIZON_FA[s.horizon]}</h2><span>{s.name}</span></div>
-        <Link href={`/goal?h=${s.horizon}#revenue-goal`}>{s.revenue.target !== null ? 'جزئیات هدف درآمد' : owner && s.revenue.available ? 'تعیین هدف درآمد' : 'مشاهدهٔ دوره'}</Link>
+        <div><h2 id="revenue-progress-title">{target===null?'فروش دوره':'هدف درآمد فروش'} {HORIZON_FA[s.horizon]}</h2><span>{s.name}</span></div>
+        <Link href={`/goal?h=${s.horizon}#revenue-goal`}>{s.revenue.target !== null ? 'جزئیات هدف درآمد' : 'مشاهدهٔ دوره'}</Link>
       </header>
       {path && percent !== null && target !== null ? (
         <>
@@ -40,7 +40,6 @@ export async function ProfitProgress({ period, owner }: {
         </>
       ) : <>
         <div className={styles.summary}><strong>{faTomanCompact(actual)}</strong><span>درآمد فروش ثبت‌شده در دوره</span></div>
-        <p>{available ? 'برای این دوره هنوز هدف درآمد فروش تعیین نشده است.' : 'ثبت هدف درآمد پس از به‌روزرسانی پایگاه داده فعال می‌شود.'}</p>
       </>}
       <details><summary>جزئیات هدف و راه‌های جبران</summary>
       {owner && pace && <div>

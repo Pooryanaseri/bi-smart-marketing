@@ -145,6 +145,7 @@ export type Facts = {
   todo: number;
   matched: number;
   afterSales: number;
+  observedRevenue?: number | null;
   afterRequests: number;
   afterStock: number;
   afterSources: number;
@@ -392,7 +393,7 @@ export async function road(db: PoolClient, day: string) {
       `
  with cfg as (select app.current_seller_id() sid,app.day_start($1::date-29) lo,
  (select opened from public.shop_work where seller_id=app.current_seller_id() and id=$2::uuid) start),
- sales as materialized (select v.id,v.purchased_at,v.customer_id,v.created_at,c.acquisition_channel,
+ sales as materialized (select v.id,v.purchased_at,v.customer_id,v.created_at,v.subtotal-v.discount_amount cash,c.acquisition_channel,
  ($4::text is null or v.id in(select invoice_id from public.discovery_receipts($4))) and v.created_at>=start and v.purchased_at>=start and v.purchased_at<start+make_interval(days=>$3::int) as happened
  from cfg join public.v_valid_invoices v on v.seller_id=sid left join public.customers c on c.id=v.customer_id and c.seller_id=sid and c.erased_at is null and c.created_at>=start
  where v.status='completed' and v.purchased_at>=lo and v.purchased_at<=now()),
@@ -404,7 +405,7 @@ export async function road(db: PoolClient, day: string) {
  count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and (select count(distinct it.product_id) from public.invoice_items it where it.invoice_id=sales.id)>1)::int "afterBasketDays",
  count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and acquisition_channel='referral')::int "refDays",
  count(distinct (purchased_at at time zone app.business_tz())::date) filter(where happened and acquisition_channel is not null)::int "sourceDays",
- max(purchased_at) sale,count(*) filter(where happened)::int "afterSales",
+ max(purchased_at) sale,sum(cash) filter(where happened)::float8 "observedRevenue", count(*) filter(where happened)::int "afterSales",
  count(distinct customer_id) filter(where happened and acquisition_channel is not null)::int "afterSources",
  count(distinct customer_id) filter(where happened and acquisition_channel='referral')::int "afterRefs" from sales),
  leads as (select count(*) filter(where i.created_at>=lo)::int requests,max(i.created_at) ask,

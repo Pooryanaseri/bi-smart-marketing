@@ -26,19 +26,22 @@ export default async function ServiceReview() {
     CROSS JOIN LATERAL (SELECT count(realized_delta) AS measured, sum(realized_delta) AS delta
       FROM public.expectation_vs_realized((b.hi AT TIME ZONE 'Asia/Tehran')::date + 1)
       WHERE starts_at >= b.lo AND starts_at < b.hi) m`)).rows[0];
-    return {journey,summary};
+    const meeting=(await db.query("select started,answers->>'product' product from public.store_interviews where seller_id=app.current_seller_id() order by started desc,id desc limit 1")).rows[0];
+    return { journey, summary, meeting };
   });
   if (!review) return <main className="shell"><h1>شروع همکاری و گزارش دوره</h1>
     <p role="status">گزارش همکاری پس از به‌روزرسانی پایگاه داده فعال می‌شود.</p>
     <Link href="/report">مشاهده گزارش فروشگاه</Link></main>;
-  const { journey, summary } = review;
+  const { journey, summary, meeting } = review;
   const path = paths[journey?.path as keyof typeof paths];
   return <main className="shell"><h1>شروع همکاری و گزارش دوره</h1>
     <section className="card"><div className="card-body"><h2>اولین خروجی فروشگاه</h2>
-      {!journey?.delivered_at && <form action={journeyAction}><input type="hidden" name="step" value="start"/>
-        <label>کدام وضعیت به فروشگاهت نزدیک است؟ <select name="path" defaultValue={journey?.path ?? 'history'}>
+      {meeting&&<p>شروع با پشتیبان · {meeting.product} · {faDateTime(meeting.started)} <Link href="/value">توافق و نتیجه جلسه</Link></p>}
+      <Link href="/#daily">اولویت امروز</Link>
+      {!meeting&&!journey?.delivered_at && <form action={journeyAction}><input type="hidden" name="step" value="start"/>
+        <label>کدام وضعیت به فروشگاهت نزدیک است؟ <select name="path" defaultValue={journey?.path ?? (Number(summary.invoices)?'history':'new')}>
           {Object.entries(paths).map(([key,p])=><option key={key} value={key}>{p.title}</option>)}</select></label> <button className="btn">ذخیره مسیر شروع</button></form>}
-      {path && <><p>{path.first} <Link href={path.link}>شروع کار</Link></p><p>اولین تحویل: {path.output}. <Link href={path.next}>مشاهده نتیجه</Link></p>
+      {path && <>{!meeting&&!journey.delivered_at&&<p>{path.first} <Link href={path.link}>شروع کار</Link></p>}<p>اولین تحویل: {path.output}. <Link href={path.next}>مشاهده نتیجه</Link></p>
         <p>آغاز مسیر: {faDateTime(journey.started_at)}. دریافت نتیجه: {journey.delivered_at ? faDateTime(journey.delivered_at) : 'در انتظار تأیید مالک'}.</p>
         {journey.acted_at ? <p>اولین اقدام به تأیید مالک: {faDateTime(journey.acted_at)}، {faInt(Math.floor((+new Date(journey.acted_at)- +new Date(journey.started_at))/86400000))} روز پس از شروع مسیر.</p>
           : <form action={journeyAction}><input type="hidden" name="step" value={journey.delivered_at ? 'acted':'received'}/><button className="btn">{journey.delivered_at ? 'اولین اقدام را بر اساس این خروجی انجام دادم':'اولین خروجی را دریافت و بررسی کردم'}</button></form>}</>}

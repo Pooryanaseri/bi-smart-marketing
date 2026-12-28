@@ -57,7 +57,7 @@ export default async function TouristPage() {
         )}
       </section>
 
-      <section aria-labelledby="pair-h" className="no-print" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+      <details className="home-more"><summary>بسته سوغاتی</summary><section aria-labelledby="pair-h" className="no-print" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="pair-h" style={{ margin: 0 }}>بسته سوغاتی: کنار هم بگذارید</h2></div>
         {t.pairs.length === 0 ? <p className="muted">هنوز دو کالایی که گردشگرها با هم بخرند پیدا نشده است.</p> : (
           <ol className="goal-steps">
@@ -68,7 +68,7 @@ export default async function TouristPage() {
           </ol>
         )}
         <p className="muted" style={{ margin: 0 }}>بدون تخفیف؛ فقط کنار هم چیدن و پیشنهاد سر صندوق. اگر بسته تخفیف‌دار می‌خواهید، از «سبد و بسته» با سنجش سود بسازید.</p>
-      </section>
+      </section></details>
 
       <section aria-labelledby="tags-h" style={{ marginBlockStart: 16 }}>
         <div className="section-head no-print"><h2 id="tags-h" style={{ margin: 0 }}>برچسب قیمت سه‌زبانه (برای چاپ)</h2></div>
@@ -87,7 +87,7 @@ export default async function TouristPage() {
         )}
       </section>
 
-      <section aria-labelledby="names-h" className="no-print" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
+      <details className="home-more"><summary>نام کالاها</summary><section aria-labelledby="names-h" className="no-print" style={{ display: 'grid', gap: 12, marginBlockStart: 16 }}>
         <div className="section-head"><h2 id="names-h" style={{ margin: 0 }}>نام کالا برای برچسب</h2></div>
         {tags.map((f) => (
           <form key={f.product_id} action={productNamesAction} className="card"><div className="card-body" style={{ display: 'grid', gap: 6 }}>
@@ -98,7 +98,7 @@ export default async function TouristPage() {
             <button type="submit" className="btn">ذخیره</button>
           </div></form>
         ))}
-      </section>
+      </section></details>
     </main>
   );
 }

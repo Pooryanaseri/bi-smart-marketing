@@ -230,7 +230,8 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       {monitor ? (
         <>
           {portfolio?.stores&&<Supervision stores={portfolio.stores} rows={portfolio.checks}/> }
-          {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">برای نمایش داشبورد جامع، Migration جدید را نصب کنید. پایش قبلی همچنان فعال است.</p>}
+          {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">گزارش جامع هنوز آماده نیست. پایش قبلی فعال است.</p>}
+          <details className="card card-body"><summary>سوابق بازدید و آمار رسیدگی</summary>
           <VisitHistory visits={portfolio?.visits??null}/>
           <h2>عددهای رسیدگی و عملکرد پشتیبانی</h2>
           <div className={styles.stats}>
@@ -245,7 +246,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
             پایش هر دقیقه هنگام باز بودن صفحه و خارج از فرم‌ها به‌روز می‌شود. عقب‌ماندگی یعنی درصد تحقق درآمد بیش از ۱۰
             واحد درصد از سهم زمان سپری‌شده کمتر است. در فروش فصلی، روند واقعی را هم بررسی کنید.
           </p>
-          <details className="card card-body">
+          </details><details className="card card-body">
             <summary>
               روند هفت روز اخیر ·{' '}
               {data.scan ? 'آخرین پایش خودکار ' + faDateTime(data.scan) : 'هنوز پایش پس‌زمینه ثبت نشده است'}

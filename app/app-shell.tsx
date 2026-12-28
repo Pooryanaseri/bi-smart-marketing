@@ -54,12 +54,14 @@ const ASK: NavItem = { href: '/assistant', label: BRAND.assistant, icon: 'inquir
 const SELL: NavItem = { href: '/sell', label: 'ثبت فروش', icon: 'cart' };
 const CUSTOMERS: NavItem = { href: '/customers', label: 'همه مشتریان', icon: 'users' };
 const GROUPS: { title: string; items: NavItem[] }[] = [
-  { title: 'هوش مشتری', items: [
+  { title: 'مشتریان', items: [
     CUSTOMERS,
+    { href:'/follow-ups',label:'صف پیگیری و موعدها',icon:'calendar',ownerOnly:true },
     { href: '/customers/groups', label: 'گروه‌بندی مشتریان', icon: 'users' },
     { href: '/models', label: 'مدل‌های پیش‌بینی رفتار مشتری', icon: 'model' },
   ] },
-  { title: 'هوش فروش', items: [
+  { title: 'فروش و عملکرد', items: [
+    { href: '/report', label: 'عملکرد فروشگاه', icon: 'kpi' },
     { href: '/goal', label: 'هدف درآمد و سود', icon: 'trend' },
     { href: '/growth', label: 'مسیر رشد من', icon: 'trend', ownerOnly: true },
     { href: '/inquiries', label: 'پیگیری استعلام‌ها', icon: 'inquiry' },
@@ -70,27 +72,27 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     { href: '/kpi', label: 'عددهای مهم', icon: 'kpi' },
     { href: '/insights', label: 'از داده تا ارزش', icon: 'kpi' },
   ] },
-  { title: 'هوش کالا و موجودی', items: [
+  { title: 'کالا و تأمین', items: [
     { href: '/products', label: 'کالاها', icon: 'tag' },
     { href: '/basket', label: 'فروش مکمل و بسته‌های پیشنهادی', icon: 'basket' },
     { href: '/forecast#buy-h', label: 'برنامه خرید و تأمین کالا', icon: 'repeat' },
     { href: '/returns', label: 'مرجوعی‌ها', icon: 'return' },
   ] },
-  { title: 'هوش بازاریابی', items: [
+  { title: 'جذب و بازاریابی', items: [
     { href: '/report#campaigns-h', label: 'مدیریت کمپین‌ها', icon: 'uplift' },
     { href: '/uplift', label: 'اثر کمپین‌ها', icon: 'uplift' },
     { href: '/replenishment', label: 'یادآوری خرید دوباره', icon: 'repeat' },
     { href: '/acquisition', label: 'جذب مشتری', icon: 'users' },
     { href: '/gifts', label: 'هدیه و استوری', icon: 'users' },
-    { href: '/content', label: 'پیشنهاد و محتوای هفته', icon: 'calendar' },
+    { href: '/content', label: 'محتوا و پیام‌ها', icon: 'calendar' },
     { href: '/calendar', label: 'تقویم مناسبت‌ها', icon: 'calendar' },
   ] },
-  { title: 'هوش مالی', items: [
+  { title: 'قیمت و سود', items: [
     { href: '/leaks', label: 'نشتی سود و هزینه خرید', icon: 'tag' },
     { href: '/pricing', label: 'قیمت، تخفیف و سود کالا', icon: 'tag' },
     { href: '/wholesale', label: 'قیمت عمده', icon: 'tag' },
   ] },
-  { title: 'هوش بازار و رقبا', items: [
+  { title: 'بازار و رقبا', items: [
     { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
     { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
   ] },
@@ -143,7 +145,7 @@ function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, ind
         const [first, ...rest] = mine(group.items);
         if (!first) return null;
         const links = [first, ...rest.sort((a, b) => Number(featured.includes(b.href)) - Number(featured.includes(a.href)))];
-        const secondary = links.filter(i => i !== first && folded.includes(i.href) && !featured.includes(i.href));
+        const secondary = links.filter(i => i !== first && (folded.includes(i.href)||['/kpi','/models','/insights','/hours','/customers/groups','/wholesale','/carts','/preorders','/uplift','/tax','/calendar','/gifts','/replenishment'].includes(i.href)) && !featured.includes(i.href));
         const render = (i: NavItem) => <NavLink key={i.href} path={current} i={i.href === '/products' ? { ...i, label: vocabulary.items } : i} />;
         return (
           <details key={group.title} className="nav-group nav-tools" open={links.some(i => current === i.href) || undefined}>
@@ -310,6 +312,9 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
   monitor?:boolean; blocked?:string[]; goalSummary?: string | null; storeName: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry?: string | null; pinnedAsOf?: string | null; askProfile: boolean; billing?: Billing | null; setup?: SetupStep[] | null; isOperator?: boolean; workerStopped?: number | null; notice?: ReactNode; supportPicker?: ReactNode; children: ReactNode;
 }) {
   const path = usePathname() ?? '/';
+  const tabs:NavItem[]=[TODAY,SELL,{...CUSTOMERS,label:vocabOf(industry).customers}];
+  if(isOwner)tabs.push({href:'/report',label:'عملکرد',icon:'kpi'});
+  const visibleTabs=tabs.filter(i=>permitted(blocked,i.href));
   const goalLink = seesOwner && analysisGoalLink(path);
   const [open, setOpen] = useState(false);
   const navigating = useNavProgress();
@@ -435,17 +440,17 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
         {pinnedAsOf && isOwner && path === '/' && (
           <p className="notice danger-notice">
             تاریخ تحلیل‌ها روی {new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${pinnedAsOf}T00:00:00Z`))} ثابت مانده است
-            (تنظیم ANALYTICS_AS_OF). برای اینکه اپ تاریخ امروز را نشان دهد، آن را در Vercel → Settings → Environment Variables پاک کنید و Redeploy بزنید.
+            برای بازگشت به تاریخ امروز با پشتیبان تماس بگیرید.
           </p>
         )}
         {goalLink && <aside className="notice" aria-label="هدف فروشگاه">
-          {goalSummary ? <span>{goalSummary} · </span> : <Link href="/goal">تعیین هدف دوره · </Link>}
+          {goalSummary && <span>{goalSummary} · </span>}
           <Link className="tap-link" href={goalLink[0]}>{goalLink[1]}</Link>
         </aside>}
         {children}
       </div>
-      <nav className="tabbar" aria-label="کارهای اصلی">
-        {[TODAY, SELL, { ...CUSTOMERS, label: vocabOf(industry).customers }].map((i) => {
+      <nav className="tabbar" style={{gridTemplateColumns:"repeat("+(visibleTabs.length+1)+",minmax(0,1fr))"}} aria-label="کارهای اصلی">
+        {visibleTabs.map((i) => {
           const active = isActive(path, i.href);
           return (
             <Link key={i.href} href={i.href} onClick={event => {

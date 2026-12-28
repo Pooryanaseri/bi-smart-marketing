@@ -40,7 +40,7 @@ async function record(form: FormData) {
 type FocusProps={next?: { href: string; cta: string };data: Awaited<ReturnType<typeof focus>>};
 export function Focus(props:FocusProps){
  const {data}=props;
- return <><Action {...props}/>{(data.trial||data.canLaunch)&&<LaunchCard g={data.trial} store={data.store} day={data.day}/>}</>;
+ return <><Action {...props}/>{(data.trial||(data.canLaunch&&!data.start&&!data.importPath&&data.first?.key!=='goal'&&!data.team))&&<LaunchCard g={data.trial} store={data.store} day={data.day}/>}</>;
 }
 function Action({
   data,
@@ -49,7 +49,7 @@ function Action({
   next?: { href: string; cta: string };
   data: Awaited<ReturnType<typeof focus>>;
 }) {
-  const { day, first, others, seen, history, m, rates, windowDays, steps, age } = data;
+  const { day, first, others, seen, history, m, rates, windowDays, steps } = data;
   const shared=data.shared;
   if(shared && (!shared.result||shared.closedDay===day) && !data.waiting && !data.hold && day===businessToday() && day===analyticsAsOf())
     return <section className="card card-body daily-focus" aria-label="اولویت مشترک رشد">
@@ -66,6 +66,8 @@ function Action({
    <h2>{work[data.team.next][0]}</h2><p>{data.team.reason}</p><Plan owner r={data.team}/>
    <small>پشتیبان کار را هماهنگ می‌کند. تا واگذاری، لازم نیست کاری را دوباره انجام بدهی.</small>
    <Link href="/value">نتیجه از روز جلسه</Link></section>;
+  if(data.importPath && !data.waiting && !data.hold && !data.team && !data.inPlan && !m.orders && !steps.some(s=>s.age===0))
+    return <section className="card card-body daily-focus"><h2>{data.importPath==='partial'?'اول یک نمونه از دفتر را وارد کن':'سابقه فروش را وارد کن'}</h2><p>جمع فاکتورها را با دفتر مقایسه کن. برای شروع بدون فایل، مسیر شروع را تغییر بده.</p><Link className="btn btn-primary" href="/import">ورود فروش</Link><Link href="/service-review">مسیر شروع</Link></section>;
   if(data.start && day===businessToday() && day===analyticsAsOf())return <FirstMonth data={data.start} store={data.store} day={day}/>;
   const reminders = (
     <>
@@ -93,15 +95,6 @@ function Action({
     );
   const days = new Set(steps.filter((s) => s.result === 'done' || s.result === 'helpful').map((s) => s.age))
     .size;
-  const setup = [
-    'تعیین هدف',
-    'ثبت یا ورود فروش',
-    'ثبت منبع آشنایی',
-    m.mode === 'project' ? 'ثبت مبلغ و موعد تصمیم' : 'انتخاب یک همکار',
-    'پیگیری استعلام',
-    'تکمیل هزینه',
-    'مرور نتیجه',
-  ];
   const fix = !m.orders
     ? 'سابقه فروش را وارد کن.'
     : m.linked * 2 < m.orders
@@ -165,9 +158,7 @@ function Action({
       )}
       <details>
         <summary>
-          {age < 7
-            ? 'شروع هفت‌روزه · روز ' + n(age + 1) + ' · ' + n(days) + ' روز اجرا'
-            : 'دلیل انتخاب و گزینه‌های بعدی'}
+          دلیل انتخاب و گزینه‌های بعدی · {n(days)} روز اجرا
         </summary>
         <p>روش فروش · {modes[m.mode]}</p>
         {first.value != null && (
@@ -188,13 +179,6 @@ function Action({
           <p>هنوز اطلاعات کافی نداریم. {fix}</p>
         ) : (
           <small>فقط استعلام‌های دارای فرصت کامل خرید شمرده می‌شوند.</small>
-        )}
-        {age < 7 && (
-          <ol>
-            {setup.map((x, i) => (
-              <li key={x}>{i === age ? <strong>{x}</strong> : x}</li>
-            ))}
-          </ol>
         )}
         <p>
           فاصله پس از برآورد خرید قبلی · فروش {faToman(data.rest)} · سود {faToman(data.net)}. موعد پاسخ و خطر

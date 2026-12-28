@@ -20,7 +20,7 @@ function period(v: string) {
 }
 async function save(f: FormData) {
   'use server';
-  const c = await getSessionClaims('/admin/pilot');
+  const c = await getSessionClaims('/admin');
   if (!c) redirect('/');
   const get = (k: string) => String(f.get(k) ?? '').trim();
   const month = period(get('period')),
@@ -51,7 +51,7 @@ values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict(store_id,period) do update se
   );
 }
 export default async function Pilot({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
-  const c = await getSessionClaims('/admin/pilot');
+  const c = await getSessionClaims('/admin');
   if (!c) redirect('/');
   const sp = await searchParams,
     month = period(String(sp.month)) ?? businessToday().slice(0, 7),

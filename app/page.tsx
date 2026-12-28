@@ -52,17 +52,18 @@ const DONE: Record<string, string> = {
   winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
 };
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string; goal?: string; demo?: string; why?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string; goal?: string; more?:string; demo?: string; why?: string }> }) {
   const claims = await getSessionClaims('/');
   if (!claims) { const sp = await searchParams; return <SignedOut demo={sp.demo} why={sp.why} />; }
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
-  const { done, goal } = await searchParams;
+  const { done, goal, more } = await searchParams;
   const main = withTenant(claims, async (db) => {
     const growth = owner ? await readJournal(db, true) : null;
-    const calls = await getCalls(db, asOf);
+
     const limits = owner ? (await todayContext(db,asOf)).limits : null;
     const canMessage = owner && !limits?.contacts && !limits?.noSms;
+    const calls = await getCalls(db, asOf);
     return {
     gettingStarted:owner && !(await db.query("select 1 from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1) offset 4 limit 1",[asOf])).rowCount,
     growth, pulse: await readPulse(db, growth),
@@ -71,8 +72,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     items: await getInbox(db, asOf, 'decisions'),
     quality: await getDataQuality(db),
     calls: canMessage ? calls : {...calls,list:[]},
-    personal: await getOwnTemplate(db, 'personal'),
-    target: await getDailyTarget(db, asOf),
+    personal: !canMessage||!calls.list.length ? null : await getOwnTemplate(db, 'personal'),
+
     // the morning brief (0136) is off until the owner turns it on: offered here, one line, until it is
     briefOn: owner ? Boolean((await db.query<{ on: boolean }>('SELECT owner_notify_enabled AND owner_brief_enabled AS on FROM public.messaging_settings')).rows[0]?.on) : true,
     };
@@ -91,6 +92,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const g = await goalPeriod;
     const { calls } = await main;
     const details = await withTenant(claims, async (db) => ({
+      target: await getDailyTarget(db, asOf),
       effects: owner ? await getActionEffects(db, TYPE_LABEL, calls.results) : null,
       plan: await getDayPlan(db, asOf, g.active, calls.list.length),
     }));
@@ -120,17 +122,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </header>
 
+      <div id="daily" />
       {owner&&<Appointments claims={claims}/>}
       {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
+      {owner&&<Link href="/follow-ups" className="btn">صف پیگیری و موعدها</Link>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <HomeDetails compact={compact}>
-      {owner && !data.quality.last_purchase_at && !goal ? <details className="home-more"><summary>هدف مالی دلخواه و وضعیت فروش</summary>
-        <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
-        <ProfitProgress period={goalPeriod} owner={owner} />
+      <Suspense fallback={null}>
+        <ProfitProgress period={goalPeriod} owner={owner}/>
       </Suspense>
-      </details> : <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
-        <ProfitProgress period={goalPeriod} owner={owner} />
-      </Suspense>}
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
@@ -145,9 +145,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}
       </details>
       <details className="home-more" open={goal ? true : undefined}>
-        <summary>برنامهٔ امروز و جزئیات هدف درآمد و سود</summary>
+        <summary>ابزارهای هدف، هزینه و تأیید برنامه</summary>
         <Suspense fallback={<GoalWaiting />}>
-          <GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting} />
+          <GoalSection goalCard={goalCard} owner={owner} flash={goal} calls={data.calls.list.length} waiting={waiting} />
         </Suspense>
       </details>
       <details className="home-more">
@@ -165,7 +165,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         </section>
         <p className="kpis-vs">▲▼ نسبت به هفته قبل</p>
-        <Link href="/report">مشاهده گزارش فروشگاه</Link>
+
       </details>
 
       {/* streamed after the top of the page: the alerts, then the rest one tap away */}
@@ -182,9 +182,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <Link href="/settings#notify-h">روشن کردن خلاصه صبح</Link></p>
       )}
       <InstallApp />
-      <Suspense fallback={null}>
+      {more==='1'?<Suspense fallback={null}>
         <HomeMore claims={claims} asOf={asOf} owner={owner} week={week} />
-      </Suspense>
+      </Suspense>:<Link prefetch={false} href="/?more=1#week-analysis">تحلیل هفته، پول خوابیده و فروش فصلی</Link>}
       </HomeDetails>
     </main>
   );
@@ -202,8 +202,8 @@ async function HomeMore({ claims, asOf, owner, week }: { claims: TenantClaims; a
     money: await getMoneyOnTable(db, asOf, owner), leaks: owner ? await getLeaks(db, asOf) : null, tourist: await getTourist(db, asOf, { seasonOnly: true }),
   }));
   return (
-    <details className="home-more">
-      <summary>بیشتر: پول خوابیده، فصل گردشگری، این هفته به زبان ساده</summary>
+    <details open id="week-analysis" className="home-more">
+      <summary>بیشتر · پول خوابیده، فصل گردشگری، این هفته به زبان ساده</summary>
       <MoneyCard m={d.money} leaks={d.leaks} />
       <TouristCard inSeason={d.tourist.inSeason} favorites={d.tourist.favorites} />
       <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link}>
@@ -214,12 +214,12 @@ async function HomeMore({ claims, asOf, owner, week }: { claims: TenantClaims; a
 }
 
 /** The goal card: where the goal stands, today's steps with today's plan, and what the actions brought. */
-async function GoalSection({ goalCard, owner, flash, target, calls, waiting }: {
-  goalCard: Promise<{ effects: Awaited<ReturnType<typeof getActionEffects>> | null; history: Awaited<ReturnType<typeof getGoalHistory>> | null;
+async function GoalSection({ goalCard, owner, flash, calls, waiting }: {
+  goalCard: Promise<{ target: Awaited<ReturnType<typeof getDailyTarget>>; effects: Awaited<ReturnType<typeof getActionEffects>> | null; history: Awaited<ReturnType<typeof getGoalHistory>> | null;
     goals: Awaited<ReturnType<typeof getActiveGoal>>[]; plan: Awaited<ReturnType<typeof getDayPlan>> }>;
-  owner: boolean; flash?: string; target: Awaited<ReturnType<typeof getDailyTarget>>; calls: number; waiting: number;
+  owner: boolean; flash?: string; calls: number; waiting: number;
 }) {
-  const g = await goalCard;
+  const g = await goalCard; const target=g.target;
   return (
     <GoalCockpit plan={g.goals} owner={owner} flash={flash} target={target} day={g.plan}
       path={{ owner, todayRevenue: Number(target.today_revenue), planItems: g.plan.items.length,

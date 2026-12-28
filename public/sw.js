@@ -1,6 +1,6 @@
 // Service worker (installable app). Store data is never cached: every page and API call goes to the network, so
 // a lost phone keeps no customer list. Only the offline page, the icons and the fonts are kept.
-const CACHE = 'shell-v5-pos';
+const CACHE = 'shell-v6-pos';
 const KEEP = ['/pos-local/register.html', '/pos-local/register.js', '/pos-local/register.css', '/offline.html', '/icons/icon-192.png', '/fonts/vazirmatn-arabic-wght-normal.woff2', '/fonts/estedad-arabic-wght-normal.woff2'];
 
 self.addEventListener('install', (e) => {

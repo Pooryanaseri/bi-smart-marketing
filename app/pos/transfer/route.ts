@@ -44,7 +44,7 @@ export async function POST(request:Request) {
       typeof p.at!=='string' || !Number.isFinite(Date.parse(p.at)) || typeof p.phone!=='string' || typeof p.name!=='string' ||
       !['pos','cash','bank','credit'].includes(p.pay)) return reply({error:'اطلاعات فاکتور ناقص است.'},422);
     const sale={items,idempotency_key:p.key,phone:p.phone.slice(0,22),name:p.name.trim().slice(0,80),captured_at:p.at,
-      expected_total:p.total,channel:'',pay:p.pay,consent_sms:p.consent===true};
+      expected_total:p.total,channel:typeof p.channel==='string'?p.channel:'',pay:p.pay,consent_sms:p.consent===true};
     const invoice=await withTenant(ctx.claims,async db=>(await db.query('SELECT public.pos_sale($1,$2) r',[ctx.token,JSON.stringify(sale)])).rows[0].r);
     return reply({key:p.key,invoice:invoice.invoice_id,number:invoice.order_number});
   } catch(e) {

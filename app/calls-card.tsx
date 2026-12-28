@@ -13,7 +13,7 @@ export function CallsCard({ list, results, store, own = null }: { list: Awaited<
   if (list.length === 0 && results.calls === 0 && results.messages === 0) return null;
   const row = (c: typeof list[number]) => {
     const text = messageScript(c.name, store, c.favourite, own);
-    return (<li key={c.customer_id}>
+    return (<li key={c.customer_id} id={"call-"+c.customer_id}>
               <div className="calls-row">
                 <div>
                   <strong>{c.name}</strong> <span className="muted">({c.code})</span>

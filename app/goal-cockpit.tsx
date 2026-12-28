@@ -136,7 +136,7 @@ export function GoalCockpit({ plan, owner, flash, target, day, path, effects, wi
           </div>
         )}
 
-        <h3 className="cockpit-sub" id="plan-h">{next ? <>کار امروز · قدم بعدی: <strong>{next}</strong></> : 'کار امروز: همه قدم‌ها انجام شد 👏'}</h3>
+        <h3 className="cockpit-sub" id="plan-h">{next ? <>برنامه هدف · قدم بعدی <strong>{next}</strong></> : 'برنامه هدف · همه قدم‌ها انجام شد 👏'}</h3>
         <ol className="today-steps">
           {steps.map((x) => (
             <li key={x.key} className={x.done ? 'done' : x.text === next ? 'next' : undefined}>

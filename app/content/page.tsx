@@ -13,7 +13,7 @@ import { ShareButtons } from '../i/[code]/share-buttons';
 
 export const dynamic = 'force-dynamic';
 
-/** «پیشنهاد و محتوای هفته» (L3): offers that leave more profit, and what to post each day, from the store's own data. */
+/** «محتوا و پیام‌ها» (L3): offers that leave more profit, and what to post each day, from the store's own data. */
 export default async function ContentPage({ searchParams }: { searchParams: Promise<{ g?: string; proposed?: string; cp?: string; tone?: string }> }) {
   const claims = await getSessionClaims('/content');
   if (!claims) redirect('/');
@@ -34,15 +34,18 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>پیشنهاد و محتوای هفته</h1>
-          <div className="muted">پیشنهادی که مشتری نمی‌تواند رد کند و هنوز سود بیشتری می‌گذارد؛ و متن آماده هر روز هفته از داده خود فروشگاه</div>
+          <h1>محتوا و پیام‌ها</h1>
+          <div className="muted">پیشنهاد متناسب با فروشگاه و هنوز سود بیشتری می‌گذارد؛ و متن آماده هر روز هفته از داده خود فروشگاه</div>
         </div>
       </header>
+      <nav className="inline-form"><Link href="/calendar">تقویم</Link><Link href="/gifts">هدیه و معرفی</Link>
+      {claims.seller_role!=='staff'&&<Link href="/settings/coach-copy">ویرایش پیامک جذب</Link>}
+      {claims.seller_role==='owner'&&<Link href="/acquisition/outreach">نتیجه انتشار</Link>}</nav>
       {claims.seller_role === "owner" && <Link className="btn btn-primary" href={cp ? "/content/studio?product="+cp : "/content/studio"}>استودیوی محتوا · طراحی پست و استوری</Link>}
       {sp.proposed && <p className="notice" role="status">پیشنهاد ثبت شد و در «سبد و بسته» منتظر تأیید مالک است. پس از تأیید، تخفیفش در فروش اعمال و نتیجه‌اش سنجیده می‌شود.</p>}
 
-      <section aria-labelledby="offer-h" style={{ display: 'grid', gap: 12 }}>
-        <div className="section-head"><h2 id="offer-h" style={{ margin: 0 }}>🎁 پیشنهاد مقاومت‌ناپذیر</h2></div>
+      <details className="home-more" open={!!sp.g}><summary>پیشنهاد فروش و متن آماده</summary><section aria-labelledby="offer-h" style={{ display: 'grid', gap: 12 }}>
+        <div className="section-head"><h2 id="offer-h" style={{ margin: 0 }}>🎁 پیشنهاد فروش</h2></div>
         <form method="get" className="inline-form">
           <label>اگر کالای ناراضی را پس می‌گیرید، تا چند روز؟
             <input name="g" inputMode="numeric" defaultValue={guarantee ? String(guarantee) : ''} placeholder="مثلاً ۷" style={{ inlineSize: 70 }} />
@@ -76,9 +79,9 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
             </div>
           </article>
         ))}
-      </section>
+      </section></details>
 
-      <section aria-labelledby="week-h" style={{ display: 'grid', gap: 12, marginBlockStart: 24 }}>
+      <details className="home-more"><summary>برنامه هفتگی</summary><section aria-labelledby="week-h" style={{ display: 'grid', gap: 12, marginBlockStart: 24 }}>
         <div className="section-head"><h2 id="week-h" style={{ margin: 0 }}>🗓️ برنامه محتوای این هفته</h2></div>
         <p className="muted" style={{ margin: 0 }}>برای یک کالای دلخواه، پایین همین صفحه «کپشن کالا» را ببینید.</p>
         {v.plan.length === 0 && <p className="muted">هنوز داده کافی برای متن آماده نیست. با ثبت فروش، کالای تازه یا <Link href="/calendar">مناسبت</Link>، این بخش پر می‌شود.</p>}
@@ -91,9 +94,9 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
             </div>
           </article>
         ))}
-      </section>
+      </section></details>
 
-      <section aria-labelledby="cap-h" style={{ display: 'grid', gap: 12, marginBlockStart: 24 }}>
+      <details className="home-more"><summary>نوشتن کپشن کالا</summary><section aria-labelledby="cap-h" style={{ display: 'grid', gap: 12, marginBlockStart: 24 }}>
         <div className="section-head"><h2 id="cap-h" style={{ margin: 0 }}>✍️ کپشن کالا</h2></div>
         <form method="get" action="/content#cap-h" className="inline-form">
           <select name="cp" defaultValue={cp ?? ''} aria-label="کالا" required>
@@ -118,7 +121,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
             <div className="muted">فقط عددهای واقعی فروشگاه؛ بدون «فقط امروز» یا کمبود ساختگی. موجودی فقط وقتی گفته می‌شود که واقعاً کم است.</div>
           </div></article>
         )}
-      </section>
+      </section></details>
     </main>
   );
 }

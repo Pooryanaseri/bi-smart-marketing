@@ -1,5 +1,3 @@
-import {Focus} from '../focus';
-import {focus as growthFocus} from '@/modules/acquisition/focus';
 import {Adaptive} from '../acquisition/adaptive';
 import {pipeline} from '@/modules/acquisition/adaptive';
 import {insight,opportunities} from '@/modules/hub/commerce';
@@ -147,7 +145,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
     const cap=context.snapshot.asOf===today&&await hubReady(db)?await capacityFor(db,today,await storeGoal(db,today)):null;
 const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,plan.reach,plan.spent,cap):null;
     const hub=context.snapshot.asOf===today&&await hubReady(db)?await hubSummary(db,today,acquisition?.outstanding??null):null;
-    return {j,priority:cap?await growthFocus(db,today,context.adaptive,cap,acquisition?.action??null):null,acquisition,hub,pipeline:cap?await pipeline(db,today,cap.active?.ends??context.activeGoal.month_end):null,market:hub&&cap&&!cap.covered&&!cap.waiting&&!cap.hold?insight(await opportunities(db)):null,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
+    return {j,trial:cap?.trial,acquisition,hub,pipeline:cap?await pipeline(db,today,cap.active?.ends??context.activeGoal.month_end):null,market:hub&&cap&&!cap.covered&&!cap.waiting&&!cap.hold?insight(await opportunities(db)):null,balance:hub&&!acquisition?cap:null,pulse:displayPulse(await readPulse(db,j),j,context.activeGoal),shared:await cases(db,"owner"),...context};
   });
   if (!data)
     return (
@@ -183,13 +181,13 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
           امروز
         </Link>
       </header>
-      {data.priority&&<Focus data={data.priority}/>}
+      <Link className="btn" href="/#daily">کار امروز و ثبت نتیجه</Link>
       <Link href="#human">مشورت با پشتیبان</Link>
       <details className="card card-body"><summary>وضعیت فروش و جذب مشتری</summary>
-      <Adaptive m={data.adaptive} p={data.pipeline??undefined} gap={data.priority?.trial&&!data.priority.trial.expired?data.priority.trial.gap:null} />
+      <Adaptive m={data.adaptive} p={data.pipeline??undefined} gap={data.trial&&!data.trial.expired?data.trial.gap:null} />
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>
       <section className="card card-body">
-        {data.balance&&<Priority info={data.balance}/>}{data.acquisition && <><strong>اقدام جذب امروز</strong><p>{data.acquisition.action}</p><p>{data.acquisition.gaps}</p>{data.acquisition.action!==data.acquisition.forecast&&<p>{data.acquisition.forecast}</p>}</>}
+        {data.balance&&<Priority info={data.balance}/>}{data.acquisition && <><strong>پیشنهاد برنامه جذب</strong><p>{data.acquisition.action}</p><p>{data.acquisition.gaps}</p>{data.acquisition.action!==data.acquisition.forecast&&<p>{data.acquisition.forecast}</p>}</>}
         {data.market&&<p>{data.market}</p>}{data.hub&&<p> <Link href="/acquisition/hub">مرکز جذب تا خرید اول</Link> · <Link href="/acquisition/outreach">یافتن مخاطب تازه</Link></p>}
         <Link href="/acquisition/plan">{data.acquisition?'پیگیری برنامه جذب و خرید اول':'تبدیل سهم هدف فروش به برنامه جذب مشتری'}</Link>
       </section>

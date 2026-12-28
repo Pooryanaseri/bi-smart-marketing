@@ -108,7 +108,7 @@ export function choose(
       3,
       300,
     );
-  if (!b.hasGoal) add('goal', 'برای سنجش فاصله تا هدف، مبلغ و دوره را مشخص کن.', 5, 240);
+  if (!b.hasGoal && m.orders) add('goal', 'برای سنجش فاصله تا هدف، مبلغ و دوره را مشخص کن.', 5, 240);
   if (!m.orders) add('capture', 'اگر سابقه داری، فایل فروش را وارد کن تا نقطه شروع روشن شود.', 10, 175);
   const repeat = ['regular', 'frequent'].includes(m.mode) && !weak;
   if (repeat && calls && !b.covered)
@@ -242,13 +242,8 @@ export async function focus(
   const others = options.slice(1);
   const seen = steps.find((s) => s.age === 0 && s.task === first?.key);
   const history = steps.filter((s) => s.task === first?.key);
-  const prior =
-    (
-      await db.query(
-        'select $1::date-min(day) age from public.growth_steps where seller_id=app.current_seller_id() and day<=$1::date',
-        [day],
-      )
-    ).rows[0].age ?? 0;
+  const importPath = !m.orders && !team && !plan && !b.waiting && !b.hold
+    ? (await db.query("select path from public.service_journeys where seller_id=app.current_seller_id() and path in ('history','partial') and delivered_at is null")).rows[0]?.path : null;
   return {
     trial:b.trial,canLaunch:b.ready&&b.canLaunch,
     team,shared:team?.last??await currentWork(db,day),
@@ -272,7 +267,7 @@ export async function focus(
     first,
     others,
     seen,
-    age: prior,
+    importPath,
     history,
     steps,
     m,

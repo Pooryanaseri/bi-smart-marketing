@@ -65,7 +65,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>استعلام‌ها</h1>
+          <h1>استعلام‌ها</h1>{owner&&<Link href="/follow-ups">صف پیگیری امروز</Link>}
           <Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>
           {owner && <Link href="/acquisition/hub">اولویت پیگیری تا اولین خرید</Link>}
           <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
@@ -189,7 +189,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           <tbody>
             {manual.length === 0 && <tr><td colSpan={6} className="muted">موردی برای پیگیری دستی نیست.</td></tr>}
             {manual.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} id={"manual-"+r.id}>
                 <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td>
                 <td className="wrap">{r.product}{r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}</td>
                 <td>{CHANNEL_FA[r.channel]}</td><td>{OUTCOME_FA[r.outcome]}</td>

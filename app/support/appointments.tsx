@@ -26,7 +26,7 @@ export async function Appointments({ claims, customer }: { claims: TenantClaims;
   function item(v: Visit) {
     const label = v.code ? 'پرونده ' + v.code : 'یادآوری داخلی ' + v.id.slice(0, 6);
     return (
-      <details key={v.id} className="home-more">
+      <details id={"visit-"+v.id} key={v.id} className="home-more">
         <summary>
           {faDate(v.due)} · {label} {v.late ? '· زمان پیگیری' : ''}
         </summary>

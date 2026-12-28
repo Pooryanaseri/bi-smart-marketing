@@ -395,7 +395,7 @@ test('home headline and progress bar follow the revenue target even with a separ
 });
 
 for (const path of [
-  '/settings', '/customers', '/products', '/returns', '/basket', '/pricing', '/wholesale', '/preorders',
+  '/follow-ups', '/acquisition/hub', '/acquisition/plan', '/settings', '/customers', '/products', '/returns', '/basket', '/pricing', '/wholesale', '/preorders',
   '/import', '/replenishment', '/inquiries', '/acquisition', '/gifts', '/carts', '/content', '/calendar',
   '/accounting', '/tax', '/kpi', '/leaks', '/hours', '/insights', '/forecast', '/competitors', '/uplift',
   '/tourist', '/models', '/guide', '/status', '/team', '/service-review',
@@ -763,8 +763,8 @@ test('desktop menu keeps seller workflows under their intelligence areas', async
   const nav = html.match(/<aside class="sidebar">([\s\S]*?)<\/aside>/)?.[1];
   assert.ok(nav);
   for (const [group, href] of [
-    ['هوش مشتری','/customers/groups'],['هوش فروش','/inquiries'],['هوش کالا و موجودی','/basket'],
-    ['هوش بازاریابی','/report#campaigns-h'],['هوش مالی','/leaks'],['هوش بازار و رقبا','/competitors'],['حسابداری','/accounting'],
+    ['مشتریان','/customers/groups'],['فروش و عملکرد','/inquiries'],['کالا و تأمین','/basket'],
+    ['جذب و بازاریابی','/report#campaigns-h'],['قیمت و سود','/leaks'],['بازار و رقبا','/competitors'],['حسابداری','/accounting'],
   ]) {
     const section = nav.split('<summary class="nav-title">'+group+'</summary>')[1]?.split('<summary class="nav-title">')[0];
     assert.ok(section?.includes('href="'+href+'"'),group);
@@ -837,7 +837,7 @@ test('phone viewport and throttled network: Today, sale and assistant round trip
         await script("document.querySelector('.appbar-menu').click()");
         for (let n=0;n<40 && !await script("return !!document.querySelector('#drawer:modal')");n++) await new Promise(r=>setTimeout(r,50));
         assert.ok(await script("return document.querySelector('#drawer:modal')?.contains(document.activeElement)"));
-        for(const [group, href] of [['هوش مشتری','/customers'],['هوش کالا و موجودی','/basket'],['هوش بازاریابی','/report#campaigns-h']]){
+        for(const [group, href] of [['مشتریان','/customers'],['کالا و تأمین','/basket'],['جذب و بازاریابی','/report#campaigns-h']]){
           assert.ok(await script("return [...document.querySelectorAll('#drawer .nav-tools')].some(d=>d.querySelector('summary').textContent===arguments[0] && [...d.querySelectorAll('a')].some(a=>a.getAttribute('href')===arguments[1]))",[group,href]));
         }
         assert.deepEqual(await script("return [...document.querySelectorAll('.tabbar a')].map(a=>a.getAttribute('href')).slice(0,3)"),['/','/sell','/customers']);

@@ -32,6 +32,17 @@ test('two branches share a customer and record each device sale once',async()=>{
     assert.equal(after.total.customers-before.total.customers,1);
     assert.equal(after.total.amount-(before.total.amount??0),20000);
     for(const b of after.branches) assert.deepEqual([b.invoices,b.customers,b.amount],[1,1,10000]);
+    const anon={...payload(),name:'',phone:'',pay:'cash'};
+    const receipt=await sale(devices[0],anon);
+    assert.ok(!receipt.customer_id);
+    assert.equal((await sale(devices[0],anon)).invoice_id,receipt.invoice_id);
+    const totals=(await report()).total;
+    assert.equal(totals.invoices,after.total.invoices+1);
+    assert.equal(totals.customers,after.total.customers);
+    assert.equal(totals.amount,after.total.amount+10000);
+    await expectSqlError(db,'SELECT public.pos_sale($1,$2)',[devices[0],JSON.stringify({...anon,idempotency_key:randomUUID(),pay:'credit'})],'22023');
+    const offline=await sale(devices[0],{...payload(),name:'',phone:'09129998889',channel:'referral',captured_at:new Date().toISOString(),expected_total:10000});
+    assert.equal(await value('select acquisition_channel v from public.customers where id=$1',[offline.customer_id]),'referral');
     const id=after.devices[0].id;
     await db.query('SELECT public.pos_revoke_device($1)',[id]);
     assert.equal((await report()).devices.length,1);

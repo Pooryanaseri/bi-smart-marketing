@@ -1,5 +1,3 @@
-import { Focus } from '../../focus';
-import { focus } from '@/modules/acquisition/focus';
 import Priority from '../priority';
 import { Adaptive } from '../adaptive';
 import { model, pipeline } from '@/modules/acquisition/adaptive';
@@ -282,13 +280,6 @@ export default async function PlanPage({
       balance = await capacityFor(db, day, goal),
       live = p ? await progress(db, p.id) : null;
     return {
-      priority: await focus(
-        db,
-        day,
-        adaptive,
-        balance,
-        p && live ? coach(p.spec, live.facts, p.days, p.reach, p.spent, balance).action : null,
-      ),
       pending,
       p,
       live,
@@ -361,7 +352,7 @@ export default async function PlanPage({
           </form>
         </section>
       )}
-      {(!p || p.days > 0) && <Focus data={info.priority} />}
+      <Link className="btn" href="/#daily">کار امروز فروشگاه</Link>
       {result && Object.hasOwn(notices, result) && (
         <p role="status" className="notice">
           {notices[result]}

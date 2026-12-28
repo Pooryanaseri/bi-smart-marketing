@@ -1,5 +1,5 @@
 import { latest, decide, type Session } from './interview.ts';
-import { launch, opportunity, type Launch } from '../acquisition/launch.ts';
+import { launchReady, launch, opportunity, type Launch } from '../acquisition/launch.ts';
 import type { PoolClient } from 'pg';
 
 // The team sees a fixed script, never an owner's journal or a free-text customer record.
@@ -347,13 +347,13 @@ export async function road(db: PoolClient, day: string) {
     )
   ).rows[0];
   if (!f) return null;
-  const allowed =
+  const allowed = (await launchReady(db)) && (
     access.who === 'owner' ||
     (
       await db.query(
         `select 1 from public.seller_members where seller_id=app.current_seller_id() and user_id=app.current_user_id() and status='active' and role='support' and not(support_blocks && ARRAY['goal','finance','reports','sales','tasks'])`,
       )
-    ).rowCount === 1;
+    ).rowCount === 1);
   const canLaunch =
     allowed &&
     !(

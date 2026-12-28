@@ -115,7 +115,13 @@ export function progress(r: Row) {
   };
 }
 export type Launch = ReturnType<typeof progress>;
+// During a rolling upgrade the goals page must stay readable, even before these migrations.
+export async function launchReady(db: PoolClient):Promise<boolean>{
+ return (await db.query(`select to_regclass('public.revenue_goals') is not null
+ and to_regclass('public.launch_goals') is not null and to_regclass('public.store_interviews') is not null as ready`)).rows[0].ready;
+}
 export async function launch(db: PoolClient, day: string) {
+  if(!(await launchReady(db)))return null;
   const row = (
     await db.query<Row>(
       `with g as (select * from public.launch_goals where seller_id=app.current_seller_id() and started<=$1::date

@@ -195,3 +195,14 @@ test('from no visits to inquiry, first sale and review without repeating ineffec
   assert.equal(decide({ ...s, requests: 1 }).job, 'quote');
   assert.equal(decide({ ...s, orders: 1 }).job, 'source');
 });
+test('pending interview migration leaves goal and support reads usable', async()=>{
+ const db=client();
+ await db.connect();
+ try {
+  await asClaims(db,ownerOf(seedUuid('seller:negarin')),async()=>{
+   await asRole(db,'none',()=>db.query('alter table public.store_interviews rename to pending_interviews'));
+   assert.equal(await launch(db,'2026-10-01'),null);
+   assert.equal((await road(db,'2026-10-01')).canLaunch,false);
+  });
+ }finally{await db.end()}
+});

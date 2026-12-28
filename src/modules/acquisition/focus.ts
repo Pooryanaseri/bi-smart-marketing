@@ -191,7 +191,7 @@ export async function focus(
     )
   ).rows;
   const context = await todayContext(db, day);
-  const team=(await db.query('select 1 from public.store_interviews where seller_id=app.current_seller_id() and started<app.day_start($1::date+1) limit 1',[day])).rowCount?await road(db,day):null;
+  const team=b.ready&&(await db.query('select 1 from public.store_interviews where seller_id=app.current_seller_id() and started<app.day_start($1::date+1) limit 1',[day])).rowCount?await road(db,day):null;
   const start = !team && !plan && !b.waiting && !b.hold && !b.rates.near && !steps.some(s=>s.age===0)
     ? await readStart(db,day,m,context.limits,b.hasGoal,b.active) : null;
   const calls = ['frequent', 'regular'].includes(m.mode)
@@ -250,7 +250,7 @@ export async function focus(
       )
     ).rows[0].age ?? 0;
   return {
-    trial:b.trial,canLaunch:b.canLaunch,
+    trial:b.trial,canLaunch:b.ready&&b.canLaunch,
     team,shared:team?.last??await currentWork(db,day),
     start,
     waiting: b.waiting,

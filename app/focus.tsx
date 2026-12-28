@@ -58,6 +58,11 @@ function Action({
       {!shared.result&&shared.target==='counter'&&<Link href="/sell">باز کردن صندوق</Link>}
       <Link href="/value">نتیجه کار تیم</Link>
     </section>;
+  if(data.team?.f.session&&!data.waiting&&!data.hold&&day===businessToday()&&day===analyticsAsOf())return <section className="card card-body daily-focus">
+   <small>جمع‌بندی جلسه با پشتیبان · {data.team.f.session.answers.product}</small>
+   <h2>{work[data.team.next][0]}</h2><p>{data.team.reason}</p>
+   <small>پشتیبان کار را هماهنگ می‌کند. تا واگذاری، لازم نیست کاری را دوباره انجام بدهی.</small>
+   <Link href="/value">نتیجه از روز جلسه</Link></section>;
   if(data.start && day===businessToday() && day===analyticsAsOf())return <FirstMonth data={data.start} store={data.store} day={day}/>;
   const reminders = (
     <>

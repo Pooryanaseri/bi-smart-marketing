@@ -1,3 +1,4 @@
+import { latest, recordMeeting, interview, decide } from '../src/modules/support/interview.ts';
 import { seedUuid } from '../scripts/seed.mjs';
 import { ownerOf } from './helpers.mjs';
 import { test } from 'node:test';
@@ -69,7 +70,19 @@ test('support starts before owner login, gap drives acquisition, staff and block
         "insert into public.seller_members(seller_id,user_id,role,support_data) values($1,$2,'support',true),($1,$3,'staff',false)",
         [store, agent, staff],
       );
-      await saveLaunch(db, day, form({ desired: 50000000 }));
+      const first = form({
+        product: 'طلا',
+        model: 'project',
+        channel: 'web',
+        visits: 0,
+        budget: 'none',
+        start: 'yes',
+        agreed: 50000000,
+      });
+      await recordMeeting(db, day, '', first);
+      await assert.rejects(recordMeeting(db, day, '', first));
+      assert.equal((await latest(db, day)).answers.model, 'project');
+      assert.equal((await launch(db, day)).slow, true);
       await assert.rejects(saveLaunch(db, day, form({ desired: 40000000 })));
       const r = await road(db, day);
       assert.equal(r.next, 'display');
@@ -84,6 +97,8 @@ test('support starts before owner login, gap drives acquisition, staff and block
       assert.equal(b.days, 30);
       await expectSqlError(db, 'update public.launch_goals set target=1', [], '42501');
       await login(staff);
+      assert.equal(await latest(db, day), null);
+      await expectSqlError(db, "insert into public.store_interviews(answers) values('{}')", [], '42501');
       assert.equal(await launch(db, day), null);
       await expectSqlError(
         db,
@@ -98,6 +113,7 @@ test('support starts before owner login, gap drives acquisition, staff and block
       );
       assert.equal(await launch(db, day), null);
       assert.equal(await road(db, day), null);
+      assert.equal(await latest(db, day), null);
       await root("update public.seller_members set support_blocks='{}' where seller_id=$1 and user_id=$2", [
         store,
         agent,
@@ -142,4 +158,51 @@ test('limited history contributes observed basket size, only in-period sales aft
   } finally {
     await db.end();
   }
+});
+test('capacity alone never sets a goal and unknown differs from zero', () => {
+  const values = {
+    product: 'خدمت',
+    model: 'booking',
+    budget: 'none',
+    channel: 'shop',
+    days: 26,
+    buyers: 20,
+    ticket: 500000,
+    barrier: 'unknown',
+  };
+  assert.throws(() => estimate(form(values)));
+  assert.throws(() => estimate(form({ cost: 80000000, margin: 25 })));
+  const a = estimate(form({ ...values, purchases: 8, agreed: 117000000, desired: 260000000 }));
+  assert.deepEqual([a.baseline, a.capacity, a.target], [104000000, 260000000, 117000000]);
+  assert.equal(interview(form(values)).visits, null);
+  assert.equal(interview(form({ ...values, visits: 0 })).barrier, 'reach');
+  assert.throws(() => interview(form({ ...values, visits: 2, purchases: 4 })));
+  assert.equal(interview(form({ ...values, visits: 50, purchases: 5 })).barrier, 'convert');
+});
+test('from no visits to inquiry, first sale and review without repeating ineffective outreach', () => {
+  const s = {
+    answers: { barrier: 'reach', visits: 0 },
+    age: 1,
+    requests: 0,
+    orders: 0,
+    attempts: 0,
+    followed: 0,
+    matched: 0,
+  };
+  assert.equal(decide(s).job, 'display');
+  assert.equal(decide({ ...s, attempts: 1 }).job, 'intro');
+  assert.equal(decide({ ...s, attempts: 2 }).job, 'review');
+  assert.equal(decide({ ...s, requests: 1 }).job, 'quote');
+  assert.equal(decide({ ...s, orders: 1 }).job, 'source');
+});
+test('pending interview migration leaves goal and support reads usable', async()=>{
+ const db=client();
+ await db.connect();
+ try {
+  await asClaims(db,ownerOf(seedUuid('seller:negarin')),async()=>{
+   await asRole(db,'none',()=>db.query('alter table public.store_interviews rename to pending_interviews'));
+   assert.equal(await launch(db,'2026-10-01'),null);
+   assert.equal((await road(db,'2026-10-01')).canLaunch,false);
+  });
+ }finally{await db.end()}
 });

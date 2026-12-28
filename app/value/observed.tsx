@@ -41,6 +41,12 @@ export default function Observed({
       <h2>از پیگیری تا خرید</h2>
       <p>در ۲۸ روز اخیر با احتساب امروز، {n(report.progress.leads)} درخواست ثبت شد، {n(report.progress.replies)} درخواست پیگیری شد و {n(report.progress.messages)} پیام شخصی ثبت شد.</p>
       {report.fee==null && report.progress.known_fee!=null && <p>سهم اشتراک فقط برای زمان ثبت‌شده در این بازه تا الان {money(report.progress.known_fee)} است. هزینه روزهای نامشخص را صفر حساب نکردیم.</p>}
+      <details><summary>فروش بیشتر از تعداد بوده یا قیمت؟</summary>
+      {report.bridge.matched?<><p>مقایسه دو دوره ۲۸روزه کامل برای {n(report.bridge.matched)} کالای مشترک دارای ردیف معتبر</p>
+      <p>اثر تغییر مقدار با قیمت قبلی {money(report.bridge.volume)} · اثر تغییر قیمت و تخفیف {money(report.bridge.price)}</p>
+      <small>فروش همین اقلام از {money(report.bridge.prior)} به {money(report.bridge.recent)} رسیده است. اقلام جدید و حذف‌شده در این مقایسه نیستند. تخفیف کلی به نسبت مبلغ اقلام تقسیم شده است.</small>
+      {(report.bridge.volume??0)<=0&&(report.bridge.price??0)>0&&<p>افزایش قیمت را رشد حجم فروش حساب نکن.</p>}</>:<p>برای تفکیک قیمت و مقدار، فروش اقلام مشترک در هر دو دوره لازم است.</p>}
+      </details>
       <RealSales day={day} periods={report.periods} state={state}/>
       <h2>بعد از پرس‌وجو چند نفر خرید کردند؟</h2>
       <p>

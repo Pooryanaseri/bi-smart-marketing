@@ -1,3 +1,4 @@
+import {Meeting} from './meeting';
 import {LaunchCard} from '../launch';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -19,14 +20,15 @@ import {
   type Road,
 } from '@/modules/support/road';
 
-async function guide(store: string, day: string, version: string, form: FormData) {
+async function guide(store: string, day: string, version: string, meetingVersion:string, form: FormData) {
   'use server';
   return guarded(async () => {
     const c = await getSessionClaims('/support');
     if (c?.seller_role !== 'support' || businessToday() !== day) throw Error('میز پشتیبان را تازه کن.');
     await withTenant(claimsFor(c, store), async (db) => {
+      await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
       const route = await road(db, day);
-      if (!route?.edit || (route.last?.id ?? '') !== version)
+      if (!route?.edit || (route.f.session?.id??'')!==meetingVersion || (route.last?.id ?? '') !== version)
         throw Error('وضعیت یا دسترسی تغییر کرده. صفحه را تازه کن.');
       const op = String(form.get('op'));
       if (op === 'assign') {
@@ -140,7 +142,7 @@ type Row = { id: string; name: string; r: Road };
 function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
   const { id, r, name } = row;
   const { last, next, f } = r;
-  const save = guide.bind(null, id, r.day, last?.id ?? '');
+  const save = guide.bind(null, id, r.day, last?.id ?? '', f.session?.id??'');
   const assign = (task: Job) => (
     <form action={save}>
       <input type="hidden" name="task" value={task} />
@@ -155,7 +157,8 @@ function StoreRoad({ row,selected }: { row: Row;selected:boolean }) {
         <strong>{name}</strong> · {stages[r.stage]} · {work[next][0]}
       </summary>
       {r.active&&<small role="status">{last?.target==='counter'?'در صندوق فروشگاه قرار گرفت. فقط یک نفر نتیجه را ثبت کند.':'کار پشتیبان در جریان است.'}</small>}
-      {r.canLaunch&&<LaunchCard g={f.trial} store={id} day={r.day} edit={r.edit} support/>}
+      {r.allowed&&<Meeting route={r} store={id}/>}
+      {f.trial&&<LaunchCard g={f.trial} store={id} day={r.day} edit={false} support/>}
       <p>{r.reason}</p>
       <p>
         <strong>{r.active ? 'کار فعلی' : r.rank === 3 ? 'برای فرصت بعد' : 'قدم پیشنهادی'}</strong> ·{' '}

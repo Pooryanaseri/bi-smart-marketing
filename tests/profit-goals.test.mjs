@@ -45,7 +45,9 @@ test('the proposal: 90-day baseline + levers with their basis, extra capped at 3
     assert.equal(Number(p.levers_total), counted, 'one month: what the goal counts');
     assert.ok(Number(p.levers_total) <= Number(p.potential_total));
     assert.ok(Number(p.extra) <= Number(p.cap));
-    assert.equal(Number(p.proposed), Math.round((Number(p.baseline) + Number(p.extra)) / 1e5) * 1e5);
+    const raw = Number(p.baseline) + Number(p.extra);
+    const rounded = Math.max(100000, Math.round(raw / 1e5) * 1e5);
+    assert.equal(Number(p.proposed), rounded > 1.5 * Number(p.baseline) ? raw : rounded);
     assert.equal(Number(p.growth_pct), Math.round((Number(p.proposed) / Number(p.baseline) - 1) * 1000) / 10);
     assert.ok(Number(p.dead_stock.cash) >= 0);
     await expectSqlError(db, 'SELECT public.goal_proposal($1, $2, $3)', [M[1], M[0], day(0)], '22023');
@@ -137,4 +139,11 @@ test('3, 6 and 12 months: own goal per horizon, months x levers capped, growth a
     await expectSqlError(db, 'SELECT public.set_profit_goal(6, $1, $2, $3, 1e7)', [...M, day(0)], '22023');
     await expectSqlError(db, 'SELECT public.set_profit_goal(2, $1, $2, $3, 1e7)', [...M, day(0)], '22023');
   });
+});
+test('rounding to 100k cannot turn a small positive recommendation into a stretch', async()=>{
+ await asClaims(db,ownerOf(A),async()=>{
+ const p=await q1(`select public.goal_period_proposal($1,$2,$3,'{"profit_90":30000,"monthly_total":0,"once_total":0}'::jsonb) as r`,[...M,day(0)]);
+ assert.ok(p.baseline>0 && p.baseline<66667);
+ assert.equal(p.proposed,p.baseline);
+ });
 });

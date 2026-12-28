@@ -1,3 +1,4 @@
+import {launchReady} from './launch.ts';
 import type { PoolClient } from 'pg';
 import { getActiveGoal, getGoalHistory } from '@/modules/goals';
 import { horizonFacts } from '@/lib/goal-realism.mjs';
@@ -45,6 +46,7 @@ export async function capacityFor(
         : '';
   return {
     ...b,
+    ready:await launchReady(db),
     canLaunch: g.revenue.target == null,
     waiting: b.rates.waiting,
     anchor: b.active

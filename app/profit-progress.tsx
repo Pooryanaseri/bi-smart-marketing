@@ -30,8 +30,8 @@ export async function ProfitProgress({ period, owner }: {
           <div className={styles.pace}><b>{actual >= target ? 'به هدف درآمد رسیدید' : path.shortfall === 0 ? 'به سهم فروش تا پایان امروز رسیده‌اید' : 'تا سهم فروش امروز مانده ' + faTomanCompact(path.shortfall)}</b>
             <span>{path.remaining>0?'از امروز، روزی حدود '+faTomanCompact(path.dailyFromToday)+' تا هدف':pct(s.time_pct)+' از دوره گذشته'} · {faInt(s.days_left)} روز مانده</span></div>
       )}
+      {path && <dl className={styles.remaining}><dt>مانده تا هدف درآمد</dt><dd>{faTomanCompact(path.remaining)}</dd></dl>}
       {(path || (owner && s.goal)) && <details><summary>جزئیات هدف و راه‌های جبران</summary>
-      {path && <p>مانده تا هدف درآمد {faTomanCompact(path.remaining)}</p>}
           {next && <details><summary>کدام فرصت فروش را بررسی کنم؟</summary><p>{next.evidence} {next.reason}</p><Link href={next.href}>{next.label}</Link></details>}
       {owner && pace && <div>
         <b>برای جبران عقب‌ماندگی فروش · {faInt(pace.days)} روز با احتساب امروز</b>

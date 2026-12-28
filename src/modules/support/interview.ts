@@ -1,3 +1,4 @@
+import { priorities, causes, proofs, readiness, methods, failedBefore, readyToAct } from './cycle.ts';
 import { priceBridge } from '../acquisition/value.ts';
 import type { State } from './start';
 import type { PoolClient } from 'pg';
@@ -31,7 +32,7 @@ export function interview(form: FormData) {
   const model = pick(form, 'model', models),
     channel = pick(form, 'channel', channels),
     budget = pick(form, 'budget', budgets),
-    reported = pick(form, 'barrier', barriers);
+    initial = pick(form, 'barrier', barriers);
   function count(key: string, max = 100000) {
     const raw = toLatinDigits(String(form.get(key) ?? ''))
       .trim()
@@ -66,12 +67,40 @@ export function interview(form: FormData) {
     return value;
   }
   const coach = form.has('coach') ? pick(form, 'coach', barriers) : 'unknown';
+  function option<T extends Record<string, string>>(key: string, list: T, fallback: keyof T & string) {
+    return form.has(key) ? pick(form, key, list) : fallback;
+  }
+  const priority = option('priority', priorities, 'unknown'),
+    cause = option('cause', causes, 'unknown'),
+    proof = option('proof', proofs, 'guess');
+  const reported =
+    initial === 'unknown' && Object.hasOwn(barriers, priority)
+      ? (priority as keyof typeof barriers)
+      : initial;
+  const reviewDays = count('reviewDays', 28) ?? (slow ? 14 : 7);
+  if (!reviewDays) throw Error('مرور باید بین یک تا ۲۸ روز باشد.');
+  const version93 = form.get('version') === '93';
+  const previousVisits = count('previousVisits'),
+    previousPurchases = count('previousPurchases');
+  if (
+    (previousVisits == null) !== (previousPurchases == null) ||
+    previousVisits === 0 ||
+    (previousPurchases ?? 0) > (previousVisits ?? 0)
+  )
+    throw Error('برای مقایسه، مراجعه و خرید دوره مشابه را با هم بنویسید یا هر دو را خالی بگذارید.');
   const evidence: keyof typeof barriers =
     buyers != null && buyers === purchases
       ? 'full'
       : visits === 0
         ? 'reach'
-        : !slow && visits != null && visits >= 10 && purchases != null && purchases * 5 < visits
+        : !slow &&
+            visits != null &&
+            purchases != null &&
+            (version93
+              ? previousVisits != null &&
+                previousPurchases != null &&
+                purchases * previousVisits < previousPurchases * visits
+              : visits >= 10 && purchases * 5 < visits)
           ? 'convert'
           : purchases != null && buyers != null && purchases < buyers && visits === purchases
             ? 'reach'
@@ -86,6 +115,25 @@ export function interview(form: FormData) {
           : reported;
   const conflict = new Set([coach, reported, evidence].filter((x) => x !== 'unknown')).size > 1;
   return {
+    version93,
+    previousVisits,
+    previousPurchases,
+    priority,
+    cause,
+    proof,
+    reviewDays,
+    concern: note('concern'),
+    outcome: note('outcome'),
+    example: note('example'),
+    reason: note('reason'),
+    test: note('test'),
+    changed: note('changed'),
+    learning: note('learning'),
+    readiness: option('readiness', readiness, 'unknown'),
+    action: option('action', methods, 'none'),
+    historyBad: option('historyBad', methods, 'none'),
+    historyGood: option('historyGood', methods, 'none'),
+    confirmed: form.get('confirmed') === 'yes',
     duration,
     coach,
     evidence,
@@ -168,7 +216,7 @@ export async function latest(db: PoolClient, day: string) {
  recent as (select * from sales where fresh),
  checks as (select state,day from public.trade_checks where seller_id=app.current_seller_id() and day between $1::date-1 and $1::date order by day desc,checked desc limit 1)
  select m.id,m.answers,m.d::text as "day",$1::date-m.d age,meetings,(origin at time zone app.business_tz())::date::text "firstDay",
- (select state from checks) state,(m.d+7)::text "reviewDay",
+ (select state from checks) state,(m.d+case when m.answers->>'reviewDays' ~ '^([1-9]|1[0-9]|2[0-8])$' then (m.answers->>'reviewDays')::int else 7 end)::text "reviewDay",
  (select coalesce(max(n),0)::int from (select count(*) n from recent group by (purchased_at at time zone app.business_tz())::date) by_day) "peakOrders",
  (select name from public.sellers where id=m.seller_id) store,
  (select '/s/'||code from public.storefront_settings where seller_id=m.seller_id and enabled) link,
@@ -205,6 +253,84 @@ export async function latest(db: PoolClient, day: string) {
 }
 export function decide(s: Session): { job: Job; why: string } {
   const a = s.answers;
+  const result = propose(s);
+  if (['handoff', 'review'].includes(result.job)) return result;
+  if (a.readiness === 'blocked' || a.stockLimit || a.restriction)
+    return { job: 'handoff', why: 'قبل از واگذاری، زمان، موجودی، محدودیت یا مسئول را با مالک روشن کنید.' };
+  if (a.priority === 'cash' || a.cause === 'cash')
+    return {
+      job: 'review',
+      why: 'آخرین فروش را با فاکتور، هزینه و مبلغ وصول‌شده تطبیق دهید. تا روشن شدن نقدینگی، جذب بیشتر را پیشنهاد نکنید.',
+    };
+  if (a.priority === 'team' || a.cause === 'capacity')
+    return {
+      job: 'review',
+      why: 'از مسئول بخواهید یک سفارش را مرحله به مرحله نشان دهد. محل توقف و راه رفع آن را ثبت کنید.',
+    };
+  if (a.cause && a.cause !== 'unknown' && (a.proof === 'guess' || (a.version93 && (!a.example || !a.reason))))
+    return {
+      job: 'review',
+      why: 'علت هنوز فرضیه است. یک مورد واقعی را با مشتری یا دفتر تطبیق دهید و شاهد را ثبت کنید.',
+    };
+  if (s.conflict) return { job: 'review', why: 'اختلاف برداشت و داده را با یک نمونه واقعی روشن کنید.' };
+  if (
+    a.confirmed &&
+    a.action !== 'none' &&
+    a.action !== result.job &&
+    !a.changed &&
+    a.action !== 'capture' &&
+    a.action !== 'listen' &&
+    a.cause === 'unknown'
+  )
+    return { job: 'review', why: 'روش انتخابی با تشخیص فعلی فرق دارد. دلیل این تغییر را در توافق بنویسید.' };
+  const candidate = a.confirmed && a.action !== 'none' ? a.action : result.job;
+  if (failedBefore(a, candidate) && !a.changed)
+    return { job: 'review', why: 'روش قبلی نتیجه نداده است. علت و تغییر این بار را مشخص کنید.' };
+  if (
+    a.confirmed &&
+    a.action !== 'none' &&
+    a.action !== result.job &&
+    (s.pending || s.price >= 2 || s.stock >= 2 || s.state === 'none' || s.state === 'visited')
+  )
+    return { job: 'review', why: 'شواهد تازه با توافق اولیه متفاوت است. پیش از واگذاری، روش را مرور کنید.' };
+  if (!s.pending && a.proof !== 'guess') {
+    const map: Partial<Record<Answers['cause'], Job>> = {
+      stock: 'stock',
+      price: a.model === 'credit' ? 'terms' : 'offer',
+      trust: 'listen',
+      traffic: 'display',
+      follow: 'booking',
+      mix: 'basket',
+    };
+    const job = map[a.cause];
+    if (job && a.confirmed && a.action !== 'none' && a.action !== job && !a.changed)
+      return {
+        job: 'review',
+        why: 'شاهد جلسه و اقدام انتخابی با هم نمی‌خوانند. علت تغییر روش را با مالک روشن کنید.',
+      };
+    if (a.confirmed && a.action !== 'none')
+      return { job: a.action, why: 'اقدام مورد توافق مالک را تا موعد مرور اجرا و نتیجه را ثبت کنید.' };
+
+    if (job)
+      return failedBefore(a, job) && !a.changed
+        ? { job: 'review', why: 'روش قبلی را بدون تغییر تکرار نکنید.' }
+        : { job, why: 'براساس شاهد جلسه، این اقدام را در مقیاس محدود آزمایش کنید.' };
+  }
+  if (a.confirmed && a.action !== 'none')
+    return { job: a.action, why: 'اقدام مورد توافق مالک را تا موعد مرور اجرا و نتیجه را ثبت کنید.' };
+  if (
+    a.historyGood &&
+    a.historyGood !== 'none' &&
+    a.barrier === 'unknown' &&
+    !s.pending &&
+    !s.state &&
+    !failedBefore(a, a.historyGood)
+  )
+    return { job: a.historyGood, why: 'روش موفق قبلی را با شرایط امروز تطبیق دهید.' };
+  return result;
+}
+function propose(s: Session): { job: Job; why: string } {
+  const a = s.answers;
   const step = (job: Job, why: string) => ({ job, why });
   if (s.state === 'missing' || s.state === 'offline' || s.state === 'unverified')
     return step(
@@ -219,6 +345,11 @@ export function decide(s: Session): { job: Job; why: string } {
     return step(
       'review',
       'تعداد فاکتور یک روز از ظرفیت اعلامی بیشتر است. تعداد خریدار و فاکتور را تطبیق بده.',
+    );
+  if (a.version93 && a.evidence === 'convert' && a.proof === 'guess' && !s.orders && !s.requests)
+    return step(
+      'review',
+      'یک روز برای تشخیص علت کافی نیست. نمونه دیگری از همان کانال و زمان تصمیم مشتری را بررسی کنید.',
     );
   if (s.conflict && !s.orders && !s.requests && a.visits !== 0)
     return step(
@@ -258,15 +389,16 @@ export function decide(s: Session): { job: Job; why: string } {
   }
   if (s.orders && a.barrier === 'reach')
     return step('source', 'اولین خرید ثبت شد. راه آشنایی مشتری را برای تکرار روش موفق مشخص کن.');
+  if (a.barrier === 'return' || a.model === 'periodic' || a.model === 'booking')
+    return step('booking', 'برای زمان نیاز بعدی، با اجازه مشتری موعد پیگیری ثبت کن.');
   if (a.model === 'credit') return step('terms', 'شرایط مصوب و توان پرداخت را با مشتری مرور کن.');
   if (a.slow)
     return step(s.requests ? 'quote' : 'intro', 'خرید زمان می‌برد. معرفی و موعد تصمیم را دنبال کن.');
   if (a.barrier === 'stock') return step('stock', 'برای کالای ناموجود جایگزین آماده کن.');
   if (a.barrier === 'convert')
     return step('offer', 'تبدیل پایین یک فرضیه است. دو انتخاب متناسب با بودجه نشان بده.');
-  if (a.barrier === 'return' || a.model === 'booking')
-    return step('booking', 'برای مراجعه بعدی با رضایت مشتری وقت بگذار.');
-  if (a.barrier === 'unknown' && a.model !== 'repeat')
+
+  if (a.barrier === 'unknown')
     return step(
       'capture',
       'با اولین فروش واقعی شروع کن. مبلغ را ثبت کن، اگر فقط درخواست بود همان درخواست را ثبت کن.',
@@ -275,11 +407,26 @@ export function decide(s: Session): { job: Job; why: string } {
 }
 export async function recordMeeting(db: PoolClient, day: string, version: string, form: FormData) {
   const a = interview(form);
-  if (Buffer.byteLength(JSON.stringify(a)) > 3990)
+  if (a.version93 && (a.confirmed || a.auto) && (!readyToAct(a) || !a.test))
+    throw Error(
+      'برای توافق، دغدغه، نتیجه، اقدام، مسئول، آمادگی، روش ثبت و شرط تغییر را بنویسید و تأیید مالک را علامت بزنید.',
+    );
+  if (a.version93 && a.confirmed && a.action !== 'none' && failedBefore(a, a.action) && !a.changed)
+    throw Error('پیش از تکرار روش ناموفق، تغییر این بار را بنویسید.');
+  if (Buffer.byteLength(JSON.stringify(a)) > 12000)
     throw Error('پاسخ‌های متنی طولانی است. نکات اصلی را کوتاه‌تر بنویس.');
   await db.query('select pg_advisory_xact_lock(hashtextextended(app.current_seller_id()::text,86))');
   const previous = await latest(db, day);
   if ((previous?.id ?? '') !== version) throw Error('جلسه تغییر کرده. صفحه را تازه کن.');
+  if (
+    a.version93 &&
+    (
+      await db.query(
+        'select 1 from public.shop_work where seller_id=app.current_seller_id() and result is null',
+      )
+    ).rowCount
+  )
+    throw Error('ابتدا نتیجه کار باز یا توقف آن را ثبت کنید.');
   if (form.get('start') === 'yes') {
     form.set('barrier', a.barrier);
     if (!String(form.get('agreed') ?? '').trim() && String(form.get('desired') ?? '').trim())

@@ -1,5 +1,6 @@
+import { decisions, methods, proofs, causes, obstacle } from '@/modules/support/cycle';
 import { switchStoreAction } from './actions';
-import { questions, kit, firstWin, paths, checks, indicators } from '@/modules/support/start';
+import { questions, kit, paths, checks } from '@/modules/support/start';
 import { barriers } from '@/modules/acquisition/launch';
 import { work, type Road } from '@/modules/support/road';
 import { faToman as money, faInt as n, faDate } from '@/lib/format';
@@ -11,7 +12,10 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
   const a = s.answers,
     g = r.f.trial,
     p = g && !g.expired ? paths(a, g) : null,
-    w = firstWin(s);
+    last = r.last?.meetingId === s.id ? r.last : null,
+    task = last?.task ?? r.next,
+    metric = work[task][2];
+
   const msg = kit(a, r.next);
   const missing = [
     !a.audience && 'مشتری هدف',
@@ -24,15 +28,29 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
   ].filter(Boolean);
   return (
     <>
+      {a.outcome && <p>خواسته مالک · {a.outcome}</p>}
       <p>
         <strong>
-          {w.done ? 'اولین نشانه ثبت شد' : 'هدف هفتهٔ اول'} · {w.title}
+          {last ? 'نشانه پس از واگذاری' : 'نشانه مورد انتظار'} · {metric}
+          {last ? ' · ' + n(r.evidence) : ''}
         </strong>
       </p>
+      {r.decision && (
+        <p>
+          تصمیم پیشنهادی · {decisions[r.decision]} · {r.reason}
+        </p>
+      )}
       <small>
-        مرور نتیجه · {faDate(s.reviewDay)} · {a.responsible || 'مسئول را با فروشگاه مشخص کنید'}
+        مرور نتیجه · {faDate(last?.reviewDay ?? s.reviewDay)} ·{' '}
+        {a.responsible || 'مسئول را با فروشگاه مشخص کنید'}
       </small>
-      {!w.done && s.age >= 7 && <p>هفته اول گذشت. قبل از تکرار، ثبت‌ها و مانع اجرای کار را مرور کنید.</p>}
+      {a.confirmed && a.action !== 'none' && (
+        <p>
+          توافق · {methods[a.action]} · {a.test}
+        </p>
+      )}
+      {!owner && !last && a.version93 && <p>{obstacle(a, r.next) || 'توافق ثبت شده است.'}</p>}
+      {!last && s.age >= (a.reviewDays ?? 7) && <p>موعد مرور رسیده است. علت شروع نشدن کار را بررسی کنید.</p>}
       {s.state && (
         <p>وضعیت ثبت · {s.state === 'unverified' ? 'نامشخص، نیازمند بررسی صندوق' : checks[s.state]}</p>
       )}
@@ -90,7 +108,7 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
         </p>
         <small>هر فاکتور مرتبط یک بار شمرده می‌شود. این مبلغ، اثر قطعی برنامه نیست.</small>
         <p>
-          شاخص متناسب با مدل خرید · {indicators[a.model]} · مسئول {a.responsible || 'هنوز مشخص نشده'}
+          معیار کار · {metric} · مسئول {a.responsible || 'هنوز مشخص نشده'}
         </p>
         {!owner && (
           <>
@@ -98,6 +116,14 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
               مشاهده پشتیبان · {barriers[a.coach] ?? 'نامشخص'} | نشانه عددی ·{' '}
               {barriers[a.evidence] ?? 'نامشخص'}
             </p>
+            {a.concern && <p>دغدغه · {a.concern}</p>}
+            {a.cause && (
+              <p>
+                فرضیه · {causes[a.cause]} · {proofs[a.proof]} · {a.example} {a.reason}
+              </p>
+            )}
+            {a.changed && <p>تغییر روش · {a.changed}</p>}
+            {a.learning && <p>درس جلسه قبل · {a.learning}</p>}
             {missing.length > 0 && <p>در مرور بعد تکمیل کن · {missing.join('، ')}</p>}
             {a.detail && (
               <p>

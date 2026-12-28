@@ -1,3 +1,4 @@
+import { obstacle } from './cycle.ts';
 import type { Answers, Session } from './interview';
 import type { Job, Road } from './road';
 import type { Launch } from '../acquisition/launch';
@@ -35,11 +36,12 @@ export function firstWin(s: Session) {
   if (a.barrier === 'reach' || a.visits === 0)
     return { title: 'اولین درخواست یا فروش', done: s.requests > 0 || s.orders > 0 };
   if (a.barrier === 'convert' || a.barrier === 'stock') return { title: 'اولین فروش', done: s.orders > 0 };
-  if (a.barrier === 'basket' || a.model === 'repeat')
-    return { title: 'اولین فروش چندقلمی', done: s.multi > 0 };
-  if (a.model === 'periodic') return { title: 'خرید تکراری', done: s.repeat > 0 };
+  if (a.barrier === 'return' || a.model === 'periodic' || a.model === 'booking')
+    return { title: 'ثبت موعد پیگیری', done: s.bookings > 0 };
+  if (a.barrier === 'basket') return { title: 'اولین فروش چندقلمی', done: s.multi > 0 };
+
   if (a.model === 'once') return { title: 'فروش به مشتری معرفی‌شده', done: s.refs > 0 };
-  if (a.model === 'booking') return { title: 'ثبت موعد پیگیری نوبت', done: s.bookings > 0 };
+
   if (a.slow) return { title: 'اولین پیگیری ثبت‌شده یا فروش', done: s.followed > 0 || s.orders > 0 };
   return { title: 'اولین فروش', done: s.orders > 0 };
 }
@@ -99,7 +101,9 @@ export function automatic(r: Road) {
     !r.active &&
     !r.recent &&
     r.rank !== 0 &&
-    r.f.staff &&
+    (r.f.staff || r.f.owners) &&
+    !r.decision &&
+    !obstacle(s.answers, r.next) &&
     !s.conflict &&
     !s.blocked &&
     !s.answers.restriction &&

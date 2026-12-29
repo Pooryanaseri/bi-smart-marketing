@@ -136,3 +136,9 @@ test('colloquial observations retain separate causes and symptoms', () => {
     ['credit', 'team'],
   );
 });
+
+test('existing seller vocabulary also works on technical reports', () => {
+  assert.equal(infer('ریزش مشتری زیاد شده'), 'return');
+  assert.equal(infer('ریزش مشتری نداریم'), 'other');
+  assert.equal(infer('شامپو ضد ریزش مو'), 'other');
+});

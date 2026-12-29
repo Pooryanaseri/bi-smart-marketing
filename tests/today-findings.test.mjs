@@ -8,21 +8,32 @@ import { rankedFindings } from '../src/modules/support/finding.ts';
 test('today offers intake once and only resurfaces reviews when due', async () => {
   const db = client();
   await db.connect();
-  const claims = {seller_id:randomUUID(), sub:randomUUID(), role:'authenticated', seller_role:'owner'};
+  const claims = { seller_id: randomUUID(), sub: randomUUID(), role: 'authenticated', seller_role: 'owner' };
   try {
     await asClaims(db, claims, async () => {
-      await asRole(db,'none',async()=>{
-        await db.query("insert into public.sellers(id,name,industry) values($1,'بدون سابقه','beauty')",[claims.seller_id])
-        await db.query("insert into public.seller_members(seller_id,user_id,role) values($1,$2,'owner')",[claims.seller_id,claims.sub])
-      })
+      await asRole(db, 'none', async () => {
+        await db.query("insert into public.sellers(id,name,industry) values($1,'بدون سابقه','beauty')", [
+          claims.seller_id,
+        ]);
+        await db.query("insert into public.seller_members(seller_id,user_id,role) values($1,$2,'owner')", [
+          claims.seller_id,
+          claims.sub,
+        ]);
+      });
       const status = () => todayFindings(db, '2026-12-29');
       assert.equal((await status()).started, false);
+      await db.query('insert into public.business_findings(body) values ($1)', [
+        { title: 'مشاهده', stage: 'doing', action: 'شمارش', actionDay: '2026-12-29', due: '2026-12-30' },
+      ]);
+      assert.equal((await status()).actions[0].action, 'شمارش');
+      assert.equal((await todayFindings(db, '2026-12-28')).actions.length, 0);
       const insert = async (stage, due, title) =>
         db.query('insert into public.business_findings(body) values ($1)', [
           { stage, due, title, severity: 2, urgency: 1 },
         ]);
       await insert('closed', '2026-12-28', 'بسته');
       await insert('doing', '2027-01-03', 'آینده');
+      assert.equal((await status()).actions.length, 1);
       assert.equal((await status()).started, true);
       assert.equal((await status()).count, 0);
       await insert('open', '2026-12-29', 'امروز');
@@ -32,6 +43,7 @@ test('today offers intake once and only resurfaces reviews when due', async () =
       assert.equal(s.title, 'عقب افتاده');
       await db.query('update public.business_findings set body=body||\'{"stage":"closed"}\'::jsonb');
       assert.equal((await status()).count, 0);
+      assert.equal((await status()).actions.length, 0);
       assert.equal((await status()).started, true);
     });
   } finally {

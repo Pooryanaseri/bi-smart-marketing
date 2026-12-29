@@ -119,7 +119,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="topbar-actions">
           <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
           <Link href="/inquiries" className="btn">درخواست مشتری</Link>
-          {review && !review.started&&<Link href="/growth/diagnosis" className="btn">شناخت کسب‌وکار</Link>}
+          {review && !review.started&&<Link href="/growth/diagnosis" className="btn">عارضه‌یابی و بهبود</Link>}
           {owner&&<Link href="/growth#human" className="btn">مربی</Link>}
         </div>
       </header>
@@ -132,6 +132,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <small>{faDate(review.due)}{review.count>1?' · '+faInt(review.count-1)+' مورد دیگر هم موعد مرورشان رسیده است':''}</small></span>
         <b>بررسی نتیجه ←</b>
       </Link>}
+      {review?.actions.map(item=><Link className={home.review} key={item.id} href={'/growth/diagnosis?review='+item.id+'#issue-'+item.id}>
+        <span><strong>اقدام امروز · {item.action}</strong><small>مسئول · {item.person}</small></span><b>برنامه بهبود ←</b>
+      </Link>)}
       {owner&&<Appointments claims={claims}/>}
       {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}

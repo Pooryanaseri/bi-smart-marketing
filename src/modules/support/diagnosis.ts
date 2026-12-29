@@ -1,0 +1,127 @@
+import type { PoolClient } from 'pg';
+import type { Finding } from './finding';
+type Period = {
+  n: number;
+  days: number;
+  sales: number;
+  buyers: number;
+  repeat: number;
+  identified: number;
+  top: number;
+  margin: number | null;
+};
+export type Warning = {
+  topic: Finding['topic'];
+  title: string;
+  example: string;
+  action: string;
+  metric: string;
+};
+const fmt = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
+export function assess(previous: Period, current: Period, history: boolean) {
+  const alerts: Warning[] = [];
+  const level = !history
+    ? 'empty'
+    : [previous, current].some((p) => p.n < 10 || p.days < 4 || p.sales <= 0)
+      ? 'limited'
+      : 'comparable';
+  if (level === 'comparable') {
+    const add = (
+      topic: Warning['topic'],
+      title: string,
+      from: number,
+      to: number,
+      unit: string,
+      action: string,
+      metric: string,
+    ) => {
+      alerts.push({
+        topic,
+        title,
+        example: '۲۸ روز کامل اخیر در مقایسه با ۲۸ روز قبل · از ' + fmt(from) + ' به ' + fmt(to) + ' ' + unit,
+        action,
+        metric,
+      });
+    };
+    const a = previous,
+      b = current;
+    if (b.sales <= a.sales * 0.8)
+      add(
+        'sales',
+        'افت درآمد فروش',
+        a.sales,
+        b.sales,
+        'تومان',
+        'کامل بودن ثبت فروش و روزهای تعطیل را بررسی کنید.',
+        'درآمد فروش در دوره مشابه',
+      );
+    if (b.sales / b.n <= (a.sales / a.n) * 0.8)
+      add(
+        'basket',
+        'افت میانگین مبلغ فاکتور',
+        a.sales / a.n,
+        b.sales / b.n,
+        'تومان',
+        'تعداد اقلام و تخفیف فاکتورهای دو دوره را مقایسه کنید.',
+        'میانگین مبلغ فاکتور',
+      );
+    if (a.margin != null && b.margin != null && a.margin - b.margin >= 5)
+      add(
+        'margin',
+        'افت حاشیه سود',
+        a.margin,
+        b.margin,
+        'درصد',
+        'قیمت خرید و تخفیف اقلام پرفروش را بازبینی کنید.',
+        'حاشیه سود فروش',
+      );
+    if ([a, b].every((p) => p.buyers >= 10 && p.identified >= 0.8 * p.n)) {
+      if (a.repeat / a.buyers - b.repeat / b.buyers >= 0.1)
+        add(
+          'return',
+          'افت سهم مشتریان دارای چند خرید',
+          (100 * a.repeat) / a.buyers,
+          (100 * b.repeat) / b.buyers,
+          'درصد',
+          'فاصله طبیعی بین خریدها و علت مراجعه نکردن مشتریان را بررسی کنید.',
+          'سهم خریداران با دست‌کم دو فاکتور در دوره',
+        );
+      if (b.top >= b.sales * 0.5)
+        add(
+          'risk',
+          'تمرکز فروش روی سه مشتری',
+          (100 * a.top) / a.sales,
+          (100 * b.top) / b.sales,
+          'درصد',
+          'سفارش‌های غیرمعمول سه مشتری بزرگ را بررسی کنید.',
+          'سهم سه مشتری اول از فروش',
+        );
+    }
+  }
+  return { level, alerts };
+}
+export async function diagnose(db: PoolClient, day: string) {
+  const { rows } = await db.query<Period & { recent: boolean; history: boolean }>(
+    `
+WITH sales AS (
+ SELECT i.purchased_at>=app.day_start($1::date-28) recent,
+ (i.purchased_at at time zone 'Asia/Tehran')::date d, i.customer_id,
+ i.subtotal-i.discount_amount amount,i.net_profit,
+ (select bool_and(it.cost_price>0) from public.invoice_items it where it.invoice_id=i.id and it.seller_id=i.seller_id) costed
+ FROM public.v_valid_invoices i WHERE i.seller_id=app.current_seller_id() AND i.status='completed'
+ AND i.purchased_at>=app.day_start($1::date-56) AND i.purchased_at<app.day_start($1::date)
+), buyers AS (
+ select recent,customer_id,count(*) n,sum(amount) amount from sales where customer_id is not null group by 1,2
+)
+select p.recent,count(s.d)::int n,count(distinct d)::int days,coalesce(sum(s.amount),0)::float8 sales,
+count(s.customer_id)::int identified,
+case when bool_and(coalesce(costed,false)) and count(net_profit)=count(s.d) then (100.0*sum(net_profit)/nullif(sum(s.amount),0))::float8 end margin,
+(select count(*)::int from buyers b where b.recent=p.recent) buyers,
+(select count(*)::int from buyers b where b.recent=p.recent and n>=2) repeat,
+(select coalesce(sum(amount),0)::float8 from (select amount from buyers b where b.recent=p.recent order by amount desc limit 3) t) top,
+exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1)) history
+from (values(false),(true)) p(recent) left join sales s using(recent) group by p.recent order by p.recent`,
+    [day],
+  );
+  return assess(rows[0], rows[1], rows[0].history);
+}

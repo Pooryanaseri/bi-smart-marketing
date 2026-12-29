@@ -1,14 +1,5 @@
-export const topics = {
-  other: 'مسئله اختصاصی',
-  reach: 'جذب مشتری',
-  convert: 'تبدیل به خرید',
-  basket: 'مبلغ خرید',
-  return: 'بازگشت مشتری',
-  stock: 'موجودی',
-  full: 'ظرفیت',
-  cash: 'نقدینگی و سود',
-  team: 'تیم و مدیریت',
-};
+import { catalog, topics, detect, type Key } from './topics.ts';
+export { topics, infer } from './topics.ts';
 export const levels = { 1: 'کم', 2: 'متوسط', 3: 'زیاد' };
 export const impact = { revenue: 'درآمد', profit: 'سود', both: 'درآمد و سود', other: 'سایر اهداف' };
 export const stages = { open: 'نیاز به بررسی', doing: 'در حال اجرا', closed: 'مرور شده' };
@@ -25,6 +16,8 @@ export const fields = {
 };
 export type Finding = { [K in keyof typeof fields]: string } & {
   topic: keyof typeof topics;
+  related?: Key[];
+  manual?: boolean;
   impact: keyof typeof impact;
   stage: keyof typeof stages;
   due: string;
@@ -71,9 +64,14 @@ export function readFinding(f: FormData): Finding {
   if (stage === 'doing' && !(text.action && text.person && text.metric && due))
     throw Error('برای اجرا، اقدام، مسئول، معیار و تاریخ مرور را تکمیل کنید.');
   if (stage === 'closed' && !text.result) throw Error('نتیجه بازبینی را ثبت کنید.');
+  const topic = choice('topic', topics);
+  const related = [...new Set(f.getAll('related').map(String))].filter((k) => k !== topic);
+  if (related.some((k) => !Object.hasOwn(catalog, k))) throw Error('موضوع مرتبط معتبر نیست.');
   return {
     ...text,
-    topic: choice('topic', topics),
+    manual: f.get('mode') === 'manual' || topic !== 'other',
+    related: related as Key[],
+    topic,
     impact: choice('impact', impact),
     stage,
     due,
@@ -81,19 +79,6 @@ export function readFinding(f: FormData): Finding {
     urgency: Number(choice('urgency', levels)),
     confidence: Number(choice('confidence', levels)),
   };
-}
-export function infer(text: string): Finding['topic'] {
-  const tests: Partial<Record<Finding['topic'], RegExp>> = {
-    team: /نیروی انسانی|آموزش فروش|رفتار فروشنده|اختلاف شرکا|کارکنان/,
-    cash: /نقدینگی|وصول|حاشیه سود/,
-    stock: /کمبود موجودی|اتمام موجودی|کسری کالا/,
-    convert: /نمی.?(خر|خرید)|نرخ تبدیل|بدون خرید/,
-    basket: /سبد خرید|مبلغ خرید/,
-    return: /خرید مجدد|تکرار خرید/,
-    reach: /جذب مشتری|کمبود مشتری|مراجعه کم/,
-    full: /کمبود ظرفیت|ظرفیت تکمیل/,
-  };
-  return (Object.keys(tests) as Finding['topic'][]).find((k) => tests[k]?.test(text)) ?? 'other';
 }
 export const template = Object.values(fields)
   .map((k) => k + '： ')
@@ -112,17 +97,12 @@ export function parseReport(raw: string) {
   }
   return result;
 }
-const prompts: Record<Finding['topic'], string> = {
-  other: 'یک نمونه واقعی و یک نشانه قابل اندازه‌گیری ثبت کنید.',
-  convert: 'مراجعه و خرید را در دو شیفت مشابه بشمارید.',
-  reach: 'منبع آشنایی مراجعه‌کنندگان را ثبت کنید.',
-  basket: 'میانگین مبلغ فاکتور را در دو دوره مشابه مقایسه کنید.',
-  return: 'خرید مجدد مشتریان هم‌دوره را بسنجید.',
-  team: 'یک رفتار مشخص تیم و پیامد آن را در دو شیفت ثبت کنید.',
-  cash: 'فروش، سود و مبلغ وصول‌شده را جداگانه بررسی کنید.',
-  stock: 'فروش‌های از دست رفته به علت نبود کالا را ثبت کنید.',
-  full: 'زمان انتظار و تعداد سفارش‌های ردشده را بشمارید.',
-};
+export function classify(b: Finding): Finding['topic'] {
+  if (b.topic !== 'other' && Object.hasOwn(catalog, b.topic)) return b.topic;
+  if (b.manual) return 'other';
+  const suggestions = detect(b.title, b.detail, b.example, b.reason);
+  return suggestions.length === 1 ? suggestions[0].key : 'other';
+}
 export function priority(
   rows: Entry[],
   today: string,
@@ -140,21 +120,26 @@ export function priority(
   const first = active.sort((a, b) => score(b.body) - score(a.body))[0];
   if (!first) return null;
   const b = first.body;
-  const topic = b.topic === 'other' ? infer(b.title + ' ' + b.detail) : b.topic;
-  const mismatch = signal !== 'unknown' && topic !== 'other' && topic !== signal;
-  const counterpart = active.find(
-    (x) =>
-      x.origin !== first.origin &&
-      (x.body.topic === 'other' ? infer(x.body.title + ' ' + x.body.detail) : x.body.topic) === topic &&
-      topic !== 'other',
-  );
-  const verify = mismatch || b.confidence === 1 || !b.example;
+  const topic = classify(b);
+  const ambiguity =
+    topic === 'other' && !b.manual && detect(b.title, b.detail, b.example, b.reason).length > 1;
+  const prompt =
+    topic === 'other'
+      ? ambiguity
+        ? 'چند موضوع در متن دیده شد. در ویرایش نوشته، مسئله اصلی را مشخص کنید.'
+        : 'یک نمونه واقعی و یک نشانه قابل اندازه‌گیری ثبت کنید.'
+      : catalog[topic].probe;
+  const mismatch =
+    signal !== 'unknown' && topic !== 'other' && topic !== signal && !b.related?.some((k) => k === signal);
+  const counterpart =
+    topic !== 'other' && active.some((x) => x.origin !== first.origin && classify(x.body) === topic);
+  const verify = ambiguity || mismatch || b.confidence === 1 || !b.example;
   const next = due(b)
     ? 'موعد مرور رسیده است. نتیجه را با معیار «' + (b.metric || b.outcome || b.title) + '» مقایسه کنید.'
     : b.stage === 'doing'
       ? 'پیگیری اجرا · ' + b.action
       : verify
-        ? 'ابتدا فرضیه را بررسی کنید. ' + prompts[topic]
-        : b.action || prompts[topic];
+        ? 'ابتدا فرضیه را بررسی کنید. ' + prompt
+        : b.action || prompt;
   return { first, next, topic, mismatch, matched: !!counterpart, signal, goal: aligned(b) ? goal : null };
 }

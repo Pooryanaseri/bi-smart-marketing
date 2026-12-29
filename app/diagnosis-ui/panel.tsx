@@ -14,6 +14,7 @@ import {
   topics,
   levels,
   readFinding,
+  classify,
   type Entry,
   type priority,
 } from '@/modules/support/finding';
@@ -77,6 +78,11 @@ function Summary({ top }: { top: NonNullable<ReturnType<typeof priority>> }) {
         {top.first.origin === 'owner' ? 'دیدگاه مالک' : 'دیدگاه مربی'} · {impact[b.impact]}{' '}
         {b.due ? ' · مرور ' + faDate(b.due) : ''}
       </p>
+      {top.topic !== 'other' && (
+        <small>
+          {b.topic === 'other' ? 'پیشنهاد از روی متن' : 'موضوع اصلی'} · {topics[top.topic]}
+        </small>
+      )}
       {top.goal && (
         <p>
           مانده هدف اصلی ·{' '}
@@ -128,6 +134,8 @@ function RecordView({
   author: string;
 }) {
   const b = row.body;
+  const topic = classify(b);
+  const extra = b.related?.filter((k) => k !== topic && Object.hasOwn(topics, k)) ?? [];
   return (
     <details className="card card-body">
       <summary>
@@ -135,10 +143,11 @@ function RecordView({
         {row.shared ? 'مشترک' : 'خصوصی'}
       </summary>
       <small>
-        {faDate(row.saved)} · {topics[b.topic]} · {impact[b.impact]} · شدت{' '}
-        {levels[b.severity as keyof typeof levels]} · فوریت {levels[b.urgency as keyof typeof levels]} ·
-        اطمینان {levels[b.confidence as keyof typeof levels]}
+        {faDate(row.saved)} · {b.topic !== topic ? 'پیشنهادی · ' : ''}
+        {topics[topic]} · {impact[b.impact]} · شدت {levels[b.severity as keyof typeof levels]} · فوریت{' '}
+        {levels[b.urgency as keyof typeof levels]} · اطمینان {levels[b.confidence as keyof typeof levels]}
       </small>
+      {extra.length > 0 && <p>موضوعات مرتبط · {extra.map((k) => topics[k]).join('، ')}</p>}
       {Object.entries(fields).map(([k, label]) => {
         const v = b[k as keyof typeof fields];
         return k !== 'title' && v ? (
@@ -215,7 +224,11 @@ export async function Panel({ coach, store, saved }: { coach: boolean; store?: s
             {chosen && <h2>پروندهٔ {chosen.name}</h2>}
             {data.top && <Summary top={data.top} />}
             {data.edit ? (
-              <details key={id + ':' + data.rows.length} className="card card-body" open={!saved && !data.rows.length}>
+              <details
+                key={id + ':' + data.rows.length}
+                className="card card-body"
+                open={!saved && !data.rows.length}
+              >
                 <summary>
                   {coach ? 'ثبت تحلیل مربی یا ورود گزارش' : 'معرفی کسب‌وکار یا ثبت مسئله جدید'}
                 </summary>

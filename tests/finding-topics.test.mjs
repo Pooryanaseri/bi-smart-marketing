@@ -117,3 +117,22 @@ test('neutral descriptions and dissatisfied customers are distinguished', () => 
   assert.equal(detect('نمیخرن')[0].phrase, 'نمیخرن');
   assert.equal(infer('مشکل تامین نداریم ولی آموزش فروشنده ضعیف است'), 'team');
 });
+test('colloquial observations retain separate causes and symptoms', () => {
+  for (const [text, expected] of [
+    ['همکارم برای هر تصمیمی منتظر منه', 'leadership'],
+    ['پولامون توی جنس گیر کرده', 'stale'],
+    ['خرج مغازه از درآمد بیشتر شده', 'costs'],
+    ['مشکلی با جذب مشتری نداریم', 'other'],
+    ['تبلیغات خوبه ولی فروشنده‌هامون جواب تلفن نمی‌دن', 'follow'],
+    ['صندوق با موجودی حساب نمیخونه', 'books'],
+    ['نقدینگی نداریم', 'cash'],
+    ['فروش خوبه ولی سود نمی‌کنیم', 'margin'],
+  ])
+    assert.equal(infer(text), expected, text);
+  assert.deepEqual(
+    detect('فروشنده‌ها بلد نیستند شرایط اقساط رو توضیح بدن')
+      .map((m) => m.key)
+      .sort(),
+    ['credit', 'team'],
+  );
+});

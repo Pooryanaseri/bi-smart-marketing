@@ -59,6 +59,7 @@ const routes: Record<string, Area[]> = {
   assistant: ['assistant', 'goal', 'customers', 'finance', 'sales', 'products', 'reports', 'marketing', 'market'],
   export: ['export'],
   support: [],
+  decisions: ['customers','marketing','products','settings','finance','accounting','goal','reports','sales'],
   care: [],
   oversight: [],
   'kimia-team': [],

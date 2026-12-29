@@ -1,0 +1,113 @@
+.board {
+  max-width: 880px;
+  margin: auto;
+  display: grid;
+  gap: 16px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  padding-block: 20px;
+}
+.board > *,
+.board form,
+.board label,
+.board div,
+.board details {
+  min-width: 0;
+}
+.board h1,
+.board h2,
+.board p,
+.board h3 {
+  margin: 0 0 0.45rem;
+}
+.board h2 {
+  font-size: 1.13rem;
+}
+.board h3 {
+  font-size: 1rem;
+}
+.board summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 0;
+}
+.board label {
+  display: grid;
+  gap: 5px;
+  font-weight: 550;
+  font-size: 0.92rem;
+  margin: 6px 0;
+}
+.board input:not([type='checkbox']),
+.board textarea,
+.board select {
+  width: 100%;
+  border-radius: 11px;
+  padding: 0.6rem;
+  font: inherit;
+  color: inherit;
+  background: var(--surface, #fff);
+  border: 1px solid #b5cfc9;
+  min-width: 0;
+  max-width: 100%;
+}
+.board label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+}
+.board button {
+  white-space: normal;
+}
+.hero,
+.box {
+  border-radius: 18px;
+  padding: clamp(14px, 3vw, 24px);
+}
+.hero {
+  background: linear-gradient(115deg, #113940, #105952);
+  color: white;
+}
+.hero a {
+  color: white;
+}
+.box {
+  background: var(--surface, #fff);
+  border: 1px solid #d5e5e2;
+}
+.box:target {
+  outline: 2px solid #0e9784;
+  scroll-margin: 80px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.row span,
+.hint {
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: #e6f4f1;
+  color: #154e48;
+}
+.hint {
+  padding: 14px;
+  margin: 12px 0;
+  white-space: pre-line;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 10px;
+}
+.board small {
+  font-size: 0.87rem;
+  display: block;
+}
+.board hr {
+  border: 0;
+  border-top: 1px solid #dce5e4;
+  margin: 14px 0;
+}

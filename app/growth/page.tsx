@@ -185,6 +185,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
         </Link>
       </header>
       <Brief claims={c}/>
+      <Link href="/decisions" className="btn">پیشنهادهای گروه‌های مشتری و تأییدها</Link>
       {data.priority&&<Focus data={data.priority}/>}
       <Link href="#human">مشورت با مربی</Link>
       <details className="card card-body"><summary>وضعیت فروش و جذب مشتری</summary>

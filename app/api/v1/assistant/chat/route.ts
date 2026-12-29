@@ -1,3 +1,5 @@
+import {context as reviewContext,installed as reviewsInstalled} from "@/modules/support/reviews";
+import {recommend} from "@/modules/support/audience";
 import {findings} from "@/modules/support/findings";
 import { draftLink, scenario } from '@/lib/growth-dialog';
 import { readJournal,growthContext } from '@/modules/coaching';
@@ -41,6 +43,16 @@ export const POST = apiQuery(async ({ body, run, claims }) => {
   if (mode === 'voice' && confidence !== null && confidence < 0.5) {
     const reply = 'خوب نشنیدم؛ یک بار دیگه بگو.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
+  }
+  if (claims.seller_role==='owner' && /پیشنهاد برای گروه|پیشنهاد گروهی|بررسی پیشنهادها|تأیید مربی|جذب مشتری جدید/.test(message)) {
+    const ctx=await run(async db=>await reviewsInstalled(db)?await reviewContext(db):null);
+    if(ctx){
+      const group=/معوق|برگشتی/.test(message)?'late':/ارزشمند/.test(message)?'VIP':/غیرفعال/.test(message)?'Churned':/متقاضی/.test(message)?'inquiry':'prospect';
+      const goal=group==='late'?'collect':group==='prospect'?'reach':group==='inquiry'?'convert':'retain';
+      const idea=recommend(ctx.profile,group,goal);
+      const reply='پیش‌نویس برای بررسی '+(ctx.authority==='support'?'مربی':'مالک')+' · '+idea.action+' معیار · '+idea.metric;
+      return {reply,speak:{text:reply,lang:'fa-IR'},mode:'rules',tools:['growth'],actions:[{label:'بررسی گروه و شرایط اجرا',href:'/decisions?group='+group+'&goal='+goal}],input_mode:mode};
+    }
   }
   if (claims.seller_role === 'owner' && /عارضه|تحلیل مربی|نظر مربی|مسئله اصلی|اولویت بررسی|مشکل کسب|شناخت کسب/.test(message)) {
     const coachOnly = /تحلیل مربی|نظر مربی/.test(message);

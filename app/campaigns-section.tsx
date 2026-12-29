@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { decideCampaignAction, dispatchCampaignAction } from './actions';
 import { Details } from './finding';
 import { Help } from './help';
@@ -21,6 +22,7 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notic
     <Details id="campaigns-h" title="کمپین‌ها و اقدام‌های بازاریابی" extra={<><span className={`badge ${messagingEnabled ? 'success' : 'danger'}`}>
           {messagingEnabled ? 'ارسال پیام فعال است' : 'ارسال پیام خاموش است (کلید قطع اضطراری)'}
         </span></>}>
+      {canDecide&&<Link href="/decisions">بررسی پیشنهادها و نظر مربی</Link>}
       {notice && DISPATCH_NOTICE[notice] && (
         <p className="notice" role="status" style={{ marginBlockEnd: 12 }}>{DISPATCH_NOTICE[notice]}</p>
       )}

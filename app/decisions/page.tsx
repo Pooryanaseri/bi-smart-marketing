@@ -1,0 +1,461 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionClaims } from '@/lib/auth';
+import { withTenant } from '@/lib/db';
+import { businessToday } from '@/lib/as-of';
+import { faDate, faInt } from '@/lib/format';
+import { INDUSTRIES, CYCLES, CHANNELS } from '@/lib/business-profile.mjs';
+import { claimsFor } from '@/modules/support';
+import { context, native, people, plans, targets, usable, installed } from '@/modules/support/reviews';
+import { groups, goals, risks, fields, modes, sales, recommend, type Plan } from '@/modules/support/audience';
+import { change } from './actions';
+import Form from './form';
+import s from './board.module.css';
+export const dynamic = 'force-dynamic';
+const names: Record<string, string> = {
+  pending: 'منتظر بررسی',
+  info: 'نیاز به اطلاعات',
+  rejected: 'رد شده',
+  consent: 'منتظر مجوز مالک',
+  ready: 'تأیید شده',
+  done: 'نتیجه ثبت شد',
+  cancelled: 'لغو شده',
+};
+const messages: Record<string, string> = {
+  saved: 'تغییر ثبت شد.',
+  invalid: 'تاریخ، هزینه، نوع اقدام و محدودیت‌ها را بررسی کنید. وصول فقط برای چک معوق است.',
+  members: 'تعداد و کد مشتریان واجد شرایط را کنترل کنید.',
+  changed: 'شرایط تغییر کرده است. آخرین نسخه را دوباره بررسی کنید.',
+  note: 'دلیل یا نتیجه را بنویسید.',
+  failed: 'ذخیره نشد. دسترسی، وضعیت و نسخه پیشنهاد را بررسی کنید.',
+};
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const c = await getSessionClaims('/decisions');
+  if (!c || !['owner', 'support'].includes(c.seller_role ?? '')) redirect('/');
+  const q = await searchParams,
+    store = c.seller_role === 'owner' ? c.seller_id : q.store || c.seller_id;
+  if (!/^[a-f0-9-]{36}$/i.test(store)) redirect('/support');
+  const day = businessToday();
+  const data = await withTenant(c.seller_role === 'owner' ? c : claimsFor(c, store), async (db) => {
+    if (!(await installed(db))) return 'upgrade';
+    const ctx = await context(db);
+    if (!ctx) return null;
+    const shop = (await db.query('select name from public.sellers where id=app.current_seller_id()')).rows[0]
+      .name;
+    const issues = (
+      await db.query(
+        "select id,body->>'title' title,body->>'topic' topic from public.business_findings where shared and body->>'stage'<>'closed' and body->>'kind' is distinct from 'intro' order by saved desc",
+      )
+    ).rows;
+    return {
+      ...ctx,
+      shop,
+      issues,
+      list: await plans(db),
+      pool: await people(db, day),
+      queue: ctx.authority === 'support' ? await native(db) : [],
+    };
+  });
+  if (!data || data === 'upgrade')
+    return (
+      <main className="shell">
+        <p>
+          {data === 'upgrade'
+            ? 'برای فعال شدن بخش پیشنهادها پایگاه داده را به‌روز کنید.'
+            : 'مجوز بررسی پیشنهادهای این فروشگاه فعال نیست. دسترسی به اطلاعات مشتریان، فروش، حسابداری، هدف، گزارش‌ها، کالا، بازاریابی و تنظیمات را بررسی کنید.'}
+        </p>
+      </main>
+    );
+  const { profile: p, owner, decide, authority, list, pool, queue } = data;
+  const bind = { actor: c.sub, store, stamp: data.stamp };
+  const group = Object.hasOwn(groups, q.group) ? (q.group as Plan['group']) : 'prospect';
+  const goal =
+    group === 'late'
+      ? 'collect'
+      : Object.hasOwn(goals, q.goal) && q.goal !== 'collect'
+        ? (q.goal as Plan['goal'])
+        : 'reach';
+  const prev = list.filter((r) => r.body.group === group && r.body.goal === goal);
+  const learned = prev.find((r) => r.state === 'done' && r.body.result?.outcome === 'positive');
+  const last = prev.find((r) => r.state === 'rejected' || r.state === 'done');
+  const issue = data.issues.find((i) => i.id === q.issue);
+  const draft: Plan = {
+    group,
+    goal,
+    ...recommend(p, group, goal),
+    issue: issue?.title || goals[goal],
+    mode: 'batch',
+    person: 'مالک',
+    start: day,
+    end: day,
+    cap: 10,
+    cost: '0',
+    label: '',
+    risk: 'observe',
+    ids: [],
+    note: '',
+    message: '',
+    profile: data.stamp,
+  };
+  if (
+    (last?.state === 'rejected' && last.body.action === draft.action) ||
+    (last?.body.result?.outcome === 'negative' && last.body.action === draft.action)
+  ) {
+    draft.action =
+      'پیش از تکرار روش قبلی، مانع اجرا و دلیل نتیجه قبلی را در جلسه بررسی و روش جایگزین را ثبت کنید.';
+  }
+  if (issue) draft.reason += ' · ' + issue.title;
+  return (
+    <main className={'shell ' + s.board}>
+      <header className={s.hero}>
+        <Link href={owner ? '/growth' : '/support'}>{owner ? 'مسیر رشد من' : 'میز مربی'}</Link> · {data.shop}
+        <h1>بررسی و تأیید پیشنهادها</h1>
+        <p>
+          تصمیم‌گیر · {authority === 'owner' ? 'مالک' : 'مربی مجاز فروشگاه'} ·{' '}
+          {faInt(list.filter((r) => r.state === 'pending').length)} برنامه منتظر بررسی
+        </p>
+        <small>
+          فقط برنامه تأییدشده برای اجرا روی «امروز» می‌آید. تماس، تغییر قیمت و هزینه به اجازه مالک هم نیاز
+          دارند. ثبت برنامه به‌تنهایی پیامی نمی‌فرستد و قیمت را تغییر نمی‌دهد.
+        </small>
+      </header>
+      {Object.hasOwn(messages, q.msg) && (
+        <p className={s.hint} role="status">
+          {messages[q.msg]}
+        </p>
+      )}
+      <details className={s.box} id="profile">
+        <summary>
+          شناسنامه کسب‌وکار · {INDUSTRIES[p.industry] || p.industry} · {sales[p.model]}
+        </summary>
+        <p>
+          {CYCLES[p.cycle] || 'چرخه نامشخص'} ·{' '}
+          {p.channels
+            .split(',')
+            .map((k) => CHANNELS[k])
+            .join('، ')}
+        </p>
+        {owner && <Link href="/settings#profile-h">ویرایش صنف و کانال‌های فروش</Link>}
+        <form action={change.bind(null, { ...bind, kind: 'profile', id: store, version: data.version })}>
+          <div className={s.grid}>
+            <label>
+              مدل فروش
+              <select name="model" defaultValue={p.model}>
+                {Object.entries(sales).map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {Object.entries(fields).map(([k, t]) => (
+              <label key={k}>
+                {t}
+                <textarea name={k} maxLength={500} defaultValue={p[k as keyof typeof fields]} />
+              </label>
+            ))}
+            <label>
+              سقف هزینه هر اقدام (تومان)
+              <input
+                name="budget"
+                inputMode="numeric"
+                defaultValue={p.budget}
+                placeholder="خالی یعنی تعیین نشده"
+              />
+            </label>
+          </div>
+          <label>
+            <input type="checkbox" name="noDiscount" defaultChecked={p.noDiscount} /> تغییر قیمت یا تخفیف
+            ممنوع
+          </label>
+          <label>
+            <input type="checkbox" name="noContact" defaultChecked={p.noContact} /> ارتباط تبلیغاتی مستقیم
+            ممنوع
+          </label>
+          <p>
+            ذخیره شناسنامه برنامه‌های قبلی را تا بازبینی دوباره متوقف می‌کند. یادداشت‌های آزاد را مربی بررسی
+            می‌کند.
+          </p>
+          <button className="btn btn-primary">ذخیره شناسنامه</button>
+        </form>
+      </details>
+      <section className={s.box}>
+        <h2>پیشنهاد برای یک گروه مشتری</h2>
+        <form>
+          <input type="hidden" name="store" value={store} />
+          <div className={s.grid}>
+            {!!data.issues.length && (
+              <label>
+                مسئله مشترک پرونده
+                <select name="issue" defaultValue={issue?.id || ''}>
+                  <option value="">هدف مستقل</option>
+                  {data.issues.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              گروه مشتری
+              <select name="group" defaultValue={group}>
+                {Object.entries(groups).map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              هدف
+              <select name="goal" defaultValue={goal}>
+                {Object.entries(goals).map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <button className="btn">نمایش پیشنهاد کیمیاگر</button>
+        </form>
+        <div className={s.hint} key={draft.reason}>
+          <small>{draft.reason}</small>
+          <strong>{draft.action}</strong>
+          <p>معیار · {draft.metric}</p>
+        </div>
+        {last && <p>آخرین تجربه این گروه و هدف · {last.body.result?.note || last.body.note}</p>}
+        {learned && (
+          <p>اقدام با نتیجه مثبت گزارش‌شده · {learned.body.action} · پیش از تکرار، شرایط فعلی را بسنجید.</p>
+        )}
+        <details key={group + goal + data.stamp + (issue?.id || '')}>
+          <summary>تدوین برنامه برای {groups[group]}</summary>
+          {data.issues.length > 0 && <p>مسائل مشترک پرونده · {data.issues.map((r) => r.title).join('، ')}</p>}
+          <form action={change.bind(null, { ...bind, kind: 'plan', id: '', version: 0, draft })}>
+            <Form b={draft} day={day} p={p} pool={pool} edit={false} review={false} />
+          </form>
+        </details>
+      </section>
+      {queue.length > 0 && (
+        <details className={s.box}>
+          <summary>کمپین‌ها و پیشنهادهای هوشمند · {faInt(queue.length)}</summary>
+          <p>
+            تأیید مربی مجوز بررسی همین نسخه توسط مالک است. تغییر متن، مبلغ یا مخاطب نیازمند بررسی دوباره است.
+          </p>
+          {queue.map((n) => (
+            <details key={n.id} id={'r-' + n.id}>
+              <summary>
+                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : names[n.state]}
+              </summary>
+              <p>{n.description}</p>
+              {n.terms.customer_id != null && (
+                <p>کد مشتری · {pool.find((m) => m.id === n.terms.customer_id)?.code ?? 'ناموجود'}</p>
+              )}
+              <small>
+                {[
+                  'message_b',
+                  'budget',
+                  'incentive_type',
+                  'incentive_discount_pct',
+                  'audience',
+                  'expected_cost',
+                  'recommended_incentive',
+                  'recommended_channel',
+                  'risk_level',
+                ].map((k, i) =>
+                  n.terms[k] != null ? (
+                    <span key={k}>
+                      {['متن دوم', 'بودجه', 'مشوق', 'درصد', 'گروه', 'هزینه', 'مشوق', 'کانال', 'ریسک'][i]} ·{' '}
+                      {formatTerm(n.terms[k])}{' '}
+                    </span>
+                  ) : null,
+                )}
+              </small>
+              {n.note && <p>{n.note}</p>}
+              {decide && !owner && (
+                <form
+                  action={change.bind(null, {
+                    ...bind,
+                    kind: n.kind,
+                    id: n.id,
+                    version: n.version,
+                    terms: n.raw,
+                  })}
+                >
+                  <label>
+                    دلیل یا توضیح
+                    <input name="note" maxLength={500} />
+                  </label>
+                  <div className={s.row}>
+                    <button className="btn btn-primary" name="op" value="ready">
+                      تأیید برای مالک
+                    </button>
+                    <button className="btn" name="op" value="info">
+                      اطلاعات بیشتر
+                    </button>
+                    <button className="btn" name="op" value="rejected">
+                      رد با دلیل
+                    </button>
+                  </div>
+                </form>
+              )}
+            </details>
+          ))}
+          {owner && <Link href="/report">تصمیم نهایی و اجرا در گزارش فروشگاه</Link>}
+        </details>
+      )}
+      <h2>برنامه‌ها و سوابق تصمیم</h2>
+      {!list.length && <p>هنوز برنامه‌ای ثبت نشده است.</p>}
+      {list.map((r) => {
+        const b = r.body,
+          ok = usable(r, data, day, pool),
+          closed = ['done', 'cancelled'].includes(r.state);
+        const save = change.bind(null, { ...bind, kind: 'plan' as const, id: r.id, version: r.version });
+        return (
+          <section className={s.box} id={'r-' + r.id} key={r.id + r.version}>
+            <div className={s.row}>
+              <span>{names[r.state]}</span>
+              <span>
+                {groups[b.group]} {b.label}
+              </span>
+              <span>{modes[b.mode]}</span>
+            </div>
+            <h3>
+              {b.issue} · {goals[b.goal]}
+            </h3>
+            <p>{b.action}</p>
+            <small>{b.reason}</small>
+            <p>
+              {b.person} · {faDate(b.start)} {b.end !== b.start && ' تا ' + faDate(b.end)} · {risks[b.risk]} ·{' '}
+              {faInt(Number(b.cost))} تومان
+            </p>
+            <p>معیار · {b.metric}</p>
+            {b.message && <p>متن · {b.message}</p>}
+            {b.note && <p>توضیح · {b.note}</p>}
+            {!closed && ['ready', 'consent'].includes(r.state) && !ok && (
+              <p role="status">اجرا متوقف است. تاریخ، مجوز مربی، شرایط گروه یا شناسنامه را بازبینی کنید.</p>
+            )}
+            {!closed && (
+              <details>
+                <summary>مخاطبان فعلی و شرایط</summary>
+                <p>سقف روزانه · {faInt(b.cap)}</p>
+                {targets(b, p, pool)
+                  .map((m) => m.code)
+                  .join('، ') || 'بدون فهرست اسامی'}
+              </details>
+            )}
+            {owner && ok && r.state === 'consent' && (
+              <form action={save}>
+                <button className="btn btn-primary" name="op" value="consent">
+                  مجوز مالک برای همین برنامه
+                </button>
+              </form>
+            )}
+            {!closed && (
+              <details>
+                <summary>
+                  {decide && ['pending', 'info'].includes(r.state)
+                    ? 'بررسی، اصلاح و تصمیم'
+                    : 'اصلاح و ارسال برای بررسی مجدد'}
+                </summary>
+                <form action={save}>
+                  <Form
+                    b={b}
+                    day={day}
+                    p={p}
+                    pool={pool}
+                    review={decide && ['pending', 'info'].includes(r.state) && b.profile === data.stamp}
+                    edit
+                  />
+                </form>
+              </details>
+            )}
+            {owner && r.state === 'ready' && b.start <= day && (
+              <details>
+                <summary>ثبت اجرای واقعی و نتیجه</summary>
+                <form action={save}>
+                  <div className={s.grid}>
+                    <label>
+                      نتیجه مشاهده‌شده
+                      <select name="outcome">
+                        <option value="unknown">نامشخص</option>
+                        <option value="positive">مثبت</option>
+                        <option value="negative">منفی</option>
+                      </select>
+                    </label>
+                    <label>
+                      هزینه واقعی (تومان)
+                      <input name="actual" required inputMode="numeric" />
+                    </label>
+                    <label>
+                      درآمد (تومان)
+                      <input name="revenue" inputMode="numeric" />
+                    </label>
+                    <label>
+                      سود (تومان)
+                      <input type="number" name="profit" />
+                    </label>
+                    <label>
+                      مقدار معیار موفقیت
+                      <input name="success" />
+                    </label>
+                  </div>
+                  <label>
+                    شرح اجرا و شواهد
+                    <textarea name="note" required />
+                  </label>
+                  <button className="btn btn-primary" name="op" value="done">
+                    ثبت نتیجه و پایان
+                  </button>
+                </form>
+              </details>
+            )}
+            {b.result && (
+              <p className={s.hint}>
+                {b.result.note} · {b.result.success} · هزینه {b.result.cost} · درآمد {b.result.revenue || '—'}{' '}
+                · سود {b.result.profit || '—'} تومان
+              </p>
+            )}
+            <details>
+              <summary>سابقه تصمیم‌ها</summary>
+              {r.history.map((h, i) => (
+                <p key={i}>
+                  {faDate(h.at)} · {h.role === 'support' ? 'مربی' : 'مالک'} · {names[h.state]} · {h.action}{' '}
+                  {h.note}
+                </p>
+              ))}
+            </details>
+            {!closed && (
+              <form action={save}>
+                <button name="op" className="btn" value="cancelled">
+                  توقف و لغو برنامه
+                </button>
+              </form>
+            )}
+          </section>
+        );
+      })}
+    </main>
+  );
+}
+
+function formatTerm(value: unknown): string {
+  const words: Record<string, string> = {
+    none: 'بدون مشوق',
+    discount: 'تخفیف',
+    wallet_credit: 'اعتبار کیف پول',
+    gift: 'هدیه',
+    free_shipping: 'ارسال رایگان',
+    sms: 'پیامک',
+    email: 'ایمیل',
+    low: 'کم',
+    medium: 'متوسط',
+    high: 'زیاد',
+    dashboard: 'داخل برنامه',
+    ...groups,
+  };
+  if (Array.isArray(value)) return value.map(formatTerm).join('، ');
+  if (value && typeof value === 'object') return Object.values(value).map(formatTerm).join('، ');
+  return Object.hasOwn(words, String(value)) ? words[String(value)] : String(value);
+}

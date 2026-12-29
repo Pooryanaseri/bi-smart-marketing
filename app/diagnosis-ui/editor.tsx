@@ -8,9 +8,9 @@ import {
   stages,
   template,
   parseReport,
-  infer,
   type Entry,
 } from '@/modules/support/finding';
+import { catalog, groups, keys, detect, type Key } from '@/modules/support/topics';
 import css from './intake.module.css';
 
 export function Editor({
@@ -25,10 +25,43 @@ export function Editor({
   const [error, submit, busy] = useActionState(save, '');
   const [warning, warn] = useState('');
   const [preview, setPreview] = useState('');
-  const [hint, suggest] = useState('');
+
   const form = useRef<HTMLFormElement>(null);
   const b = row?.body;
   const [stage, setStage] = useState(b?.stage ?? 'open');
+  const [main, setMain] = useState<keyof typeof topics | 'auto'>(
+    b?.manual || (b?.topic && b.topic !== 'other') ? (b?.topic ?? 'other') : 'auto',
+  );
+  const [related, relate] = useState<Key[]>(b?.related ?? []);
+  const [matches, setMatches] = useState(() => detect(b?.title, b?.detail, b?.example, b?.reason));
+  function refresh() {
+    const el = form.current;
+    if (el)
+      setMatches(
+        detect(
+          ...['title', 'detail', 'example', 'reason'].map(
+            (name) => (el.elements.namedItem(name) as HTMLInputElement)?.value,
+          ),
+        ),
+      );
+  }
+  function choose(key: typeof main) {
+    setMain(key);
+    relate((old) => old.filter((k) => k !== key));
+  }
+  function options() {
+    return groups.map((g) => (
+      <optgroup key={g} label={g}>
+        {keys
+          .filter((k) => catalog[k].group === g)
+          .map((k) => (
+            <option key={k} value={k}>
+              {topics[k]}
+            </option>
+          ))}
+      </optgroup>
+    ));
+  }
   function select(label: string, key: string, options: Record<string, string>, value: string | number = 2) {
     return (
       <label>
@@ -78,14 +111,6 @@ export function Editor({
               (stage === 'doing' && ['action', 'person', 'metric'].includes(k)) ||
               (stage === 'closed' && k === 'result')
             }
-            onBlur={
-              k === 'detail'
-                ? (e) => {
-                    const t = infer(e.target.value);
-                    suggest(t === 'other' ? '' : 'موضوع پیشنهادی بر اساس واژه‌های متن · ' + topics[t]);
-                  }
-                : undefined
-            }
           />
         )}
       </label>
@@ -105,6 +130,7 @@ export function Editor({
     }
     for (const [key, value] of Object.entries(data))
       if (value) (form.current?.elements.namedItem(key) as HTMLTextAreaElement).value = value;
+    refresh();
     warn('متن منتقل شد. عنوان، محتوای گزارش و دسترسی را پیش از ثبت بررسی کنید.');
     setPreview('');
   }
@@ -113,6 +139,9 @@ export function Editor({
       ref={form}
       className={'stack-form ' + css.editor}
       action={submit}
+      onInput={(e) => {
+        if (['title', 'detail', 'example', 'reason'].includes((e.target as HTMLInputElement).name)) refresh();
+      }}
       onReset={(e) => e.preventDefault()}
     >
       {coach && !row && (
@@ -168,11 +197,79 @@ export function Editor({
       {input('title')}
       {input('detail')}
       {input('outcome')}
-      <small>{hint || 'اگر هیچ دسته‌ای مناسب نیست، «مسئله اختصاصی» را نگه دارید.'}</small>
+      <div aria-live="polite">
+        {matches.length > 0 ? (
+          <>
+            <small>
+              {matches.length === 1
+                ? 'پیشنهاد از روی متن'
+                : 'چند موضوع دیده شد. برای انتخاب موضوع اصلی روی آن بزنید.'}
+            </small>
+            <div className={css.suggestions}>
+              {matches.map(({ key, phrase }) => (
+                <button
+                  type="button"
+                  className="btn"
+                  key={key}
+                  aria-pressed={main === key}
+                  onClick={() => choose(key)}
+                >
+                  {topics[key]} · «{phrase}»
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <small>اگر موضوع روشنی پیدا نشود، متن با عنوان «مسئله اختصاصی» حفظ می‌شود.</small>
+        )}
+      </div>
       <div className={css.grid}>
-        {select('موضوع', 'topic', topics, b?.topic ?? 'other')}
+        <input type="hidden" name="mode" value={main === 'auto' ? 'auto' : 'manual'} />
+        <input type="hidden" name="topic" value={main === 'auto' ? 'other' : main} />
+        <label>
+          موضوع اصلی
+          <select value={main} onChange={(e) => choose(e.target.value as typeof main)}>
+            <option value="auto">پیشنهاد خودکار فقط برای یک موضوع</option>
+            <option value="other">مسئله اختصاصی بدون تشخیص خودکار</option>
+            {options()}
+          </select>
+        </label>
         {select('اثر احتمالی بر', 'impact', impact, b?.impact ?? 'other')}
       </div>
+      <details open={!!related.length || matches.length > 1}>
+        <summary>موضوعات مرتبط، اختیاری</summary>
+        <small>
+          برای موضوعاتی که اقدام یا موعد جدا دارند، نوشته جدا ثبت کنید. موضوع مرتبط جای موضوع اصلی را
+          نمی‌گیرد.
+        </small>
+        <label>
+          افزودن موضوع مرتبط
+          <select
+            value=""
+            onChange={(e) => {
+              const key = e.target.value as Key;
+              if (key && key !== main && !related.includes(key)) relate([...related, key]);
+            }}
+          >
+            <option value="">انتخاب کنید</option>
+            {options()}
+          </select>
+        </label>
+        <div className={css.suggestions}>
+          {related.map((k) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                name="related"
+                value={k}
+                checked
+                onChange={() => relate(related.filter((v) => v !== k))}
+              />
+              {topics[k]}
+            </label>
+          ))}
+        </div>
+      </details>
       <details open={coach || !!row}>
         <summary>شواهد و اولویت مسئله</summary>
         {input('example')}

@@ -322,6 +322,9 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
               </select>
             </label>
             <label>
+              <input type="checkbox" name="replacement"/> درخواست تغییر مربی
+            </label>
+            <label>
               شرح مسئله و نتیجه مورد انتظار
               <textarea
                 name="message"

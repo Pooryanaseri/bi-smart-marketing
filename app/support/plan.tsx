@@ -43,6 +43,7 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
           {last ? ' · ' + n(r.evidence) : ''}
         </strong>
       </p>
+      {a.nextMeeting&&<p>قرار بعدی · {faDate(a.nextMeeting)} ساعت {a.nextTime} تهران · {a.nextChannel==='visit'?'حضوری':a.nextChannel==='online'?'آنلاین با ابزار بیرونی':'تلفنی'}</p>}
       {r.decision && (
         <p>
           تصمیم پیشنهادی · {decisions[r.decision]} · {advice[r.decision]}

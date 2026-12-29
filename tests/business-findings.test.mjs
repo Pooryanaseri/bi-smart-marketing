@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
@@ -69,7 +70,7 @@ test('coach starts alone, private notes stay private, sharing is reversible, acc
   const add = (title, shared) => db.query(sql, [{ title }, shared]);
   try {
     await asClaims(db, ownerOf(A), async () => {
-      const sub = (await db.query("select public.team_invite('09120000971','support') u")).rows[0].u;
+      const sub = (await provisionCoach(db,'09120000971').then(u=>({rows:[{u}]}))).rows[0].u;
       const coach = { ...ownerOf(A), sub, seller_role: 'support' };
       await db.query('select public.team_set_support_data($1,true)', [sub]);
       await set(coach);

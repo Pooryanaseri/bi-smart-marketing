@@ -1,4 +1,5 @@
 'use client';
+import {SolarTime} from '../../solar-date';
 import { draft, strategies, type Issue } from '@/modules/studio/brief';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -776,12 +777,7 @@ export default function Studio({
                 </p>
                 <label>
                   زمان تهران · خالی برای اولین نوبت ارسال
-                  <input
-                    dir="ltr"
-                    type="datetime-local"
-                    value={due}
-                    onChange={(e) => schedule(e.target.value)}
-                  />
+                  <SolarTime change={schedule}/>
                 </label>
                 {!valid ? (
                   <p>موجودی مثبت، طرح کامل و متنی بین ۱ تا ۱۰۰۰ نویسه لازم است.</p>
@@ -795,7 +791,7 @@ export default function Studio({
                     تصویر، متن، قیمت، مقصد و زمان را بررسی کردم و انتشار را تأیید می‌کنم.
                   </label>
                 )}
-                <button className={css.main} disabled={!nonce || !valid || busy} onClick={queue}>
+                <button className={css.main} disabled={!nonce || !valid || busy || due==='invalid'} onClick={queue}>
                   {busy ? 'در حال ثبت…' : 'ثبت در صف انتشار'}
                 </button>
               </>

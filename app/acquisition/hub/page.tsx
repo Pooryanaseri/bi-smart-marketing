@@ -1,3 +1,4 @@
+import SolarDate from '../../solar-date';
 import {
   model,
   modes,
@@ -637,7 +638,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
                 </label>
                 <label>
                   زمان احتمالی تصمیم، تا ۳۸۵ روز از درخواست
-                  <input type="date" name="decision" defaultValue={x.decision ?? ''} />
+                  <SolarDate name="decision" defaultValue={x.decision ?? ''} />
                 </label>
                 <label>
                   پیشنهاد ارائه‌شده، بدون اطلاعات شخصی
@@ -682,7 +683,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
               </label>
               <label>
                 پیگیری بعدی
-                <input type="date" defaultValue={x.next_day} name="due" />
+                <SolarDate defaultValue={x.next_day} name="due" />
               </label>
               <label>
                 نتیجه تماس

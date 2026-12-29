@@ -1226,7 +1226,7 @@ async function inviteMemberAction_(formData: FormData) {
   const id = loginIdentifier(formData.get('email'));
   const role = String(formData.get('role') ?? '');
   if (!id || id.value.length > 254) throw new Error('ایمیل یا شماره همراه درست نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).');
-  if (role !== 'owner' && role !== 'staff' && role !== 'support') throw new Error('نقش باید «مالک»، «کارمند» یا «مربی» باشد.');
+  if (role !== 'owner' && role !== 'staff') throw new Error('تخصیص مربی با مدیر یا سرپرست است.');
   const invite=formData.has('existing')?null:await issueActivation(id.value);
   await withTenant(claims, (db) => inviteMember(db, id.value, role,invite?.verifier));
   revalidatePath('/team');

@@ -675,7 +675,9 @@ test('one store moves from its revenue gap through approval, execution, a sale a
     await assertPage('/competitors?h=3&margin=99',tok,'هم‌قیمت شدن با رقیب را توجیه نمی‌کند');
     const blocked=await call('POST','/suggestions/'+ids[0]+'/approve',{tok,body:{note:'پیش از بررسی'}});
     assert.ok(blocked.status>=400 && blocked.status<500,JSON.stringify(blocked.json));
-    const {sub}=await q("select public.team_invite(gen_random_uuid()::text||'@example.test','support') sub");
+    await db.query('RESET ROLE');
+    const {sub}=await q("select app.operator_support_member($1,'+989129994452') sub",[seller]);
+    await db.query('SET ROLE authenticated');
     await q('select public.team_set_support_data($1,true)',[sub]);
     const review=async(kind,id)=>{
       await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({...claims,sub,seller_role:'support'})]);

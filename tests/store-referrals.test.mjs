@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 import { legacyBillingTransaction } from './legacy-billing.mjs';
 // Migration 0138: stores bring stores — a new store names where it came from; on its first payment both stores get
 // one free month, once. Rolled back on the dev database.
@@ -21,7 +22,7 @@ async function as(role, claims, fn) {
 const pub = (sql, params) => as('app_public_actions', null, () => q1(sql, params));
 async function signUp(email, store) {
   const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
-  assert.equal((await pub('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(email+'ip')])).s,'ok');
+  assert.equal((await q1('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(email+'ip')])).s,'ok');
   const lookup=(await pub('SELECT public.local_password_lookup($1,$2,NULL) AS r',[email,H(email)])).r;
   const v=(await pub('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[lookup.user_id,verifier,H(email+'refresh')])).r;
   return { sub: v.user_id, role: 'authenticated', seller_id: v.claims.seller_id, seller_role: 'owner' };
@@ -39,7 +40,7 @@ test('a legacy referral cannot extend either subscription after retirement', asy
     const pay = (await as('authenticated', owner, () => q1("SELECT public.billing_start('standard', 3, 'sandbox', 'ref-pay-0001') AS r"))).r;
     await as('authenticated', owner, () => q1("SELECT public.billing_set_authority($1, 'sandbox_rrrrrrrrrrrr')", [pay.id]));
     assert.equal((await pub("SELECT public.billing_confirm('sandbox_rrrrrrrrrrrr', 'REF-9', true) AS r")).r.status, 'paid');
-    const supporter = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000987','support') AS id"))).id;
+    const supporter = (await as('authenticated', owner, () => provisionCoach(db,'09120000987').then(id=>({id:id})))).id;
     await as('authenticated', { ...owner, sub: supporter, seller_role: 'support' },
       () => q1('SELECT public.support_activate_subscription($1)', [pay.id]));
     assert.deepEqual(await q1('SELECT paid_until FROM public.subscriptions WHERE seller_id=$1',[A]),baseline);

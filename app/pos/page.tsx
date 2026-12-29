@@ -21,9 +21,10 @@ export default async function POS({searchParams}:{searchParams:Promise<{ok?:stri
   if (!station) return <main className="shell"><h1>صندوق کیمیا</h1><p>این مرورگر به شعبهٔ فعالی متصل نیست.</p>{logout}{!restricted && claims.seller_role==='owner'&&<Link className="btn" href="/settings/branches">اتصال دستگاه به شعبه</Link>}</main>;
   const products=await withTenant(claims,listSellProducts);
   const q=await searchParams;
+ const industry=await withTenant(claims,async db=>(await db.query("select coalesce(b.industry_key,s.industry,'other') k from public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()")).rows[0]?.k??'other');
   return <main className="shell sell"><header className="topbar"><h1>صندوق {station.branch}</h1><span>{station.device}</span>{logout}</header>
     <InstallApp />
-    <><CounterWork claims={claims} station/><Missed products={products}/></>
+    <><CounterWork claims={claims} station/><Missed products={products} industry={industry}/><div id="purchase"/></>
     <p><a className="btn btn-primary" href="/pos-local/register.html">ثبت فروش آفلاین و انتقال فاکتورها</a></p>
     {q.ok&&/^[A-Z]-\d{6}$/.test(q.ok)&&<p role="status" className="notice">فروش {q.ok} ثبت شد.</p>}
     {products.length ? <QuickSaleForm key={q.inv??'new'} pos products={products} defaultChannel=""/> : <p>برای ثبت فروش ابتدا کالاهای فروشگاه را تعریف کنید.</p>}

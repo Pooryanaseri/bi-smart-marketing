@@ -1,3 +1,4 @@
+import SolarDate from '../solar-date';
 import deskStyle from './desk.module.css';
 import {ShopRoads} from './shop-road';
 import {road} from '@/modules/support/road';
@@ -132,7 +133,7 @@ function StoreTasks({d,rate}:{d:StoreDetail;rate:number}) {
 }
 function Followups({s}:{s:PortfolioStore}) {
  return <details open={Number(s.due)>0}><summary>یادآوری پیگیری بعدی و نتیجه</summary>
- <form action={followupAction} className="portfolio-form"><input type="hidden" name="seller" value={s.id}/><input type="hidden" name="op" value="add"/><label>تاریخ پیگیری (میلادی)<input type="date" name="due" min={businessToday()} defaultValue={businessToday()} required/></label><label>موضوع پیگیری<textarea name="note" minLength={3} maxLength={500} required placeholder="مثلاً تماس درباره اجرای پیشنهاد فروش"/></label><button className="btn">ثبت یادآوری</button></form>
+ <form action={followupAction} className="portfolio-form"><input type="hidden" name="seller" value={s.id}/><input type="hidden" name="op" value="add"/><label>تاریخ پیگیری<SolarDate name="due" min={businessToday()} defaultValue={businessToday()} required/></label><label>موضوع پیگیری<textarea name="note" minLength={3} maxLength={500} required placeholder="مثلاً تماس درباره اجرای پیشنهاد فروش"/></label><button className="btn">ثبت یادآوری</button></form>
  {s.followups.map(f=><div key={f.id} className="portfolio-agent"><strong>{faDate(f.due_date)} · {f.completed_at?'انجام شد':f.due_date<=businessToday()?'سررسید شده':'باز'}</strong><p>{f.note}</p>{f.completed_at?<p>نتیجه: {f.result}</p>:<form action={followupAction} className="portfolio-form"><input type="hidden" name="seller" value={s.id}/><input type="hidden" name="op" value="complete"/><input type="hidden" name="id" value={f.id}/><label>نتیجه واقعی پیگیری<input name="note" minLength={3} maxLength={500} required/></label><button className="btn">ثبت نتیجه و بستن</button></form>}</div>)}
  <small className="muted">تا ۵۰ پیگیری آخر؛ شمار پیگیری باز شامل همه موارد است.</small></details>;
 }

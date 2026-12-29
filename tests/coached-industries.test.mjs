@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { client, asClaims, asRole, ownerOf, expectSqlError } from './helpers.mjs';
@@ -63,7 +64,7 @@ test('every subscription needs a live coach, including old and trial plans with 
       await asRole(db, 'none', () =>
         q("update public.subscriptions set plan_key='base' where seller_id=$1", [A]),
       );
-      const { sub } = await q("select public.team_invite('09120000987','support') sub");
+      const { sub } = await provisionCoach(db,'09120000987').then(id=>({sub:id}));
       await q('select public.team_set_support_data($1,true)', [sub]);
       const who = (c) => q("select set_config('request.jwt.claims',$1,true)", [JSON.stringify(c)]);
       await who({ ...ownerOf(A), seller_role: 'support', sub });

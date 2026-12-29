@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
@@ -40,7 +41,7 @@ test('coach gate is enforced on existing campaigns and new plans, including chan
   const set = (c) => q("select set_config('request.jwt.claims',$1,true)", [JSON.stringify(c)]);
   try {
     await asClaims(db, ownerOf(A), async () => {
-      const sub = (await q("select public.team_invite('09120000981','support') u")).u;
+      const sub = await provisionCoach(db,'09120000981');
       await q('select public.team_set_support_data($1,true)', [sub]);
       const coach = { ...ownerOf(A), sub, seller_role: 'support' };
       await asRole(db, 'none', () =>

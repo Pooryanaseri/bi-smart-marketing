@@ -11,6 +11,7 @@ export async function manage(form: FormData) {
     if (!claims) redirect('/login');
     const op = String(form.get('op'));
     let message = String(form.get('message') ?? '').trim();
+    if(op==='file'&&form.has('replacement')&&message.length>=5)message='درخواست تغییر مربی · '+message.slice(0,1970);
     if (op === 'phone') message = message.replace(FA_DIGITS, latinDigit).replace(/[ ()-]/g, '');
     const payload = {
       message,

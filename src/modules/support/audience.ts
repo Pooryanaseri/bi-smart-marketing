@@ -44,6 +44,15 @@ export const fields = {
   exclude: 'روش‌های ممنوع و استثناها',
 };
 export type Profile = Record<keyof typeof fields, string> & {
+  sources?: string;
+  barriers?: string;
+  need?: string;
+  advantage?: string;
+  advance?: string;
+  terms?: string;
+  security?: string;
+  speed?: string;
+  ceiling?: string;
   model: keyof typeof sales;
   industry: string;
   cycle: string;
@@ -78,6 +87,7 @@ export type Plan = {
   person: string;
   start: string;
   end: string;
+  costUnknown?: boolean;
   cost: string;
   message: string;
   cap: number;
@@ -108,15 +118,6 @@ export function recommend(p: Profile, group: Audience, goal: keyof typeof goals)
         custom: guide.probe,
       }[group]
     : fallback;
-  const credit = ['credit', 'mixed'].includes(p.model);
-  const intro =
-    credit && ['prospect', 'inquiry', 'settled'].includes(group)
-      ? 'مجموع پرداخت، پیش‌پرداخت و مدارک لازم را پیش از درخواست توضیح دهید. '
-      : p.model === 'whole'
-        ? 'حداقل سفارش و زمان تأمین را کنترل کنید. '
-        : p.model === 'order'
-          ? 'ظرفیت ساخت و زمان تحویل را کنترل کنید. '
-          : '';
   const approach: Record<Audience, string> = {
     prospect: p.channels?.includes('social')
       ? 'برای معرفی عمومی در صفحه فروشگاه، محتوای زیر را آماده کنید.'
@@ -142,14 +143,6 @@ export function recommend(p: Profile, group: Audience, goal: keyof typeof goals)
     profit: 'سود پس از کسر هزینه اقدام',
     collect: 'مبلغ وصول‌شده از مانده سررسیدشده',
   };
-  const focus = {
-    reach: 'منبع آشنایی متقاضیان تازه را ثبت کنید.',
-    convert: 'دلیل خرید نکردن را در هر درخواست ثبت کنید.',
-    retain: 'مانع مراجعه دوباره را با توجه به فاصله معمول خرید بسنجید.',
-    revenue: 'مبلغ و تعداد خرید را جداگانه بسنجید.',
-    profit: 'هزینه اجرا و سود هر فروش را جدا ثبت کنید.',
-    collect: '',
-  };
   const value = group === 'late' ? 'collect' : goal;
   const internal = p.noContact && group !== 'prospect' && group !== 'custom';
   return {
@@ -161,7 +154,9 @@ export function recommend(p: Profile, group: Audience, goal: keyof typeof goals)
             groups[group] +
             '» و موانع خرید را مرور کنید. ' +
             (guide?.probe ?? '')
-          : approach[group] + ' ' + intro + item + ' ' + focus[value],
+          : group === 'custom'
+            ? approach.custom
+            : item || approach[group],
     metric: metric[value],
     guidance:
       group === 'late' ? null : guide && { probe: guide.probe, measure: guide.measure, guard: guide.guard },
@@ -174,6 +169,11 @@ export function recommend(p: Profile, group: Audience, goal: keyof typeof goals)
       p.stage,
       groups[group],
       goals[value],
+      p.barriers,
+      p.advantage,
+      p.sources,
+      p.terms,
+      p.need,
       p.limits,
       p.exclude,
     ]
@@ -228,4 +228,76 @@ export function validPlan(b: Plan, p: Profile) {
   )
     return false;
   return true;
+}
+
+export function routeIssue(topic: string, title: string, pool: Person[], p: Profile) {
+  const live = (g: Audience) =>
+    eligible(pool, g, 'observe', ['mixed', 'credit'].includes(p.model)).length > 0;
+  const choose = (...choices: Audience[]) => choices.find(live) ?? 'custom';
+  let group: Audience = 'prospect',
+    goal: Plan['goal'] = 'reach';
+  if (topic === 'debt' || /معوق|وصول|برگشت چک/.test(title)) {
+    group = 'late';
+    goal = 'collect';
+  } else if (['return', 'service'].includes(topic) || /بازگشت|مجدد|وفادار/.test(title)) {
+    group = choose('At Risk', 'Churned', 'repeat');
+    goal = 'retain';
+  } else if (['basket', 'sales'].includes(topic) || /مکمل|سبد/.test(title)) {
+    group = choose('Opportunity', 'VIP', 'repeat');
+    goal = 'revenue';
+  } else if (['margin', 'costs', 'cash'].includes(topic)) {
+    group = 'custom';
+    goal = 'profit';
+  } else if (
+    ['convert', 'credit', 'price', 'follow', 'booking', 'stock', 'variety'].includes(topic) ||
+    /انصراف|نخرید|قسط|پیش.پرداخت/.test(title)
+  ) {
+    group = live('inquiry') ? 'inquiry' : 'prospect';
+    goal = 'convert';
+  } else if (topic && !['reach', 'brand', 'ads', 'social', 'web', 'location'].includes(topic)) {
+    group = 'custom';
+    goal = 'revenue';
+  }
+  return { group, goal };
+}
+export function suggestions(p: Profile, group: Audience, goal: Plan['goal'], topic: string, title: string) {
+  const rec = recommend(p, group, goal),
+    guide = guideFor(p.industry);
+  if (group === 'late' || (p.noContact && group !== 'prospect' && group !== 'custom')) return [rec.action];
+  if (topic === 'stock' || topic === 'variety')
+    return [
+      'برای درخواست‌های بی‌پاسخ، کالای ناموجود و تعداد تقاضا را ثبت کنید.',
+      'سه قلم پرتکرار را با زمان تأمین و حاشیه سود مقایسه کنید.',
+    ];
+  if (goal === 'profit')
+    return [
+      'برای پنج فاکتور اخیر، بهای کالا و هزینه مستقیم را با فروش خالص تطبیق دهید.',
+      'پرهزینه‌ترین قلم را پیدا و قیمت دو تأمین‌کننده را با هزینه تحویل مقایسه کنید.',
+    ];
+  if (
+    goal === 'convert' &&
+    /پیش.پرداخت|اقساط|قسط/.test(title + ' ' + p.barriers) &&
+    ['mixed', 'credit'].includes(p.model)
+  ) {
+    return [
+      industryKey(p.industry) === 'jewelry'
+        ? 'دو قطعه با وزن متفاوت نشان دهید و پیش‌پرداخت و اجرت هر دو را جدا بنویسید.'
+        : 'پیش‌پرداخت دو گزینه موجود را در محدوده بودجه متقاضی مقایسه کنید.',
+      'در برگه شرایط، مبلغ اولیه، هر قسط و جمع پرداخت را کنار هم نشان دهید.',
+      'دلیل انصراف را از بین مبلغ اولیه، قسط و مدارک ثبت کنید.',
+    ];
+  }
+  return [
+    ...new Set([
+      rec.action,
+      goal === 'convert'
+        ? 'در پایان مراجعه، یک دلیل اصلی خرید نکردن را از زبان متقاضی ثبت کنید.'
+        : goal === 'retain'
+          ? 'فاصله دو خرید آخر را بررسی و مانع بازگشت را ثبت کنید.'
+          : goal === 'reach'
+            ? 'برای هر مراجعه جدید، یک مسیر آشنایی با فروشگاه ثبت کنید.'
+            : 'مبلغ خرید و تعداد اقلام هر فاکتور را ثبت کنید.',
+      guide?.probe ? 'پرسش جلسه را بررسی کنید. ' + guide.probe : '',
+    ]),
+  ].filter(Boolean);
 }

@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 import { legacyBillingTransaction } from './legacy-billing.mjs';
 // Migration 0139: what the app brought next to the operator's price, and the money-back guarantee on the operator's
 // own terms (per plan): free months, once, only for a store that used the app and still got less than it paid.
@@ -19,7 +20,7 @@ async function as(role, claims, fn) {
 const pub = (sql, params) => as('app_public_actions', null, () => q1(sql, params));
 async function signUp(email, store) {
   const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
-  assert.equal((await pub('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(email+'ip')])).s,'ok');
+  assert.equal((await q1('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(email+'ip')])).s,'ok');
   const lookup=(await pub('SELECT public.local_password_lookup($1,$2,NULL) AS r',[email,H(email)])).r;
   const v=(await pub('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[lookup.user_id,verifier,H(email+'refresh')])).r;
   return { sub: v.user_id, role: 'authenticated', seller_id: v.claims.seller_id, seller_role: 'owner' };
@@ -46,7 +47,7 @@ test('value next to the operator\'s price; the guarantee: operator terms, a wind
     const pay = (await as('authenticated', owner, () => q1("SELECT public.billing_start('standard', 3, 'sandbox', 'g-pay-00001') AS r"))).r;
     await as('authenticated', owner, () => q1("SELECT public.billing_set_authority($1, 'sandbox_gggggggggggg')", [pay.id]));
     await pub("SELECT public.billing_confirm('sandbox_gggggggggggg', 'REF-G', true)");
-    const supporter = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000987','support') AS id"))).id;
+    const supporter = (await as('authenticated', owner, () => provisionCoach(db,'09120000987').then(id=>({id:id})))).id;
     await as('authenticated', { ...owner, sub: supporter, seller_role: 'support' },
       () => q1('SELECT public.support_activate_subscription($1)', [pay.id]));
     let g = (await as('authenticated', owner, () => q1('SELECT public.guarantee_status() AS g'))).g;

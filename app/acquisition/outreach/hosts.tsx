@@ -1,3 +1,4 @@
+import SolarDate from '../../solar-date';
 import { stages, type Host } from '@/modules/hub/hosts';
 import { outlets, type Trial } from '@/modules/hub/routes';
 import { faDate, faInt } from '@/lib/format';
@@ -47,8 +48,8 @@ export function Directory({
           </select>
         </label>
         <label>
-          تاریخ پیگیری بعدی، میلادی
-          <input type="date" name="due" defaultValue={h?.due ?? ''} />
+          تاریخ پیگیری بعدی
+          <SolarDate name="due" defaultValue={h?.due ?? ''} />
         </label>
         <label>
           یادداشت بدون اطلاعات شخصی

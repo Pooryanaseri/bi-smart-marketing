@@ -1,4 +1,5 @@
 'use client';
+import SolarDate from '../solar-date';
 import { useState } from 'react';
 import { eligible, risks, modes, type Profile, type Person, type Plan } from '@/modules/support/audience';
 import s from './board.module.css';
@@ -20,6 +21,7 @@ export default function Form({
   const [mode, setMode] = useState(b.mode),
     [risk, setRisk] = useState(b.risk),
     [q, setQ] = useState('');
+  const [costType, setCost] = useState(b.costUnknown ? 'unknown' : Number(b.cost) > 0 ? 'paid' : 'free');
   const generic = ['prospect', 'custom'].includes(b.group);
   const members = eligible(
     pool,
@@ -141,17 +143,34 @@ export default function Form({
           <input name="metric" required defaultValue={b.metric} />
         </label>
         <label>
-          هزینه کل (تومان)
-          <input name="cost" required inputMode="numeric" defaultValue={b.cost} />
+          هزینه مستقیم اقدام
+          <select name="costType" value={costType} onChange={(e) => setCost(e.target.value)}>
+            <option value="free">بدون هزینه</option>
+            <option value="paid">دارای هزینه</option>
+            <option value="unknown">هنوز مشخص نیست</option>
+          </select>
+          <small>
+            هزینه اضافه برای اجرای برنامه، مانند چاپ یا پیامک. مبلغ نامشخص باید پیش از تأیید تعیین شود.
+          </small>
+          {costType === 'paid' && (
+            <input
+              name="cost"
+              aria-label="هزینه کل به تومان"
+              placeholder="مبلغ به تومان"
+              required
+              inputMode="numeric"
+              defaultValue={Number(b.cost) ? b.cost : ''}
+            />
+          )}
         </label>
         <label>
-          روز اجرا (میلادی)
-          <input type="date" name="start" min={day} required defaultValue={b.start} />
+          روز اجرا
+          <SolarDate name="start" min={day} required defaultValue={b.start} />
         </label>
         {mode === 'period' && (
           <label>
-            تا پایان روز (میلادی)
-            <input type="date" name="end" min={day} required defaultValue={b.end} />
+            تا پایان روز
+            <SolarDate name="end" min={day} required defaultValue={b.end} />
           </label>
         )}
         <label>

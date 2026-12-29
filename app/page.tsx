@@ -122,7 +122,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
           <Link href="/inquiries" className="btn">درخواست مشتری</Link>
           {review && !review.started&&<Link href="/growth/diagnosis" className="btn">عارضه‌یابی و بهبود</Link>}
-          {owner&&<Link href="/growth#human" className="btn">مربی</Link>}
+          {owner&&<Link href="/growth#human" className="btn">مربی من</Link>}
         </div>
       </header>
 

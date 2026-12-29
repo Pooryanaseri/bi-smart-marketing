@@ -1,3 +1,4 @@
+import ProfileInputs from './profile';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -7,7 +8,18 @@ import { faDate, faInt } from '@/lib/format';
 import { INDUSTRIES, CYCLES, CHANNELS } from '@/lib/business-profile.mjs';
 import { claimsFor } from '@/modules/support';
 import { context, native, people, plans, targets, usable, installed } from '@/modules/support/reviews';
-import { groups, goals, risks, fields, modes, sales, recommend, type Plan } from '@/modules/support/audience';
+import {
+  groups,
+  goals,
+  risks,
+  modes,
+  sales,
+  recommend,
+  eligible,
+  routeIssue,
+  suggestions,
+  type Plan,
+} from '@/modules/support/audience';
 import { change } from './actions';
 import Form from './form';
 import s from './board.module.css';
@@ -44,7 +56,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       .name;
     const issues = (
       await db.query(
-        "select id,body->>'title' title,body->>'topic' topic from public.business_findings where shared and body->>'stage'<>'closed' and body->>'kind' is distinct from 'intro' order by saved desc",
+        "select id,body->>'title' title,body->>'topic' topic from public.business_findings where shared and body->>'stage'<>'closed' and body->>'kind' is distinct from 'intro' order by body->>'urgency' desc,body->>'severity' desc,saved desc",
       )
     ).rows;
     return {
@@ -68,17 +80,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     );
   const { profile: p, owner, decide, authority, list, pool, queue } = data;
   const bind = { actor: c.sub, store, stamp: data.stamp };
-  const group = Object.hasOwn(groups, q.group) ? (q.group as Plan['group']) : 'prospect';
+  const issue = q.issue === undefined ? data.issues[0] : data.issues.find((i) => i.id === q.issue);
+  const route = routeIssue(issue?.topic ?? '', issue?.title ?? '', pool, p);
+  const group = Object.hasOwn(groups, q.group) ? (q.group as Plan['group']) : route.group;
   const goal =
     group === 'late'
       ? 'collect'
       : Object.hasOwn(goals, q.goal) && q.goal !== 'collect'
         ? (q.goal as Plan['goal'])
-        : 'reach';
+        : route.goal === 'collect'
+          ? 'convert'
+          : route.goal;
+  const options = suggestions(p, group, goal, issue?.topic ?? '', issue?.title ?? '');
+  const members = eligible(pool, group, 'observe', ['mixed', 'credit'].includes(p.model)).slice(0, 10);
+  const choice = Number(q.choice) || 0;
   const prev = list.filter((r) => r.body.group === group && r.body.goal === goal);
   const learned = prev.find((r) => r.state === 'done' && r.body.result?.outcome === 'positive');
   const last = prev.find((r) => r.state === 'rejected' || r.state === 'done');
-  const issue = data.issues.find((i) => i.id === q.issue);
+
   const draft: Plan = {
     group,
     goal,
@@ -88,11 +107,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     person: 'مالک',
     start: day,
     end: day,
-    cap: 10,
+    cap: members.length || 10,
     cost: '0',
-    label: '',
+    label:
+      group === 'custom' || group === 'prospect' ? groups[group] + ' · ' + (issue?.title || goals[goal]) : '',
     risk: 'observe',
-    ids: [],
+    ids: members.map((x) => x.id),
     note: '',
     message: '',
     profile: data.stamp,
@@ -104,6 +124,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     draft.action =
       'پیش از تکرار روش قبلی، مانع اجرا و دلیل نتیجه قبلی را در جلسه بررسی و روش جایگزین را ثبت کنید.';
   }
+  if (options[choice]) draft.action = options[choice];
   if (issue) draft.reason += ' · ' + issue.title;
   return (
     <main className={'shell ' + s.board}>
@@ -148,22 +169,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         {owner && <Link href="/settings#profile-h">ویرایش صنف و کانال‌های فروش</Link>}
         <form action={change.bind(null, { ...bind, kind: 'profile', id: store, version: data.version })}>
           <div className={s.grid}>
-            <label>
-              مدل فروش
-              <select name="model" defaultValue={p.model}>
-                {Object.entries(sales).map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {Object.entries(fields).map(([k, t]) => (
-              <label key={k}>
-                {t}
-                <textarea name={k} maxLength={500} defaultValue={p[k as keyof typeof fields]} />
-              </label>
-            ))}
+            <ProfileInputs p={p} />
             <label>
               سقف هزینه هر اقدام (تومان)
               <input
@@ -190,7 +196,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </form>
       </details>
       <section className={s.box}>
-        <h2>پیشنهاد برای یک گروه مشتری</h2>
+        <h2>از مسئله تا اقدام</h2>
+        <p>مسئله را انتخاب کنید تا گروه، معیار و اقدام پیشنهاد شود.</p>
         <form>
           <input type="hidden" name="store" value={store} />
           <div className={s.grid}>
@@ -207,32 +214,65 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 </select>
               </label>
             )}
-            <label>
-              گروه مشتری
-              <select name="group" defaultValue={group}>
-                {Object.entries(groups).map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              هدف
-              <select name="goal" defaultValue={goal}>
-                {Object.entries(goals).map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <details>
+              <summary>تنظیم پیشرفته گروه و هدف</summary>
+              <label>
+                گروه مشتری
+                <select name="group" defaultValue={q.group || ''}>
+                  <option value="">انتخاب خودکار</option>
+                  {Object.entries(groups).map(([v, t]) => (
+                    <option key={v} value={v}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                هدف
+                <select name="goal" defaultValue={q.goal || ''}>
+                  <option value="">انتخاب خودکار</option>
+                  {Object.entries(goals).map(([v, t]) => (
+                    <option key={v} value={v}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </details>
           </div>
           <button className="btn">نمایش پیشنهاد کیمیاگر</button>
         </form>
         <div className={s.hint} key={draft.reason}>
-          <small>{draft.reason}</small>
+          <b>
+            {groups[group]} · {goals[goal]}
+          </b>
+          <small>پیشنهاد برای امروز · {faInt(draft.cap)} مورد · مسئول پیشنهادی مالک</small>
           <strong>{draft.action}</strong>
+          <details>
+            <summary>چرا این پیشنهاد؟</summary>
+            <p>{draft.reason}</p>
+            <p>
+              گروه بر اساس نوع مسئله و دسترسی به سوابق پیشنهاد شده است. پیش از اجرا، تناسب و فهرست مخاطبان را
+              کنترل کنید.
+            </p>
+          </details>
+          {options.length > 1 && (
+            <div className={s.row}>
+              {options.map((v, i) => (
+                <Link
+                  key={v}
+                  className="btn"
+                  aria-current={choice === i ? 'page' : undefined}
+                  href={
+                    '/decisions?' +
+                    new URLSearchParams({ store, issue: issue?.id || '', group, goal, choice: String(i) })
+                  }
+                >
+                  گزینه {faInt(i + 1)}
+                </Link>
+              ))}
+            </div>
+          )}
           <p>معیار · {draft.metric}</p>
           {draft.guidance ? (
             <details>
@@ -251,7 +291,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         {learned && (
           <p>اقدام با نتیجه مثبت گزارش‌شده · {learned.body.action} · پیش از تکرار، شرایط فعلی را بسنجید.</p>
         )}
-        <details key={group + goal + data.stamp + (issue?.id || '')}>
+        <details key={choice + group + goal + data.stamp + (issue?.id || '')}>
           <summary>تدوین برنامه برای {groups[group]}</summary>
           {data.issues.length > 0 && <p>مسائل مشترک پرونده · {data.issues.map((r) => r.title).join('، ')}</p>}
           <form action={change.bind(null, { ...bind, kind: 'plan', id: '', version: 0, draft })}>
@@ -350,7 +390,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <small>{b.reason}</small>
             <p>
               {b.person} · {faDate(b.start)} {b.end !== b.start && ' تا ' + faDate(b.end)} · {risks[b.risk]} ·{' '}
-              {faInt(Number(b.cost))} تومان
+              {b.costUnknown ? 'هزینه نامشخص' : faInt(Number(b.cost)) + ' تومان'}
             </p>
             <p>معیار · {b.metric}</p>
             {b.guidance && (

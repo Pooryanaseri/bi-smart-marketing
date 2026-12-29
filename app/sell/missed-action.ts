@@ -17,6 +17,18 @@ export async function missed(_: string, form: FormData) {
     (v('price') && (!price || price < 1))
   )
     return 'کالا و مبلغ اعلام‌شده را بررسی کنید.';
+  if (form.has('sms_permission') && !v('phone')) return 'برای اجازه پیامک، شماره متقاضی را وارد کنید.';
+  const note = [
+    v('need'),
+    v('barrier'),
+    v('payment'),
+    v('capacity') && 'بودجه/اقساط ' + v('capacity'),
+    v('timing') && 'زمان ' + v('timing'),
+    v('source'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  if (note.length > 200 || v('name').length > 80) return 'اطلاعات را کوتاه‌تر وارد کنید.';
   try {
     await withTenant(c, async (db) => {
       await db.query('select public.record_inquiry($1::jsonb)', [
@@ -28,12 +40,16 @@ export async function missed(_: string, form: FormData) {
             outcome === 'too_expensive' ? 'price' : outcome === 'out_of_stock' ? 'availability' : 'other',
           quoted_price: price?.toString(),
           outcome,
-          note: 'درخواست بدون خرید در صندوق',
+          note: note || 'درخواست بدون خرید در صندوق',
+          phone: v('phone') || null,
+          name: v('name') || null,
+          handle: v('handle') || null,
+          sms_permission: form.has('sms_permission'),
         },
       ]);
     });
   } catch {
-    return 'ثبت تأیید نشد. اتصال و فهرست استعلام‌ها را بررسی کنید.';
+    return 'ثبت تأیید نشد. شماره، شناسه، اتصال و فهرست استعلام‌ها را بررسی کنید.';
   }
   for (const path of ['/', '/growth', '/acquisition', '/acquisition/plan', '/inquiries', '/content/studio'])
     revalidatePath(path);

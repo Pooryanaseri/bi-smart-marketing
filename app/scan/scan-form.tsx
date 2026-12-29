@@ -12,7 +12,7 @@ const money = (n: number) => (n >= 1e9 ? `${new Intl.NumberFormat('fa-IR', { max
 const faDate = (iso: string) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium' }).format(new Date(`${iso}T12:00:00Z`));
 
 /** Upload -> the report, on the same page. */
-export function ScanForm({ signup }: { signup: boolean }) {
+export function ScanForm() {
   const [s, action, pending] = useActionState<ScanState | null, FormData>(scanAction, null);
   const r = s?.report;
   return (
@@ -92,7 +92,7 @@ export function ScanForm({ signup }: { signup: boolean }) {
             <p style={{ margin: 0 }}>
               اپ همین را هر روز نشان می‌دهد و با یک لمس پیام برگشت، پیشنهاد ترکیبی و فهرست تماس آماده می‌کند؛ هر ماه هم می‌گوید چقدر سود اضافه آورد.
             </p>
-            {signup ? <a className="btn btn-primary" href="/signup">شروع ۱۴ روز رایگان</a> : <a className="btn" href="/login">ورود</a>}
+            <a className="btn" href="/">امروز</a>
             <span className="muted">پس از ثبت‌نام، همین فایل را در «ورود داده» بدهید تا همه‌چیز آماده شود.</span>
           </div>
         </section>

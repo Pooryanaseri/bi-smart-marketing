@@ -186,6 +186,11 @@ function RecordView({
         {topics[topic]} · شدت {levels[b.severity as keyof typeof levels]} · فوریت{' '}
         {levels[b.urgency as keyof typeof levels]} · اطمینان {levels[b.confidence as keyof typeof levels]}
       </small>
+      {row.shared && b.kind !== 'intro' && b.stage !== 'closed' && (
+        <Link className="btn" href={'/decisions?' + new URLSearchParams({ store, issue: row.id })}>
+          دیدن پیشنهاد برای همین مسئله
+        </Link>
+      )}
       {extra.length > 0 && <p>موضوعات مرتبط · {extra.map((k) => topics[k]).join('، ')}</p>}
       {Object.entries(fields).map(([k, label]) => {
         const v = b[k as keyof typeof fields];

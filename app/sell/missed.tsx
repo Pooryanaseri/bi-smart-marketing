@@ -129,7 +129,7 @@ export default function Missed({
               </select>
             </label>
             <label>
-              <input type="checkbox" name="sms_permission" /> متقاضی اجازه پیامک برای همین درخواست را داده است
+              <input type="checkbox" name="sms_permission" /> متقاضی اجازه دریافت پیامک فروشگاه برای پیگیری و اطلاع‌رسانی را داده است
             </label>
             <small>ثبت شماره مجوز پیامک نیست. اجازه ثبت‌شده توسط فروشنده به تأیید مالک نیاز دارد.</small>
           </details>

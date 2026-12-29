@@ -181,6 +181,7 @@ export async function change(x: Binding, f: FormData) {
         end: get('end'),
         cost: get('costType') === 'paid' ? amount('cost') : '0',
         costUnknown: get('costType') === 'unknown',
+        costKind: get('costType') === 'paid' ? get('costKind', 50) : '',
         mode: get('mode') as Plan['mode'],
         risk: get('risk') as Plan['risk'],
         cap: Number(amount('cap')),

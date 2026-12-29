@@ -4,8 +4,10 @@ export async function termReview(db) {
  select lower(r) a,upper(r) b from public.subscriptions s cross join lateral unnest(s.term_periods) r
  where s.seller_id=app.current_seller_id() and lower(r)<=now()
  union all
- select case when paid_until is null then created_at else greatest(trial_ends_at,created_at) end,coalesce(paid_until,trial_ends_at)
- from public.subscriptions where seller_id=app.current_seller_id() and cardinality(term_periods)=0
+ select created_at,trial_ends_at
+ from public.subscriptions where seller_id=app.current_seller_id() and trial_ends_at>created_at
+ union all
+ select greatest(trial_ends_at,created_at),paid_until from public.subscriptions where seller_id=app.current_seller_id() and cardinality(term_periods)=0 and paid_until is not null
  ), windows as (select a,b,least(b,statement_timestamp()) z from periods where a<b order by a desc limit 12)
  select a,b, b<=now() ended,
  (select count(*) from public.store_interviews where seller_id=app.current_seller_id() and started>=a and started<z) meetings,

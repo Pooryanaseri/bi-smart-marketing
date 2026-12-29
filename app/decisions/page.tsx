@@ -117,6 +117,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     message: '',
     profile: data.stamp,
   };
+  if (options[choice]) draft.action = options[choice];
   if (
     (last?.state === 'rejected' && last.body.action === draft.action) ||
     (last?.body.result?.outcome === 'negative' && last.body.action === draft.action)
@@ -124,7 +125,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     draft.action =
       'پیش از تکرار روش قبلی، مانع اجرا و دلیل نتیجه قبلی را در جلسه بررسی و روش جایگزین را ثبت کنید.';
   }
-  if (options[choice]) draft.action = options[choice];
   if (issue) draft.reason += ' · ' + issue.title;
   return (
     <main className={'shell ' + s.board}>
@@ -390,6 +390,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <small>{b.reason}</small>
             <p>
               {b.person} · {faDate(b.start)} {b.end !== b.start && ' تا ' + faDate(b.end)} · {risks[b.risk]} ·{' '}
+              {b.costKind && b.costKind + ' · '}
               {b.costUnknown ? 'هزینه نامشخص' : faInt(Number(b.cost)) + ' تومان'}
             </p>
             <p>معیار · {b.metric}</p>

@@ -153,14 +153,21 @@ export default function Form({
             هزینه اضافه برای اجرای برنامه، مانند چاپ یا پیامک. مبلغ نامشخص باید پیش از تأیید تعیین شود.
           </small>
           {costType === 'paid' && (
-            <input
-              name="cost"
-              aria-label="هزینه کل به تومان"
-              placeholder="مبلغ به تومان"
-              required
-              inputMode="numeric"
-              defaultValue={Number(b.cost) ? b.cost : ''}
-            />
+            <>
+              <select name="costKind" aria-label="نوع هزینه" defaultValue={b.costKind || 'سایر'}>
+                {['چاپ', 'پیامک', 'تبلیغات', 'تولید محتوا', 'تخفیف', 'تأمین مالی', 'سایر'].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+              <input
+                name="cost"
+                aria-label="هزینه کل به تومان"
+                placeholder="مبلغ به تومان"
+                required
+                inputMode="numeric"
+                defaultValue={Number(b.cost) ? b.cost : ''}
+              />
+            </>
           )}
         </label>
         <label>

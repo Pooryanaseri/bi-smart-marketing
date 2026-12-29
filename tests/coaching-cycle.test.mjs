@@ -134,9 +134,15 @@ test('sole owner confirms an appointment without exposing interview notes or cre
         form.set(k, v);
       await assert.rejects(recordMeeting(db, day, '', form));
       form.set('confirmed', 'yes');
+      form.set('nextMeeting',day);
+      await assert.rejects(recordMeeting(db,day,'',form),/قرار بعد/);
+      form.set('nextTime','16:30');
+      form.set('nextChannel','visit');
       await recordMeeting(db, day, '', form);
       assert.equal(await dispatch(db, day), true);
       await login(owner);
+      const next = (await db.query('select answers from public.store_interviews where seller_id=app.current_seller_id() order by started desc limit 1')).rows[0].answers;
+      assert.deepEqual([next.nextMeeting,next.nextTime,next.nextChannel],[day,'16:30','visit']);
       const task = await currentWork(db, day);
       assert.equal(task.task, 'booking');
       assert.equal(task.reviewDays, 3);

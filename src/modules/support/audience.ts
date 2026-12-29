@@ -88,6 +88,7 @@ export type Plan = {
   start: string;
   end: string;
   costUnknown?: boolean;
+  costKind?: string;
   cost: string;
   message: string;
   cap: number;

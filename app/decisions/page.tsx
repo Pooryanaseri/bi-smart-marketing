@@ -280,7 +280,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     kind: n.kind,
                     id: n.id,
                     version: n.version,
-                    terms: JSON.stringify(n.terms),
+                    terms: n.raw,
                   })}
                 >
                   <label>

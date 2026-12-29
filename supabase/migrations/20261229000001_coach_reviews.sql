@@ -38,7 +38,7 @@ REVOKE ALL ON FUNCTION app.review_live(uuid,text) FROM PUBLIC,anon,app_worker,ap
 GRANT EXECUTE ON FUNCTION app.review_live(uuid,text) TO authenticated;
 
 CREATE FUNCTION app.review_terms(data jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT jsonb_build_object('review_profile',coalesce((select version from public.coach_reviews where seller_id=app.current_seller_id() and kind='profile'),0)) || (data-ARRAY['status','updated_at','approved_at','approved_by','decision_note','executed_at','result_type','result_metadata_json','campaign_id'])
+ SELECT jsonb_build_object('review_profile',coalesce((select version from public.coach_reviews where seller_id=app.current_seller_id() and kind='profile'),0)) || (data-ARRAY['status','updated_at','starts_at','approved_at','approved_by','decision_note','executed_at','result_type','result_metadata_json','campaign_id'])
 $$;
 REVOKE ALL ON FUNCTION app.review_terms(jsonb) FROM PUBLIC,anon,app_worker,app_public_actions;
 GRANT EXECUTE ON FUNCTION app.review_terms(jsonb) TO authenticated,app_definer;
@@ -75,6 +75,10 @@ CREATE TRIGGER check_review BEFORE INSERT OR UPDATE ON public.coach_reviews FOR 
 CREATE FUNCTION app.guard_native_review() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF NEW.status NOT IN ('approved','running','scheduled','executed') THEN RETURN NEW; END IF;
+ -- Only the table owner outside SET ROLE may restore historical, already executed records.
+ IF TG_TABLE_NAME='smart_suggestions' AND NEW.status='executed' AND current_setting('role')='none'
+ AND session_user=pg_get_userbyid((SELECT relowner FROM pg_class WHERE oid=TG_RELID))
+ AND app.current_seller_id() IS NULL THEN RETURN NEW; END IF;
  IF NEW.seller_id IS DISTINCT FROM app.current_seller_id() THEN RAISE EXCEPTION 'فروشگاه در دسترس نیست.' USING ERRCODE='42501'; END IF;
  IF app.review_authority()<>'support' THEN RETURN NEW; END IF;
  IF (TG_OP='INSERT' OR OLD.status='draft') AND NEW.status='approved' THEN

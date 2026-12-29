@@ -82,8 +82,7 @@ export async function change(x: Binding, f: FormData) {
       if (x.kind !== 'plan') {
         if (ctx.owner || !ctx.decide || !['ready', 'info', 'rejected'].includes(op)) throw Error('invalid');
         const row = (await native(db)).find((r) => r.kind === x.kind && r.id === x.id);
-        if (!row || row.version !== x.version || JSON.stringify(row.terms) !== x.terms)
-          throw Error('changed');
+        if (!row || row.version !== x.version || row.raw !== x.terms) throw Error('changed');
         const t = row.terms;
         if (
           op === 'ready' &&
@@ -102,7 +101,7 @@ export async function change(x: Binding, f: FormData) {
           );
           x.version = q.rows[0].version;
         }
-        return put({ terms: row.terms, note }, op);
+        return put('{"terms":' + row.raw + ',"note":' + JSON.stringify(note) + '}', op);
       }
       const r = (await plans(db)).find((a) => a.id === x.id);
       if (x.id && (!r || r.version !== x.version)) throw Error('changed');

@@ -15,6 +15,7 @@ export type Native = {
   kind: 'campaigns' | 'smart_suggestions';
   title: string;
   description: string;
+  raw: string;
   terms: Record<string, unknown>;
   version: number;
   state: string;
@@ -120,7 +121,7 @@ export async function native(db: PoolClient) {
     await db.query<Native>(`with queue as (
  select 'campaigns' kind,id,name title,message description,app.review_terms(to_jsonb(c)) terms from public.campaigns c where seller_id=app.current_seller_id() and status in ('pending_approval','approved')
  union all select 'smart_suggestions',id,title,description,app.review_terms(to_jsonb(s)) from public.smart_suggestions s where seller_id=app.current_seller_id() and status in ('pending_approval','approved','scheduled') and expires_at>now() and suggestion_type<>'no_action')
- select q.*,coalesce(r.version,0) version,case when r.body->'terms'=q.terms then r.state else 'pending' end state,r.body->>'note' note,coalesce(app.review_live(r.reviewer,r.authority),false) live
+ select q.*,q.terms::text raw,coalesce(r.version,0) version,case when r.body->'terms'=q.terms then r.state else 'pending' end state,r.body->>'note' note,coalesce(app.review_live(r.reviewer,r.authority),false) live
  from queue q left join public.coach_reviews r on r.kind=q.kind and r.id=q.id and r.seller_id=app.current_seller_id() order by kind,id`)
   ).rows;
 }

@@ -81,6 +81,9 @@ test('coach gate is enforced on existing campaigns and new plans, including chan
         (await q("select public.decide_campaign($1,true,'ثبت') r", [campaign])).r.status,
         'approved',
       );
+      await asRole(db, 'app_worker', () =>
+        q("select app.dispatch_campaign_at($1,'2026-10-01T07:00:00Z')", [campaign]),
+      );
       await q(update, [id, 'pending']);
       assert.equal((await q('select reviewer from public.coach_reviews where id=$1', [id])).reviewer, null);
       await q('select public.team_set_support_data($1,false)', [sub]);

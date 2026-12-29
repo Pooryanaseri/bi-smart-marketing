@@ -77,16 +77,10 @@ export function daysLeft(iso, now = new Date()) {
 
 /** What each support level includes (shown with the tier; the operator delivers it). */
 export const SUPPORT_FA = {
-  // 0184: every tier has a supporter; on «پایه» the supporter watches and follows up and enters no data
-  monitor: { title: 'مربی ناظر', includes: ['همه ابزارهای آپ و هدف سود', 'دستیار بله و گزارش صبح',
-    'مربی پیشرفت هدف را دنبال می‌کند و کارهای عقب‌مانده را یادآوری می‌کند (داده وارد نمی‌کند)'] },
-  // 0185: «همراه» and «ویژه» are one tier
-  standard: { title: 'مربی همراه', includes: ['همه موارد «پایه»', 'با اجازه شما، مربی مشتری‌ها و فاکتورها را وارد می‌کند',
-    'راه‌اندازی و ورود داده با کمک مربی', 'بازبینی هفتگی پیشرفت هدف و تماس بازبینی هر ماه',
-    'آماده کردن کمپین‌ها و پیشنهادها برای تأیید شما', 'پاسخ در همان روز کاری'] },
+  standard:{title:'مربی همراه',includes:['بررسی و تأیید پیشنهادهای متناسب با فروشگاه','پیگیری پیشرفت هدف درآمد و سود','ورود اطلاعات فقط با اجازه مالک']},
 };
-// a plan still marked with the old third level reads as «همراه»
-SUPPORT_FA.dedicated = SUPPORT_FA.standard;
+SUPPORT_FA.monitor=SUPPORT_FA.standard;
+SUPPORT_FA.dedicated=SUPPORT_FA.standard;
 
 /**
  * The success fee of a goal period, the same rule as public.success_fees_settle: extra = actual − baseline (≥ 0);
@@ -152,7 +146,7 @@ export function sizeText(size) {
  * with a number and SMS consent; unusedTools = goal tools with a potential the store has not used in 90 days;
  * members = active logins; band = the store's size band.
  * Needs: little time (< 30 minutes a day), purchase prices missing (> 20% of 5+ sold products), customers out of reach
- * (< 50% of 20+), tools left unused (3+). None → «پایه»; one or more → «همراه» (0185: the only other tier). Every
+ * (< 50% of 20+), tools left unused (3+). All subscriptions include coaching. Every
  * reason with its number (GR-09).
  */
 export function recommendTier(s) {
@@ -161,10 +155,10 @@ export function recommendTier(s) {
   if (s.sold >= 5 && s.noCost / s.sold > 0.2) needs.push({ key: 'cost', text: `${fa(s.noCost)} کالا از ${fa(s.sold)} کالای فروخته‌شده قیمت خرید ندارد؛ بدون آن سود درست حساب نمی‌شود و مربی در ورودش کمک می‌کند.` });
   if (s.customers >= 20 && s.reachable / s.customers < 0.5) needs.push({ key: 'reach', text: `فقط ${fa(s.reachable)} نفر از ${fa(s.customers)} مشتری شماره و اجازه پیامک دارند؛ جمع کردن آن‌ها کار مربی است.` });
   if (s.unusedTools != null && s.unusedTools >= 3) needs.push({ key: 'tools', text: `${fa(s.unusedTools)} ابزار هدف سود که برای شما سود دارد هنوز استفاده نشده است.` });
-  const tier = needs.length === 0 ? 'base' : 'support';
+  const tier = 'support';
   const why = needs.length === 0
-    ? ['داده فروشگاه کامل است و ابزارها را خودتان به کار می‌برید؛ «پایه» کافی است: مربی ناظر پیشرفت را دنبال می‌کند.']
+    ? ['مربی پیشنهادها را بررسی می‌کند و پیشرفت شما را همراهتان پیگیری می‌کند.']
     : needs.map((n) => n.text);
-  if (s.minutes == null) why.push('وقت روزانه‌تان را در صفحه «هدف سود» ننوشته‌اید؛ اگر وقت کمی دارید، «همراه» را در نظر بگیرید.');
+  if (s.minutes == null) why.push('وقت روزانه‌تان را در صفحه «هدف سود» ننوشته‌اید. آن را با مربی مشخص کنید.');
   return { tier, needs: needs.map((n) => n.key), why };
 }

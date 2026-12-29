@@ -1,3 +1,4 @@
+import { guideFor, industryKey } from './industry-guides.ts';
 import { KITS } from '../../lib/industry-kits.mjs';
 export const groups = {
   prospect: 'مخاطبان بالقوه (بدون نیاز به سابقه)',
@@ -73,6 +74,7 @@ export type Plan = {
   metric: string;
   reason: string;
   issue: string;
+  guidance?: { probe: string; measure: string; guard: string } | null;
   person: string;
   start: string;
   end: string;
@@ -84,42 +86,43 @@ export type Plan = {
   ids: string[];
   result?: { note: string; cost: string; revenue: string; profit: string; success: string; outcome: string };
 };
-const trade: Record<string, string> = {
-  jewelry: 'وزن، اجرت و مبلغ نهایی دو قطعه متناسب با بودجه را شفاف مقایسه کنید.',
-  fashion: 'دو ست متناسب با سایز، سلیقه و فصل را با موجودی واقعی نمایش دهید.',
-  salon: 'نمونه‌کار با مجوز و زمان‌های خالی متناسب با خدمت را ارائه کنید.',
-  grocery: 'یک سبد پرمصرف محلی را با قیمت روشن و شرایط تحویل معرفی کنید.',
-  cafe: 'یک پیشنهاد متناسب با ساعت مراجعه و ظرفیت آشپزخانه را با عکس واقعی غذا معرفی کنید.',
-  beauty: 'روش مصرف، ترکیبات و زمان احتمالی اتمام محصول را توضیح دهید.',
-};
 export function recommend(p: Profile, group: Audience, goal: keyof typeof goals) {
-  const sector =
-    Object.entries(KITS).find(([, v]) => v.label === p.industry)?.[0] ??
-    (/طلا|جواهر|gold/i.test(p.industry)
-      ? 'jewelry'
-      : /پوشاک|لباس|بوتیک/.test(p.industry)
-        ? 'fashion'
-        : /آرایشگاه/.test(p.industry)
-          ? 'salon'
-          : /سوپر|خواربار/.test(p.industry)
-            ? 'grocery'
-            : /کافه|رستوران/.test(p.industry)
-              ? 'cafe'
-              : p.industry);
-  const item =
-    trade[sector] ||
+  const sector = industryKey(p.industry);
+  const guide = guideFor(sector);
+  const fallback =
     'نیاز مخاطب را درباره «' +
-      (p.niche || KITS[sector]?.categories[0] || 'محصول یا خدمت') +
-      '» بپرسید و یک نمونه متناسب معرفی کنید.';
+    (p.niche || KITS[sector]?.categories[0] || 'محصول یا خدمت') +
+    '» بپرسید و یک نمونه متناسب معرفی کنید.';
+  const item = guide
+    ? {
+        prospect: guide.discover,
+        inquiry: guide.compare,
+        New: guide.first,
+        VIP: guide.care,
+        Opportunity: guide.extra,
+        'At Risk': guide.returning,
+        Churned: guide.returning,
+        repeat: guide.care,
+        settled: guide.compare,
+        late: '',
+        custom: guide.probe,
+      }[group]
+    : fallback;
   const credit = ['credit', 'mixed'].includes(p.model);
-  const intro = credit ? 'مجموع پرداخت، پیش‌پرداخت و مدارک لازم را پیش از درخواست توضیح دهید. ' : '';
+  const intro =
+    credit && ['prospect', 'inquiry', 'settled'].includes(group)
+      ? 'مجموع پرداخت، پیش‌پرداخت و مدارک لازم را پیش از درخواست توضیح دهید. '
+      : p.model === 'whole'
+        ? 'حداقل سفارش و زمان تأمین را کنترل کنید. '
+        : p.model === 'order'
+          ? 'ظرفیت ساخت و زمان تحویل را کنترل کنید. '
+          : '';
   const approach: Record<Audience, string> = {
-    prospect:
-      sector === 'jewelry'
-        ? 'برای مخاطبان جدید یک نمونه فاکتور شفاف در محل ارائه کنید.'
-        : sector === 'fashion'
-          ? 'در ویترین یا صفحه فروشگاه، دو استایل را با سایز موجود نشان دهید.'
-          : 'در کانال اصلی فروش یک نمونه واقعی برای مخاطبان جدید نمایش دهید.',
+    prospect: p.channels?.includes('social')
+      ? 'برای معرفی عمومی در صفحه فروشگاه، محتوای زیر را آماده کنید.'
+      : p.channels?.includes('website')
+        ? 'در صفحه محصول، این معرفی را آزمایش کنید.'
+        : 'برای مراجعه اول، این روش را آزمایش کنید.',
     inquiry: 'پرسش بی‌پاسخ و مانع نهایی خرید را مشخص کنید.',
     New: 'تجربه اولین خرید و نیاز به راهنمای استفاده را بررسی کنید.',
     VIP: 'با توجه به خرید قبلی مشاوره اختصاصی بدهید.',
@@ -147,15 +150,21 @@ export function recommend(p: Profile, group: Audience, goal: keyof typeof goals)
     profit: 'هزینه اجرا و سود هر فروش را جدا ثبت کنید.',
     collect: '',
   };
+  const value = group === 'late' ? 'collect' : goal;
   const internal = p.noContact && group !== 'prospect' && group !== 'custom';
   return {
     action:
       group === 'late'
         ? approach.late
         : internal
-          ? 'بدون تماس مستقیم، سابقه «' + groups[group] + '» و موانع خرید را مرور کنید.'
-          : approach[group] + ' ' + intro + item + ' ' + focus[goal],
-    metric: metric[group === 'late' ? 'collect' : goal],
+          ? 'بدون تماس مستقیم، سابقه «' +
+            groups[group] +
+            '» و موانع خرید را مرور کنید. ' +
+            (guide?.probe ?? '')
+          : approach[group] + ' ' + intro + item + ' ' + focus[value],
+    metric: metric[value],
+    guidance:
+      group === 'late' ? null : guide && { probe: guide.probe, measure: guide.measure, guard: guide.guard },
     reason: [
       KITS[sector]?.label || p.industry,
       p.niche,
@@ -164,7 +173,7 @@ export function recommend(p: Profile, group: Audience, goal: keyof typeof goals)
       p.area,
       p.stage,
       groups[group],
-      goals[goal],
+      goals[value],
       p.limits,
       p.exclude,
     ]

@@ -27,7 +27,8 @@ export async function installed(db: PoolClient) {
 }
 export async function context(db: PoolClient) {
   const r = (
-    await db.query(`select app.review_authority() authority,app.claimed_membership_role() who,
+    await db.query(`select app.review_authority() authority,
+ exists(select from public.seller_members m where m.seller_id=s.id and m.role='support' and app.review_live(m.user_id,'support')) reviewer_ready,app.claimed_membership_role() who,
  app.shop_guide() and app.support_may_enter_data() and exists(select from public.seller_members m where m.user_id=app.current_user_id() and m.seller_id=s.id and not(m.support_blocks && array['finance','accounting','goal','reports','sales'])) can,
  coalesce(b.industry_key,s.industry,'other') industry,b.purchase_cycle cycle,b.sales_channels channels,r.body,r.version
  from public.sellers s left join public.business_profiles b on b.seller_id=s.id left join public.coach_reviews r on r.seller_id=s.id and r.kind='profile'
@@ -53,6 +54,7 @@ export async function context(db: PoolClient) {
   const stamp = JSON.stringify([r.version ?? 0, r.industry, r.channels, r.cycle]);
   return {
     profile,
+    hasCoach: Boolean(r.reviewer_ready),
     stamp,
     authority: r.authority as string,
     owner: r.who === 'owner',

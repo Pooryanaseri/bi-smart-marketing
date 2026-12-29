@@ -62,7 +62,7 @@ test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds aga
   const plans = (await db.query("SELECT key, monthly_toman::bigint AS m, active, support, success_rate_pct::float8 AS r, success_cap_multiple::float8 AS c FROM public.billing_plans WHERE key IN ('base', 'support', 'premium') ORDER BY monthly_toman")).rows;
   // 0180: the success fee is off on the three tiers; the cap terms stay for a plan the operator turns it on for
   assert.deepEqual(plans.map((p) => [p.key, Number(p.m), p.support, p.r, p.c]),
-    [['base', 5_000_000, 'monitor', null, 1], ['support', 10_000_000, 'standard', null, 1.5]]);                   // 0185: two tiers
+    [['base', 5_000_000, 'standard', null, 1], ['support', 10_000_000, 'standard', null, 1.5]]);                   // 0185: two tiers
   await asClaims(db, ownerOf(A), async () => {
     assert.equal((await q1("SELECT public.billing_quote('base', 3) AS q")).q.reason, 'plan');           // off until the operator turns it on
     await asSuper(async () => {
@@ -77,7 +77,7 @@ test('the tiers: seeded off sale; the floor of 15,000,000 for 3 months holds aga
     assert.equal(Number((await q(3, 'HALF5000')).amount_rial), 150_000_000);          // a code never under the floor
     assert.equal(Number((await q(12)).amount_rial), 480_000_000);                     // the duration discount may (12 months: 20%)
     assert.equal(Number((await q(12, 'HALF5000')).amount_rial), 480_000_000);
-    assert.deepEqual([(await q(3)).support, (await q(3)).success_rate_pct], ['monitor', null]);
+    assert.deepEqual([(await q(3)).support, (await q(3)).success_rate_pct], ['standard', null]);
   });
   // the operator's form refuses a tier under the floor
   await asClaims(db, ownerOf(A), async () => {

@@ -7,7 +7,17 @@ import { businessToday } from '@/lib/as-of';
 import { withTenant } from '@/lib/db';
 import { claimsFor } from '@/modules/support';
 import { context, native, people, plans, targets, usable, type Kind } from '@/modules/support/reviews';
-import { groups, goals, fields, sales, modes, risks, validPlan, type Plan } from '@/modules/support/audience';
+import {
+  recommend,
+  groups,
+  goals,
+  fields,
+  sales,
+  modes,
+  risks,
+  validPlan,
+  type Plan,
+} from '@/modules/support/audience';
 type Binding = {
   store: string;
   actor: string;
@@ -144,8 +154,11 @@ export async function change(x: Binding, f: FormData) {
       const draft = r?.body ?? x.draft;
       if (!draft || !Object.hasOwn(groups, draft.group) || !Object.hasOwn(goals, draft.goal))
         throw Error('invalid');
+      const idea = recommend(ctx.profile, draft.group, draft.goal);
       const b: Plan = {
         ...draft,
+        guidance: idea.guidance,
+        reason: idea.reason,
         profile: ctx.stamp,
         note,
         action: get('action', 1000),

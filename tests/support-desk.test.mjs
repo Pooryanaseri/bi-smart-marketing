@@ -28,7 +28,7 @@ test('the week starts on Saturday; Persian digits for the database\'s text', asy
   assert.equal(toFaDigits('سود 1,250,000 تومان (85٪)'), 'سود ۱٬۲۵۰٬۰۰۰ تومان (۸۵٪)');
 });
 
-test('tasks from the store\'s data, with their numbers; «همراه» (or no subscription) adds the supporter\'s work; «پایه» watches', async () => {
+test('tasks from the store\'s data, with their numbers; all subscriptions include the coach workload', async () => {
   await asClaims(db, ownerOf(A), async () => {
     let r = await tasks();
     assert.equal(r.full, true, 'a store the operator runs counts as «همراه»');
@@ -48,12 +48,12 @@ test('tasks from the store\'s data, with their numbers; «همراه» (or no su
     const gb = r.tasks.find((t) => t.key === 'goal_behind');
     assert.ok(gb && r.tasks.indexOf(gb) < r.tasks.findIndex((t) => t.kind === 'weekly'));
     assert.ok(keys(r).includes('goal_report'));
-    // on «پایه» the supporter watches: none of the work the supporter would do
+    // Legacy base plans now include the same coaching tasks.
     await asSuper(() => db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at) VALUES ($1, 'base', now() + interval '5 days')
       ON CONFLICT (seller_id) DO UPDATE SET plan_key = 'base', trial_ends_at = now() + interval '5 days', paid_until = NULL`, [A]));
     r = await tasks();
-    assert.equal(r.full, false);
-    assert.ok(!keys(r).some((k) => ['data_entry', 'campaign_draft', 'review_call'].includes(k)));
+    assert.equal(r.full, true);
+    assert.ok(['data_entry', 'campaign_draft', 'review_call'].every(k=>keys(r).includes(k)));
     assert.ok(keys(r).includes('renewal'), 'the subscription ends in 5 days');
   });
 });

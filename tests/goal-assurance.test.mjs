@@ -77,14 +77,15 @@ test('0190: a missed committed goal records its result without extending the sub
     const start = addDays(SEED_ANCHOR, -95), end = addDays(SEED_ANCHOR, -15);
     const actual = await actualOf(start, end);
     await asSuper(async () => {
-      await db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at, paid_until) VALUES ($1, 'base', now(), now() + interval '20 days')
-        ON CONFLICT (seller_id) DO UPDATE SET paid_until = now() + interval '20 days'`, [A]);
+      // Backdate demo decisions before subscription activates mandatory coach review.
       await db.query(`INSERT INTO public.profit_goals (seller_id, horizon_months, month_start, month_end, target_profit, baseline, proposed, proposal)
         VALUES ($1, 3, $2, $3, $4, 1, 1, jsonb_build_object('committed', $4::numeric))`, [A, start, end, Math.round(actual * 1.5)]);
       // decisions of the period all taken in time: the existing suggestions moved out of the period
       await db.query("UPDATE public.smart_suggestions SET created_at = $2::date - 400 WHERE seller_id = $1", [A, SEED_ANCHOR]);
       await db.query("UPDATE public.campaigns SET created_at = $2::date - 400 WHERE seller_id = $1", [A, SEED_ANCHOR]);
       await db.query("UPDATE public.bundle_offers SET created_at = $2::date - 400 WHERE seller_id = $1", [A, SEED_ANCHOR]);
+      await db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at, paid_until) VALUES ($1, 'base', now(), now() + interval '20 days')
+        ON CONFLICT (seller_id) DO UPDATE SET paid_until = now() + interval '20 days'`, [A]);
     });
     const before = (await q1('SELECT paid_until FROM public.subscriptions')).paid_until;
     const [g] = (await q1('SELECT public.goal_guarantee_settle($1::date) AS g', [SEED_ANCHOR])).g;

@@ -111,7 +111,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <Link href={owner ? '/growth' : '/support'}>{owner ? 'مسیر رشد من' : 'میز مربی'}</Link> · {data.shop}
         <h1>بررسی و تأیید پیشنهادها</h1>
         <p>
-          تصمیم‌گیر · {authority === 'owner' ? 'مالک' : 'مربی مجاز فروشگاه'} ·{' '}
+          تصمیم‌گیر · {authority === 'owner' ? 'مالک نسخه نمایشی بدون اشتراک' : 'مربی مجاز فروشگاه'} ·{' '}
           {faInt(list.filter((r) => r.state === 'pending').length)} برنامه منتظر بررسی
         </p>
         <small>
@@ -119,6 +119,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           دارند. ثبت برنامه به‌تنهایی پیامی نمی‌فرستد و قیمت را تغییر نمی‌دهد.
         </small>
       </header>
+      {owner && authority === 'support' && !data.hasCoach && (
+        <div className={s.hint} role="status">
+          <strong>منتظر تعیین مربی مجاز</strong>
+          <p>
+            ثبت پیشنهاد باز است. تا زمانی که مربی فعال و مجاز نباشد، پیشنهاد به اجرا نمی‌رسد. تخصیص مربی و
+            مجوزهای او را بررسی کنید.
+          </p>
+          <Link href="/team">بررسی دسترسی تیم</Link>
+        </div>
+      )}
       {Object.hasOwn(messages, q.msg) && (
         <p className={s.hint} role="status">
           {messages[q.msg]}
@@ -224,6 +234,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <small>{draft.reason}</small>
           <strong>{draft.action}</strong>
           <p>معیار · {draft.metric}</p>
+          {draft.guidance ? (
+            <details>
+              <summary>راهنمای مربی برای این صنف</summary>
+              <p>پرسش جلسه · {draft.guidance.probe}</p>
+              <p>از روز اول ثبت کنید · {draft.guidance.measure}</p>
+              <p>هنگام ارزیابی · {draft.guidance.guard}</p>
+            </details>
+          ) : (
+            group !== 'late' && (
+              <small>پیشنهاد عمومی است. مربی باید جزئیات این صنف را در برنامه وارد کند.</small>
+            )
+          )}
         </div>
         {last && <p>آخرین تجربه این گروه و هدف · {last.body.result?.note || last.body.note}</p>}
         {learned && (
@@ -331,6 +353,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               {faInt(Number(b.cost))} تومان
             </p>
             <p>معیار · {b.metric}</p>
+            {b.guidance && (
+              <details>
+                <summary>شواهد لازم برای ارزیابی</summary>
+                <p>{b.guidance.measure}</p>
+                <p>{b.guidance.guard}</p>
+              </details>
+            )}
             {b.message && <p>متن · {b.message}</p>}
             {b.note && <p>توضیح · {b.note}</p>}
             {!closed && ['ready', 'consent'].includes(r.state) && !ok && (

@@ -1,3 +1,4 @@
+import { guideFor } from '@/modules/support/industry-guides';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -222,7 +223,19 @@ export async function Panel({
         if (coach && !(await db.query('select app.shop_guide() ok')).rows[0].ok) return 'denied' as const;
         const edit = !coach || (await db.query('select app.support_may_enter_data() ok')).rows[0].ok;
         const result = await findings(db, businessToday());
-        return result ? { ...result, edit, check: await reviewEvidence(db, businessToday(), coach) } : null;
+        const industry = (
+          await db.query(
+            "select coalesce(b.industry_key,s.industry,'other') k from public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()",
+          )
+        ).rows[0]?.k;
+        return result
+          ? {
+              ...result,
+              edit,
+              guide: industry ? guideFor(industry) : null,
+              check: await reviewEvidence(db, businessToday(), coach),
+            }
+          : null;
       })
     : null;
   return (
@@ -230,7 +243,11 @@ export async function Panel({
       <header className={css.intro}>
         <Link href={coach ? '/support' : '/'}>{coach ? 'میز مربی' : 'امروز'}</Link>
         <h1>{chosen ? 'پروندهٔ ' + chosen.name : 'عارضه‌یابی و بهبود کسب‌وکار'}</h1>
-        {id&&<Link className="btn" href={"/decisions?store="+id}>پیشنهاد برای گروه مشتری و تأییدها</Link>}
+        {id && (
+          <Link className="btn" href={'/decisions?store=' + id}>
+            پیشنهاد برای گروه مشتری و تأییدها
+          </Link>
+        )}
         <p>
           {coach
             ? 'تحلیل جلسه را مستقیم ثبت کنید. نیازی به ورود یا پاسخ مالک نیست.'
@@ -265,6 +282,14 @@ export async function Panel({
         ) : (
           <>
             {data.top && <Summary top={data.top} />}
+            {data.guide && (
+              <details className="card card-body">
+                <summary>پرسش و شواهد جلسه برای این صنف</summary>
+                <p>{data.guide.probe}</p>
+                <p>ثبت روزانه · {data.guide.measure}</p>
+                <p>{data.guide.guard}</p>
+              </details>
+            )}
             <section className="card card-body">
               <h2>
                 {data.check.level === 'unavailable'

@@ -14,6 +14,8 @@ export default async function BillingPage() {
     <header className="topbar"><h1>اشتراک</h1><Link className="btn" href="/settings">تنظیمات</Link></header>
     <section className="card card-body">
       <h2>{STATE_FA[sub.state]}</h2>
+      <p>همه دوره‌های اشتراک همراه مربی هستند. تأیید پیشنهادها با مربی است و اجازه هزینه، ارتباط مستقیم و تغییر قیمت با مالک می‌ماند.</p>
+      <Link href="/decisions" className="btn">بررسی وضعیت مربی و پیشنهادها</Link>
       {sub.term_months && <p>آخرین دوره ثبت‌شده {faInt(sub.term_months)} ماهه</p>}
       {sub.ends_at && days !== null && <p>تاریخ پایان {faDate(sub.ends_at)} · {faInt(days)} روز باقی‌مانده</p>}
       <p>پرداخت خارج از کیمیا انجام می‌شود. برای ثبت یا تمدید دورهٔ ۳، ۶ یا ۱۲ ماهه با مدیر اپ هماهنگ کنید.</p>

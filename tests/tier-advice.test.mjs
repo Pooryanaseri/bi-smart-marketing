@@ -9,9 +9,9 @@ import { asClaims, client, ownerOf } from './helpers.mjs';
 
 const ok = { minutes: 60, sold: 40, noCost: 0, customers: 200, reachable: 150, unusedTools: 1, members: 1, band: 'small' };
 
-test('no need → base; one need or more → support (0185: two tiers)', () => {
-  assert.equal(recommendTier(ok).tier, 'base');
-  assert.match(recommendTier(ok).why[0], /«پایه» کافی است/);
+test('all subscriptions have a coach; signals select priorities', () => {
+  assert.equal(recommendTier(ok).tier, 'support');
+  assert.match(recommendTier(ok).why[0], /مربی پیشنهادها را بررسی/);
   const time = recommendTier({ ...ok, minutes: 15 });
   assert.deepEqual([time.tier, time.needs], ['support', ['time']]);
   assert.match(time.why[0], /۱۵ دقیقه/);
@@ -21,12 +21,12 @@ test('no need → base; one need or more → support (0185: two tiers)', () => {
   assert.deepEqual(recommendTier({ ...ok, unusedTools: 3 }).needs, ['tools']);
   assert.equal(recommendTier({ ...ok, minutes: 15, unusedTools: 4 }).tier, 'support');                  // small store, two needs
   assert.equal(recommendTier({ ...ok, minutes: 15, unusedTools: 4, band: 'large', members: 6 }).tier, 'support');   // no third tier
-  assert.equal(recommendTier({ ...ok, band: 'large', members: 9 }).tier, 'base');                        // big but needs nothing: no upsell
+  assert.equal(recommendTier({ ...ok, band: 'large', members: 9 }).tier, 'support');                        // big but needs nothing: no upsell
 });
 
 test('unknown signals count for nothing; small samples do not trigger a need', () => {
   const r = recommendTier({ ...ok, minutes: null, unusedTools: null, sold: 3, noCost: 3, customers: 10, reachable: 0 });
-  assert.equal(r.tier, 'base');
+  assert.equal(r.tier, 'support');
   assert.ok(r.why.some((t) => /هدف سود/.test(t) && /ننوشته‌اید/.test(t)));
 });
 
@@ -44,6 +44,6 @@ test('the signals are the owner\'s own store\'s, read under RLS', async () => {
     assert.ok(s.reachable <= s.customers && s.noCost <= s.sold);
     const other = (await db.query('SELECT count(*)::int AS n FROM public.customers WHERE seller_id <> $1', [A])).rows[0].n;
     assert.equal(other, 0, 'RLS: no other store\'s customers');
-    assert.ok(['base', 'support'].includes(recommendTier(s).tier));
+    assert.ok(['support', 'support'].includes(recommendTier(s).tier));
   });
 });

@@ -1,3 +1,4 @@
+import {findings} from "@/modules/support/findings";
 import { draftLink, scenario } from '@/lib/growth-dialog';
 import { readJournal,growthContext } from '@/modules/coaching';
 import { growthIntent, coachResponse } from '@/lib/growth-guidance';
@@ -40,6 +41,13 @@ export const POST = apiQuery(async ({ body, run, claims }) => {
   if (mode === 'voice' && confidence !== null && confidence < 0.5) {
     const reply = 'خوب نشنیدم؛ یک بار دیگه بگو.';
     return { reply, speak: { text: reply, lang: 'fa-IR' }, mode: 'rules', tools: [], actions: [], fallback_reason: 'low_transcript_confidence', input_mode: mode };
+  }
+  if (claims.seller_role === 'owner' && /عارضه|تحلیل مربی|نظر مربی|مسئله اصلی|اولویت بررسی|مشکل کسب|شناخت کسب/.test(message)) {
+    const coachOnly = /تحلیل مربی|نظر مربی/.test(message);
+    const top = await run(async db => (await findings(db,businessToday(),coachOnly))?.top);
+    const reply = top ? 'اولویت بررسی در پرونده · '+top.first.body.title+'\n'+top.next
+      : coachOnly ? 'مربی هنوز مسئله بازی با شما به اشتراک نگذاشته است.' : 'مسئله بازی برای بررسی ثبت نشده است. می‌توانید دغدغه خود را بنویسید یا منتظر گزارش مشترک مربی بمانید.';
+    return {reply,speak:{text:reply,lang:'fa-IR'},mode:'rules',tools:['growth'],actions:[{label:'شناخت کسب‌وکار',href:'/growth/diagnosis'}],input_mode:mode};
   }
   if (claims.seller_role === 'owner' && growthIntent(message, history)) {
     const today=businessToday();

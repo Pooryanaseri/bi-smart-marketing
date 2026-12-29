@@ -69,6 +69,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         <div><h1>میز مربی</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
         <Watch />
       </header>
+      <Link className="btn btn-primary" href="/support/diagnosis">شناخت کسب‌وکار و ثبت تحلیل مربی</Link>
       <ShopRoads selected={route} rows={live.flatMap(d=>d.route?[{id:d.store.seller_id,name:d.store.name,r:d.route}]:[])}/>
       <div id="coach-cases">{live.map(d=><Cases key={d.store.seller_id} store={d.store} rows={d.shared}/>)}</div>
       {live.some(d=>d.questions?.length)&&<section className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>

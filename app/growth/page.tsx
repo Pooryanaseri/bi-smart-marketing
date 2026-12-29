@@ -1,3 +1,4 @@
+import {Brief} from "../diagnosis-ui/panel";
 import {Focus} from '../focus';
 import {focus as growthFocus} from '@/modules/acquisition/focus';
 import {Adaptive} from '../acquisition/adaptive';
@@ -183,6 +184,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
           امروز
         </Link>
       </header>
+      <Brief claims={c}/>
       {data.priority&&<Focus data={data.priority}/>}
       <Link href="#human">مشورت با مربی</Link>
       <details className="card card-body"><summary>وضعیت فروش و جذب مشتری</summary>

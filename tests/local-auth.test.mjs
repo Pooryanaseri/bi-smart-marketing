@@ -221,7 +221,7 @@ test('phone login (0120): identifiers, the SMS code, and the database by number'
   assert.equal((await sendLoginCode('+989121234567', '1', { NODE_ENV: 'production', SMS_PROVIDER: 'sandbox' })).ok, false);
 
   await asPublic(async () => {
-    const signup=(phone,mail)=>pub('SELECT public.local_password_signup($1,$2,$3,$4,$5,$6,NULL) AS s',[phone,mail,'لوازم خانگی','other',fixtureVerifier,H(phone??mail)]);
+    const signup=(phone,mail)=>q1('SELECT public.local_password_signup($1,$2,$3,$4,$5,$6,NULL) AS s',[phone,mail,'لوازم خانگی','other',fixtureVerifier,H(phone??mail)]);
     assert.equal((await signup('09125550001','both@test.ir')).s,'ok');
     const u=await q1("SELECT id,email,phone FROM public.local_users WHERE phone='+989125550001'");
     assert.equal(u.email,'both@test.ir');

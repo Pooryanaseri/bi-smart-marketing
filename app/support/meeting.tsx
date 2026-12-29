@@ -1,3 +1,4 @@
+import SolarDate from '../solar-date';
 import { economy, resources, phases, feedback, quality } from '@/modules/support/discovery';
 import { methods } from '@/modules/support/cycle';
 import { Intake, Discovery, Agreement, SessionFields } from './session-fields';
@@ -124,6 +125,11 @@ export function Meeting({ route: r, store }: { route: Road; store: string }) {
             action={save.bind(null, store, r.day, s?.id ?? '')}
           >
             <input name="draftId" type="hidden" value={d?.id ?? ''} />
+            <details><summary>قرار بعدی با مالک (اختیاری)</summary>
+ <p>با توافق مالک ثبت کنید. پس از نهایی کردن جلسه، زمان قرار در «مربی من» نمایش داده می‌شود. در این بخش تماس و پیام خودکار انجام نمی‌شود.</p>
+ <label>روز جلسه بعد<SolarDate name="nextMeeting" min={r.day} defaultValue={d?.answers.nextMeeting}/></label>
+ <label>ساعت تهران<input type="time" name="nextTime" defaultValue={d?.answers.nextTime}/></label>
+ <label>روش جلسه<select name="nextChannel" defaultValue={d?.answers.nextChannel}><option value="phone">تلفنی</option><option value="visit">حضوری</option><option value="online">آنلاین با ابزار بیرونی</option></select></label></details>
             <Intake
               canLaunch={!!(r.canLaunch && (!r.f.trial || r.f.trial.expired))}
               initial={a?.depth ?? (!r.f.orders && !r.f.requests ? 'quick' : 'standard')}

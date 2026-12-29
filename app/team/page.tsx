@@ -63,14 +63,14 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
               <p className="muted" style={{ margin: 0 }}>
                 شماره همراه یا ایمیل را وارد کنید. پیوند خصوصی را فقط به همان فرد بدهید تا خودش رمز تعیین کند. برای صندوق‌دار، قبل از تحویل پیوند، دسترسی را به صندوق محدود کنید.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
-                مجوزهای کاری مربی جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی مربیان تنظیم کنید.
+                تخصیص و تغییر مربی با مدیر یا سرپرست کیمیا است. مجوزهای کاری مربی جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی مربیان تنظیم کنید.
               </p>
               <InviteForm action={inviteMemberAction} className="inline-form">
                 <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
                 <select name="role" defaultValue="staff" aria-label="نقش">
                   <option value="staff">کارمند (صندوق‌دار)</option>
                   <option value="owner">مالک</option>
-                  <option value="support">مربی</option>
+
                 </select>
                 <label><input type="checkbox" name="existing"/> این فرد از قبل حساب دارای رمز دارد</label><button type="submit" className="btn btn-primary">افزودن</button>
               </InviteForm>
@@ -90,7 +90,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
                   </td>
                   <td>{m.status === 'active' ? 'فعال' : 'بدون دسترسی'}</td>
                   <td>{faDate(m.created_at)}</td>
-                  <td>{!m.is_me && m.role==='staff'&&m.status==='active'&&<details><summary>بازنشانی رمز و قطع نشست‌های قبلی</summary><InviteForm action={resetManagedPassword} className="inline-form"><input type="hidden" name="route" value="team"/><input type="hidden" name="person" value={m.user_id}/><button className="btn">ساخت پیوند تازه</button></InviteForm></details>}{!m.is_me && (
+                  <td>{!m.is_me && m.role==='staff'&&m.status==='active'&&<details><summary>بازنشانی رمز و قطع نشست‌های قبلی</summary><InviteForm action={resetManagedPassword} className="inline-form"><input type="hidden" name="route" value="team"/><input type="hidden" name="person" value={m.user_id}/><button className="btn">ساخت پیوند تازه</button></InviteForm></details>}{!m.is_me && (m.role!=='support'||m.status==='active') && (
                     <form action={memberStatusAction} className="inline-form">
                       <input type="hidden" name="userId" value={m.user_id} />
                       <input type="hidden" name="status" value={m.status === 'active' ? 'revoked' : 'active'} />

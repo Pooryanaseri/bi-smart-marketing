@@ -1,3 +1,5 @@
+import {termReview} from '@/lib/term-review.mjs';
+import {TermReport} from './report';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -9,6 +11,7 @@ export default async function BillingPage() {
   const claims = await getSessionClaims('/billing');
   if (claims?.seller_role !== 'owner') redirect('/');
   const sub = await withTenant(claims, getSubscription);
+  const rows=await withTenant(claims,termReview);
   const days = sub.ends_at ? Math.max(0, Math.ceil((Date.parse(sub.ends_at)-Date.now())/86400000)) : null;
   return <main className="shell">
     <header className="topbar"><h1>اشتراک</h1><Link className="btn" href="/settings">تنظیمات</Link></header>
@@ -22,5 +25,6 @@ export default async function BillingPage() {
       {sub.state === 'grace' && sub.stops_at && <p>در صورت تمدید نکردن، کارهای خودکار از {faDate(sub.stops_at)} متوقف می‌شوند.</p>}
       {sub.state === 'expired' && <p>کارهای خودکار متوقف شده‌اند. اطلاعات فروشگاه محفوظ است.</p>}
     </section>
+    <TermReport rows={rows}/>
   </main>;
 }

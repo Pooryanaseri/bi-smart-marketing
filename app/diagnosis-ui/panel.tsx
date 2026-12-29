@@ -1,3 +1,4 @@
+import { choices } from '@/modules/support/options';
 import { guideFor } from '@/modules/support/industry-guides';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -82,6 +83,13 @@ function Summary({ top }: { top: NonNullable<ReturnType<typeof priority>> }) {
     <section className={css.summary}>
       <small>اولویت بررسی</small>
       <strong>{b.title}</strong>
+      {b.pattern && (
+        <small>
+          {Object.entries(b.pattern)
+            .map(([k, v]) => k + ' ' + v)
+            .join(' · ')}
+        </small>
+      )}
       <p>
         {top.first.origin === 'owner' ? 'دیدگاه مالک' : 'دیدگاه مربی'} · {impact[b.impact]}{' '}
         {b.due ? ' · مرور ' + faDate(b.due) : ''}
@@ -161,6 +169,13 @@ function RecordView({
           {b.due && <span>{faDate(b.due)}</span>}
         </span>
         <strong>{b.title}</strong>
+        {b.pattern && (
+          <small>
+            {Object.entries(b.pattern)
+              .map(([k, v]) => k + ' ' + v)
+              .join(' · ')}
+          </small>
+        )}
         <small>
           {row.origin === 'owner' ? 'مالک' : 'مربی'} · {row.shared ? 'مشترک' : 'خصوصی'} · {topics[topic]} ·{' '}
           {impact[b.impact]}
@@ -171,6 +186,11 @@ function RecordView({
         {topics[topic]} · شدت {levels[b.severity as keyof typeof levels]} · فوریت{' '}
         {levels[b.urgency as keyof typeof levels]} · اطمینان {levels[b.confidence as keyof typeof levels]}
       </small>
+      {row.shared && b.kind !== 'intro' && b.stage !== 'closed' && (
+        <Link className="btn" href={'/decisions?' + new URLSearchParams({ store, issue: row.id })}>
+          دیدن پیشنهاد برای همین مسئله
+        </Link>
+      )}
       {extra.length > 0 && <p>موضوعات مرتبط · {extra.map((k) => topics[k]).join('، ')}</p>}
       {Object.entries(fields).map(([k, label]) => {
         const v = b[k as keyof typeof fields];
@@ -232,6 +252,7 @@ export async function Panel({
           ? {
               ...result,
               edit,
+              barriers: choices(industry || 'other').barriers,
               guide: industry ? guideFor(industry) : null,
               check: await reviewEvidence(db, businessToday(), coach),
             }
@@ -391,7 +412,12 @@ export async function Panel({
                   برای هر موضوع یک نوشته ثبت کنید. ثبت مسئله، هدف مالی را تغییر نمی‌دهد و به معنی تأیید مالک
                   نیست.
                 </p>
-                <Editor key={id} coach={coach} save={save.bind(null, id, coach, '', 0, c.sub, 'issue')} />
+                <Editor
+                  barriers={data.barriers}
+                  key={id}
+                  coach={coach}
+                  save={save.bind(null, id, coach, '', 0, c.sub, 'issue')}
+                />
               </details>
             ) : (
               <p>دسترسی شما فقط برای مشاهده است. مالک می‌تواند مجوز ورود داده را فعال کند.</p>

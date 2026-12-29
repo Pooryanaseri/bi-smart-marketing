@@ -49,7 +49,7 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{st
     <p><FilterLink href="/login?step=activate">اولین ورود با دعوت‌نامه</FilterLink> · <FilterLink href="/login?step=change">تغییر رمز قبلی</FilterLink></p>
     <p className="muted">برای اولین ورود، پیوند خصوصی دریافت‌شده را باز کنید. اگر پیوند ندارید یا رمز را فراموش کرده‌اید با مسئول مجاز حساب تماس بگیرید.</p>
    </>}
-   {signupEnabled()&&!change&&<p className="muted">فروشگاه‌تان حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link> · <Link href="/scan">اسکن رایگان فروش</Link></p>}
+   {!signupEnabled() && <p>برای ثبت کسب‌وکار با مدیر کیمیا هماهنگ کنید. برای ورود نخست از پیوند خصوصی مدیر استفاده کنید.</p>}{signupEnabled()&&!change&&<p className="muted">فروشگاه‌تان حساب ندارد؟ <Link href="/signup">ساختن حساب (۱۴ روز رایگان)</Link> · <Link href="/scan">اسکن رایگان فروش</Link></p>}
   </>:provider==='supabase'?<>
    {step==='code'&&email?<><p>کد ارسال‌شده به <bdi>{displayIdentifier(email)}</bdi> را وارد کنید.</p><form action={verifyCodeAction} className="login-form"><label>کد ورود<input name="code" inputMode="numeric" autoComplete="one-time-code" required dir="ltr"/></label><button className="btn btn-primary">ورود</button></form><form action={restartLoginAction}><button className="btn">شروع مجدد</button></form></>:<form action={requestCodeAction} className="login-form"><label>ایمیل یا موبایل<input name="email" dir="ltr" required/></label><button className="btn btn-primary">ارسال کد (ورود قدیمی Supabase)</button></form>}
   </>:demoLoginEnabled()?null:<p className="notice">ورود هنوز تنظیم نشده است. مدیر سرور باید سرویس ورود را فعال کند.</p>}

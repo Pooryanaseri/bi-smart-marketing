@@ -25,7 +25,8 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
   const claims = await getSessionClaims('/sell');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
-  const q = await searchParams;
+  const q=await searchParams;
+ const industry=await withTenant(claims,async db=>(await db.query("select coalesce(b.industry_key,s.industry,'other') k from public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()")).rows[0]?.k??'other');
   const asOf = analyticsAsOf();
   const { products, addons, facts } = await withTenant(claims, async (db) => ({
     facts: await getCounterFacts(db), products: await listSellProducts(db), addons: await listTillAddons(db),
@@ -53,7 +54,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
         </p>
       )}
 
-      {claims.seller_role!=='support' && <><CounterWork claims={claims}/><Missed products={products}/></>}
+      {claims.seller_role!=='support' && <><CounterWork claims={claims}/><Missed products={products} industry={industry}/><div id="purchase"/></>}
       {products.length === 0 ? (
         <p className="notice">هنوز کالایی تعریف نشده است. {owner ? 'اولین کالا را از پایین اضافه کنید، یا فهرست را از ' : 'از مالک بخواهید کالاها را اضافه کند ('}<Link href="/import">ورود داده</Link>{owner ? ' وارد کنید.' : ').'}</p>
       ) : (

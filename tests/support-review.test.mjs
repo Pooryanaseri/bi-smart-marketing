@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
@@ -11,7 +12,7 @@ test('access gates, confidential escalation, response, reopening, rating and imm
     await asClaims(db, ownerOf(a), async () => {
       const q = async (sql, params = []) => (await db.query(sql, params)).rows[0];
       const login = (claims) => q("select set_config('request.jwt.claims',$1,true)", [JSON.stringify(claims)]);
-      const agent = (await q("select public.team_invite('09121117888','support') id")).id;
+      const agent = await provisionCoach(db,'09121117888');
       const sup = { ...tenant(a), sub: agent, seller_role: 'support' };
       const manager = ownerOf(b),
         lead = tenant(b);

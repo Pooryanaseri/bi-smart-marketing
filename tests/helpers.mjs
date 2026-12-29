@@ -110,3 +110,9 @@ export async function ageSalesData(db, sellerId, back = 'authenticated') {
     await db.query("SET LOCAL session_replication_role = origin");
   }, back);
 }
+
+// Fixture for a centrally allocated coach. End-user roles cannot perform this assignment.
+export async function provisionCoach(db, phone) {
+  const {rows:[{seller}]}=await db.query('select app.current_seller_id() seller');
+  return asRole(db,'none',async()=> (await db.query('select app.operator_support_member($1,app.normalize_phone($2)) id',[seller,phone])).rows[0].id);
+}

@@ -16,6 +16,7 @@ export const fields = {
 };
 export type Finding = { [K in keyof typeof fields]: string } & {
   kind?: 'intro';
+  pattern?: Record<string, string>;
   collect?: string;
   actionDay?: string;
   topic: keyof typeof topics;
@@ -36,6 +37,12 @@ export type Entry = {
   revision: number;
   body: Finding;
   saved: string;
+};
+export const historyFields = {
+  تکرار: ['روزانه', 'هفتگی', 'ماهانه', 'فصلی', 'یک بار با پیامد جدی', 'نامشخص'],
+  سابقه: ['کمتر از یک ماه', '۱ تا ۳ ماه', '۳ تا ۶ ماه', 'بیش از ۶ ماه'],
+  'منبع شواهد': ['تجربه مالک', 'مشاهده مربی', 'گزارش فروشگاه', 'داده کیمیا'],
+  'اقدام قبلی': ['انجام نشده', 'موفق', 'ناموفق', 'نتیجه نامعلوم'],
 };
 export function readFinding(f: FormData): Finding {
   const get = (k: string) => String(f.get(k) ?? '').trim();
@@ -107,6 +114,9 @@ export function readFinding(f: FormData): Finding {
   if (related.some((k) => !Object.hasOwn(catalog, k))) throw Error('موضوع مرتبط معتبر نیست.');
   return {
     ...text,
+    pattern: Object.fromEntries(
+      Object.entries(historyFields).flatMap(([k, opts]) => (opts.includes(get(k)) ? [[k, get(k)]] : [])),
+    ),
     ...(actionDay ? { actionDay } : {}),
     ...(get('collect') ? { collect: get('collect') } : {}),
     manual: f.get('mode') === 'manual' || topic !== 'other',

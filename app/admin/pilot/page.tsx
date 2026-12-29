@@ -109,8 +109,11 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
       {sp.saved && <p role="status">اطلاعات ماه ذخیره شد.</p>}
       <form>
         <label>
-          ماه میلادی
-          <input type="month" name="month" defaultValue={month} />
+          بازه گزارش ماهانه
+          <select name="month" defaultValue={month}>{Array.from({length:61},(_,i)=>{
+ const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1+12-i,1)),to=new Date(Date.UTC(y,m+12-i,0));
+ return <option key={i} value={d.toISOString().slice(0,7)}>{faDate(d.toISOString().slice(0,10))} تا {faDate(to.toISOString().slice(0,10))}</option>
+})}</select>
         </label>
         <label>
           جستجوی فروشگاه
@@ -237,7 +240,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
                 <input name="pilot" type="checkbox" defaultChecked={r?.pilot} />
                 عضو پایلوت این ماه
               </label>
-              <button className="btn btn-primary">ذخیره {month}</button>
+              <button className="btn btn-primary">ذخیره دوره از {faDate(month+'-01')}</button>
             </form>
           </details>
         );

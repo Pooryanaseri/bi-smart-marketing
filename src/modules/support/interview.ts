@@ -268,6 +268,16 @@ function propose(s: Session): { job: Job; why: string } {
 }
 export async function recordMeeting(db: PoolClient, day: string, version: string, form: FormData) {
   const a = interview(form);
+  if (a.nextMeeting || a.nextTime) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(a.nextMeeting) ||
+      !Number.isFinite(Date.parse(a.nextMeeting)) ||
+      new Date(a.nextMeeting).toISOString().slice(0, 10) !== a.nextMeeting ||
+      a.nextMeeting < day ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(a.nextTime)
+    )
+      throw Error('برای قرار بعد، روز شمسی معتبر و ساعت تهران را با هم بنویسید.');
+  }
   if (!a.guided && a.version93 && (a.confirmed || a.auto) && (!readyToAct(a) || !a.test))
     throw Error(
       'برای توافق، دغدغه، نتیجه، اقدام، مسئول، آمادگی، روش ثبت و شرط تغییر را بنویسید و تأیید مالک را علامت بزنید.',

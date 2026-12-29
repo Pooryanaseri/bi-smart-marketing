@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 // Migration 0183: «پشتیبان», the app's supporter as a store member — added and removed by the owner; staff rights plus
 // reading the owner's analysis (goal plan with the leaks tool, purchase prices, profit leaks, system status, the team's
 // shares); refused every decision, setting, the books, the audit log, billing and the team. Rolled back.
@@ -21,7 +22,7 @@ const as = async (claims, fn) => {
 
 test('the owner adds a supporter; the supporter reads the owner\'s analysis and decides nothing; removal ends it at once', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const user = (await q1("SELECT public.team_invite('09120000183', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000183');
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
     const team = (await db.query('SELECT role FROM public.team_members() WHERE user_id = $1', [user])).rows;
     assert.deepEqual(team.map((r) => r.role), ['support']);
@@ -102,7 +103,7 @@ const tryWrite = async (sql, params) => {
 
 test('0184: a supporter without the owner\'s permission writes nothing, by any path; reading pages still keep their caches', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const user = (await q1("SELECT public.team_invite('09120000186', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000186');
     await db.query('SELECT public.team_set_support_data($1,false)',[user]);
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
     await as(sup, async () => {
@@ -117,7 +118,7 @@ test('0184: a supporter without the owner\'s permission writes nothing, by any p
 
 test('0184: the owner controls entry independently of subscription tier', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const user = (await q1("SELECT public.team_invite('09120000187', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000187');
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
     // a store the operator runs (no subscription): allowed with the owner's permission
     await db.query('SELECT public.team_set_support_data($1, true)', [user]);
@@ -163,7 +164,7 @@ test('0184: every table of a store carries the supporter guard (a new table must
 // ---- 0186: on «همراه» the supporter prepares, the owner decides ---------------------------------------------------------
 test('0186: a supporter with the owner\'s permission prepares products; prices, stock and decisions stay the owner\'s', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const user = (await q1("SELECT public.team_invite('09120000188', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000188');
     await db.query('SELECT public.team_set_support_data($1,false)',[user]);
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
     const p = await q1("SELECT id, name, sale_price::bigint AS s, cost_price::bigint AS c FROM public.products WHERE seller_id = $1 AND is_active ORDER BY sku LIMIT 1", [A]);
@@ -195,7 +196,7 @@ test('0188: the supporter reads the tax lines and the store\'s tax details; chan
   await asClaims(db, ownerOf(A), async () => {
     await db.query("SELECT public.set_tax_profile($1)", [JSON.stringify({ economic_code: '411111111111', national_id: '10101010101', memory_id: 'A1B2C3', vat_rate: 10 })]);
     const lines = (await db.query("SELECT count(*)::int AS n FROM public.tax_invoice_lines($1::date - 30, $1::date)", [SEED_ANCHOR])).rows[0].n;
-    const user = (await q1("SELECT public.team_invite('09120000189', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000189');
     await as({ sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' }, async () => {
       assert.equal((await db.query("SELECT count(*)::int AS n FROM public.tax_invoice_lines($1::date - 30, $1::date)", [SEED_ANCHOR])).rows[0].n, lines);
       assert.equal((await q1('SELECT memory_id FROM public.seller_tax_profiles')).memory_id, 'A1B2C3');
@@ -213,7 +214,7 @@ test('0188: the supporter reads the tax lines and the store\'s tax details; chan
 test('a supporter cannot reach another store by claiming its id, nor become owner by claiming the role', async () => {
   const B = seedUuid('seller:arian');
   await asClaims(db, ownerOf(A), async () => {
-    const user = (await q1("SELECT public.team_invite('09120000177', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000177');
     await db.query('SELECT public.team_set_support_data($1, true)', [user]);
     // claiming another store: no membership there, so no store at all
     await as({ sub: user, role: 'authenticated', seller_id: B, seller_role: 'support' }, async () => {
@@ -239,7 +240,7 @@ test('a supporter cannot reach another store by claiming its id, nor become owne
 
 test('a supervising supporter cannot import, nor write through any staff function; the guard holds for every one', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const user = (await q1("SELECT public.team_invite('09120000176', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000176');
     await db.query('SELECT public.team_set_support_data($1,false)',[user]);
     await as({ sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' }, async () => {
       assert.equal((await q1('SELECT app.can_prepare() AS c')).c, false);

@@ -61,7 +61,7 @@ export async function registerPasswordOwner(phone: string | null,email: string |
   const verifier=await hashPassword(password);
   return withPublicActions(async db=>(await db.query('SELECT public.local_password_signup($1,$2,$3,$4,$5,$6,$7) AS r',[phone,email,store,industry,verifier,emailKey(ident),ipKey(ip)])).rows[0].r);
 }
-export const signupEnabled = () => process.env.AUTH_PROVIDER === 'local' && process.env.SIGNUP_ENABLED === 'true';
+export const signupEnabled = () => false // فروشگاه فقط از میز مدیر ساخته می‌شود;
 
 // A single compare-and-swap consumes the invitation. Do not query or disclose role before verification.
 export async function activateLocalAccount(id:string,token:string,password:string,ip:string|null){

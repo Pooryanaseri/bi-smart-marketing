@@ -1,7 +1,9 @@
 'use client';
+import SolarDate from '../solar-date';
 import { useActionState, useState, useRef } from 'react';
 import {
   fields,
+  historyFields,
   impact,
   levels,
   topics,
@@ -16,11 +18,13 @@ import css from './intake.module.css';
 
 export function Editor({
   row,
+  barriers = [],
   intro,
   alert,
   coach,
   save,
 }: {
+  barriers?: string[];
   row?: Entry;
   intro?: boolean;
   alert?: Warning;
@@ -224,7 +228,50 @@ export function Editor({
         </details>
       )}
       <strong className={css.group}>۱ · شرح مسئله</strong>
+      <p>کدام مشکل بارها تکرار شده یا یک بار خسارت جدی داشته است؟ یک نمونه به‌تنهایی علت را ثابت نمی‌کند.</p>
+      {!row && !alert && (
+        <label>
+          نمونه مشکل تکرارشونده
+          <select
+            defaultValue=""
+            onChange={(e) => {
+              const el = form.current?.querySelector<HTMLInputElement>('[name=title]');
+              if (el && e.target.value) {
+                el.value = e.target.value;
+                refresh();
+              }
+            }}
+          >
+            <option value="">انتخاب یا نوشتن عنوان</option>
+            {[
+              ...barriers.map((v) => 'انصراف به دلیل ' + v),
+              'کاهش مراجعه',
+              'مراجعه زیاد و خرید کم',
+              'کاهش خرید مجدد',
+              'افت حاشیه سود',
+              'تأخیر در وصول',
+              'کمبود موجودی',
+              'هزینه بالای تبلیغات',
+            ].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {input('title')}
+      <div className={css.grid}>
+        {Object.entries(historyFields).map(([k, vs]) => (
+          <label key={k}>
+            {k}
+            <select name={k} defaultValue={b?.pattern?.[k] ?? ''}>
+              <option value="">مشخص نشده</option>
+              {vs.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
       {input('detail')}
       {input('outcome')}
       <strong className={css.group}>۲ · موضوع و اولویت</strong>
@@ -346,8 +393,8 @@ export function Editor({
         <summary>برنامه اقدام و مرور نتیجه</summary>
         {input('action')}
         <label>
-          روز اجرا (میلادی، اختیاری)
-          <input type="date" name="actionDay" defaultValue={b?.actionDay} />
+          روز اجرا (اختیاری)
+          <SolarDate name="actionDay" defaultValue={b?.actionDay} />
         </label>
         <small>
           در وضعیت «در حال اجرا»، اقدام در روز انتخابی روی صفحه امروز مالک ظاهر می‌شود. مربی باید نمایش به
@@ -358,8 +405,8 @@ export function Editor({
           {input('metric')}
         </div>
         <label>
-          تاریخ مرور (میلادی)
-          <input type="date" name="due" required={stage === 'doing'} defaultValue={b?.due} />
+          تاریخ مرور
+          <SolarDate name="due" required={stage === 'doing'} defaultValue={b?.due} />
         </label>
         {input('result')}
       </details>

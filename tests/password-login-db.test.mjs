@@ -41,7 +41,7 @@ test('password only: managed enrollment, first change, both aliases, privileged 
    const adm=await start(admin,V2);assert.equal(adm.ok,true);assert.equal(adm.claims.kimia_team,true);assert.equal(adm.mfa,undefined);
    const staff=await start(uid,V2);assert.equal(await live(uid,staff.family),true);
    assert.equal(await change(uid,V2,V),true);assert.equal(await live(uid,staff.family),false);
-   const signup=(mail)=>q('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,NULL) AS r',[mail,'فروشگاه آزمایشی','other',V,H(mail)]);
+   const signup=(mail)=>asRole(db,'none',()=>q('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,NULL) AS r',[mail,'فروشگاه آزمایشی','other',V,H(mail)]),'app_public_actions');
    assert.equal(await signup('self-pwonly@example.test'),'ok');
    assert.equal(await signup('self-pwonly@example.test'),'conflict');
    assert.equal(await signup('admin-pwonly@example.test'),'conflict');

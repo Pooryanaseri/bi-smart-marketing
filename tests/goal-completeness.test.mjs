@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 // Migration 0196: what the goal still missed — sales recorded in full (open days without an invoice, cash counted over
 // the books; the guarantee needs it, the supporter is told), a cost tool («خرید ارزان‌تر»: the last purchase against
 // another supplier's lower price), profit after the store's costs, and a young store's cautious committed goal.
@@ -18,7 +19,7 @@ const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x
 const key = () => `t196-${randomUUID()}`;
 /** A supporter of store A, with the owner's permission to enter data. */
 async function supporter() {
-  const user = (await q1("SELECT public.team_invite('09120000196', 'support') AS u")).u;
+  const user = await provisionCoach(db,'09120000196');
   return { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
 }
 const check = async (from, to) => (await q1('SELECT app.recording_check($1::date, $2::date) AS r', [from, to])).r;

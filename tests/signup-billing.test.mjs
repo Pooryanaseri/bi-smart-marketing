@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 import { legacyBillingTransaction } from './legacy-billing.mjs';
 // Migration 0116: a seller signs up alone (store after the proven email, 14-day trial), pays through the gateway
 // (amount from the database, paid only after verify), and an expired store rests. Rolled back on the dev database.
@@ -24,7 +25,7 @@ const pub = (sql, params) => as('app_public_actions', null, () => q1(sql, params
 /** Signs up a store and proves the email: returns the verify result. */
 async function signUp(email, store, ip = 'ip-a', code = '123456') {
   const verifier='scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(64);
-  const s=(await pub('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(ip)])).s;
+  const s=(await q1('SELECT public.local_password_signup(NULL,$1,$2,$3,$4,$5,$6) AS s',[email,store,'other',verifier,H(email),H(ip)])).s;
   if(s!=='ok')return {request:s};
   const u=(await pub('SELECT public.local_password_lookup($1,$2,NULL) AS r',[email,H(email)])).r.user_id;
   return (await pub('SELECT public.local_password_start($1,$2,$3,NULL,NULL,NULL,NULL) AS r',[u,verifier,H(email+code)])).r;
@@ -95,7 +96,7 @@ test('billing: price from the plan, one attempt per key, owner only, paid only t
     // verified: paid, 3 months counted from the end of the trial; a second return changes nothing
     const ok = (await pub('SELECT public.billing_confirm($1, $2, $3) AS r', ['sandbox_aaaaaaaaaaaa', 'REF-1', true])).r;
     assert.equal(ok.status, 'paid');
-    const supporter = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000987','support') AS id"))).id;
+    const supporter = (await as('authenticated', owner, () => provisionCoach(db,'09120000987').then(id=>({id:id})))).id;
     await as('authenticated', { ...owner, sub: supporter, seller_role: 'support' },
       () => q1('SELECT public.support_activate_subscription($1)', [a.id]));
     const s = await q1(`SELECT paid_until = trial_ends_at + interval '3 months' AS from_trial_end FROM public.subscriptions WHERE seller_id = $1`, [owner.seller_id]);
@@ -178,7 +179,7 @@ test('assisted purchase waits for its assigned supporter and can be activated on
   await txn(async () => {
     const owner = ownerClaims(await signUp('activation@test.ir', 'فروشگاه آزمایشی'));
     const seller = owner.seller_id;
-    const user = (await as('authenticated', owner, () => q1("SELECT public.team_invite('09120000951','support') AS id"))).id;
+    const user = (await as('authenticated', owner, () => provisionCoach(db,'09120000951').then(id=>({id:id})))).id;
     const payment = (await as('authenticated', owner, () => q1("SELECT public.billing_start('assisted_quarter',3,'sandbox','activate-001',NULL) AS p"))).p.id;
     await as('authenticated', owner, () => q1("SELECT public.billing_set_authority($1,'sandbox_activate01')", [payment]));
     const confirmation = await pub("SELECT public.billing_confirm('sandbox_activate01','test-ref',true) AS result");

@@ -1,4 +1,5 @@
 'use server';
+import { choices } from '@/modules/support/options';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -11,7 +12,6 @@ import {
   recommend,
   groups,
   goals,
-  fields,
   sales,
   modes,
   risks,
@@ -80,7 +80,17 @@ export async function change(x: Binding, f: FormData) {
         if (!Object.hasOwn(sales, get('model'))) throw Error('invalid');
         return put(
           {
-            ...Object.fromEntries(Object.keys(fields).map((k) => [k, get(k)])),
+            ...Object.fromEntries(
+              Object.entries(choices(ctx.profile.industry, ['credit', 'mixed'].includes(get('model')))).map(
+                ([k, opts]) => {
+                  const picked = f.getAll('pick-' + k).map(String);
+                  if (picked.some((t) => ![...opts, 'نمی‌دانم'].includes(t))) throw Error('invalid');
+                  const value = [...new Set([...picked, get(k, 300)])].filter(Boolean).join('، ');
+                  if (value.length > 500) throw Error('invalid');
+                  return [k === 'channels' ? 'sources' : k, value];
+                },
+              ),
+            ),
             model: get('model'),
             budget: amount('budget', true),
             noContact: f.has('noContact'),
@@ -169,12 +179,20 @@ export async function change(x: Binding, f: FormData) {
         person: get('person'),
         start: get('start'),
         end: get('end'),
-        cost: amount('cost'),
+        cost: get('costType') === 'paid' ? amount('cost') : '0',
+        costUnknown: get('costType') === 'unknown',
+        costKind: get('costType') === 'paid' ? get('costKind', 50) : '',
         mode: get('mode') as Plan['mode'],
         risk: get('risk') as Plan['risk'],
         cap: Number(amount('cap')),
         ids: [],
       };
+      if (
+        !['free', 'paid', 'unknown'].includes(get('costType')) ||
+        (get('costType') === 'paid' && !Number(b.cost)) ||
+        (op === 'approve' && (b.costUnknown || (b.risk === 'spend' && !Number(b.cost))))
+      )
+        throw Error('invalid');
       if (!Object.hasOwn(modes, b.mode) || !Object.hasOwn(risks, b.risk)) throw Error('invalid');
       if (b.mode !== 'period') b.end = b.start;
       if (b.mode === 'one') b.cap = 1;

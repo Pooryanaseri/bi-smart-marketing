@@ -1,3 +1,4 @@
+import { provisionCoach } from './helpers.mjs';
 // Migration 0187: «میز پشتیبان» — each store's tasks from its own data (daily only when a signal holds, weekly from
 // Saturday; «همراه» adds the work the supporter does), done once per period with minutes and a note, the supporter's
 // stores and switching between them. Rolled back on the dev database.
@@ -62,7 +63,7 @@ test('a supervising supporter marks tasks done (once a period); the owner sees t
   await asClaims(db, ownerOf(A), async () => {
     await asSuper(() => db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at) VALUES ($1, 'base', now() + interval '30 days')
       ON CONFLICT (seller_id) DO UPDATE SET plan_key = 'base'`, [A]));
-    const user = (await q1("SELECT public.team_invite('09120000190', 'support') AS u")).u;
+    const user = await provisionCoach(db,'09120000190');
     const sup = { sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' };
     await as(sup, async () => {
       const r = await tasks();
@@ -86,8 +87,8 @@ test('a supervising supporter marks tasks done (once a period); the owner sees t
 
 test('switching stores: only to the user\'s own active memberships', async () => {
   await asClaims(db, ownerOf(A), async () => {
-    const user = (await q1("SELECT public.team_invite('09120000191', 'support') AS u")).u;
-    await as({ ...ownerOf(B) }, async () => { await db.query("SELECT public.team_invite('09120000191', 'support')"); });
+    const user = await provisionCoach(db,'09120000191');
+    await as({ ...ownerOf(B) }, async () => { await provisionCoach(db,'09120000191'); });
     await as({ sub: user, role: 'authenticated', seller_id: A, seller_role: 'support' }, async () => {
       assert.equal((await db.query('SELECT * FROM public.my_support_stores()')).rows.length, 2);
       await db.query('SELECT public.switch_store($1)', [B]);

@@ -116,6 +116,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="topbar-actions">
           <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
           <Link href="/inquiries" className="btn">درخواست مشتری</Link>
+          {owner&&<Link href="/growth/diagnosis" className="btn">شناخت کسب‌وکار</Link>}
           {owner&&<Link href="/growth#human" className="btn">مربی</Link>}
         </div>
       </header>

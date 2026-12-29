@@ -312,6 +312,7 @@ function StoreRoad({ row, selected }: { row: Row; selected: boolean }) {
           صندوق است.
         </p>
       )}
+      <Link className="btn" href={"/support/diagnosis?store="+id}>پرونده شناخت و تحلیل مربی</Link>
       {r.allowed && <Meeting route={r} store={id} />}
       {f.trial && <LaunchCard g={f.trial} store={id} day={r.day} edit={false} support />}
       {r.pendingDraft && !r.active && <p>پیش‌نویس هنوز به تیم واگذار نشده است. ابتدا جلسه را تکمیل کن.</p>}

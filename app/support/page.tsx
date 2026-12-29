@@ -80,6 +80,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
             {live.map(d=><option key={d.store.seller_id} value={d.store.seller_id}>{d.store.name}</option>)}
           </select>
           <button type="submit" className="btn btn-primary">مشاهده پرونده و ثبت تحلیل</button>
+          <button type="submit" className="btn" formAction="/decisions">بررسی و تأیید پیشنهادها</button>
         </form>}
       </header>
       <ShopRoads selected={route} rows={live.flatMap(d=>d.route?[{id:d.store.seller_id,name:d.store.name,r:d.route}]:[])}/>

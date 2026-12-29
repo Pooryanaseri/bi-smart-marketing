@@ -1,3 +1,4 @@
+import { installed } from '@/modules/support/reviews';
 import { pendingSuggestionFilter } from '@/modules/suggestions';
 import type { PoolClient } from 'pg';
 import { buildDayPlan, type DayPlan } from '@/lib/dayplan.mjs';
@@ -19,10 +20,12 @@ export async function getDayPlan(db: PoolClient, asOf: string, month: GoalStatus
   const source: 'goal' | 'normal' = goalNeed != null && goalNeed > 0 ? 'goal' : 'normal';
 
   const repeat = !['rare','project','once'].includes((await db.query("select app.growth_model($1::date)->>'mode' mode",[asOf])).rows[0].mode);
+  const coached=await installed(db)&&(await db.query("SELECT app.review_authority()='support' coached")).rows[0].coached
+  const allowed=coached?" and exists(select from public.coach_reviews r where r.kind='smart_suggestions' and r.id=s.id and r.seller_id=s.seller_id and r.state='ready' and app.review_live(r.reviewer,r.authority) and r.body->'terms'=app.review_terms(to_jsonb(s)))":""
   const suggestions = (await db.query(`SELECT s.id, s.title || coalesce(' · ' || nullif(btrim(concat_ws(' ', cu.first_name, cu.last_name)), ''), '') AS title,
       s.expected_net_profit AS expected
     FROM public.smart_suggestions s LEFT JOIN public.customers cu ON cu.seller_id = s.seller_id AND cu.id = s.customer_id
-    WHERE ${pendingSuggestionFilter} AND (s.suggestion_type not in ('winback','reactivation','second_purchase') or ${repeat ? 'true' : 'false'}) AND coalesce(s.recommended_incentive, 'none') = 'none' AND s.expected_net_profit > 0
+    WHERE ${pendingSuggestionFilter} AND (s.suggestion_type not in ('winback','reactivation','second_purchase') or ${repeat ? 'true' : 'false'}) AND coalesce(s.recommended_incentive, 'none') = 'none' AND s.expected_net_profit > 0 ${allowed}
     ORDER BY s.expected_net_profit DESC LIMIT 10`)).rows.map((r) => ({ id: r.id as string, title: r.title as string, expected: Number(r.expected) }));
   const review = (await db.query(`SELECT (SELECT count(*) FROM public.smart_suggestions s WHERE ${pendingSuggestionFilter} AND (s.suggestion_type not in ('winback','reactivation','second_purchase') or ${repeat ? 'true' : 'false'})
       AND coalesce(s.recommended_incentive, 'none') <> 'none')
@@ -32,7 +35,7 @@ export async function getDayPlan(db: PoolClient, asOf: string, month: GoalStatus
   const wb = repeat && lever('winback');
   const recentWinback = (await db.query(`SELECT 1 FROM public.campaigns WHERE inclusion_rules ->> 'source' = 'money_finder'
       AND created_at > now() - interval '30 days' LIMIT 1`)).rowCount;
-  const winback = wb && Number(wb.monthly) > 0 && !recentWinback ? { expected: Number(wb.monthly), people: Number(wb.people ?? 0) } : null;
+  const winback = !coached && wb && Number(wb.monthly) > 0 && !recentWinback ? { expected: Number(wb.monthly), people: Number(wb.people ?? 0) } : null;
 
   const cl = lever('calls');
   const calls = cl && callsToday > 0 ? { count: callsToday, expected: callsToday * Number(cl.rate ?? 0) * Number(cl.per_buyer ?? 0) } : null;
@@ -42,7 +45,7 @@ export async function getDayPlan(db: PoolClient, asOf: string, month: GoalStatus
      ORDER BY r.confidence * r.unit_profit DESC LIMIT 1`)).rows[0];
   const till = tl && top && Number(tl.monthly) > 0 ? { expected: Number(tl.monthly) / 26, with: top.with, product: top.product } : null;
 
-  const plan = buildDayPlan({ needed, source, suggestions, review: Number(review), winback, calls, till });
+  const plan = buildDayPlan({ needed, source, suggestions, review: Number(review), winback, calls: coached?null:calls, till:coached?null:till });
   const done = (await db.query('SELECT approved_at, expected, jsonb_array_length(items) AS n FROM public.day_plans WHERE day = $1::date', [asOf])).rows[0];
   return { ...plan, needed, source, approved: done ? { at: done.approved_at, expected: Number(done.expected), items: done.n } : null };
 }

@@ -230,6 +230,7 @@ export async function Panel({
       <header className={css.intro}>
         <Link href={coach ? '/support' : '/'}>{coach ? 'میز مربی' : 'امروز'}</Link>
         <h1>{chosen ? 'پروندهٔ ' + chosen.name : 'عارضه‌یابی و بهبود کسب‌وکار'}</h1>
+        {id&&<Link className="btn" href={"/decisions?store="+id}>پیشنهاد برای گروه مشتری و تأییدها</Link>}
         <p>
           {coach
             ? 'تحلیل جلسه را مستقیم ثبت کنید. نیازی به ورود یا پاسخ مالک نیست.'

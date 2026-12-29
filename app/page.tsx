@@ -1,3 +1,4 @@
+import {duePlans} from "@/modules/support/reviews";
 import { todayFindings } from '@/modules/support/today-findings';
 import home from './profit-progress.module.css';
 import {Appointments} from './support/appointments';
@@ -66,6 +67,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const limits = owner ? (await todayContext(db,asOf)).limits : null;
     const canMessage = owner && !limits?.contacts && !limits?.noSms;
     return {
+    reviewed:owner?await duePlans(db,asOf):[],
     diagnosis:owner ? await todayFindings(db,asOf) : null,
     gettingStarted:owner && !(await db.query("select 1 from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1) offset 4 limit 1",[asOf])).rowCount,
     growth, pulse: await readPulse(db, growth),
@@ -127,6 +129,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Suspense fallback={<section className={home.card} aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
+      {data.reviewed.map(item=><Link className={home.review} key={item.id} href={"/decisions#r-"+item.id}><span><strong>اقدام تأییدشده · {item.action}</strong><small>مسئول · {item.person}</small></span><b>بررسی و ثبت نتیجه ←</b></Link>)}
       {review?.id && review.due && <Link className={home.review} href={'/growth/diagnosis?review='+review.id+'#issue-'+review.id}>
         <span><strong>{review.due<asOf?'مرور عقب‌افتاده':'موعد مرور امروز'} · {review.title}</strong>
         <small>{faDate(review.due)}{review.count>1?' · '+faInt(review.count-1)+' مورد دیگر هم موعد مرورشان رسیده است':''}</small></span>

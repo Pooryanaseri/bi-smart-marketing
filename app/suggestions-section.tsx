@@ -19,6 +19,7 @@ export function SuggestionsSection({ items, summary, outcomes, journey, canDecid
     <section className="section" aria-labelledby="sugg-h">
       <div className="section-head">
         <h2 id="sugg-h">پیشنهادهای هوشمند</h2>
+        {canDecide&&<Link href="/decisions">بررسی و تأیید پیشنهادها</Link>}
         <span className="muted">
           {faInt(items.length)} باز · {faInt(pending)} منتظر تأیید · {faInt(noAction)} «بدون اقدام» با دلیل در ۷ روز اخیر
         </span>

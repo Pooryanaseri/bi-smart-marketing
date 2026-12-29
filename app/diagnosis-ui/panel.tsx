@@ -73,7 +73,8 @@ function Summary({ top }: { top: NonNullable<ReturnType<typeof priority>> }) {
   const b = top.first.body;
   return (
     <section className={css.summary}>
-      <strong>اولویت بررسی · {b.title}</strong>
+      <small>اولویت بررسی</small>
+      <strong>{b.title}</strong>
       <p>
         {top.first.origin === 'owner' ? 'دیدگاه مالک' : 'دیدگاه مربی'} · {impact[b.impact]}{' '}
         {b.due ? ' · مرور ' + faDate(b.due) : ''}
@@ -121,12 +122,14 @@ export async function Brief({ claims }: { claims: TenantClaims }) {
   );
 }
 function RecordView({
+  expanded,
   row,
   coach,
   store,
   edit,
   author,
 }: {
+  expanded: boolean;
   row: Entry;
   coach: boolean;
   store: string;
@@ -135,16 +138,30 @@ function RecordView({
 }) {
   const b = row.body;
   const topic = classify(b);
+  const due = b.stage !== 'closed' && b.due && b.due <= businessToday();
   const extra = b.related?.filter((k) => k !== topic && Object.hasOwn(topics, k)) ?? [];
   return (
-    <details className="card card-body">
+    <details
+      open={expanded}
+      id={'issue-' + row.id}
+      className={'card card-body ' + css.record}
+      data-stage={due ? 'due' : b.stage}
+    >
       <summary>
-        {b.title} · {stages[b.stage]} · {row.origin === 'owner' ? 'مالک' : 'مربی'} ·{' '}
-        {row.shared ? 'مشترک' : 'خصوصی'}
+        <span className={css.badges}>
+          <b>{due ? 'موعد مرور رسیده' : stages[b.stage]}</b>
+          {b.stage !== 'closed' && <span>فوریت {levels[b.urgency as keyof typeof levels]}</span>}
+          {b.due && <span>{faDate(b.due)}</span>}
+        </span>
+        <strong>{b.title}</strong>
+        <small>
+          {row.origin === 'owner' ? 'مالک' : 'مربی'} · {row.shared ? 'مشترک' : 'خصوصی'} · {topics[topic]} ·{' '}
+          {impact[b.impact]}
+        </small>
       </summary>
       <small>
         {faDate(row.saved)} · {b.topic !== topic ? 'پیشنهادی · ' : ''}
-        {topics[topic]} · {impact[b.impact]} · شدت {levels[b.severity as keyof typeof levels]} · فوریت{' '}
+        {topics[topic]} · شدت {levels[b.severity as keyof typeof levels]} · فوریت{' '}
         {levels[b.urgency as keyof typeof levels]} · اطمینان {levels[b.confidence as keyof typeof levels]}
       </small>
       {extra.length > 0 && <p>موضوعات مرتبط · {extra.map((k) => topics[k]).join('، ')}</p>}
@@ -171,7 +188,17 @@ function RecordView({
     </details>
   );
 }
-export async function Panel({ coach, store, saved }: { coach: boolean; store?: string; saved?: string }) {
+export async function Panel({
+  coach,
+  store,
+  saved,
+  review,
+}: {
+  coach: boolean;
+  store?: string;
+  saved?: string;
+  review?: string;
+}) {
   const c = await getSessionClaims(coach ? '/support' : '/growth');
   if (!c || c.seller_role !== (coach ? 'support' : 'owner')) redirect('/');
   const stores = coach ? await withTenant(c, mySupportStores) : [];
@@ -187,29 +214,31 @@ export async function Panel({ coach, store, saved }: { coach: boolean; store?: s
     : null;
   return (
     <main className={'shell ' + css.content}>
-      <header>
+      <header className={css.intro}>
         <Link href={coach ? '/support' : '/'}>{coach ? 'میز مربی' : 'امروز'}</Link>
-        <h1>شناخت و عارضه‌یابی کسب‌وکار</h1>
+        <h1>{chosen ? 'پروندهٔ ' + chosen.name : 'شناخت و عارضه‌یابی کسب‌وکار'}</h1>
         <p>
           {coach
             ? 'تحلیل جلسه را مستقیم ثبت کنید. نیازی به ورود یا پاسخ مالک نیست.'
             : 'معرفی کسب‌وکار و بیان مشکلات اختیاری است. می‌توانید این مرحله را رد کنید و بعداً برگردید.'}
         </p>
         {coach ? (
-          <form action={coachPath} className={'inline-form ' + css.editor}>
-            <label>
-              فروشگاه{' '}
-              <select name="store" defaultValue={chosen?.seller_id ?? ''} required>
-                <option value="">انتخاب کنید</option>
-                {stores.map((s) => (
-                  <option key={s.seller_id} value={s.seller_id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="btn">نمایش پرونده</button>
-          </form>
+          (stores.length > 1 || !chosen) && (
+            <form action={coachPath} className={'inline-form ' + css.editor}>
+              <label>
+                فروشگاه{' '}
+                <select name="store" defaultValue={chosen?.seller_id ?? ''} required>
+                  <option value="">انتخاب کنید</option>
+                  {stores.map((s) => (
+                    <option key={s.seller_id} value={s.seller_id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn">نمایش پرونده</button>
+            </form>
+          )
         ) : (
           <Link href="/growth">ادامه به مسیر رشد من</Link>
         )}
@@ -221,12 +250,11 @@ export async function Panel({ coach, store, saved }: { coach: boolean; store?: s
           <p>برای این فروشگاه دسترسی مربی به جلسه فعال نیست.</p>
         ) : (
           <>
-            {chosen && <h2>پروندهٔ {chosen.name}</h2>}
             {data.top && <Summary top={data.top} />}
             {data.edit ? (
               <details
                 key={id + ':' + data.rows.length}
-                className="card card-body"
+                className={'card card-body ' + css.add}
                 open={!saved && !data.rows.length}
               >
                 <summary>
@@ -248,14 +276,30 @@ export async function Panel({ coach, store, saved }: { coach: boolean; store?: s
                 </p>
               )}
               <h2>مسائل و برنامه پیگیری</h2>
-              <small>
-                موعدهای رسیده در اولویت‌اند. سپس مجموع شدت و فوریت ملاک است. در امتیاز برابر، مسئله مرتبط با
-                هدف مالی محقق‌نشده مقدم است. موارد مرورشده در سوابق می‌مانند.
-              </small>
+              {!!data.rows.length && (
+                <div className={css.counts}>
+                  {(['open', 'doing', 'closed'] as const).map((stage) => (
+                    <div key={stage}>
+                      <strong>
+                        {data.rows.filter((r) => r.body.stage === stage).length.toLocaleString('fa-IR')}
+                      </strong>{' '}
+                      {stages[stage]}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <details className={css.help}>
+                <summary>ترتیب اولویت‌ها چگونه تعیین می‌شود؟</summary>
+                <small>
+                  موعدهای رسیده در اولویت‌اند. سپس مجموع شدت و فوریت ملاک است. در امتیاز برابر، مسئله مرتبط با
+                  هدف مالی محقق‌نشده مقدم است. موارد مرورشده در سوابق می‌مانند.
+                </small>
+              </details>
               {!data.rows.length && <p>هنوز نوشته‌ای برای نمایش وجود ندارد.</p>}
               {data.rows.map((row) => (
                 <RecordView
                   key={row.id + row.revision}
+                  expanded={review === row.id}
                   row={row}
                   coach={coach}
                   store={id}

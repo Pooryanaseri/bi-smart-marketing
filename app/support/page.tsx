@@ -1,3 +1,4 @@
+import deskStyle from './desk.module.css';
 import {ShopRoads} from './shop-road';
 import {road} from '@/modules/support/road';
 import { Cases } from '../growth/handoff';
@@ -65,11 +66,22 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
 
   return (
     <main className="shell portfolio-shell">
-      <header className="topbar">
-        <div><h1>میز مربی</h1><div className="muted">{faInt(live.length)} فروشگاه · {faInt(open)} کار باز · کارهای روزانه فقط وقتی لازم است می‌آیند</div></div>
-        <Watch />
+      <header className={deskStyle.head}>
+        <div className={deskStyle.title}><h1>میز مربی</h1><Watch /></div>
+        <div className={deskStyle.stats}>
+          <div><b>{faInt(live.length)}</b> فروشگاه</div>
+          <div><b>{faInt(open)}</b> کار باز</div>
+          <div><b>{faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))}</b> پرسش مالک</div>
+          {portfolio!==null&&<div><b>{faInt(summaries.reduce((n,s)=>n+Number(s.due??0),0))}</b> موعد پیگیری</div>}
+        </div>
+        {!!live.length&&<form className={deskStyle.pick} action="/support/diagnosis">
+          <label htmlFor="diagnosis-store">پرونده کسب‌وکار</label>
+          <select id="diagnosis-store" name="store" defaultValue={live.find(d=>d.store.seller_id===route)?.store.seller_id??live.find(d=>d.store.current)?.store.seller_id??live[0].store.seller_id}>
+            {live.map(d=><option key={d.store.seller_id} value={d.store.seller_id}>{d.store.name}</option>)}
+          </select>
+          <button type="submit" className="btn btn-primary">مشاهده پرونده و ثبت تحلیل</button>
+        </form>}
       </header>
-      <Link className="btn btn-primary" href="/support/diagnosis">شناخت کسب‌وکار و ثبت تحلیل مربی</Link>
       <ShopRoads selected={route} rows={live.flatMap(d=>d.route?[{id:d.store.seller_id,name:d.store.name,r:d.route}]:[])}/>
       <div id="coach-cases">{live.map(d=><Cases key={d.store.seller_id} store={d.store} rows={d.shared}/>)}</div>
       {live.some(d=>d.questions?.length)&&<section className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
@@ -86,7 +98,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       {portfolio!==null&&<>
         <h2>هشدارهای عملکرد و اشتراک · {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه</h2>
         <details><summary>وضعیت همه فروشگاه‌ها</summary><StatTiles items={[
-          ['کسب‌وکارهای تحت پوشش',live.length],['نیازمند اقدام فوری',summaries.filter(s=>s.signal.priority===3).length],['کارهای باز مجاز',open],['کارهای امروز من',summaries.reduce((n,s)=>n+Number(s.agents[0]?.todayDone??0),0)],['پیگیری‌های سررسیدشده',summaries.reduce((n,s)=>n+Number(s.due??0),0)],['اشتراک رو به پایان',summaries.filter(s=>s.signal.renewal).length]
+          ['نیازمند اقدام فوری',summaries.filter(s=>s.signal.priority===3).length],['کارهای امروز من',summaries.reduce((n,s)=>n+Number(s.agents[0]?.todayDone??0),0)],['اشتراک رو به پایان',summaries.filter(s=>s.signal.renewal).length]
         ]}/>
         <p className="muted">اولویت بر مبنای هشدار واقعی، فاصله از مسیر درآمد، پیگیری و اشتراک است؛ رشد ناشی از اقدام تضمین یا برآورد نشده است. اطلاعات محدودشده توسط مالک در محاسبات لحاظ نمی‌شود.</p>
         </details><PortfolioFilter exceptions entries={summaries.map(s=>({id:s.id,name:s.name,search:s.name,priority:s.d.questions?.length?3:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:false,supervisors:[],card:<StoreCard s={s} open={s.d.tasks.tasks.filter(t=>!t.done).length}>

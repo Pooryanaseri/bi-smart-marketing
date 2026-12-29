@@ -420,18 +420,8 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
             تحلیل شبانه، ارسال پیام‌ها و هشدارها انجام نمی‌شوند. <Link href="/status">وضعیت سامانه و راه حل</Link>
           </p>
         )}
-        {(billing || setup || (askProfile && path === '/')) && (
-          <div className="shell-top">
-            {billing && <BillingBanner b={billing} isOwner={isOwner} />}
-            {path === '/' && (setup || askProfile) && (
-              <details className="home-more">
-                <summary>تنظیمات اولیه فروشگاه (اختیاری)</summary>
-                {setup && <SetupCard steps={setup} industry={industry} />}
-                {askProfile && <Link className="tap-link" href="/settings#profile-h">تنظیم صنف و متن پیام‌ها</Link>}
-              </details>
-            )}
-          </div>
-        )}
+        {billing && <div className="shell-top"><BillingBanner b={billing} isOwner={isOwner} /></div>}
+
         {pinnedAsOf && isOwner && path === '/' && (
           <p className="notice danger-notice">
             تاریخ تحلیل‌ها روی {new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${pinnedAsOf}T00:00:00Z`))} ثابت مانده است
@@ -443,6 +433,13 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
           <Link className="tap-link" href={goalLink[0]}>{goalLink[1]}</Link>
         </aside>}
         {children}
+        {path === '/' && (setup || askProfile) && <div className="shell-top">
+          <details className="home-more">
+                <summary>تنظیمات اولیه فروشگاه (اختیاری)</summary>
+                {setup && <SetupCard steps={setup} industry={industry} />}
+                {askProfile && <Link className="tap-link" href="/settings#profile-h">تنظیم صنف و متن پیام‌ها</Link>}
+              </details>
+        </div>}
       </div>
       <nav className="tabbar" aria-label="کارهای اصلی">
         {[TODAY, SELL, { ...CUSTOMERS, label: vocabOf(industry).customers }].map((i) => {

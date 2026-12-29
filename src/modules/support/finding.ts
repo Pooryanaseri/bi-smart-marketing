@@ -103,21 +103,23 @@ export function classify(b: Finding): Finding['topic'] {
   const suggestions = detect(b.title, b.detail, b.example, b.reason);
   return suggestions.length === 1 ? suggestions[0].key : 'other';
 }
-export function priority(
-  rows: Entry[],
-  today: string,
-  signal = 'unknown',
-  goal?: { revenueLeft: number | null; profitLeft: number | null } | null,
-) {
+type GoalGap = { revenueLeft: number | null; profitLeft: number | null };
+const aligned = (b: Finding, goal?: GoalGap | null) =>
+  !!goal &&
+  (((b.impact === 'both' || b.impact === 'revenue') && (goal.revenueLeft ?? 0) > 0) ||
+    ((b.impact === 'both' || b.impact === 'profit') && (goal.profitLeft ?? 0) > 0));
+
+export function rankedFindings(rows: Entry[], today: string, goal?: GoalGap | null) {
   const active = rows.filter((x) => x.body.stage !== 'closed');
   const due = (b: Finding) => !!b.due && b.due <= today;
-  const aligned = (b: Finding) =>
-    !!goal &&
-    (((b.impact === 'both' || b.impact === 'revenue') && (goal.revenueLeft ?? 0) > 0) ||
-      ((b.impact === 'both' || b.impact === 'profit') && (goal.profitLeft ?? 0) > 0));
   const score = (b: Finding) =>
-    Number(b.severity) + Number(b.urgency) + (due(b) ? 7 : 0) + (aligned(b) ? 0.5 : 0);
-  const first = active.sort((a, b) => score(b.body) - score(a.body))[0];
+    Number(b.severity) + Number(b.urgency) + (due(b) ? 7 : 0) + (aligned(b, goal) ? 0.5 : 0);
+  return active.sort((a, b) => score(b.body) - score(a.body));
+}
+export function priority(rows: Entry[], today: string, signal = 'unknown', goal?: GoalGap | null) {
+  const active = rankedFindings(rows, today, goal);
+  const due = (b: Finding) => !!b.due && b.due <= today;
+  const first = active[0];
   if (!first) return null;
   const b = first.body;
   const topic = classify(b);
@@ -141,5 +143,13 @@ export function priority(
       : verify
         ? 'ابتدا فرضیه را بررسی کنید. ' + prompt
         : b.action || prompt;
-  return { first, next, topic, mismatch, matched: !!counterpart, signal, goal: aligned(b) ? goal : null };
+  return {
+    first,
+    next,
+    topic,
+    mismatch,
+    matched: !!counterpart,
+    signal,
+    goal: aligned(b, goal) ? goal : null,
+  };
 }

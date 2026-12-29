@@ -1,3 +1,5 @@
+import { todayFindings } from '@/modules/support/today-findings';
+import home from './profit-progress.module.css';
 import {Appointments} from './support/appointments';
 import { todayContext } from '@/modules/acquisition/shop-floor';
 import {AcquisitionToday} from './acquisition/today';
@@ -64,6 +66,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const limits = owner ? (await todayContext(db,asOf)).limits : null;
     const canMessage = owner && !limits?.contacts && !limits?.noSms;
     return {
+    diagnosis:owner ? await todayFindings(db,asOf) : null,
     gettingStarted:owner && !(await db.query("select 1 from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1) offset 4 limit 1",[asOf])).rowCount,
     growth, pulse: await readPulse(db, growth),
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
@@ -102,36 +105,37 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (data.sellerName === '—') return <AccessInactive />;
   const c = data.week.current, p = data.week.previous;
   const waiting = data.items.filter((i) => i.decidable).length;
+  const review=data.diagnosis;
   const compact=owner&&!goal&&!done&&!waiting&&!data.calls.list.length&&data.gettingStarted;
   const week = explainSales(c, p, { period: 'هفته', vs: 'هفته قبل' });
 
   return (
     <main className="shell">
-      <header className="topbar home-hero">
+      <header className={"topbar "+home.toolbar}>
         <div>
-          <div className="home-hero-greet">{greeting()}، {data.sellerName} 👋</div>
-          <h1>امروز</h1>
-          <div className="home-hero-date">{faDate(asOf)}</div>
+          <div className={home.greet}>{greeting()}، {data.sellerName} 👋</div>
+          <h1>امروز <small>{faDate(asOf)}</small></h1>
         </div>
         <div className="topbar-actions">
           <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
           <Link href="/inquiries" className="btn">درخواست مشتری</Link>
-          {owner&&<Link href="/growth/diagnosis" className="btn">شناخت کسب‌وکار</Link>}
+          {review && !review.started&&<Link href="/growth/diagnosis" className="btn">شناخت کسب‌وکار</Link>}
           {owner&&<Link href="/growth#human" className="btn">مربی</Link>}
         </div>
       </header>
 
+      <Suspense fallback={<section className={home.card} aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
+        <ProfitProgress period={goalPeriod} owner={owner} />
+      </Suspense>
+      {review?.id && review.due && <Link className={home.review} href={'/growth/diagnosis?review='+review.id+'#issue-'+review.id}>
+        <span><strong>{review.due<asOf?'مرور عقب‌افتاده':'موعد مرور امروز'} · {review.title}</strong>
+        <small>{faDate(review.due)}{review.count>1?' · '+faInt(review.count-1)+' مورد دیگر هم موعد مرورشان رسیده است':''}</small></span>
+        <b>بررسی نتیجه ←</b>
+      </Link>}
       {owner&&<Appointments claims={claims}/>}
       {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
       <HomeDetails compact={compact}>
-      {owner && !data.quality.last_purchase_at && !goal ? <details className="home-more"><summary>هدف مالی دلخواه و وضعیت فروش</summary>
-        <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
-        <ProfitProgress period={goalPeriod} owner={owner} />
-      </Suspense>
-      </details> : <Suspense fallback={<section className="card card-body" aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
-        <ProfitProgress period={goalPeriod} owner={owner} />
-      </Suspense>}
       {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
         <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />

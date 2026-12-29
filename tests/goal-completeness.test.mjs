@@ -84,13 +84,14 @@ test('the guarantee: a missed goal with sales recorded in part is not a free mon
     await db.query('SELECT public.acc_init()');
     const start = addDays(SEED_ANCHOR, -95), end = addDays(SEED_ANCHOR, -15);
     await asSuper(async () => {
-      await db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at, paid_until) VALUES ($1, 'base', now(), now() + interval '20 days')
-        ON CONFLICT (seller_id) DO UPDATE SET paid_until = now() + interval '20 days'`, [A]);
+      // Backdate demo decisions before subscription activates mandatory coach review.
       await db.query(`INSERT INTO public.profit_goals (seller_id, horizon_months, month_start, month_end, target_profit, baseline, proposed, proposal)
         VALUES ($1, 3, $2, $3, 1e11, 1, 1, '{"committed": 99000000000}')`, [A, start, end]);
       for (const t of ['smart_suggestions', 'campaigns', 'bundle_offers']) await db.query(`UPDATE public.${t} SET created_at = $2::date - 400 WHERE seller_id = $1`, [A, SEED_ANCHOR]);
       await db.query(`INSERT INTO public.acc_cash_closes (seller_id, account_id, close_date, book_balance, counted, difference)
         SELECT $1, a.id, $2, 0, 9e9, 9e9 FROM public.acc_accounts a WHERE a.seller_id = $1 AND a.kind = 'cash' LIMIT 1`, [A, addDays(start, 10)]);
+      await db.query(`INSERT INTO public.subscriptions (seller_id, plan_key, trial_ends_at, paid_until) VALUES ($1, 'base', now(), now() + interval '20 days')
+        ON CONFLICT (seller_id) DO UPDATE SET paid_until = now() + interval '20 days'`, [A]);
     });
     const before = String((await q1('SELECT paid_until FROM public.subscriptions')).paid_until);
     const [g] = (await q1('SELECT public.goal_guarantee_settle($1::date) AS g', [SEED_ANCHOR])).g;

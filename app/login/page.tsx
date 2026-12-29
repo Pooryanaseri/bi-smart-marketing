@@ -2,7 +2,6 @@ import { ActivationForm } from './activate';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getSessionClaims, LOGIN_EMAIL_COOKIE, demoLoginEnabled } from '@/lib/auth';
-import Link from 'next/link';
 import { FilterLink } from '../filter-link';
 import { authProvider, displayIdentifier } from '@/lib/local-auth.mjs';
 import { DemoLogin } from '../home-states';

@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 
 import { useActionState } from 'react';
 import { FileField } from '../file-field';
@@ -92,7 +93,7 @@ export function ScanForm() {
             <p style={{ margin: 0 }}>
               اپ همین را هر روز نشان می‌دهد و با یک لمس پیام برگشت، پیشنهاد ترکیبی و فهرست تماس آماده می‌کند؛ هر ماه هم می‌گوید چقدر سود اضافه آورد.
             </p>
-            <a className="btn" href="/">امروز</a>
+            <Link className="btn" href="/">امروز</Link>
             <span className="muted">پس از ثبت‌نام، همین فایل را در «ورود داده» بدهید تا همه‌چیز آماده شود.</span>
           </div>
         </section>

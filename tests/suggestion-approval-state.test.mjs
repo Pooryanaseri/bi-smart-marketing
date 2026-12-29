@@ -10,7 +10,7 @@ test('owner approval uses current channel consent and current stock; rejection r
   try {
     await asClaims(db, ownerOf(seller), async () => {
       const admin = fn => asRole(db,'none',fn);
-      const customer = (await db.query('SELECT id FROM public.customers WHERE consent_sms AND NOT archived_for_marketing LIMIT 1')).rows[0].id;
+      const customer = (await db.query('SELECT id FROM public.customers WHERE marketing_consent AND consent_sms AND consent_email AND NOT archived_for_marketing ORDER BY id LIMIT 1')).rows[0].id;
       const product = (await db.query('SELECT id FROM public.products WHERE is_active LIMIT 1')).rows[0].id;
       const offer = async channel => (await admin(() => db.query(`
         INSERT INTO public.smart_suggestions (seller_id,customer_id,product_id,engine,suggestion_type,title,description,reason_code,
@@ -21,7 +21,7 @@ test('owner approval uses current channel consent and current stock; rejection r
       const decide = async (id, approve) => (await db.query('SELECT public.decide_suggestion($1,$2,$3) AS result',
         [id,approve,approve ? null : 'تغییر شرایط'])).rows[0].result;
       const sms = await offer('sms'), email = await offer('email');
-      await admin(() => db.query('UPDATE public.customers SET consent_sms=false,consent_email=true WHERE id=$1',[customer]));
+      await admin(() => db.query('UPDATE public.customers SET consent_sms=false WHERE id=$1',[customer]));
       assert.deepEqual(await decide(sms,true),{decided:false,reason:'contact_unavailable'});
       assert.equal((await decide(sms,false)).status,'rejected');
       await admin(() => db.query(`INSERT INTO public.inventory_events (seller_id,product_id,event_type,quantity,occurred_at)

@@ -386,7 +386,8 @@ test('home headline and progress bar follow the revenue target even with a separ
       const percentage = (Number(actual)*100/target).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪';
       assert.ok(card.includes('<strong>'+percentage+'</strong>'), 'headline matches revenue from completed invoices');
       assert.ok(card.includes('aria-label="پیشرفت هدف درآمد فروش"'));
-      assert.ok(card.includes('<details><summary id="profit-progress-title">'));
+      assert.ok(card.includes('<h3 id="profit-progress-title">'), 'profit is visible beside revenue');
+      assert.ok(card.indexOf('id="profit-progress-title"') < card.indexOf('<details'), 'no disclosure hides profit');
     } finally {
       if (old) await db.query('UPDATE public.revenue_goals SET target=$4,updated_at=$5 WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',[...key,old.target,old.updated_at]);
       else await db.query('DELETE FROM public.revenue_goals WHERE seller_id=$1 AND horizon_months=$2 AND month_start=$3',key);

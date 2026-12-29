@@ -145,7 +145,7 @@ export function Editor({
       onReset={(e) => e.preventDefault()}
     >
       {coach && !row && (
-        <details>
+        <details className={css.upload}>
           <summary>ورود گزارش بیرون از کیمیا</summary>
           <p>
             برای هر مسئله یک فایل متنی با کدگذاری UTF-8 آماده کنید یا متن گزارش را در کادر تحلیل بچسبانید.
@@ -194,9 +194,11 @@ export function Editor({
           <p role="status">{warning}</p>
         </details>
       )}
+      <strong className={css.group}>۱ · شرح مسئله</strong>
       {input('title')}
       {input('detail')}
       {input('outcome')}
+      <strong className={css.group}>۲ · موضوع و اولویت</strong>
       <div aria-live="polite">
         {matches.length > 0 ? (
           <>
@@ -272,14 +274,17 @@ export function Editor({
       </details>
       <details open={coach || !!row}>
         <summary>شواهد و اولویت مسئله</summary>
-        {input('example')}
-        {input('reason')}
+        <div className={css.grid}>
+          {input('example')}
+          {input('reason')}
+        </div>
         <div className={css.grid}>
           {select('شدت', 'severity', levels, b?.severity)}
           {select('فوریت', 'urgency', levels, b?.urgency)}
           {select('اطمینان به تشخیص', 'confidence', levels, b?.confidence ?? 1)}
         </div>
       </details>
+      <strong className={css.group}>۳ · برنامه پیگیری</strong>
       <label>
         وضعیت پیگیری
         <select name="stage" value={stage} onChange={(e) => setStage(e.target.value as typeof stage)}>
@@ -293,8 +298,10 @@ export function Editor({
       <details open={stage !== 'open' || !!row || coach}>
         <summary>برنامه اقدام و مرور نتیجه</summary>
         {input('action')}
-        {input('person')}
-        {input('metric')}
+        <div className={css.grid}>
+          {input('person')}
+          {input('metric')}
+        </div>
         <label>
           تاریخ مرور (میلادی)
           <input type="date" name="due" required={stage === 'doing'} defaultValue={b?.due} />

@@ -4,11 +4,13 @@ import { rankedFindings, priority, type Entry } from './finding';
 export async function findings(db: PoolClient, today: string, coachOnly = false) {
   const exists = (await db.query("SELECT to_regclass('public.business_findings') IS NOT NULL ok")).rows[0].ok;
   if (!exists) return null;
-  const rows = (
+  const all = (
     await db.query<Entry>(
       `select id,origin,author=app.current_user_id() mine,shared,body,revision,saved::text from public.business_findings where seller_id=app.current_seller_id() order by saved desc,id`,
     )
   ).rows;
+  const rows = all.filter((r) => r.body.kind !== 'intro');
+  const introductions = all.filter((r) => r.body.kind === 'intro');
   const signal = rows.length
     ? (
         await db.query(
@@ -21,6 +23,7 @@ export async function findings(db: PoolClient, today: string, coachOnly = false)
     ? await activeAnalysisSummary(db, today)
     : null;
   return {
+    introductions,
     rows: [...rankedFindings(rows, today, goal), ...rows.filter((r) => r.body.stage === 'closed')],
     top: priority(
       coachOnly ? rows.filter((r) => r.origin === 'support') : rows,

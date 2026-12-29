@@ -10,6 +10,7 @@ export async function todayFindings(db: PoolClient, day: string) {
   const {
     rows: [status],
   } = await db.query<{
+    actions: { id: string; action: string; person: string }[];
     started: boolean;
     count: number;
     id: string | null;
@@ -26,6 +27,9 @@ export async function todayFindings(db: PoolClient, day: string) {
     )
     SELECT EXISTS(SELECT FROM public.business_findings WHERE seller_id=app.current_seller_id())
         OR EXISTS(SELECT FROM public.store_interviews WHERE seller_id=app.current_seller_id()) AS started,
+      coalesce((select json_agg(json_build_object('id',id,'action',body->>'action','person',body->>'person') order by saved desc,id)
+        from public.business_findings where seller_id=app.current_seller_id() and body->>'stage'='doing'
+        and body->>'actionDay'=$1::text and nullif(body->>'action','') is not null),'[]'::json) actions,
       totals.count, first_due.id, first_due.title, first_due.due
     FROM (SELECT count(*)::int AS count FROM due) totals
     LEFT JOIN (SELECT * FROM due ORDER BY due,priority DESC,id LIMIT 1) first_due ON true`,

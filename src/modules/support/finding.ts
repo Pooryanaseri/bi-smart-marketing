@@ -15,6 +15,9 @@ export const fields = {
   result: 'نتیجه بازبینی',
 };
 export type Finding = { [K in keyof typeof fields]: string } & {
+  kind?: 'intro';
+  collect?: string;
+  actionDay?: string;
   topic: keyof typeof topics;
   related?: Key[];
   manual?: boolean;
@@ -36,6 +39,31 @@ export type Entry = {
 };
 export function readFinding(f: FormData): Finding {
   const get = (k: string) => String(f.get(k) ?? '').trim();
+  if (get('kind') === 'intro') {
+    const detail = get('detail');
+    if (!detail || detail.length > 8000 || detail.includes('\0'))
+      throw Error('متن معرفی را تا ۸۰۰۰ نویسه وارد کنید.');
+    return {
+      kind: 'intro',
+      title: 'معرفی اولیه کسب‌وکار',
+      detail,
+      topic: 'other',
+      impact: 'other',
+      stage: 'open',
+      severity: 1,
+      urgency: 1,
+      confidence: 1,
+      due: '',
+      action: '',
+      person: '',
+      metric: '',
+      reason: '',
+      result: '',
+      example: '',
+      outcome: '',
+    };
+  }
+  if (get('collect').length > 1000) throw Error('برنامه ثبت داده را کوتاه‌تر بنویسید.');
   const choice = <T extends object>(k: string, opts: T) => {
     const v = get(k);
     if (!Object.hasOwn(opts, v)) throw Error('گزینه‌های فرم را دوباره بررسی کنید.');
@@ -61,6 +89,16 @@ export function readFinding(f: FormData): Finding {
       new Date(due).toISOString().slice(0, 10) !== due)
   )
     throw Error('تاریخ مرور معتبر نیست.');
+  const actionDay = get('actionDay');
+  if (
+    actionDay &&
+    (!/^\d{4}-\d\d-\d\d$/.test(actionDay) ||
+      !Number.isFinite(Date.parse(actionDay)) ||
+      new Date(actionDay).toISOString().slice(0, 10) !== actionDay ||
+      !text.action ||
+      (due && actionDay > due))
+  )
+    throw Error('اقدام را بنویسید و روز اجرا را تا تاریخ مرور انتخاب کنید.');
   if (stage === 'doing' && !(text.action && text.person && text.metric && due))
     throw Error('برای اجرا، اقدام، مسئول، معیار و تاریخ مرور را تکمیل کنید.');
   if (stage === 'closed' && !text.result) throw Error('نتیجه بازبینی را ثبت کنید.');
@@ -69,6 +107,8 @@ export function readFinding(f: FormData): Finding {
   if (related.some((k) => !Object.hasOwn(catalog, k))) throw Error('موضوع مرتبط معتبر نیست.');
   return {
     ...text,
+    ...(actionDay ? { actionDay } : {}),
+    ...(get('collect') ? { collect: get('collect') } : {}),
     manual: f.get('mode') === 'manual' || topic !== 'other',
     related: related as Key[],
     topic,
@@ -110,7 +150,7 @@ const aligned = (b: Finding, goal?: GoalGap | null) =>
     ((b.impact === 'both' || b.impact === 'profit') && (goal.profitLeft ?? 0) > 0));
 
 export function rankedFindings(rows: Entry[], today: string, goal?: GoalGap | null) {
-  const active = rows.filter((x) => x.body.stage !== 'closed');
+  const active = rows.filter((x) => x.body.kind !== 'intro' && x.body.stage !== 'closed');
   const due = (b: Finding) => !!b.due && b.due <= today;
   const score = (b: Finding) =>
     Number(b.severity) + Number(b.urgency) + (due(b) ? 7 : 0) + (aligned(b, goal) ? 0.5 : 0);

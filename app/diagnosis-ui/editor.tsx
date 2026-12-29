@@ -11,14 +11,19 @@ import {
   type Entry,
 } from '@/modules/support/finding';
 import { catalog, groups, keys, detect, type Key } from '@/modules/support/topics';
+import type { Warning } from '@/modules/support/diagnosis';
 import css from './intake.module.css';
 
 export function Editor({
   row,
+  intro,
+  alert,
   coach,
   save,
 }: {
   row?: Entry;
+  intro?: boolean;
+  alert?: Warning;
   coach: boolean;
   save: (previous: string, form: FormData) => Promise<string>;
 }) {
@@ -27,7 +32,13 @@ export function Editor({
   const [preview, setPreview] = useState('');
 
   const form = useRef<HTMLFormElement>(null);
-  const b = row?.body;
+  const b =
+    row?.body ??
+    (alert
+      ? ({ ...alert, impact: alert.topic === 'margin' ? 'profit' : 'revenue', manual: true } as Partial<
+          Entry['body']
+        >)
+      : undefined);
   const [stage, setStage] = useState(b?.stage ?? 'open');
   const [main, setMain] = useState<keyof typeof topics | 'auto'>(
     b?.manual || (b?.topic && b.topic !== 'other') ? (b?.topic ?? 'other') : 'auto',
@@ -82,9 +93,9 @@ export function Editor({
         {k === 'detail'
           ? coach
             ? 'تحلیل مربی یا متن گزارش بیرونی'
-            : 'کسب‌وکارتان را معرفی کنید و دغدغه‌تان را بنویسید'
+            : 'شرح مسئله و مشاهدات شما'
           : k === 'title'
-            ? 'عنوان مسئله یا معرفی کسب‌وکار (ضروری)'
+            ? 'عنوان مسئله (ضروری)'
             : fields[k]}
         {k === 'title' ? (
           <input
@@ -100,7 +111,7 @@ export function Editor({
             defaultValue={b?.[k]}
             placeholder={
               k === 'detail' && !coach
-                ? 'چه می‌فروشید و به چه کسانی؟ بزرگ‌ترین دغدغه چیست؟ چه کارهایی را قبلاً امتحان کرده‌اید؟'
+                ? 'چه اتفاقی افتاده؟ چه زمانی و کجا؟'
                 : k === 'outcome'
                   ? 'در سه ماه آینده چه تغییری انتظار دارید؟'
                   : undefined
@@ -134,6 +145,24 @@ export function Editor({
     warn('متن منتقل شد. عنوان، محتوای گزارش و دسترسی را پیش از ثبت بررسی کنید.');
     setPreview('');
   }
+  if (intro)
+    return (
+      <form className={'stack-form ' + css.editor} action={submit}>
+        <input type="hidden" name="kind" value="intro" />
+        <label>
+          چه می‌فروشید، مشتریان شما چه کسانی هستند و چه هدفی دارید؟
+          <textarea name="detail" required rows={4} maxLength={8000} defaultValue={b?.detail} />
+        </label>
+        <label>
+          <input type="checkbox" name="shared" defaultChecked={row?.shared} /> نمایش به{' '}
+          {coach ? 'مالک' : 'مربیان مجاز'}
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="btn btn-primary" disabled={busy}>
+          ذخیره معرفی
+        </button>
+      </form>
+    );
   return (
     <form
       ref={form}
@@ -144,7 +173,7 @@ export function Editor({
       }}
       onReset={(e) => e.preventDefault()}
     >
-      {coach && !row && (
+      {coach && !row && !alert && (
         <details className={css.upload}>
           <summary>ورود گزارش بیرون از کیمیا</summary>
           <p>
@@ -284,6 +313,24 @@ export function Editor({
           {select('اطمینان به تشخیص', 'confidence', levels, b?.confidence ?? 1)}
         </div>
       </details>
+      {(main !== 'auto' || matches.length === 1) && (
+        <p role="status">
+          پیشنهاد بررسی ·{' '}
+          {main === 'other'
+            ? 'یک نمونه واقعی، زمان رخداد و پیامد آن را ثبت کنید.'
+            : catalog[main === 'auto' ? matches[0].key : main].probe}
+        </p>
+      )}
+      <label>
+        برای بررسی مسئله از این به بعد چه چیزی ثبت شود؟ (اختیاری)
+        <textarea
+          name="collect"
+          rows={2}
+          maxLength={1000}
+          defaultValue={b?.collect}
+          placeholder="مثلاً فروشنده در پایان هر شیفت تعداد مراجعه، تعداد خرید و علت نخریدن را ثبت کند."
+        />
+      </label>
       <strong className={css.group}>۳ · برنامه پیگیری</strong>
       <label>
         وضعیت پیگیری
@@ -298,6 +345,14 @@ export function Editor({
       <details open={stage !== 'open' || !!row || coach}>
         <summary>برنامه اقدام و مرور نتیجه</summary>
         {input('action')}
+        <label>
+          روز اجرا (میلادی، اختیاری)
+          <input type="date" name="actionDay" defaultValue={b?.actionDay} />
+        </label>
+        <small>
+          در وضعیت «در حال اجرا»، اقدام در روز انتخابی روی صفحه امروز مالک ظاهر می‌شود. مربی باید نمایش به
+          مالک را هم فعال کند.
+        </small>
         <div className={css.grid}>
           {input('person')}
           {input('metric')}
@@ -313,6 +368,12 @@ export function Editor({
         {coach ? 'مالک فروشگاه' : 'مربیان مجاز فروشگاه'}
       </label>
       <small>اگر تیک نزنید فقط خودتان این نوشته را در اپ می‌بینید. اطلاعات هویتی مشتریان را ننویسید.</small>
+      {alert && (
+        <label>
+          <input type="checkbox" name="checked" required /> شواهد را بررسی کردم و ثبت این مسئله را تأیید
+          می‌کنم.
+        </label>
+      )}
       {error && <p role="alert">{error}</p>}
       <button type="submit" className="btn btn-primary" disabled={busy || !!preview}>
         {busy ? 'در حال ثبت…' : row ? 'ذخیره تغییرات' : 'ثبت در پرونده'}

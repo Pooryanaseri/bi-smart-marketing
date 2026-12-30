@@ -194,7 +194,7 @@ function BillingBanner({ b, isOwner }: { b: Billing; isOwner: boolean }) {
   const d = daysTo(b.endsAt);
   if (isOwner && b.state === 'active') return <p className="notice"><Link href="/billing">اشتراک فروشگاه</Link> · {faNum(d)} روز باقی مانده · پایان {new Intl.DateTimeFormat('fa-IR', {dateStyle:'long', timeZone:'Asia/Tehran'}).format(new Date(b.endsAt))}</p>;
   if (d > 3) return null;
-  return <p className="notice">{b.state === 'trial' ? 'دوره رایگان' : 'اشتراک'} {d === 0 ? 'امروز' : `${faNum(d)} روز دیگر`} تمام می‌شود.{pay}</p>;
+  return <p className="notice">اشتراک {d === 0 ? 'امروز' : `${faNum(d)} روز دیگر`} تمام می‌شود.{pay}</p>;
 }
 
 /** A store that just signed up: the steps that make the analyses possible, until each is done; then the first

@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { faInt } from '@/lib/format';
 import { DEV_ACCOUNTS } from '@/lib/dev-accounts';
 import { authConfigFromEnv } from '@/lib/gotrue.mjs';
-import { signupEnabled } from '@/lib/local-session';
 import { demoLoginEnabled, demoOpen } from '@/lib/auth';
 import { jwtSecretOf } from '@/lib/local-auth.mjs';
 import { InstallApp } from './install-app';
@@ -108,7 +107,6 @@ export function SignedOut({ demo, why }: { demo?: string; why?: string } = {}) {
               <Link href="/login" className="btn btn-primary">ورود</Link>
             </>
           )}
-          {signupEnabled() && <Link href="/signup" className="btn">ساختن حساب فروشگاه (۱۴ روز رایگان)</Link>}
           {dev && (
             <form action="/api/dev-login" method="post" style={{ display: 'grid', gap: 8 }}>
               <p className="muted" style={{ margin: 0 }}>محیط توسعه: ورود با یکی از کاربران نمونه.</p>
@@ -120,7 +118,7 @@ export function SignedOut({ demo, why }: { demo?: string; why?: string } = {}) {
             </form>
           )}
           {!local && !supabase && !dev && !demoLoginEnabled() && <SetupChecklist />}
-          <p className="muted" style={{ margin: 0 }}>هنوز حساب ندارید؟ <Link href="/scan">اول یک اسکن رایگان از فروشتان بگیرید (بدون ثبت‌نام)</Link></p>
+          <p className="muted">برای ثبت کسب‌وکار با مدیر کیمیا هماهنگ کنید.</p>
         </div>
       </div>
     </main>

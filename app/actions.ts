@@ -1152,7 +1152,7 @@ async function setTermFee(db: import('pg').PoolClient, form: FormData) {
   const raw=String(form.get('term_fee')??'').trim();
   if(!raw)return;
   const fee=shopAmount(raw);
-  if(fee===null)throw new Error('مبلغ پرداخت‌شده را به تومان وارد کنید.');
+  if(fee===null||fee<=0)throw new Error('مبلغ پرداخت‌شده باید بیشتر از صفر تومان باشد.');
   await db.query("SELECT set_config('app.term_fee',$1,true)",[String(fee)]);
 }
 async function operatorCreateStoreAction_(formData: FormData) {

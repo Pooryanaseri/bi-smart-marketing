@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { withPublicActions } from '@/lib/db';
 import { BRAND } from '@/lib/brand.mjs';
 import { INDUSTRIES } from '@/lib/business-profile.mjs';
-import { signupEnabled } from '@/lib/local-session';
 import { isoToJalali } from '@/lib/jalali.mjs';
 import { MONTHS_FA } from '@/lib/goal.mjs';
 
@@ -43,11 +42,6 @@ export default async function SuccessCardPage({ params }: { params: Promise<{ co
                 سود خالص یعنی فروش منهای قیمت خرید و تخفیف، فقط از فاکتورهای معتبر. «روند» سود معمول همین مدت است که پیش از شروع دوره از روی فروش خود فروشگاه حساب شد.
                 عددها همان روز ساخت این صفحه ثبت شده‌اند و بعد عوض نمی‌شوند. مبلغی نشان داده نمی‌شود.
               </p>
-              {signupEnabled() && (
-                <p style={{ margin: 0 }}>
-                  <a className="btn btn-primary" href="/signup">برای فروشگاه شما هم: ۱۴ روز رایگان</a>
-                </p>
-              )}
             </>
           )}
         </div>

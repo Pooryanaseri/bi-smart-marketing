@@ -23,7 +23,7 @@ function Term() {
     </select>
   </label><label>مبلغ کل پرداخت‌شده بیرون از کیمیا (تومان)
   <input name="term_fee" inputMode="numeric" placeholder="نامشخص است؟ خالی بگذارید" /></label>
-  <small>برای محاسبه سهم اشتراک در گزارش مالک است. برای دوره رایگان صفر وارد کنید.</small></>;
+  <small>برای محاسبه سهم اشتراک در گزارش مالک است.</small></>;
 }
 
 export const dynamic = 'force-dynamic';
@@ -100,7 +100,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <div className="card-body" style={{ display: 'grid', gap: 8, paddingBlockStart: 0 }}>
                   <Link href={`/admin/classify?store=${st.id}`}>نوع کسب‌وکار و الگوی خرید بر اساس فروش</Link>
                   <p className="muted" style={{ margin: 0 }}>
-                    ساخته‌شده {faDate(st.created_at)}{st.made_by_operator ? ' (از همین صفحه)' : ''}{st.ends_at ? ` · پایان ${st.state === 'trial' ? 'دوره رایگان' : 'اشتراک'} ${faDate(st.ends_at)}` : ''}
+                    ساخته‌شده {faDate(st.created_at)}{st.made_by_operator ? ' (از همین صفحه)' : ''}{st.ends_at ? ` · پایان ${st.state === 'trial' ? 'دوره قدیمی' : 'اشتراک'} ${faDate(st.ends_at)}` : ''}
                     {st.last_invoice ? ` · آخرین فاکتور ${faDate(st.last_invoice)}` : ' · هنوز فاکتوری ندارد'} · {faInt(st.members)} عضو
                   </p>
                   {local && st.own_store && <form action={enterOwnedStore}>

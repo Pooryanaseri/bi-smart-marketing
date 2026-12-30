@@ -15,7 +15,7 @@ export interface Plan {
 export interface Payment { id: string; kind: 'subscription' | 'success_fee'; months: number; amount_rial: number; status: 'pending' | 'paid' | 'failed'; ref_id: string | null; created_at: string; paid_at: string | null }
 
 export const STATE_FA: Record<SubscriptionState['state'], string> = {
-  unmanaged: 'بدون اشتراک (مدیریت‌شده توسط ارائه‌دهنده)', trial: 'دوره رایگان', active: 'فعال', grace: 'تمام شده (مهلت پرداخت)', expired: 'متوقف',
+  unmanaged: 'بدون اشتراک (مدیریت‌شده توسط ارائه‌دهنده)', trial: 'دوره قدیمی', active: 'فعال', grace: 'تمام شده (مهلت پرداخت)', expired: 'متوقف',
 };
 
 export async function getSubscription(db: PoolClient): Promise<SubscriptionState> {

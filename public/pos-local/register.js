@@ -66,7 +66,7 @@ async function boot() {
   if(!scope) throw new Error('ابتدا آنلاین وارد صندوق شوید و دستگاه را به شعبه متصل کنید.');
   $('prompt').textContent=(await record('get',scope+':profile'))?'رمز محلی این صندوق':'یک رمز محلی حداقل ۸ کاراکتری برای این صندوق انتخاب کنید';
   $('unlock').hidden=false;
-  say('فروش‌های در انتظار انتقال روی همین مرورگر نگهداری می‌شوند.');
+  say('فروش‌ها و درخواست‌های در انتظار انتقال روی همین مرورگر نگهداری می‌شوند.');
 }
 $('unlock').onsubmit=async e=>{
   e.preventDefault();
@@ -147,7 +147,7 @@ async function entries(){
 }
 async function refresh(){
   const rows=await entries();
-  $('count').textContent=money(rows.length)+' فاکتور در انتظار تأیید کیمیا';
+  $('count').textContent=money(rows.length)+' مورد در صف انتقال کیمیا';
   $('pending').replaceChildren();
   for(const r of rows){const li=document.createElement('li');li.textContent=(r.action==='inquiry'?'درخواست '+r.product:(r.name||'مهمان')+' · '+money(r.total)+' تومان')+' · '+new Date(r.at).toLocaleString('fa-IR');$('pending').append(li);}
 }
@@ -182,7 +182,7 @@ $('sale').onsubmit=async e=>{
 };
 async function sync(){
   if(!key||sending)return;
-  if(!navigator.onLine){say('صندوق آفلاین است. فاکتورها روی این دستگاه ذخیره می‌شوند.');return;}
+  if(!navigator.onLine){say('صندوق آفلاین است. فاکتورها و درخواست‌ها روی این دستگاه ذخیره می‌شوند.');return;}
   sending=true;
   const issues=[];
   try{
@@ -195,10 +195,10 @@ async function sync(){
       }
       if(ack.key!==sale.key||!ack.invoice)throw Error('تأیید فاکتور از کیمیا دریافت نشد.');
       await record('delete',prefix()+sale.key);say('فاکتور '+ack.number+' به کیمیا منتقل شد.');
-      }catch(e){if(![409,422].includes(e.status))throw e;issues.push(sale.name+' · '+e.message);}
+      }catch(e){if(![409,422].includes(e.status))throw e;issues.push((sale.name||sale.product||'مهمان')+' · '+e.message);}
     }
     if(issues.length)say(issues.join(' | '));
-  }catch(e){say(navigator.onLine?'فاکتور روی این دستگاه ماند. '+e.message:'فاکتور روی این دستگاه ماند؛ پس از اتصال منتقل می‌شود.');}
+  }catch(e){say(navigator.onLine?'اطلاعات روی این دستگاه ماند. '+e.message:'اطلاعات روی این دستگاه ماند؛ پس از اتصال منتقل می‌شود.');}
   finally{sending=false;await refresh();}
 }
 $('sync').onclick=sync;window.addEventListener('online',sync);setInterval(()=>{if(navigator.onLine)sync();},60000);

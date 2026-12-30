@@ -317,7 +317,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           {queue.map((n) => (
             <details key={n.id} id={'r-' + n.id}>
               <summary>
-                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : n.state==='ready'?'بررسی مربی انجام شد':names[n.state]}
+                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : n.state==='ready'?'تأیید مربی ثبت شد':names[n.state]}
               </summary>
               <p>{n.description}</p>
               {n.terms.customer_id != null && (

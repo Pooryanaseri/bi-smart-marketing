@@ -40,7 +40,7 @@ export default function Missed({
         const field=answer.includes('تاریخ')?'date':answer.includes('شماره')?'phone':data.get('product')||data.get('text')?'price':'text';
         const input=form.elements.namedItem(field) as HTMLInputElement;
         const parent=input.closest('details');if(parent)parent.open=true;
-        input.focus();
+        requestAnimationFrame(()=>input.focus());
       }
     }catch{setMsg('پاسخ دریافت نشد. بدون تغییر اطلاعات دوباره ثبت کنید.')}
     finally{busy.current=false;setPending(false)}
@@ -70,6 +70,7 @@ export default function Missed({
       <details id="missed" className="card card-body" ref={box}>
         <summary>مشتری نخرید؟ ثبت سریع درخواست</summary>
         <form onSubmit={submit} style={{ display: 'grid', gap: 10 }}>
+          <fieldset disabled={pending} style={{border:0,padding:0,margin:0,minWidth:0,display:'grid',gap:10}}>
           <small>
             نام و شماره اختیاری‌اند. برای تغییر روش انتخاب کالا، انتخاب یا متن قبلی را پاک کنید. بدون شماره هم ثبت می‌شود. هر تقاضا را یک بار ثبت کنید. اتصال اینترنت لازم
             است.
@@ -164,6 +165,7 @@ export default function Missed({
           </details>
           <label>علت اصلی نخریدن<select name="reason" required defaultValue=""><option value="" disabled>انتخاب کنید</option><option value="out_of_stock">موجود نبود</option><option value="too_expensive">گران بود</option><option value="thinking">هنوز مردد است</option><option value="other">سایر</option></select></label>
           <button type="submit" className="btn btn-primary" disabled={pending}>ثبت درخواست بدون خرید</button>
+          </fieldset>
           <span role="status">{pending ? 'در حال ثبت…' : msg}</span>
         </form>
       </details>

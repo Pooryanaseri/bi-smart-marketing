@@ -1,3 +1,4 @@
+import { FilterLink } from '../filter-link';
 import { Picker } from './picker';
 import { catalog, type Key } from '@/modules/support/topics';
 import { causes } from '@/modules/support/causes';
@@ -529,13 +530,13 @@ export async function Panel({
                         <p>{a.action}</p>
                         {same.map((r) => (
                           <p key={r.id}>
-                            <Link
+                            <FilterLink
                               href={
                                 path(id, coach) + (coach ? '&' : '?') + 'review=' + r.id + '#issue-' + r.id
                               }
                             >
                               {r.body.signal ? 'پرونده داده‌ای' : 'دیدگاه مرتبط'} · {r.body.title}
-                            </Link>
+                            </FilterLink>
                           </p>
                         ))}
                         {!existing && data.edit && (

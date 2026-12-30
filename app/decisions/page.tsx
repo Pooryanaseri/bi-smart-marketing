@@ -1,3 +1,4 @@
+import { FilterLink } from '../filter-link';
 import { approvedIssues } from '@/modules/support/confirmation';
 import { trials, evidenceTrials } from '@/modules/support/causes';
 import { catalog, type Key } from '@/modules/support/topics';
@@ -249,9 +250,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         {issue?.evidence && <p>شاهد ثبت‌شده · {issue.evidence}</p>}
         {related.map((i) => (
           <p key={i.id}>
-            <Link href={'/decisions?' + new URLSearchParams({ store, issue: i.id })}>
+            <FilterLink href={'/decisions?' + new URLSearchParams({ store, issue: i.id })}>
               موضوع مرتبط · {i.source} · {i.title}
-            </Link>
+            </FilterLink>
             {i.evidence && <small> · {i.evidence}</small>}
             {i.reason && <small> · علت احتمالی {i.reason}</small>}
           </p>
@@ -318,7 +319,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           {options.length > 1 && (
             <div className={s.row}>
               {options.map((v, i) => (
-                <Link
+                <FilterLink
                   key={v}
                   className="btn"
                   aria-current={choice === i ? 'page' : undefined}
@@ -329,7 +330,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 >
                   {choice === i ? '✓ ' : ''}
                   {v}
-                </Link>
+                </FilterLink>
               ))}
             </div>
           )}

@@ -110,6 +110,8 @@ test('external terms: operator as owner, calendar extension, stale form and dupl
     await expectSqlError(db,apply,[sid,6,store.ends_at],'22023');
     const renewed=await read();
     assert.equal(renewed.term_months,6);
+    // Renewal months follow the store calendar. UTC can still be on the 30th when Tehran is on the 31st.
+    await db.query("SET LOCAL TIME ZONE 'Asia/Tehran'");
     assert.equal((await q1("SELECT $1::timestamptz + interval '6 months' = $2::timestamptz AS ok",[store.ends_at,renewed.ends_at])).ok,true);
     await db.query(apply,[sid,12,renewed.ends_at]);
     assert.equal((await read()).term_months,12);

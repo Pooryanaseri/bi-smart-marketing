@@ -242,6 +242,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
             ))}
           </nav></>}>
         <div className="card"><div className="card-body">
+          {report.eligible==null?<p id="conversion-data">گزارش خرید مستند پس از به‌روزرسانی پایگاه داده توسط مدیر در دسترس است.</p>:<>
           <p id="conversion-data" style={{ marginBlock: 0 }}>
             {faInt(report.inquiries)} درخواست تا پیش از {faDate(asOf)} · {faInt(report.inquiries-report.eligible)} در انتظار تکمیل ۱۴ روز
             <br/>از {faInt(report.eligible)} درخواست با فرصت کامل، {faInt(report.converted)} مورد طی ۱۴ روز به خرید مستند رسید ({report.eligible?faPct(report.converted/report.eligible):'—'}).
@@ -262,6 +263,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
               ))}</tbody>
             </table></div>
           )}
+          </>}
         </div></div>
       </Details>
 

@@ -54,9 +54,9 @@ export interface InquiryRow {
   requested_on?:string; intake?:Record<string,string>; due_now?: boolean; followed_up_at: string | null; customer_id: string | null; customer_name: string | null; phone: string | null; consent_sms: boolean | null;
 }
 
-const ROW_SQL = `SELECT i.intake,i.requested_on::text,case when i.requested_on is not null then i.followed_up_at is null and i.requested_on <= (now() at time zone app.business_tz())::date when i.customer_id is null then i.followed_up_at is null else coalesce(f.pending and f.due <= (now() at time zone app.business_tz())::date,false) end due_now, i.id, i.created_at, i.channel, coalesce(p.name, i.product_text) AS product, i.asked, i.outcome, i.status,
+const ROW_SQL = `SELECT to_jsonb(i)->'intake' intake,to_jsonb(i)->>'requested_on' requested_on,case when (to_jsonb(i)->>'requested_on') is not null then i.followed_up_at is null and (to_jsonb(i)->>'requested_on')::date <= (now() at time zone app.business_tz())::date when i.customer_id is null then i.followed_up_at is null else coalesce(f.pending and f.due <= (now() at time zone app.business_tz())::date,false) end due_now, i.id, i.created_at, i.channel, coalesce(p.name, i.product_text) AS product, i.asked, i.outcome, i.status,
     i.quoted_price::float8 AS quoted_price, i.in_stock, i.contact_handle, i.note, i.consent_request, i.followed_up_at, i.customer_id,
-    coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''),i.contact_label) AS customer_name, c.phone, c.consent_sms
+    coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''),to_jsonb(i)->>'contact_label') AS customer_name, c.phone, c.consent_sms
   FROM public.inquiries i
   LEFT JOIN public.v_acquisition_followup f ON f.id=i.id
   LEFT JOIN public.products p ON p.id = i.product_id
@@ -64,7 +64,7 @@ const ROW_SQL = `SELECT i.intake,i.requested_on::text,case when i.requested_on i
 
 /** Recent inquiries; the page splits them into the owner's consent requests, manual follow-ups and the rest. */
 export async function recentInquiries(db: PoolClient, limit = 200): Promise<InquiryRow[]> {
-  return (await db.query(`${ROW_SQL} ORDER BY (i.requested_on is not null and i.status='open' and i.followed_up_at is null and i.requested_on <= (now() at time zone app.business_tz())::date) DESC,i.created_at DESC LIMIT $1`, [limit])).rows;
+  return (await db.query(`${ROW_SQL} ORDER BY ((to_jsonb(i)->>'requested_on') is not null and i.status='open' and i.followed_up_at is null and (to_jsonb(i)->>'requested_on')::date <= (now() at time zone app.business_tz())::date) DESC,i.created_at DESC LIMIT $1`, [limit])).rows;
 }
 
 /**

@@ -1,3 +1,4 @@
+import {renewalRequests} from '@/lib/renewals';
 import { enterOwnedStore } from './owner-action';
 import { InviteForm } from '../invite-form';
 import {openStoreMonitor} from '../oversight/store/actions';
@@ -34,13 +35,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const q = (sp.q ?? '').trim().slice(0, 80);
   const r = await withTenant(claims, async (db) => ((await amOperator(db))
-    ? { requests:(await db.query('select * from public.renewal_requests order by requested_at')).rows,kpi: await operatorGoalKpi(db), errors: await operatorAppErrors(db, 24), stores: await operatorStores(db, q || null) } : null));
+    ? { requests:await renewalRequests(db,true),kpi: await operatorGoalKpi(db), errors: await operatorAppErrors(db, 24), stores: await operatorStores(db, q || null) } : null));
   if (!r) notFound();
   const { kpi, errors, stores } = r;
   const local = authProvider() === 'local';
   return (
     <main className="shell">
-      {r.requests.length>0&&<section className="card card-body"><h2>درخواست‌های تمدید</h2>{r.requests.map(req=><p key={req.seller_id}>{stores.find(st=>st.id===req.seller_id)?.name??req.seller_id} · {faInt(req.months)} ماه · {faDate(req.requested_at)} · پس از تأیید پرداخت از فهرست فروشگاه‌ها تمدید کنید.</p>)}</section>}
+      {!r.requests&&<p className="notice">برای فعال شدن درخواست تمدید و سنجش جدید تبدیل، پایگاه داده را به‌روز کنید.</p>}
+      {r.requests&&r.requests.length>0&&<section className="card card-body"><h2>درخواست‌های تمدید</h2>{r.requests.map(req=><p key={req.seller_id}>{stores.find(st=>st.id===req.seller_id)?.name??req.seller_id} · {faInt(req.months)} ماه · {faDate(req.requested_at)} · پس از تأیید پرداخت از فهرست فروشگاه‌ها تمدید کنید.</p>)}</section>}
       <header className="topbar">
         <div><h1>مدیریت سرویس</h1><Link href="/admin/pilot" className="btn">اقتصاد اشتراک و پایلوت</Link><div className="muted">ثبت و تمدید اشتراک فقط توسط مدیر اپ انجام می‌شود. پرداخت خارج از کیمیاست.</div></div>
       </header>

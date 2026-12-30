@@ -3,8 +3,8 @@ export const dynamic = 'force-dynamic';
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ store?: string; saved?: string }>;
+  searchParams: Promise<{ review?: string; store?: string; saved?: string }>;
 }) {
-  const { store, saved } = await searchParams;
-  return <Panel coach={true} store={store} saved={saved} />;
+  const { review, store, saved } = await searchParams;
+  return <Panel review={review} coach={true} store={store} saved={saved} />;
 }

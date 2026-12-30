@@ -27,7 +27,7 @@ export async function termReview(db) {
  ) sales cross join lateral (
  select count(*) programs,count(*) filter(where state='done') finished,count(*) filter(where state in ('pending','info','consent','ready')) waiting,
  sum(case when state='done' and body#>>'{result,cost}' ~ '^[0-9]{1,12}$' then (body#>>'{result,cost}')::numeric end) costs,
- jsonb_agg(jsonb_build_object('issue',body->>'issue','state',state,'action',body->>'action','person',body->>'person','end',body->>'end','result',body#>>'{result,note}') order by modified desc) items
+ jsonb_agg(jsonb_build_object('source',body#>>'{finding,source}','issue',body->>'issue','state',state,'action',body->>'action','person',body->>'person','end',body->>'end','result',body#>>'{result,note}') order by modified desc) items
  from (
    select event->>'state' state,(event->>'at')::timestamptz modified,
      case when event->>'version'=c.version::text then c.body

@@ -44,7 +44,7 @@ export function TermReport({ rows }: { rows: Awaited<ReturnType<typeof termRevie
           {r.items?.map((b, j) => (
             <details key={j}>
               <summary>
-                {b.issue||"برنامه انتقالی"} · {status[b.state]}
+                {b.source&&b.source+" · "}{b.issue||"برنامه انتقالی"} · {status[b.state]}
               </summary>
               <p>
                 {b.action} · مسئول {b.person||'ثبت نشده'} · موعد {b.end&&/^\d{4}-\d{2}-\d{2}$/.test(b.end)?faDate(b.end):b.end||'تعیین نشده'}

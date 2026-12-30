@@ -74,6 +74,7 @@ export type Person = {
   creditBlocked: boolean;
 };
 export type Plan = {
+  finding?: { id: string; revision: number; source: string };
   group: Audience;
   goal: keyof typeof goals;
   risk: keyof typeof risks;
@@ -301,4 +302,15 @@ export function suggestions(p: Profile, group: Audience, goal: Plan['goal'], top
       guide?.probe ? 'پرسش جلسه را بررسی کنید. ' + guide.probe : '',
     ]),
   ].filter(Boolean);
+}
+
+// Compare the actual selected customers for named batches. Dynamic audiences
+// cannot be disjointly identified in advance.
+export function overlapsAction(a: Plan, b: Plan) {
+  const clean = (text: string) => text.trim().replace(/[\s\u200c]+/gu, ' ');
+  if (a.group !== b.group || a.end < b.start || b.end < a.start || clean(a.action) !== clean(b.action))
+    return false;
+  if (!a.ids.length || !b.ids.length) return true;
+  const chosen = new Set(a.ids);
+  return b.ids.some((id) => chosen.has(id));
 }

@@ -18,11 +18,11 @@ async function optional<T>(db: PoolClient, read: () => Promise<T>) {
     await db.query('RELEASE SAVEPOINT diagnosis_read');
   }
 }
-export async function reviewEvidence(db: PoolClient, day: string, coach: boolean) {
+export async function reviewEvidence(db: PoolClient, day: string) {
   const check = await optional(db, () => diagnose(db, day));
   if (!check) return { level: 'unavailable', alerts: [] as Warning[], missing: [] as string[] };
   const missing: string[] = [];
-  if (coach && check.level === 'comparable') {
+  if (check.level === 'comparable') {
     const inventory = await optional(db, async () =>
       summarizeInventory((await getInventoryIntelligence(db, day)).rows),
     );

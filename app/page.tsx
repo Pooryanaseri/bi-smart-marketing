@@ -131,6 +131,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
       {data.reviewed.map(item=><Link className={home.review} key={item.id} href={"/decisions#r-"+item.id}><span><strong>اقدام تأییدشده · {item.action}</strong><small>مسئول · {item.person}</small></span><b>بررسی و ثبت نتیجه ←</b></Link>)}
+       {review?.pending && <Link className={home.review} href={'/growth/diagnosis?review='+review.pending+'#issue-'+review.pending}>عارضه منتظر بررسی و تأیید شماست</Link>}
       {review?.id && review.due && <Link className={home.review} href={'/growth/diagnosis?review='+review.id+'#issue-'+review.id}>
         <span><strong>{review.due<asOf?'مرور عقب‌افتاده':'موعد مرور امروز'} · {review.title}</strong>
         <small>{faDate(review.due)}{review.count>1?' · '+faInt(review.count-1)+' مورد دیگر هم موعد مرورشان رسیده است':''}</small></span>

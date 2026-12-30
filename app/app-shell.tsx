@@ -1,4 +1,5 @@
 'use client';
+import {OwnerMenu,OwnerTools} from './owner-tools';
 import {returnSupportDeskAction} from './support/actions';
 import { permitted } from '@/lib/support-policy';
 // The signed-in frame of every page: a side navigation on wide screens, a top bar with a slide-in menu on phones.
@@ -139,6 +140,7 @@ function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, ind
     <nav aria-label="منوی اصلی" className="nav">
       {permitted(blocked,TODAY.href) && <NavLink i={TODAY} path={current} />}
       {permitted(blocked,SELL.href) && <NavLink i={SELL} path={current} />}
+      {isOwner?<OwnerMenu path={path} folded={folded} operator={isOperator}/>:<>
       {GROUPS.map(group => {
         const [first, ...rest] = mine(group.items);
         if (!first) return null;
@@ -157,6 +159,7 @@ function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, ind
       })}
       {permitted(blocked,ASK.href) && <NavLink i={ASK} path={current} />}
       <div className="nav-group">{mine(FOOT).map((i) => i.href==='/support'?<form key={i.href} action={returnSupportDeskAction}><button className="nav-link"><Icon name="status"/><span>میز مربی</span></button></form>:<NavLink key={i.href} i={i} path={current} />)}</div>
+      </>}
       {monitor && <Link href="/kimia-team" className="nav-link"><Icon name="status"/><span>مدیریت تیم کیمیا</span></Link>}
       {monitor && <Link href="/oversight"  className="nav-link"><Icon name="status"/><span>پایش تیم مربیان</span></Link>}
       {isOperator && (
@@ -432,6 +435,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
           {goalSummary ? <span>{goalSummary} · </span> : <Link href="/goal">تعیین هدف دوره · </Link>}
           <Link className="tap-link" href={goalLink[0]}>{goalLink[1]}</Link>
         </aside>}
+        {isOwner&&<OwnerTools path={path} folded={folded}/>}
         {children}
         {path === '/' && (setup || askProfile) && <div className="shell-top">
           <details className="home-more">

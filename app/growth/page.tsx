@@ -91,16 +91,7 @@ function Study({ a, s }: { a: Plan; s: Snapshot }) {
       {a.test && <p>روش آزمون · {a.test}</p>}
       {a.risk && <p>توضیح دیگر · {a.risk}</p>}
       {a.evidence && <p>شاهد شروع · {a.evidence}</p>}
-      {a.causes?.length ? (
-        <details>
-          <summary>زنجیره چراها</summary>
-          <ol>
-            {a.causes.map((t, i) => (
-              <li key={i}>{t}</li>
-            ))}
-          </ol>
-        </details>
-      ) : null}
+      {a.causes?.length ? <details><summary>یادداشت‌های قبلی من</summary><p>{a.causes.join(' · ')}</p></details>:null}
       {a.hypothesis && <p>فرضیه من · {a.hypothesis}</p>}
       {a.disproof && <p>شاهدی که فرض را رد می‌کند · {a.disproof}</p>}
       {k && a.threshold != null && (
@@ -154,7 +145,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
   if (!data)
     return (
       <main className="shell">
-        <h1>مسیر رشد من</h1>
+        <h1>پرونده رشد</h1>
         <p>برای فعال‌سازی، مدیر سرور باید به‌روزرسانی پایگاه داده کوچینگ را نصب کند.</p>
         <Link href="/">امروز</Link>
       </main>
@@ -178,7 +169,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
     <main className={'shell ' + css.root}>
       <header className="topbar">
         <div>
-          <h1>مسیر رشد من</h1>
+          <h1>پرونده رشد</h1>
           <span className="muted">کیمیاگر · {faDate(today)}</span>
         </div>
         <Link className="btn" href="/">
@@ -186,9 +177,9 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
         </Link>
       </header>
       <Brief claims={c}/>
-      <Link href="/decisions" className="btn">پیشنهادهای گروه‌های مشتری و تأییدها</Link>
+
       {data.priority&&<Focus data={data.priority}/>}
-      <Link href="#human">مشورت با مربی</Link>
+
       <details className="card card-body"><summary>وضعیت فروش و جذب مشتری</summary>
       <Adaptive m={data.adaptive} p={data.pipeline??undefined} gap={data.priority?.trial&&!data.priority.trial.expired?data.priority.trial.gap:null} />
       <PulseCard value={data.pulse} coach={!!j.coaches.length}/>

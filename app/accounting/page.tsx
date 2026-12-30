@@ -188,7 +188,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: S
           <div className="acc-cards">
             <ExpenseForm formKey={`exp-${key}`} expenseAccounts={expenseAccounts.map((a) => ({ id: a.id, label: a.name }))}
               money={money.map((m) => ({ id: m.id, label: m.name }))} suppliers={supplierOpts} />
-            <form action={moneyAction} className="card card-body acc-form">
+            <form id="receipt" action={moneyAction} className="card card-body acc-form">
               <h3>دریافت از مشتری</h3>
               <input type="hidden" name="kind" value="receipt" /><input type="hidden" name="key" value={`rec-${key}`} />
               <Select name="customer_id" label="مشتری" options={d.customers.map((c) => ({ id: c.id, label: c.label }))} />

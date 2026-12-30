@@ -79,6 +79,12 @@ function Readiness({ r }: { r: ReturnType<typeof modelReadiness> }) {
 export default async function ModelsPage() {
   const claims = await getSessionClaims('/models');
   if (!claims) redirect('/');
+  const operator=await withTenant(claims,async db=>(await db.query('SELECT app.is_operator() ok')).rows[0].ok);
+  if(!operator)return <main className="shell"><h1>رفتار خرید مشتریان</h1>
+    <p>برای بررسی مشتریانی که احتمال دارد برنگردند و فرصت‌های خرید دوباره، گروه مشتریان را انتخاب کنید.</p>
+    <Link className="btn" href="/customers">مشتریان و رفتار خرید</Link>
+    <Link className="btn" href="/customers/groups">گروه‌بندی مشتریان</Link>
+  </main>;
   const { models, runs, uplift } = await withTenant(claims, async (db) => ({ models: await listModels(db), runs: await listRuns(db), uplift: await getUpliftModel(db) }));
 
   return (

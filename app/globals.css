@@ -1171,3 +1171,7 @@ main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
 .intake:not([data-level="deep"]) .deep-intake { display:none !important }
 .intake .intake-section { display:grid; gap:.75rem; min-width:0 }
 .intake :is(input,textarea,select){max-width:100%; min-width:0}
+
+.owner-tools { display:flex; flex-wrap:wrap; gap:.4rem; margin-block:.65rem; }
+.owner-tools a {display:inline-flex; align-items:center; min-height:42px; padding:.35rem .8rem; border:1px solid #afcbc6; border-radius:1rem; color:#12524c; background:#f6fbf9; text-decoration:none; font-size:.88rem}
+.owner-tools a[aria-current],.owner-tools a:hover {background:#145e54;color:#fff;border-color:#145e54}

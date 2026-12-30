@@ -41,9 +41,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const owner = claims.seller_role === 'owner';
   // 0186: the business profile, message wording and unreachable numbers: the owner or a supporter the owner allowed
   const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));
-  const { s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store, rules, adaptive } = await withTenant(claims, async (db) => {
+  const { branchCount,s, b, shops, cost, profile, aov, compare, calib, clicks, infl, reach, bale, bday, messages, store, rules, adaptive } = await withTenant(claims, async (db) => {
     const profile = await getBusinessProfile(db);
     return {
+      branchCount:owner?(await db.query("select jsonb_array_length((public.pos_overview()::jsonb)->'branches') n")).rows[0].n:0,
       adaptive:owner?await model(db,analyticsAsOf()):null,rules: (await db.query(`SELECT lp.toman_per_point, lp.point_value_toman, lp.min_redeem_points,
           to_jsonb(lp)->>'max_points_per_invoice' AS max_points_per_invoice,
           to_jsonb(lp)->>'max_discount_per_invoice' AS max_discount_per_invoice,
@@ -65,10 +66,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <main className="shell">
-      {owner && <Link className="btn" href="/settings/branches">مدیریت شعبه‌ها و صندوق‌ها</Link>}
+
       <header className="topbar">
         <div>
           <h1>تنظیمات</h1>
+          {owner&&<Link className="btn" href="/settings/branches">{branchCount>1?'مدیریت شعبه‌ها و صندوق‌ها':'راه‌اندازی صندوق و محل فروش'}</Link>}
           {owner&&<a className="btn" href="/decisions#profile">شناسنامه کسب‌وکار و محدودیت پیشنهادها</a>}
           <div className="muted">تنظیمات اصلی اینجاست؛ بقیه در گروه‌های پایین صفحه · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
         </div>

@@ -1,4 +1,5 @@
 'use client';
+import { Choice } from './choice';
 import Share from '../acquisition/hub/share';
 import { Children, useState, useEffect, useRef } from 'react';
 import { questions } from '@/modules/support/start';
@@ -98,27 +99,29 @@ function options(items: Record<string, string>) {
     </option>
   ));
 }
-export function Discovery({ a }: { a?: Answers }) {
+export function Discovery({ a, topics, barriers }: { a?: Answers; topics: string[]; barriers: string[] }) {
   const [priority, setPriority] = useState(a?.priority ?? 'unknown');
   const [cause, setCause] = useState(a?.cause ?? 'unknown');
   return (
     <>
       <label>
         اگر در سه ماه آینده فقط یک مشکل حل شود، کدام باشد؟
-        <input
-          name="concern"
-          maxLength={100}
-          defaultValue={a?.concern}
-          placeholder="با کلمات خود مالک، بدون مشخصات مشتری"
-        />
+        <Choice name="concern" value={a?.concern} items={[...topics, ...Object.values(priorities)]} />
       </label>
       <label>
         چه نتیجه‌ای همکاری را برای شما ارزشمند می‌کند؟
-        <input
+        <Choice
           name="outcome"
-          maxLength={100}
-          defaultValue={a?.outcome}
-          placeholder="مثلاً متقاضی جدی از دست نرود"
+          value={a?.outcome}
+          items={[
+            'افزایش مراجعه',
+            'افزایش تبدیل به خرید',
+            'خرید مجدد بیشتر',
+            'افزایش درآمد',
+            'بهبود سود',
+            'کاهش موجودی راکد',
+            'وصول منظم‌تر',
+          ]}
         />
       </label>
       <label>
@@ -137,11 +140,17 @@ export function Discovery({ a }: { a?: Answers }) {
       <div className={priority !== 'unknown' ? 'intake-section' : 'standard-intake intake-section'}>
         <label>
           {probes[priority]}
-          <input
+          <Choice
             key={priority}
             name="example"
-            maxLength={100}
-            defaultValue={priority === a?.priority ? a.example : ''}
+            value={priority === a?.priority ? a.example : ''}
+            items={[
+              ...barriers,
+              'افت مکرر فروش',
+              'افت تعداد خریدار',
+              'درخواست تکراری کالای ناموجود',
+              'خرید مجدد کمتر',
+            ]}
           />
         </label>
         <label>
@@ -153,10 +162,16 @@ export function Discovery({ a }: { a?: Answers }) {
         <div key={priority + cause}>
           <label>
             {why[cause]}
-            <input
+            <Choice
               name="reason"
-              maxLength={100}
-              defaultValue={cause === a?.cause && priority === a.priority ? a.reason : ''}
+              value={cause === a?.cause && priority === a.priority ? a.reason : ''}
+              items={[
+                ...barriers,
+                'کمبود آموزش',
+                'پیگیری نامنظم',
+                'گزینه نامتناسب با بودجه',
+                'ثبت ناقص اطلاعات',
+              ]}
             />
           </label>
           <label>
@@ -179,11 +194,15 @@ export function Discovery({ a }: { a?: Answers }) {
           </label>
           <label>
             کدام شاهد بین این دو فرق می‌گذارد؟
-            <input
+            <Choice
               name="distinction"
-              maxLength={100}
-              defaultValue={a?.distinction}
-              placeholder="مثلاً مشتری مدل ارزان‌تر هم نخواست"
+              value={a?.distinction}
+              items={[
+                'مقایسه دو شیفت مشابه',
+                'بررسی دلیل انصراف چند متقاضی',
+                'مقایسه دو پیشنهاد با بودجه متفاوت',
+                'بررسی سوابق فروش',
+              ]}
             />
           </label>
         </details>
@@ -206,7 +225,11 @@ export function Agreement({ a, solo, suggested }: { a?: Answers; solo: boolean; 
       </label>
       <label>
         مسئول اقدام
-        <input name="responsible" maxLength={100} defaultValue={a?.responsible || (solo ? 'مالک' : '')} />
+        <Choice
+          name="responsible"
+          value={a?.responsible || (solo ? 'مالک' : '')}
+          items={['مالک', 'مربی', 'صندوق‌دار', 'فروشنده', 'مسئول شیفت']}
+        />
       </label>
       <label>
         وقت، موجودی، مهارت و دسترسی بررسی شد؟
@@ -222,15 +245,23 @@ export function Agreement({ a, solo, suggested }: { a?: Answers; solo: boolean; 
       </label>
       <label>
         اگر روش قبلاً جواب نداده چه چیزی عوض شده؟
-        <input name="changed" maxLength={100} defaultValue={a?.changed} />
+        <Choice
+          name="changed"
+          value={a?.changed}
+          items={['تغییر زمان', 'تغییر گروه مشتری', 'تغییر روش معرفی', 'تغییر محصول پیشنهادی']}
+        />
       </label>
       <label>
         چه زمانی روش را عوض می‌کنیم و جایگزین چیست؟
-        <input
+        <Choice
           name="test"
-          maxLength={100}
-          defaultValue={a?.test}
-          placeholder="اگر کسی پاسخ نداد، کانال معرفی را عوض کنیم"
+          value={a?.test}
+          items={[
+            'مقایسه نتیجه با هفته پیش',
+            'آزمون در دو شیفت مشابه',
+            'ثبت علت انصراف و مقایسه خرید',
+            'مرور موجودی و فروش در پایان هفته',
+          ]}
         />
       </label>
       <label>

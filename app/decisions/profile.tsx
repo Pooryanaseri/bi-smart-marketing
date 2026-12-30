@@ -19,6 +19,18 @@ export default function ProfileInputs({ p }: { p: Profile }) {
       {Object.entries(choices(p.industry, ['credit', 'mixed'].includes(model))).map(([k, opts]) => {
         const key = k as keyof typeof labels;
         const v = String(k === 'channels' ? (p.sources ?? '') : (p[k as keyof Profile] ?? '')).split('، ');
+        const defaults: Record<string, string> = {
+          in_store: 'حضوری',
+          website: 'وب‌سایت',
+          social: 'شبکه‌های اجتماعی',
+        };
+        const inherited =
+          k === 'channels' && !p.sources
+            ? p.channels
+                .split(',')
+                .map((t) => defaults[t])
+                .filter(Boolean)
+            : [];
         const list = [...opts, 'نمی‌دانم'];
         return (
           <details key={k}>
@@ -27,7 +39,13 @@ export default function ProfileInputs({ p }: { p: Profile }) {
             </summary>
             {list.map((t) => (
               <label key={t} style={{ display: 'block' }}>
-                <input type="checkbox" name={'pick-' + k} value={t} defaultChecked={v.includes(t)} /> {t}
+                <input
+                  type="checkbox"
+                  name={'pick-' + k}
+                  value={t}
+                  defaultChecked={v.includes(t) || inherited.includes(t)}
+                />{' '}
+                {t}
               </label>
             ))}
             <label>

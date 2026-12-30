@@ -85,7 +85,7 @@ export function ExpenseForm({ formKey, expenseAccounts, money, suppliers }: {
 }) {
   const [mode, setMode] = useState<'paid' | 'owed'>('paid');
   return (
-    <form action={expenseAction} className="card card-body acc-form">
+    <form id="expense" action={expenseAction} className="card card-body acc-form">
       <h3>هزینه</h3>
       <input type="hidden" name="key" value={formKey} />
       <input type="hidden" name="mode" value={mode} />

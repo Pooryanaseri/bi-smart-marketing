@@ -1,3 +1,4 @@
+import Evidence from './evidence';
 import { FilterLink } from '../filter-link';
 import { approvedIssues } from '@/modules/support/confirmation';
 import { trials, evidenceTrials } from '@/modules/support/causes';
@@ -170,10 +171,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <main className={'shell ' + s.board}>
       <header className={s.hero}>
-        <Link href={owner ? '/growth' : '/support'}>{owner ? 'مسیر رشد من' : 'میز مربی'}</Link> · {data.shop}
-        <h1>بررسی و تأیید پیشنهادها</h1>
+        <Link href={owner ? '/growth' : '/support'}>{owner ? 'پرونده رشد' : 'میز مربی'}</Link> · {data.shop}
+        <h1>پیشنهاد و اقدام</h1>
         <p>
-          تصمیم‌گیر · {authority === 'owner' ? 'مالک نسخه نمایشی بدون اشتراک' : 'مربی مجاز فروشگاه'} ·{' '}
+          تصمیم‌گیر · {authority === 'owner' ? 'مالک فروشگاه' : 'مربی مجاز فروشگاه'} ·{' '}
           {faInt(list.filter((r) => r.state === 'pending').length)} برنامه منتظر بررسی
         </p>
         <small>
@@ -196,9 +197,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           {messages[q.msg]}
         </p>
       )}
+      {owner&&<details className={s.box} id="evidence-panel"><summary>یافته‌های خودکار و نتایج</summary><Evidence/></details>}
       <details className={s.box} id="profile">
         <summary>
-          شناسنامه کسب‌وکار · {INDUSTRIES[p.industry] || p.industry} · {sales[p.model]}
+          شناسنامه مشترک · {INDUSTRIES[p.industry] || p.industry} · {sales[p.model]}
         </summary>
         <p>
           {CYCLES[p.cycle] || 'چرخه نامشخص'} ·{' '}

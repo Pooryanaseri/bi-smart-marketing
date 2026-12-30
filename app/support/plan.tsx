@@ -176,9 +176,12 @@ export function Plan({ r, owner = false, store }: { r: Road; owner?: boolean; st
             {a.comparison && <p>مبنای مقایسه · {a.comparison}</p>}
             {a.concern && <p>دغدغه · {a.concern}</p>}
             {a.cause && (
-              <p>
-                فرضیه · {causes[a.cause]} · {proofs[a.proof]} · {a.example} {a.reason}
-              </p>
+              <details>
+                <summary>زنجیره چراها و شواهد جلسه</summary>
+                <ol><li>مشاهده · {a.example || barriers[a.coach]}</li><li>علت احتمالی · {causes[a.cause]}</li>
+                {a.reason&&<li>دلیل · {a.reason}</li>}<li>پشتوانه · {proofs[a.proof]}</li>
+                {a.distinction&&<li>آزمون توضیح دیگر · {a.distinction}</li>}</ol>
+              </details>
             )}
             {a.changed && <p>تغییر روش · {a.changed}</p>}
             {a.learning && <p>درس جلسه قبل · {a.learning}</p>}

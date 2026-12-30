@@ -9,6 +9,7 @@ CREATE TABLE public.renewal_requests(
  seller_id uuid PRIMARY KEY REFERENCES public.sellers(id) ON DELETE CASCADE,
  requested_at timestamptz NOT NULL DEFAULT now(),months int NOT NULL CHECK(months IN (3,6,12)));
 ALTER TABLE public.renewal_requests ENABLE ROW LEVEL SECURITY;
+CREATE TRIGGER renewal_guard BEFORE INSERT OR UPDATE OR DELETE ON public.renewal_requests FOR EACH STATEMENT EXECUTE FUNCTION app.guard_support_write();
 CREATE POLICY renewal_read ON public.renewal_requests FOR SELECT TO authenticated USING
  (app.is_operator() OR (seller_id=app.current_seller_id() AND app.current_seller_role()='owner'));
 CREATE POLICY renewal_open ON public.renewal_requests FOR INSERT TO authenticated WITH CHECK

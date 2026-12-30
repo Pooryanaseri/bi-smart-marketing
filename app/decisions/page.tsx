@@ -64,6 +64,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       shop,
       issues,
       list: await plans(db),
+      matches:Object.fromEntries((await db.query(`
+        SELECT p.id,count(v.id)::int AS orders,coalesce(sum(v.subtotal-v.discount_amount),0) AS revenue
+        FROM public.coach_reviews p LEFT JOIN public.v_valid_invoices v
+          ON v.seller_id=p.seller_id AND v.status='completed' AND v.customer_id IS NOT NULL
+          AND p.body->'ids' ? v.customer_id::text AND v.purchased_at>=p.decided AND v.purchased_at<=p.modified
+          AND ((v.purchased_at AT TIME ZONE app.business_tz())::date)::text BETWEEN p.body->>'start' AND p.body->>'end'
+        WHERE p.seller_id=app.current_seller_id() AND p.kind='plan' AND p.state='done' AND p.decided IS NOT NULL
+          AND jsonb_typeof(p.body->'ids')='array' AND p.body->'ids'<>'[]'::jsonb
+        GROUP BY p.id`)).rows.map(x=>[x.id,x])),
       pool: await people(db, day),
       queue: ctx.authority === 'support' ? await native(db) : [],
     };
@@ -74,7 +83,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <p>
           {data === 'upgrade'
             ? 'برای فعال شدن بخش پیشنهادها پایگاه داده را به‌روز کنید.'
-            : 'مجوز بررسی پیشنهادهای این فروشگاه فعال نیست. دسترسی به اطلاعات مشتریان، فروش، حسابداری، هدف، گزارش‌ها، کالا، بازاریابی و تنظیمات را بررسی کنید.'}
+            : 'مجوز بررسی پیشنهادهای این فروشگاه فعال نیست. دسترسی به اطلاعات مشتریان، فروش، اطلاعات مالی، هدف، گزارش‌ها، کالا، بازاریابی و تنظیمات را بررسی کنید.'}
         </p>
       </main>
     );
@@ -484,7 +493,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {b.result && (
               <p className={s.hint}>
                 گزارش مسئول اقدام · {b.result.note} · {b.result.success} · هزینه {amountLabel(b.result.cost)} · درآمد {amountLabel(b.result.revenue)}{' '}
-                · سود {amountLabel(b.result.profit)} تومان · تطبیق با فاکتور و سهم واقعی اقدام از فروش تأیید نشده است.
+                · سود {amountLabel(b.result.profit)} تومان · <br/>{data.matches[r.id]?<>فروش مستند مخاطبان انتخابی در بازه برنامه، از تأیید تا ثبت نتیجه · {faInt(data.matches[r.id].orders)} فاکتور · {amountLabel(data.matches[r.id].revenue)} تومان</>:'بدون فهرست مشخص مخاطبان یا زمان تأیید، تطبیق فاکتور ممکن نیست.'} سهم واقعی اقدام از این فروش بدون مقایسه معتبر مشخص نیست.
               </p>
             )}
             <details>

@@ -64,6 +64,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       <details className="card sell-number">
         <summary className="card-body"><strong>شماره مشتری</strong>{share && <span className="muted"> · {share}</span>}</summary>
         <div className="card-body" style={{ paddingBlockStart: 0, display: 'grid', gap: 8 }}>
+          <p>از {faInt(facts.total)} فاکتور در ۳۰ روز گذشته، {faInt(facts.linked)} مورد پرونده مشتری، {faInt(facts.with_phone)} مورد شماره معتبر و {faInt(facts.consented)} مورد شماره همراه با رضایت پیامک دارند. شمارش بر اساس فاکتور است.</p>
           {pitch.say
             ? <>
               <p style={{ margin: 0 }}>مشتری وقتی شماره می‌دهد که برای خودش فایده داشته باشد. آنچه این فروشگاه واقعاً می‌دهد:</p>

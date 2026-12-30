@@ -32,6 +32,9 @@ test('two branches share a customer and record each device sale once',async()=>{
     assert.equal(after.total.customers-before.total.customers,1);
     assert.equal(after.total.amount-(before.total.amount??0),20000);
     for(const b of after.branches) assert.deepEqual([b.invoices,b.customers,b.amount],[1,1,10000]);
+    const guest={...payload(),name:'',phone:'',pay:'cash'};
+    assert.equal((await sale(devices[0],guest)).customer_id,null);
+    await expectSqlError(db,'SELECT public.pos_sale($1,$2)',[devices[0],JSON.stringify({...guest,idempotency_key:randomUUID(),pay:'credit'})],'P0001');
     const id=after.devices[0].id;
     await db.query('SELECT public.pos_revoke_device($1)',[id]);
     assert.equal((await report()).devices.length,1);

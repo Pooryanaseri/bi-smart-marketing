@@ -25,5 +25,5 @@ export function counterPitch(s) {
 export function phoneShareLine(withPhone, total) {
   if (!(Number(total) > 0)) return null;
   const pct = Math.round((Number(withPhone) / Number(total)) * 100);
-  return `${fa(pct)}٪ فروش‌های ۳۰ روز اخیر با شماره مشتری ثبت شده (${fa(withPhone)} از ${fa(total)})${pct < 50 ? '؛ بقیه در تحلیل مشتری‌ها دیده نمی‌شوند' : ''}.`;
+  return `${fa(pct)}٪ فروش‌های ۳۰ روز اخیر با شماره مشتری ثبت شده (${fa(withPhone)} از ${fa(total)})${pct < 50 ? '؛ بقیه شماره همراه معتبر در پرونده ندارند' : ''}.`;
 }

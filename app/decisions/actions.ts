@@ -1,4 +1,5 @@
 'use server';
+import { approvedIssues } from '@/modules/support/confirmation';
 import { choices } from '@/modules/support/options';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
@@ -123,7 +124,8 @@ export async function change(x: Binding, f: FormData) {
         }
         return put('{"terms":' + row.raw + ',"note":' + JSON.stringify(note) + '}', op);
       }
-      const r = (await plans(db)).find((a) => a.id === x.id);
+      const allPlans = await plans(db);
+      const r = allPlans.find((a) => a.id === x.id);
       if (x.id && (!r || r.version !== x.version)) throw Error('changed');
       if (op === 'cancelled' && r) return put(r.body, 'cancelled');
       if (op === 'done' && r && ctx.owner && r.state === 'ready' && r.body.start <= day) {
@@ -164,6 +166,25 @@ export async function change(x: Binding, f: FormData) {
       const draft = r?.body ?? x.draft;
       if (!draft || !Object.hasOwn(groups, draft.group) || !Object.hasOwn(goals, draft.goal))
         throw Error('invalid');
+      if (draft.finding) {
+        const link = draft.finding;
+        const valid = (await approvedIssues(db)).some(
+          (i) => i.id === link.id && i.revision === link.revision && i.title === draft.issue,
+        );
+        if (
+          !valid ||
+          get('issue') !== draft.issue ||
+          allPlans.some(
+            (a) =>
+              a.id !== x.id &&
+              a.body.finding?.id === link.id &&
+              a.body.finding.revision === link.revision &&
+              a.body.group === draft.group &&
+              ['pending', 'info', 'consent', 'ready'].includes(a.state),
+          )
+        )
+          throw Error('changed');
+      }
       const idea = recommend(ctx.profile, draft.group, draft.goal);
       const b: Plan = {
         ...draft,

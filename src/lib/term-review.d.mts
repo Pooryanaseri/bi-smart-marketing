@@ -18,6 +18,6 @@ export function termReview(
     finished: string;
     waiting: string;
     costs: string | null;
-    items: { issue: string; state: string; action: string; person: string; end?:string; result?: string }[] | null;
+    items: { source?:string|null; issue: string; state: string; action: string; person: string; end?:string; result?: string }[] | null;
   }>
 >;

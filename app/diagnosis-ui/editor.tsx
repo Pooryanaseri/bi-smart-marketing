@@ -61,6 +61,7 @@ export function Editor({
       );
   }
   function choose(key: typeof main) {
+    if (b?.signal) return;
     setMain(key);
     relate((old) => old.filter((k) => k !== key));
   }
@@ -106,12 +107,14 @@ export function Editor({
             name={k}
             required
             maxLength={160}
+            readOnly={!!b?.signal}
             defaultValue={b?.title}
             placeholder="مثلاً تأخیر در پاسخ‌گویی به متقاضیان"
           />
         ) : (
           <textarea
             name={k}
+            readOnly={!!b?.signal && ['example', 'metric'].includes(k)}
             defaultValue={b?.[k]}
             placeholder={
               k === 'detail' && !coach
@@ -263,7 +266,7 @@ export function Editor({
         {Object.entries(historyFields).map(([k, vs]) => (
           <label key={k}>
             {k}
-            <select name={k} defaultValue={b?.pattern?.[k] ?? ''}>
+            <select disabled={!!b?.signal} name={k} defaultValue={b?.pattern?.[k] ?? ''}>
               <option value="">مشخص نشده</option>
               {vs.map((v) => (
                 <option key={v}>{v}</option>
@@ -306,7 +309,7 @@ export function Editor({
         <input type="hidden" name="topic" value={main === 'auto' ? 'other' : main} />
         <label>
           موضوع اصلی
-          <select value={main} onChange={(e) => choose(e.target.value as typeof main)}>
+          <select disabled={!!b?.signal} value={main} onChange={(e) => choose(e.target.value as typeof main)}>
             <option value="auto">پیشنهاد خودکار فقط برای یک موضوع</option>
             <option value="other">مسئله اختصاصی بدون تشخیص خودکار</option>
             {options()}
@@ -382,24 +385,23 @@ export function Editor({
       <label>
         وضعیت پیگیری
         <select name="stage" value={stage} onChange={(e) => setStage(e.target.value as typeof stage)}>
-          {Object.entries(stages).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
+          {Object.entries(stages)
+            .filter(([v]) => v !== 'doing' || b?.stage === 'doing')
+            .map(([v, t]) => (
+              <option key={v} value={v}>
+                {t}
+              </option>
+            ))}
         </select>
       </label>
-      <details open={stage !== 'open' || !!row || coach}>
-        <summary>برنامه اقدام و مرور نتیجه</summary>
+      <details open={stage !== 'open'}>
+        <summary>یادداشت پیگیری و مرور نتیجه</summary>
         {input('action')}
         <label>
           روز اجرا (اختیاری)
           <SolarDate name="actionDay" defaultValue={b?.actionDay} />
         </label>
-        <small>
-          در وضعیت «در حال اجرا»، اقدام در روز انتخابی روی صفحه امروز مالک ظاهر می‌شود. مربی باید نمایش به
-          مالک را هم فعال کند.
-        </small>
+        <small>برای زمان‌بندی اقدام جدید، پس از تأیید مالک از «طراحی راهکار» استفاده کنید.</small>
         <div className={css.grid}>
           {input('person')}
           {input('metric')}

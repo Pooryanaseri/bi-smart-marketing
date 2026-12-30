@@ -1,3 +1,8 @@
+import { Picker } from './picker';
+import { catalog, type Key } from '@/modules/support/topics';
+import { causes } from '@/modules/support/causes';
+import { hasVotes, lockCase } from '@/modules/support/confirmation';
+import type { PoolClient } from 'pg';
 import { choices } from '@/modules/support/options';
 import { guideFor } from '@/modules/support/industry-guides';
 import Link from 'next/link';
@@ -29,13 +34,124 @@ const coachPath = '/support/diagnosis';
 function path(store: string, coach: boolean) {
   return coach ? coachPath + '?store=' + encodeURIComponent(store) : ownerPath;
 }
+async function industryFor(db: PoolClient) {
+  return (
+    await db.query(
+      "select coalesce(b.industry_key,s.industry,'other') k from public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()",
+    )
+  ).rows[0]?.k;
+}
+
+async function record(
+  store: string,
+  coach: boolean,
+  actor: string,
+  signal: string,
+  example: string,
+  _old: string,
+  f: FormData,
+) {
+  'use server';
+  const c = await getSessionClaims(coach ? '/support' : '/growth');
+  if (
+    !c ||
+    c.sub !== actor ||
+    c.seller_role !== (coach ? 'support' : 'owner') ||
+    (!coach && store !== c.seller_id)
+  )
+    return 'حساب تغییر کرده است.';
+  const k = String(f.get('topic')) as Key;
+  if (!Object.hasOwn(catalog, k)) return 'موضوع را انتخاب کنید.';
+  try {
+    const error = await withTenant(coach ? claimsFor(c, store) : c, async (db) => {
+      await lockCase(db);
+      const allowed = causes(k, choices((await industryFor(db)) || 'other').barriers);
+      const picked = [...new Set(f.getAll('cause').map(String))];
+      if (picked.some((x) => !allowed.includes(x))) return 'گزینه‌ها تغییر کرده‌اند. صفحه را تازه کنید.';
+      const alert = signal
+        ? (await reviewEvidence(db, businessToday())).alerts.find(
+            (a) => a.title === signal && a.topic === k && a.example === example,
+          )
+        : null;
+      if (signal && !alert) return 'شواهد تغییر کرده‌اند. دوباره بررسی کنید.';
+      const input = new FormData();
+      for (const name of ['impact', 'urgency', 'severity', 'تکرار', 'detail'])
+        input.set(name, String(f.get(name) ?? ''));
+      input.set('topic', k);
+      input.set('title', alert?.title || catalog[k].label);
+      input.set('stage', 'open');
+      input.set('confidence', '1');
+      input.set('منبع شواهد', alert ? 'داده کیمیا' : coach ? 'مشاهده مربی' : 'تجربه مالک');
+      input.set('reason', picked.sort().join('، '));
+      if (alert) {
+        input.set('example', alert.example);
+        input.set('metric', alert.metric);
+      }
+      const body = readFinding(input);
+      if (alert) {
+        body.signal = alert.title;
+        body.probe = alert.action;
+      }
+      const inserted = await db.query(
+        `insert into public.business_findings(body,shared)
+ select $1::jsonb,true where not exists (
+ select from public.business_findings where shared and seller_id=app.current_seller_id() and body->>'stage'<>'closed'
+ and body->>'topic'=$2 and (body->>'signal'=$3 or ($3='' and not body ? 'signal' and body->>'reason'=$4 and body->>'detail'=$5)))`,
+        [body, k, signal, body.reason, body.detail],
+      );
+      if (!inserted.rowCount) return 'این مورد در پرونده باز است. همان مسئله را بررسی کنید.';
+    });
+    if (error) return error;
+  } catch {
+    return 'ثبت نشد. دسترسی و گزینه‌ها را بررسی کنید.';
+  }
+  for (const p of ['/', ownerPath, coachPath, '/decisions']) revalidatePath(p);
+  redirect(path(store, coach) + (coach ? '&' : '?') + 'saved=1#records');
+}
+
+async function vote(store: string, coach: boolean, actor: string, id: string, revision: number, f: FormData) {
+  'use server';
+  const c = await getSessionClaims(coach ? '/support' : '/growth');
+  if (
+    !c ||
+    c.sub !== actor ||
+    c.seller_role !== (coach ? 'support' : 'owner') ||
+    (!coach && store !== c.seller_id)
+  )
+    redirect('/');
+  let ok = false;
+  try {
+    ok = await withTenant(coach ? claimsFor(c, store) : c, async (db) => {
+      await lockCase(db);
+      const table = coach ? 'finding_checks' : 'finding_votes';
+      const r = await db.query(
+        `insert into public.${table}(finding_id,revision,snapshot,accepted)
+ select id,revision,body,$3 from public.business_findings where seller_id=app.current_seller_id() and id=$1 and revision=$2 and shared`,
+        [id, revision, f.get('vote') === 'yes'],
+      );
+      return r.rowCount === 1;
+    });
+  } catch {
+    ok = false;
+  }
+  for (const p of ['/', ownerPath, coachPath, '/decisions']) revalidatePath(p);
+  redirect(
+    path(store, coach) +
+      (coach ? '&' : '?') +
+      'review=' +
+      id +
+      '&saved=' +
+      (ok ? 'vote' : 'changed') +
+      '#records',
+  );
+}
 async function save(
   store: string,
   coach: boolean,
   id: string,
   revision: number,
   author: string,
-  mode: 'intro' | 'alert' | 'issue',
+  mode: 'intro' | 'issue',
   _previous: string,
   f: FormData,
 ) {
@@ -50,7 +166,6 @@ async function save(
     return 'حساب یا فروشگاه تغییر کرده است. صفحه را تازه کنید.';
   let body;
   try {
-    if (mode === 'alert' && (!coach || f.get('checked') !== 'on')) return 'ابتدا شواهد را بررسی کنید.';
     f.set('kind', mode);
     body = readFinding(f);
   } catch (e) {
@@ -58,6 +173,26 @@ async function save(
   }
   try {
     const count = await withTenant(coach ? claimsFor(c, store) : c, async (db) => {
+      await lockCase(db);
+      const prior = id
+        ? (
+            await db.query(
+              'select body from public.business_findings where seller_id=app.current_seller_id() and id=$1 and revision=$2',
+              [id, revision],
+            )
+          ).rows[0]?.body
+        : null;
+      if (body.stage === 'doing' && prior?.stage !== 'doing') return 0;
+      if (prior?.signal)
+        Object.assign(body, {
+          signal: prior.signal,
+          probe: prior.probe,
+          title: prior.title,
+          topic: prior.topic,
+          example: prior.example,
+          metric: prior.metric,
+          pattern: prior.pattern,
+        });
       const values = [body, f.get('shared') === 'on'];
       const result = id
         ? await db.query(
@@ -91,8 +226,8 @@ function Summary({ top }: { top: NonNullable<ReturnType<typeof priority>> }) {
         </small>
       )}
       <p>
-        {top.first.origin === 'owner' ? 'دیدگاه مالک' : 'دیدگاه مربی'} · {impact[b.impact]}{' '}
-        {b.due ? ' · مرور ' + faDate(b.due) : ''}
+        {b.signal ? 'داده‌های کسب‌وکار' : top.first.origin === 'owner' ? 'دیدگاه مالک' : 'دیدگاه مربی'} ·{' '}
+        {impact[b.impact]} {b.due ? ' · مرور ' + faDate(b.due) : ''}
       </p>
       {top.topic !== 'other' && (
         <small>
@@ -137,6 +272,7 @@ export async function Brief({ claims }: { claims: TenantClaims }) {
   );
 }
 function RecordView({
+  enabled,
   expanded,
   row,
   coach,
@@ -144,6 +280,7 @@ function RecordView({
   edit,
   author,
 }: {
+  enabled: boolean;
   expanded: boolean;
   row: Entry;
   coach: boolean;
@@ -152,6 +289,15 @@ function RecordView({
   author: string;
 }) {
   const b = row.body;
+  const reviewed = row.origin === 'support' || row.checked === true;
+  const revise = row.confirmed === false || row.checked === false;
+  const status = revise
+    ? 'نیاز به اصلاح توسط ثبت‌کننده'
+    : row.confirmed
+      ? 'تأیید نهایی مالک'
+      : reviewed
+        ? 'منتظر تأیید مالک'
+        : 'منتظر بررسی مربی';
   const topic = classify(b);
   const due = b.stage !== 'closed' && b.due && b.due <= businessToday();
   const extra = b.related?.filter((k) => k !== topic && Object.hasOwn(topics, k)) ?? [];
@@ -164,6 +310,8 @@ function RecordView({
     >
       <summary>
         <span className={css.badges}>
+          {b.signal && <b>داده‌های کسب‌وکار</b>}
+          {enabled && row.shared && b.stage !== 'closed' && <b>{status}</b>}
           <b>{due ? 'موعد مرور رسیده' : stages[b.stage]}</b>
           {b.stage !== 'closed' && <span>فوریت {levels[b.urgency as keyof typeof levels]}</span>}
           {b.due && <span>{faDate(b.due)}</span>}
@@ -186,9 +334,10 @@ function RecordView({
         {topics[topic]} · شدت {levels[b.severity as keyof typeof levels]} · فوریت{' '}
         {levels[b.urgency as keyof typeof levels]} · اطمینان {levels[b.confidence as keyof typeof levels]}
       </small>
-      {row.shared && b.kind !== 'intro' && b.stage !== 'closed' && (
+      {b.probe && <p>بررسی شواهد · {b.probe}</p>}
+      {row.confirmed && row.shared && b.kind !== 'intro' && b.stage !== 'closed' && (
         <Link className="btn" href={'/decisions?' + new URLSearchParams({ store, issue: row.id })}>
-          دیدن پیشنهاد برای همین مسئله
+          طراحی راهکار برای همین مسئله
         </Link>
       )}
       {extra.length > 0 && <p>موضوعات مرتبط · {extra.map((k) => topics[k]).join('، ')}</p>}
@@ -209,9 +358,26 @@ function RecordView({
         </p>
       )}
       {b.due && <p>تاریخ مرور · {faDate(b.due)}</p>}
+      {enabled &&
+        edit &&
+        row.shared &&
+        b.stage !== 'closed' &&
+        !revise &&
+        !row.confirmed &&
+        (coach ? !reviewed : reviewed) && (
+          <form action={vote.bind(null, store, coach, author, row.id, row.revision)}>
+            <button className="btn btn-primary" name="vote" value="yes">
+              {coach ? 'تأیید و ارسال به مالک' : 'تأیید نهایی عارضه'}
+            </button>{' '}
+            <button className="btn" name="vote" value="no">
+              درخواست اصلاح
+            </button>
+          </form>
+        )}
       {row.mine && edit && (
         <details>
           <summary>ویرایش، تغییر دسترسی یا ثبت نتیجه</summary>
+          <p>ذخیره نسخه جدید نیاز به تأیید دوباره دارد و برنامه وابسته از فهرست اجرای امروز خارج می‌شود.</p>
           <Editor
             row={row}
             coach={coach}
@@ -243,18 +409,15 @@ export async function Panel({
         if (coach && !(await db.query('select app.shop_guide() ok')).rows[0].ok) return 'denied' as const;
         const edit = !coach || (await db.query('select app.support_may_enter_data() ok')).rows[0].ok;
         const result = await findings(db, businessToday());
-        const industry = (
-          await db.query(
-            "select coalesce(b.industry_key,s.industry,'other') k from public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()",
-          )
-        ).rows[0]?.k;
+        const industry = await industryFor(db);
         return result
           ? {
               ...result,
               edit,
+              enabled: await hasVotes(db),
               barriers: choices(industry || 'other').barriers,
               guide: industry ? guideFor(industry) : null,
-              check: await reviewEvidence(db, businessToday(), coach),
+              check: await reviewEvidence(db, businessToday()),
             }
           : null;
       })
@@ -271,7 +434,7 @@ export async function Panel({
         )}
         <p>
           {coach
-            ? 'تحلیل جلسه را مستقیم ثبت کنید. نیازی به ورود یا پاسخ مالک نیست.'
+            ? 'تحلیل جلسه را مستقیم ثبت کنید. مالک می‌تواند بعداً عارضه را تأیید کند.'
             : 'هر زمان مسئله‌ای دیدید آن را ثبت کنید. معرفی اولیه و داشتن فاکتور الزامی نیست.'}
         </p>
         {coach ? (
@@ -302,6 +465,21 @@ export async function Panel({
           <p>برای این فروشگاه دسترسی مربی به جلسه فعال نیست.</p>
         ) : (
           <>
+            {!data.enabled && <p role="alert">برای تأیید عارضه، پایگاه داده را به‌روز کنید.</p>}
+            <section className="card card-body">
+              <h2>دیدگاه مالک و مربی</h2>
+              <p>
+                ثبت اولیه مالک اختیاری است. مربی مسئله را ثبت یا بررسی می‌کند. پس از تأیید نهایی مالک، برای هر
+                مسئله راهکار جداگانه طراحی کنید.
+              </p>
+              {data.edit && (
+                <Picker
+                  key={id}
+                  barriers={data.barriers}
+                  save={record.bind(null, id, coach, c.sub, '', '')}
+                />
+              )}
+            </section>
             {data.top && <Summary top={data.top} />}
             {data.guide && (
               <details className="card card-body">
@@ -312,7 +490,8 @@ export async function Panel({
               </details>
             )}
             <section className="card card-body">
-              <h2>
+              <h2>تحلیل داده‌های کسب‌وکار</h2>
+              <h3>
                 {data.check.level === 'unavailable'
                   ? 'بررسی دستی پرونده'
                   : data.check.level === 'empty'
@@ -320,47 +499,51 @@ export async function Panel({
                     : data.check.level === 'limited'
                       ? 'داده محدود برای مقایسه فروش'
                       : 'بررسی دو دوره فروش'}
-              </h2>
+              </h3>
               <p>
                 {data.check.level === 'unavailable'
                   ? 'بررسی داده در دسترس نیست. سوابق و دسترسی‌های پرونده تغییر نکرده‌اند.'
                   : data.check.level === 'empty'
-                    ? 'یک نمونه واقعی از جلسه یا محیط کار بنویسید. اقدام، مسئول و معیار موفقیت را تعیین کنید و مشخص کنید از فردا چه چیزی ثبت شود.'
+                    ? 'بدون فاکتور هم می‌توانید از بخش بالا شروع کنید. با ثبت فروش کافی، هشدارها در همین بخش نمایش داده می‌شوند.'
                     : data.check.level === 'limited'
                       ? 'فعلاً از مشاهدات و نمونه‌های واقعی استفاده کنید. برای مقایسه، در هر دوره ۲۸ روزه دست‌کم ۱۰ فاکتور در ۴ روز متفاوت با مجموع فروش مثبت لازم است.'
                       : 'دو دوره ۲۸ روزه کامل تا پایان دیروز مقایسه شده‌اند. تغییرات فروش می‌تواند از تعطیلی، ثبت ناقص یا فصل خرید باشد.'}
               </p>
-              {coach && data.check.level === 'comparable' && (
+              {data.check.level === 'comparable' && (
                 <>
                   <h3>هشدارهای کیمیاگر</h3>
                   {!!data.check.missing.length && <p>بررسی نشد · {data.check.missing.join('، ')}</p>}
                   <small>
-                    این نشانه‌ها را پیش از ثبت بررسی کنید. موارد خصوصی پس از ثبت فقط برای شما نمایش داده
-                    می‌شوند.
+                    هر بار که پرونده را باز می‌کنید داده‌ها دوباره بررسی می‌شوند. هشدار، علت را اثبات نمی‌کند.
                   </small>
                   {!data.check.alerts.length && <p>در داده‌های قابل بررسی هشداری دیده نشد.</p>}
                   {data.check.alerts.map((a) => {
-                    const existing = data.rows.find(
-                      (r) => r.body.stage !== 'closed' && classify(r.body) === a.topic,
+                    const same = data.rows.filter(
+                      (r) => r.shared && r.body.stage !== 'closed' && classify(r.body) === a.topic,
                     );
+                    const existing = same.find((r) => r.body.signal === a.title);
                     return (
                       <details key={a.title}>
                         <summary>{a.title}</summary>
                         <p>{a.example}</p>
                         <p>{a.action}</p>
-                        {existing ? (
-                          <a href={'#issue-' + existing.id}>مشاهده مسئله باز مرتبط · {existing.body.title}</a>
-                        ) : (
-                          data.edit && (
-                            <details>
-                              <summary>بررسی و ثبت در پرونده</summary>
-                              <Editor
-                                coach
-                                alert={a}
-                                save={save.bind(null, id, true, '', 0, c.sub, 'alert')}
-                              />
-                            </details>
-                          )
+                        {same.map((r) => (
+                          <p key={r.id}>
+                            <Link
+                              href={
+                                path(id, coach) + (coach ? '&' : '?') + 'review=' + r.id + '#issue-' + r.id
+                              }
+                            >
+                              {r.body.signal ? 'پرونده داده‌ای' : 'دیدگاه مرتبط'} · {r.body.title}
+                            </Link>
+                          </p>
+                        ))}
+                        {!existing && data.edit && (
+                          <Picker
+                            signal={a.topic}
+                            barriers={data.barriers}
+                            save={record.bind(null, id, coach, c.sub, a.title, a.example)}
+                          />
                         )}
                       </details>
                     );
@@ -402,12 +585,10 @@ export async function Panel({
               {!data.edit && !data.introductions.length && <p>هنوز معرفی مشترکی ثبت نشده است.</p>}
             </details>
             {data.edit ? (
-              <details
-                key={id + ':' + data.rows.length}
-                className={'card card-body ' + css.add}
-                open={!saved && !data.rows.length}
-              >
-                <summary>{coach ? 'ثبت تحلیل مربی یا ورود گزارش' : 'ثبت مسئله جدید'}</summary>
+              <details key={id + ':' + data.rows.length} className={'card card-body ' + css.add}>
+                <summary>
+                  {coach ? 'سایر موارد، یادداشت خصوصی یا ورود گزارش' : 'سایر موارد یا یادداشت خصوصی'}
+                </summary>
                 <p>
                   برای هر موضوع یک نوشته ثبت کنید. ثبت مسئله، هدف مالی را تغییر نمی‌دهد و به معنی تأیید مالک
                   نیست.
@@ -423,6 +604,8 @@ export async function Panel({
               <p>دسترسی شما فقط برای مشاهده است. مالک می‌تواند مجوز ورود داده را فعال کند.</p>
             )}
             <section id="records">
+              {saved === 'changed' && <p role="alert">تصمیم ثبت نشد. نسخه یا دسترسی را دوباره بررسی کنید.</p>}
+              {saved === 'vote' && <p role="status">نظر شما ثبت شد.</p>}
               {saved === '1' && (
                 <p className="notice" role="status">
                   نوشته ذخیره شد.
@@ -466,6 +649,7 @@ export async function Panel({
                     {entries.map((row) => (
                       <RecordView
                         key={row.id + row.revision}
+                        enabled={data.enabled}
                         expanded={review === row.id}
                         row={row}
                         coach={coach}

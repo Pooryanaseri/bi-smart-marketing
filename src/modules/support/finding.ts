@@ -16,6 +16,8 @@ export const fields = {
 };
 export type Finding = { [K in keyof typeof fields]: string } & {
   kind?: 'intro';
+  signal?: string;
+  probe?: string;
   pattern?: Record<string, string>;
   collect?: string;
   actionDay?: string;
@@ -30,6 +32,8 @@ export type Finding = { [K in keyof typeof fields]: string } & {
   confidence: number;
 };
 export type Entry = {
+  checked?: boolean | null;
+  confirmed?: boolean | null;
   id: string;
   origin: 'owner' | 'support';
   mine: boolean;

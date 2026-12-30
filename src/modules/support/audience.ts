@@ -74,6 +74,7 @@ export type Person = {
   creditBlocked: boolean;
 };
 export type Plan = {
+  finding?: {id:string;revision:number;source:string};
   group: Audience;
   goal: keyof typeof goals;
   risk: keyof typeof risks;

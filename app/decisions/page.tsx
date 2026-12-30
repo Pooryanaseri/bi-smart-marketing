@@ -1,3 +1,6 @@
+import { approvedIssues } from '@/modules/support/confirmation';
+import { trials } from '@/modules/support/causes';
+import { catalog, type Key } from '@/modules/support/topics';
 import ProfileInputs from './profile';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -54,17 +57,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     if (!ctx) return null;
     const shop = (await db.query('select name from public.sellers where id=app.current_seller_id()')).rows[0]
       .name;
-    const issues = (
-      await db.query(
-        "select id,body->>'title' title,body->>'topic' topic from public.business_findings where shared and body->>'stage'<>'closed' and body->>'kind' is distinct from 'intro' order by body->>'urgency' desc,body->>'severity' desc,saved desc",
-      )
-    ).rows;
+    const issues = await approvedIssues(db);
     return {
       ...ctx,
       shop,
       issues,
       list: await plans(db),
-      matches:Object.fromEntries((await db.query(`
+      matches: Object.fromEntries(
+        (
+          await db.query(`
         SELECT p.id,count(v.id)::int AS orders,coalesce(sum(v.subtotal-v.discount_amount),0) AS revenue
         FROM public.coach_reviews p LEFT JOIN public.v_valid_invoices v
           ON v.seller_id=p.seller_id AND v.status='completed' AND v.customer_id IS NOT NULL
@@ -72,7 +73,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           AND ((v.purchased_at AT TIME ZONE app.business_tz())::date)::text BETWEEN p.body->>'start' AND p.body->>'end'
         WHERE p.seller_id=app.current_seller_id() AND p.kind='plan' AND p.state='done' AND p.decided IS NOT NULL
           AND jsonb_typeof(p.body->'ids')='array' AND p.body->'ids'<>'[]'::jsonb
-        GROUP BY p.id`)).rows.map(x=>[x.id,x])),
+        GROUP BY p.id`)
+        ).rows.map((x) => [x.id, x]),
+      ),
       pool: await people(db, day),
       queue: ctx.authority === 'support' ? await native(db) : [],
     };
@@ -90,7 +93,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const { profile: p, owner, decide, authority, list, pool, queue } = data;
   const bind = { actor: c.sub, store, stamp: data.stamp };
   const issue = q.issue === undefined ? data.issues[0] : data.issues.find((i) => i.id === q.issue);
-  const route = routeIssue(issue?.topic ?? '', issue?.title ?? '', pool, p);
+  const contextTitle = [issue?.title, issue?.reason].filter(Boolean).join(' · ');
+  const route = routeIssue(issue?.topic ?? '', contextTitle, pool, p);
   const group = Object.hasOwn(groups, q.group) ? (q.group as Plan['group']) : route.group;
   const goal =
     group === 'late'
@@ -100,10 +104,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         : route.goal === 'collect'
           ? 'convert'
           : route.goal;
-  const options = suggestions(p, group, goal, issue?.topic ?? '', issue?.title ?? '');
+  const options = suggestions(p, group, goal, issue?.topic ?? '', contextTitle);
+  const trial =
+    issue && Object.hasOwn(catalog, issue.topic) && group !== 'late' ? trials[issue.topic as Key] : null;
+  if (issue && trial) {
+    const probe = issue.probe || catalog[issue.topic as Key].probe;
+    if (group === 'custom' && !['sales', 'basket', 'return', 'service'].includes(issue.topic)) {
+      options.splice(0, options.length, trial[0], probe);
+    } else {
+      options.push(trial[0], probe);
+    }
+  }
   const members = eligible(pool, group, 'observe', ['mixed', 'credit'].includes(p.model)).slice(0, 10);
   const choice = Number(q.choice) || 0;
-  const prev = list.filter((r) => r.body.group === group && r.body.goal === goal);
+  const prev = list.filter(
+    (r) => r.body.finding?.id === issue?.id && r.body.group === group && r.body.goal === goal,
+  );
   const learned = prev.find((r) => r.state === 'done' && r.body.result?.outcome === 'positive');
   const last = prev.find((r) => r.state === 'rejected' || r.state === 'done');
 
@@ -111,6 +127,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     group,
     goal,
     ...recommend(p, group, goal),
+    ...(issue ? { finding: { id: issue.id, revision: issue.revision, source: issue.source } } : {}),
     issue: issue?.title || goals[goal],
     mode: 'batch',
     person: 'مالک',
@@ -134,7 +151,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     draft.action =
       'پیش از تکرار روش قبلی، مانع اجرا و دلیل نتیجه قبلی را در جلسه بررسی و روش جایگزین را ثبت کنید.';
   }
-  if (issue) draft.reason += ' · ' + issue.title;
+  if (issue) {
+    draft.reason += ' · ' + issue.source + ' · ' + contextTitle;
+    if (trial && draft.action === trial[0]) draft.metric = trial[1];
+    else if (issue.metric) draft.metric = issue.metric;
+  }
   return (
     <main className={'shell ' + s.board}>
       <header className={s.hero}>
@@ -206,18 +227,27 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       </details>
       <section className={s.box}>
         <h2>از مسئله تا اقدام</h2>
+        {q.issue && !issue && (
+          <p role="alert">این نسخه در فهرست تأییدشده نیست. پیشنهاد زیر برای هدف مستقل است.</p>
+        )}
+        {issue && (
+          <p>
+            {issue.source} · {issue.title}
+            {issue.reason ? ' · علت احتمالی ' + issue.reason : ''}
+          </p>
+        )}
         <p>مسئله را انتخاب کنید تا گروه، معیار و اقدام پیشنهاد شود.</p>
         <form>
           <input type="hidden" name="store" value={store} />
           <div className={s.grid}>
             {!!data.issues.length && (
               <label>
-                مسئله مشترک پرونده
+                عارضه تأییدشده
                 <select name="issue" defaultValue={issue?.id || ''}>
                   <option value="">هدف مستقل</option>
                   {data.issues.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {i.title}
+                      {i.source} · {i.title}
                     </option>
                   ))}
                 </select>
@@ -277,7 +307,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     new URLSearchParams({ store, issue: issue?.id || '', group, goal, choice: String(i) })
                   }
                 >
-                  {choice===i?'✓ ':''}{v}
+                  {choice === i ? '✓ ' : ''}
+                  {v}
                 </Link>
               ))}
             </div>
@@ -312,12 +343,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <details className={s.box}>
           <summary>کمپین‌ها و پیشنهادهای هوشمند · {faInt(queue.length)}</summary>
           <p>
-            پس از تأیید مربی، مالک در گزارش همین نسخه را تأیید یا رد می‌کند. تغییر متن، مبلغ یا مخاطب نیازمند بررسی دوباره است.
+            پس از تأیید مربی، مالک در گزارش همین نسخه را تأیید یا رد می‌کند. تغییر متن، مبلغ یا مخاطب نیازمند
+            بررسی دوباره است.
           </p>
           {queue.map((n) => (
             <details key={n.id} id={'r-' + n.id}>
               <summary>
-                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : n.state==='ready'?'تأیید مربی ثبت شد':names[n.state]}
+                {n.title} ·{' '}
+                {n.state === 'ready' && !n.live
+                  ? 'بررسی دوباره'
+                  : n.state === 'ready'
+                    ? 'تأیید مربی ثبت شد'
+                    : names[n.state]}
               </summary>
               <p>{n.description}</p>
               {n.terms.customer_id != null && (
@@ -393,6 +430,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               <span>{modes[b.mode]}</span>
             </div>
             <h3>
+              {b.finding && b.finding.source + ' · '}
               {b.issue} · {goals[b.goal]}
             </h3>
             <p>{b.action}</p>
@@ -413,7 +451,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {b.message && <p>متن · {b.message}</p>}
             {b.note && <p>توضیح · {b.note}</p>}
             {!closed && ['ready', 'consent'].includes(r.state) && !ok && (
-              <p role="status">اجرا متوقف است. تاریخ، مجوز مربی، شرایط گروه یا شناسنامه را بازبینی کنید.</p>
+              <p role="status">
+                اجرا متوقف است. تأیید نسخه عارضه، تاریخ، مجوز مربی، شرایط گروه یا شناسنامه را بازبینی کنید.
+              </p>
             )}
             {!closed && (
               <details>
@@ -492,8 +532,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             )}
             {b.result && (
               <p className={s.hint}>
-                گزارش مسئول اقدام · {b.result.note} · {b.result.success} · هزینه {amountLabel(b.result.cost)} · درآمد {amountLabel(b.result.revenue)}{' '}
-                · سود {amountLabel(b.result.profit)} تومان · <br/>{data.matches[r.id]?<>فروش مستند مخاطبان انتخابی در بازه برنامه، از تأیید تا ثبت نتیجه · {faInt(data.matches[r.id].orders)} فاکتور · {amountLabel(data.matches[r.id].revenue)} تومان</>:'بدون فهرست مشخص مخاطبان یا زمان تأیید، تطبیق فاکتور ممکن نیست.'} سهم واقعی اقدام از این فروش بدون مقایسه معتبر مشخص نیست.
+                گزارش مسئول اقدام · {b.result.note} · {b.result.success} · هزینه {amountLabel(b.result.cost)}{' '}
+                · درآمد {amountLabel(b.result.revenue)} · سود {amountLabel(b.result.profit)} تومان · <br />
+                {data.matches[r.id] ? (
+                  <>
+                    فروش مستند مخاطبان انتخابی در بازه برنامه، از تأیید تا ثبت نتیجه ·{' '}
+                    {faInt(data.matches[r.id].orders)} فاکتور · {amountLabel(data.matches[r.id].revenue)}{' '}
+                    تومان
+                  </>
+                ) : (
+                  'بدون فهرست مشخص مخاطبان یا زمان تأیید، تطبیق فاکتور ممکن نیست.'
+                )}{' '}
+                سهم واقعی اقدام از این فروش بدون مقایسه معتبر مشخص نیست.
               </p>
             )}
             <details>
@@ -539,4 +589,6 @@ function formatTerm(value: unknown): string {
   return Object.hasOwn(words, String(value)) ? words[String(value)] : String(value);
 }
 
-function amountLabel(v:unknown){return v==null||v===''?'—':Number(v).toLocaleString('fa-IR')}
+function amountLabel(v: unknown) {
+  return v == null || v === '' ? '—' : Number(v).toLocaleString('fa-IR');
+}

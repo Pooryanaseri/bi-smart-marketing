@@ -1,3 +1,4 @@
+import { approvedIssues } from './confirmation';
 import type { PoolClient } from 'pg';
 import { eligible, validPlan, type Person, type Plan, type Profile } from './audience';
 export type Kind = 'profile' | 'plan' | 'campaigns' | 'smart_suggestions';
@@ -78,11 +79,19 @@ export async function people(db: PoolClient, day: string) {
   ).rows;
 }
 export async function plans(db: PoolClient) {
-  return (
+  const list = (
     await db.query<Row<Plan>>(
       `select id,kind,body,state,version,history,app.review_live(reviewer,authority) live from public.coach_reviews where kind='plan' and seller_id=app.current_seller_id() order by modified desc`,
     )
   ).rows;
+  if (list.some((r) => r.body.finding)) {
+    const issues = await approvedIssues(db);
+    for (const r of list) {
+      const link = r.body.finding;
+      if (link && !issues.some((i) => i.id === link.id && i.revision === link.revision)) r.live = false;
+    }
+  }
+  return list;
 }
 export function targets(b: Plan, p: Profile, pool: Person[]) {
   const members = eligible(pool, b.group, b.risk, ['mixed', 'credit'].includes(p.model));
@@ -130,11 +139,11 @@ export async function native(db: PoolClient) {
 
 /** Only matching, current decisions unlock the owner's final approval. SQL checks again when writing. */
 export async function ownerApprovals(db: PoolClient) {
-  const direct=(await db.query("SELECT app.review_authority()='owner' AS ok")).rows[0].ok===true;
-  const ready=direct?[]:(await native(db)).filter(n=>n.live&&n.state==='ready');
+  const direct = (await db.query("SELECT app.review_authority()='owner' AS ok")).rows[0].ok === true;
+  const ready = direct ? [] : (await native(db)).filter((n) => n.live && n.state === 'ready');
   return {
     direct,
-    campaigns:ready.filter(n=>n.kind==='campaigns').map(n=>n.id),
-    suggestions:ready.filter(n=>n.kind==='smart_suggestions').map(n=>n.id),
+    campaigns: ready.filter((n) => n.kind === 'campaigns').map((n) => n.id),
+    suggestions: ready.filter((n) => n.kind === 'smart_suggestions').map((n) => n.id),
   };
 }

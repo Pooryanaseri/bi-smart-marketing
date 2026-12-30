@@ -32,7 +32,6 @@ export const ownerMenu: Area[] = [
     title: 'حسابداری',
     links: [
       ['/accounting', 'دفاتر و حساب اشخاص'],
-      ['/accounting?tab=money', 'دریافت، پرداخت و هزینه'],
       ['/accounting?tab=cheques', 'چک‌ها'],
       ['/tax', 'سامانه مؤدیان'],
       ['/import', 'ورود داده'],
@@ -41,8 +40,7 @@ export const ownerMenu: Area[] = [
   {
     title: 'هوش مشتری',
     links: [
-      ['/customers', 'مشتریان و رفتار خرید'],
-      ['/customers/groups', 'گروه‌بندی مشتریان'],
+      ['/customers', 'مشتریان و گروه‌ها'],
       ['/#follow-up', 'پیگیری هوشمند مشتریان'],
     ],
   },
@@ -61,7 +59,6 @@ export const ownerMenu: Area[] = [
     links: [
       ['/products', 'کالا و موجودی'],
       ['/basket', 'فروش مکمل'],
-      ['/forecast#buy-h', 'تأمین کالا'],
     ],
   },
   {
@@ -96,6 +93,11 @@ export const ownerMenu: Area[] = [
   },
 ];
 export const workspaces: Destination[][] = [
+  [
+    ['/products', 'کالا و موجودی'],
+    ['/basket', 'فروش مکمل'],
+    ['/forecast#buy-h', 'تأمین کالا'],
+  ],
   [
     ['/sell', 'ثبت فروش'],
     ['/sell#missed', 'عدم خرید'],

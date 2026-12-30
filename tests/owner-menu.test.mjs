@@ -65,3 +65,15 @@ test('combined sections keep access to their original views', () => {
   ])
     assert.ok(paths.includes(path));
 });
+test('secondary destinations stay in their section without duplicate menu entries', () => {
+  const main = ownerMenu.flatMap((group) => group.links.map(([url]) => url));
+  for (const [parent, child] of [
+    ['/customers', '/customers/groups'],
+    ['/products', '/forecast#buy-h'],
+  ]) {
+    assert.ok(!main.includes(child));
+    const tabs = workspaces.find((group) => group.some(([url]) => url === parent));
+    assert.ok(tabs?.some(([url]) => url === child));
+  }
+  assert.ok(!main.includes('/accounting?tab=money'));
+});

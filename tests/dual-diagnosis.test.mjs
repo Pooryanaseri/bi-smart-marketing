@@ -75,3 +75,17 @@ test('parallel cases require coach then owner, scoped to visible revision and te
     await db.end();
   }
 });
+
+import { overlapsAction } from '../src/modules/support/audience.ts';
+test('same work through parallel routes only collides for overlapping audiences and days', () => {
+  const a = { group: 'VIP', start: '2026-12-01', end: '2026-12-10', action: 'مرور خرید', ids: ['a', 'b'] };
+  assert.ok(overlapsAction(a, { ...a, action: 'مرور  خرید', start: a.end, ids: ['b'] }));
+  assert.ok(overlapsAction(a, { ...a, ids: [] }));
+  for (const change of [
+    { ids: ['c'] },
+    { start: '2026-12-11', end: '2026-12-12' },
+    { action: 'بررسی موجودی' },
+    { group: 'repeat' },
+  ])
+    assert.equal(overlapsAction(a, { ...a, ...change }), false);
+});

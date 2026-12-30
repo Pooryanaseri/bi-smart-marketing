@@ -1,5 +1,5 @@
 import { approvedIssues } from '@/modules/support/confirmation';
-import { trials } from '@/modules/support/causes';
+import { trials, evidenceTrials } from '@/modules/support/causes';
 import { catalog, type Key } from '@/modules/support/topics';
 import ProfileInputs from './profile';
 import Link from 'next/link';
@@ -38,6 +38,8 @@ const names: Record<string, string> = {
 };
 const messages: Record<string, string> = {
   saved: 'تغییر ثبت شد.',
+  duplicate:
+    'همین اقدام برای این گروه و زمان در برنامه‌ها وجود دارد. برنامه قبلی را بررسی کنید یا اقدام دیگری انتخاب کنید.',
   invalid: 'تاریخ، هزینه، نوع اقدام و محدودیت‌ها را بررسی کنید. وصول فقط برای چک معوق است.',
   members: 'تعداد و کد مشتریان واجد شرایط را کنترل کنید.',
   changed: 'شرایط تغییر کرده است. آخرین نسخه را دوباره بررسی کنید.',
@@ -114,6 +116,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     } else {
       options.push(trial[0], probe);
     }
+  }
+  const related =
+    issue && issue.topic !== 'other'
+      ? data.issues.filter((i) => i.id !== issue.id && i.topic === issue.topic)
+      : [];
+  if (issue?.evidence && group !== 'late') {
+    const alternative = evidenceTrials[issue.topic as Key];
+    if (alternative) options.unshift(alternative);
   }
   const members = eligible(pool, group, 'observe', ['mixed', 'credit'].includes(p.model)).slice(0, 10);
   const choice = Number(q.choice) || 0;
@@ -236,6 +246,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {issue.reason ? ' · علت احتمالی ' + issue.reason : ''}
           </p>
         )}
+        {issue?.evidence && <p>شاهد ثبت‌شده · {issue.evidence}</p>}
+        {related.map((i) => (
+          <p key={i.id}>
+            <Link href={'/decisions?' + new URLSearchParams({ store, issue: i.id })}>
+              موضوع مرتبط · {i.source} · {i.title}
+            </Link>
+            {i.evidence && <small> · {i.evidence}</small>}
+            {i.reason && <small> · علت احتمالی {i.reason}</small>}
+          </p>
+        ))}
         <p>مسئله را انتخاب کنید تا گروه، معیار و اقدام پیشنهاد شود.</p>
         <form>
           <input type="hidden" name="store" value={store} />

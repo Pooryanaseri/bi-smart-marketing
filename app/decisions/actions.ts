@@ -17,6 +17,7 @@ import {
   modes,
   risks,
   validPlan,
+  overlapsAction,
   type Plan,
 } from '@/modules/support/audience';
 type Binding = {
@@ -166,22 +167,12 @@ export async function change(x: Binding, f: FormData) {
       const draft = r?.body ?? x.draft;
       if (!draft || !Object.hasOwn(groups, draft.group) || !Object.hasOwn(goals, draft.goal))
         throw Error('invalid');
+      const issues = draft.finding ? await approvedIssues(db) : [];
       if (draft.finding) {
         const link = draft.finding;
-        const valid = (await approvedIssues(db)).some(
-          (i) => i.id === link.id && i.revision === link.revision && i.title === draft.issue,
-        );
         if (
-          !valid ||
           get('issue') !== draft.issue ||
-          allPlans.some(
-            (a) =>
-              a.id !== x.id &&
-              a.body.finding?.id === link.id &&
-              a.body.finding.revision === link.revision &&
-              a.body.group === draft.group &&
-              ['pending', 'info', 'consent', 'ready'].includes(a.state),
-          )
+          !issues.some((i) => i.id === link.id && i.revision === link.revision && i.title === draft.issue)
         )
           throw Error('changed');
       }
@@ -235,6 +226,16 @@ export async function change(x: Binding, f: FormData) {
         const live = targets(b, ctx.profile, pool);
         if (!live.length || (b.mode !== 'period' && live.length !== b.ids.length)) throw Error('members');
       } else b.ids = [];
+      if (
+        b.finding &&
+        allPlans.some((a) => {
+          if (a.id === x.id || !['pending', 'info', 'consent', 'ready'].includes(a.state)) return false;
+          const prior = a.body.finding;
+          if (prior && !issues.some((i) => i.id === prior.id && i.revision === prior.revision)) return false;
+          return overlapsAction(a.body, b);
+        })
+      )
+        throw Error('duplicate');
       if (op === 'approve' && draft.profile !== ctx.stamp) throw Error('changed');
       return put(
         b,
@@ -247,7 +248,7 @@ export async function change(x: Binding, f: FormData) {
     });
   } catch (e) {
     const reason = (e as Error).message;
-    msg = ['invalid', 'changed', 'note', 'members'].includes(reason) ? reason : 'failed';
+    msg = ['invalid', 'changed', 'note', 'members', 'duplicate'].includes(reason) ? reason : 'failed';
   }
   for (const p of ['/', '/support', '/growth', '/decisions', '/report']) revalidatePath(p);
   redirect(url + '&msg=' + msg + (x.id ? '#r-' + x.id : ''));

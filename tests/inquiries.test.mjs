@@ -52,7 +52,8 @@ test('recording: staff link a mobile to a prospect (consent only as a request), 
       phone: '0912 345 6789', name: 'مریم', sms_permission: true });
     assert.deepEqual([r.customer_created, r.consent, r.in_stock], [true, 'pending', true]);
     const c = await admin(() => q1('SELECT code, first_name, phone, consent_sms, acquisition_channel FROM public.customers WHERE id = $1', [r.customer_id]));
-    assert.deepEqual(c, { code: 'INQ-09123456789', first_name: 'مریم', phone: '09123456789', consent_sms: false, acquisition_channel: 'offline' });
+    assert.match(c.code,/^INQ-[a-f0-9]{32}$/);
+    assert.deepEqual(c, { code: c.code, first_name: 'مریم', phone: '09123456789', consent_sms: false, acquisition_channel: 'offline' });
     const i = await inquiry(r.inquiry_id);
     assert.deepEqual([i.quoted_price, i.status, i.consent_request, i.asked], ['900000', 'open', 'pending', 'price']);
     // the same mobile again: the same person
@@ -167,15 +168,44 @@ test('report: conversion per channel and outcome, lost demand and price objectio
     ids.push((await rec({ channel: 'instagram_dm', product_id: outOfStock, outcome: 'out_of_stock' })).inquiry_id);
     ids.push((await rec({ channel: 'instagram_dm', product_id: inStock.id, outcome: 'too_expensive', quoted_price: 950000 })).inquiry_id);
     ids.push((await rec({ channel: 'in_store', product_id: inStock.id, outcome: 'bought' })).inquiry_id);
-    for (const id of ids) await backdate(id, 10);
+    for (const id of ids) await backdate(id, 16);
     const r = (await q1('SELECT public.inquiry_report($1::date, 30) AS r', [SEED_ANCHOR])).r;
-    assert.deepEqual([r.inquiries, r.converted], [4, 1]);
+    assert.deepEqual([r.inquiries, r.converted,r.declared,r.eligible], [4, 0,1,4]);
     const by = (d, k) => r.by.find((x) => x.dimension === d && x.key === k);
-    assert.deepEqual([by('channel', 'in_store').inquiries, by('channel', 'in_store').converted], [2, 1]);
+    assert.deepEqual([by('channel', 'in_store').inquiries, by('channel', 'in_store').converted], [2, 0]);
     assert.equal(by('outcome', 'out_of_stock').inquiries, 2);
     const lost = r.products.find((p) => p.product_id === outOfStock);
     assert.deepEqual([lost.asked, lost.out_of_stock], [2, 2]);
     const priced = r.products.find((p) => p.product_id === inStock.id);
     assert.deepEqual([priced.too_expensive, Number(priced.avg_quoted)], [1, 950000]);
+  });
+});
+
+test('audit: retry, identity, acquisition source and one buyer across two mature inquiries', async () => {
+  await asClaims(db,ownerOf(A),async()=>{
+    const entry={entry_key:seedUuid('audit-entry'),channel:'in_store',product_text:'پلاک',name:'آزمایشی',handle:'shop.test',source:'اینستاگرام',need:'هدیه'};
+    const a=await rec(entry);
+    assert.equal((await rec(entry)).inquiry_id,a.inquiry_id);
+    const saved=await inquiry(a.inquiry_id);
+    assert.equal(saved.contact_label,entry.name);
+    assert.equal(saved.intake.need,entry.need);
+    await backdate(a.inquiry_id,2);
+    const contact={...entry,entry_key:null,phone:'09121112123'};
+    const b=await rec(contact), c=await rec(contact);
+    assert.equal(b.customer_id,c.customer_id);
+    assert.equal((await q1('select acquisition_channel from customers where id=$1',[b.customer_id])).acquisition_channel,'instagram');
+    for(const i of [b,c])await backdate(i.inquiry_id,20);
+    const invoice=offset=>admin(()=>db.query(`insert into public.invoices(seller_id,customer_id,order_number,status,subtotal,total_amount,net_profit,purchased_at)
+      select seller_id,customer_id,$2,'completed',50000,50000,100,created_at+$3::interval from public.inquiries where id=$1`,[b.inquiry_id,'AUD'+offset,offset]));
+    const report=async()=>(await q1('select public.inquiry_report($1::date,30) r',[SEED_ANCHOR])).r;
+    await invoice('-30 minutes');
+    await nightly(ownerOf(A));
+    assert.equal((await inquiry(c.inquiry_id)).status,'open');
+    assert.equal((await report()).converted,0);
+    await invoice('15 days');
+    assert.equal((await report()).converted,0);
+    await invoice('1 day');
+    const r=await report();
+    assert.deepEqual([r.inquiries,r.eligible,r.converted,r.buyers,r.orders],[3,2,2,1,1]);
   });
 });

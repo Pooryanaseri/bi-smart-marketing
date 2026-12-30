@@ -4,7 +4,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
-import { asClaims, client, ownerOf } from './helpers.mjs';
+import { recentProfitFixture, asClaims, client, ownerOf } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const today = new Date().toISOString().slice(0, 10);
@@ -43,6 +43,7 @@ test('a tool counts as much as it really brought of its promise (at most fully)'
 
 test('the app\'s track record: proposals reached less than half the time over 3+ ended goals -> 15%', async () => {
   await asClaims(db, ownerOf(A), async () => {
+    await recentProfitFixture(db,A);
     const plan = async () => (await q1(`SELECT public.goal_plan($1::date, $2::jsonb) AS p`,
       [today, JSON.stringify([{ horizon: 3, start: today, end: new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10) }])])).p.periods[0].proposal;
     assert.equal(Number((await plan()).cap_pct), 0.3);

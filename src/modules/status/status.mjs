@@ -64,7 +64,7 @@ export function overall(status, now) {
   const w = status.worker_minutes === null || status.worker_minutes === undefined ? null : Number(status.worker_minutes);
   if (w === null) {
     return { level: 'warning', title: 'زمان‌بند خودکار هنوز راه‌اندازی نشده است',
-      text: 'تا وقتی worker روی سرور اجرا نشود، تحلیل‌ها، پیشنهادها و ثبت‌های خودکار انجام نمی‌شوند (راهنما: docs/deploy.md).' };
+      text: 'هنوز به‌روزرسانی خودکار ثبت نشده است. پیش از اتکا به تحلیل‌ها از مدیر بخواهید وضعیت پردازش را بررسی کند.' };
   }
   // 0114: a worker started every few minutes by an outside timer says so in its heartbeat
   const staleAfter = Math.max(WORKER_STALE_MIN, Number(status.worker_stale_after ?? 0));

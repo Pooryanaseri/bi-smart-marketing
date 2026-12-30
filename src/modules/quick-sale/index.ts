@@ -64,14 +64,17 @@ export async function lastPurchase(db: PoolClient, phone: string): Promise<{ pro
  * What the store gives a customer for their number (loyalty on by default, 0030; the digital receipt when on, 0130),
  * and how many of the last 30 days' valid sales carry a customer.
  */
-export interface CounterFacts { loyalty: boolean; toman_per_point: number; point_value_toman: number; max_points_per_invoice: number | null; receipt: boolean; with_phone: number; total: number }
+export interface CounterFacts { loyalty: boolean; toman_per_point: number; point_value_toman: number; max_points_per_invoice: number | null; receipt: boolean; with_phone: number; linked:number; consented:number; total: number }
 export async function getCounterFacts(db: PoolClient): Promise<CounterFacts> {
   const r = (await db.query(`SELECT coalesce((SELECT lp.enabled FROM public.loyalty_programs lp), true) AS loyalty,
       coalesce((SELECT lp.toman_per_point FROM public.loyalty_programs lp), 10000)::float8 AS toman_per_point,
       coalesce((SELECT lp.point_value_toman FROM public.loyalty_programs lp), 100)::float8 AS point_value_toman,
       (SELECT (to_jsonb(lp) ->> 'max_points_per_invoice')::integer FROM public.loyalty_programs lp) AS max_points_per_invoice,
       coalesce((SELECT ms.receipt_enabled FROM public.messaging_settings ms), false) AS receipt,
-      count(*) FILTER (WHERE i.customer_id IS NOT NULL)::int AS with_phone, count(*)::int AS total
-    FROM public.v_valid_invoices i WHERE i.status = 'completed' AND i.purchased_at > now() - interval '30 days'`)).rows[0];
+      count(c.id)::int AS linked, count(c.phone_norm)::int AS with_phone,
+      count(c.phone_norm) FILTER (WHERE c.consent_sms AND c.marketing_consent)::int AS consented,
+      count(*)::int AS total
+    FROM public.v_valid_invoices i LEFT JOIN public.customers c ON c.seller_id=i.seller_id AND c.id=i.customer_id AND c.erased_at IS NULL
+    WHERE i.status='completed' AND i.purchased_at > now() - interval '30 days' AND i.purchased_at<=now()`)).rows[0];
   return r;
 }

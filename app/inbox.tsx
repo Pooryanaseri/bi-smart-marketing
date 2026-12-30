@@ -59,7 +59,7 @@ function Profit({ v }: { v: number }) {
 }
 
 /** Every decision that waits for the owner, then every alert (the «امروز» part of the home page). */
-export function Inbox({ items, owner, part = 'all' }: { items: InboxItem[]; owner: boolean; part?: 'all' | 'decisions' | 'alerts' }) {
+export function Inbox({ items, owner, coached=false, part = 'all' }: { coached?:boolean;items: InboxItem[]; owner: boolean; part?: 'all' | 'decisions' | 'alerts' }) {
   const decisions = items.filter((i) => i.decidable), alerts = items.filter((i) => !i.decidable);
   const dec = (i: InboxItem) => (<li key={`${i.kind}-${i.id}`} className="card"><div className="card-body">
                 <div className="today-head">
@@ -72,7 +72,7 @@ export function Inbox({ items, owner, part = 'all' }: { items: InboxItem[]; owne
                   <summary>جزئیات و اعداد</summary>
                   <p className="muted wrap">{plain(i.detail)} · <Link href={i.link}>صفحه مربوط</Link></p>
                 </details>
-                {owner ? <Decide item={i} /> : <p className="muted" style={{ margin: 0 }}>فقط مالک فروشگاه تصمیم می‌گیرد.</p>}
+                {coached&&(i.kind==='suggestion'||i.kind==='campaign')?<Link className="btn" href="/decisions">وضعیت بررسی مربی</Link>:owner ? <Decide item={i} /> : <p className="muted" style={{ margin: 0 }}>فقط مالک فروشگاه تصمیم می‌گیرد.</p>}
               </div></li>);
   const alert = (i: InboxItem) => (<li key={i.id} className="card"><div className="card-body">
                 <div className="today-head"><span className="badge warning">{KIND_FA.alert}</span><strong>{plain(i.title)}</strong></div>

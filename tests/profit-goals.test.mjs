@@ -2,7 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedUuid } from '../scripts/seed.mjs';
-import { asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
+import { recentProfitFixture, asClaims, asRole, client, expectSqlError, ownerOf, tenant } from './helpers.mjs';
 
 const A = seedUuid('seller:negarin');
 const B = seedUuid('seller:arian');
@@ -16,6 +16,7 @@ const q1 = async (sql, params) => (await db.query(sql, params)).rows[0].r;
 
 test('the proposal: 90-day baseline + levers with their basis, extra capped at 30%, rounded to 100,000', async () => {
   await asClaims(db, ownerOf(A), async () => {
+    await recentProfitFixture(db,A);
     const p = await q1('SELECT public.goal_proposal($1, $2, $3) AS r', [...M, day(0)]);
     assert.equal(Number(p.run_rate), Math.round(Number(p.profit_90) / 90 * 30));
     assert.ok(Math.abs(Number(p.baseline) - Number(p.run_rate) * Number(p.season_index)) <= Number(p.run_rate) * 0.001, 'baseline = run rate x season');
@@ -57,6 +58,7 @@ test('the proposal: 90-day baseline + levers with their basis, extra capped at 3
 test('only the owner sets a goal, for this or next month, with a positive amount; a stretch is flagged', async () => {
   await asClaims(db, tenant(A), () => expectSqlError(db, 'SELECT public.set_profit_goal(1, $1, $2, $3, 1000000)', [...M, day(0)], '42501'));
   await asClaims(db, ownerOf(A), async () => {
+    await recentProfitFixture(db,A);
     await expectSqlError(db, 'SELECT public.set_profit_goal(1, $1, $2, $3, 0)', [...M, day(0)], '22023');
     await expectSqlError(db, 'SELECT public.set_profit_goal(1, $1, $2, $3, 1000000)', [day(-100), day(-71), day(-80)], '22023');   // long past
     await expectSqlError(db, 'SELECT public.set_profit_goal(1, $1, $2, $3, 1000000)', [day(0), day(3), day(0)], '22023');       // not a month
@@ -117,6 +119,7 @@ test('goals are per store', async () => {
 const plus = (iso0, n) => iso(new Date(Date.parse(iso0) + n * 86400000));
 test('3, 6 and 12 months: own goal per horizon, months x levers capped, growth and achievement in %', async () => {
   await asClaims(db, ownerOf(A), async () => {
+    await recentProfitFixture(db,A);
     const periods = [1, 3, 6, 12].map((h) => ({ horizon: h, start: M[0], end: plus(M[0], Math.round(h * 30.4) - 1) }));
     const plan = await q1('SELECT public.goal_plan($1, $2) AS r', [day(0), JSON.stringify(periods)]);
     assert.equal(plan.periods.length, 4);

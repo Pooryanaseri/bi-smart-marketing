@@ -66,7 +66,7 @@ async function boot() {
   if(!scope) throw new Error('ابتدا آنلاین وارد صندوق شوید و دستگاه را به شعبه متصل کنید.');
   $('prompt').textContent=(await record('get',scope+':profile'))?'رمز محلی این صندوق':'یک رمز محلی حداقل ۸ کاراکتری برای این صندوق انتخاب کنید';
   $('unlock').hidden=false;
-  say('فروش‌های در انتظار انتقال روی همین مرورگر نگهداری می‌شوند.');
+  say('فروش‌ها و درخواست‌های در انتظار انتقال روی همین مرورگر نگهداری می‌شوند.');
 }
 $('unlock').onsubmit=async e=>{
   e.preventDefault();
@@ -147,14 +147,27 @@ async function entries(){
 }
 async function refresh(){
   const rows=await entries();
-  $('count').textContent=money(rows.length)+' فاکتور در انتظار تأیید کیمیا';
+  $('count').textContent=money(rows.length)+' مورد در صف انتقال کیمیا';
   $('pending').replaceChildren();
-  for(const r of rows){const li=document.createElement('li');li.textContent=r.name+' · '+money(r.total)+' تومان · '+new Date(r.at).toLocaleString('fa-IR');$('pending').append(li);}
+  for(const r of rows){const li=document.createElement('li');li.textContent=(r.action==='inquiry'?'درخواست '+r.product:(r.name||'مهمان')+' · '+money(r.total)+' تومان')+' · '+new Date(r.at).toLocaleString('fa-IR');$('pending').append(li);}
 }
+$('miss').onsubmit=async e=>{
+  e.preventDefault();
+  const product=$('asked').value.trim(), button=e.target.querySelector('button');
+  if(product.length<2||!key||button.disabled)return;
+  button.disabled=true;
+  const entry={scope,key:crypto.randomUUID(),action:'inquiry',at:new Date().toISOString(),product,reason:$('reason').value};
+  try{
+    await record('put',prefix()+entry.key,await seal(entry));
+    e.target.reset();say('درخواست بدون خرید ذخیره شد.');await refresh();await sync();
+  }catch{say('صف انتقال درخواست‌ها را بررسی کنید.')}
+  finally{button.disabled=false}
+};
 $('sale').onsubmit=async e=>{
   e.preventDefault();if($('save').disabled)return;
   const rows=items(),phone=normalized($('phone').value),name=$('name').value.trim();
-  if(!name||!/^\+989\d{9}$/.test(phone)||rows.length>50||rows.some(i=>!i.product_id||!Number.isSafeInteger(i.quantity)||i.quantity<1||!Number.isSafeInteger(i.unit_price)||i.unit_price<0)||!Number.isSafeInteger(total(rows))||total(rows)<=0){say('نام، شماره، تعداد و مبلغ کالا را بررسی کنید.');return;}
+  const guest=!name&&!phone&&$('pay').value!=='credit'&&!$('consent').checked;
+  if((!guest&&(!name||!/^\+989\d{9}$/.test(phone)))||rows.length>50||rows.some(i=>!i.product_id||!Number.isSafeInteger(i.quantity)||i.quantity<1||!Number.isSafeInteger(i.unit_price)||i.unit_price<0)||!Number.isSafeInteger(total(rows))||total(rows)<=0){say('نام، شماره، تعداد و مبلغ کالا را بررسی کنید.');return;}
   const sale={scope,key:crypto.randomUUID(),at:new Date().toISOString(),name,phone,items:rows,total:total(rows),pay:$('pay').value,consent:$('consent').checked};
   $('save').disabled=true;
   try{
@@ -162,26 +175,30 @@ $('sale').onsubmit=async e=>{
     const person=selected||{name,phone};
     e.target.reset();$('items').replaceChildren();addRow();clearSelection();generation++;showMatches([]);showTotal();
     say('فروش روی این دستگاه ذخیره شد.');
-    await remember(person);await refresh();
+    if(!guest)await remember(person);await refresh();
   }catch{say('ذخیره‌سازی کامل نشد. قبل از تکرار فروش، صف انتقال را بررسی کنید.');}
   finally{$('save').disabled=false;}
   await sync();
 };
 async function sync(){
   if(!key||sending)return;
-  if(!navigator.onLine){say('صندوق آفلاین است. فاکتورها روی این دستگاه ذخیره می‌شوند.');return;}
+  if(!navigator.onLine){say('صندوق آفلاین است. فاکتورها و درخواست‌ها روی این دستگاه ذخیره می‌شوند.');return;}
   sending=true;
   const issues=[];
   try{
     for(const sale of await entries()){
       try{
       const ack=await api('/pos/transfer',sale);
+      if(sale.action==='inquiry'){
+        if(ack.key!==sale.key||!ack.inquiry)throw Error('تأیید درخواست دریافت نشد.');
+        await record('delete',prefix()+sale.key);say('درخواست بدون خرید منتقل شد.');continue;
+      }
       if(ack.key!==sale.key||!ack.invoice)throw Error('تأیید فاکتور از کیمیا دریافت نشد.');
       await record('delete',prefix()+sale.key);say('فاکتور '+ack.number+' به کیمیا منتقل شد.');
-      }catch(e){if(![409,422].includes(e.status))throw e;issues.push(sale.name+' · '+e.message);}
+      }catch(e){if(![409,422].includes(e.status))throw e;issues.push((sale.name||sale.product||'مهمان')+' · '+e.message);}
     }
     if(issues.length)say(issues.join(' | '));
-  }catch(e){say(navigator.onLine?'فاکتور روی این دستگاه ماند. '+e.message:'فاکتور روی این دستگاه ماند؛ پس از اتصال منتقل می‌شود.');}
+  }catch(e){say(navigator.onLine?'اطلاعات روی این دستگاه ماند. '+e.message:'اطلاعات روی این دستگاه ماند؛ پس از اتصال منتقل می‌شود.');}
   finally{sending=false;await refresh();}
 }
 $('sync').onclick=sync;window.addEventListener('online',sync);setInterval(()=>{if(navigator.onLine)sync();},60000);

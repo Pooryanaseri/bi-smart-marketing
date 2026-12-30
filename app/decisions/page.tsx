@@ -64,6 +64,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       shop,
       issues,
       list: await plans(db),
+      matches:Object.fromEntries((await db.query(`
+        SELECT p.id,count(v.id)::int AS orders,coalesce(sum(v.subtotal-v.discount_amount),0) AS revenue
+        FROM public.coach_reviews p LEFT JOIN public.v_valid_invoices v
+          ON v.seller_id=p.seller_id AND v.status='completed' AND v.customer_id IS NOT NULL
+          AND p.body->'ids' ? v.customer_id::text AND v.purchased_at>=p.decided AND v.purchased_at<=p.modified
+          AND ((v.purchased_at AT TIME ZONE app.business_tz())::date)::text BETWEEN p.body->>'start' AND p.body->>'end'
+        WHERE p.seller_id=app.current_seller_id() AND p.kind='plan' AND p.state='done' AND p.decided IS NOT NULL
+          AND jsonb_typeof(p.body->'ids')='array' AND p.body->'ids'<>'[]'::jsonb
+        GROUP BY p.id`)).rows.map(x=>[x.id,x])),
       pool: await people(db, day),
       queue: ctx.authority === 'support' ? await native(db) : [],
     };
@@ -74,7 +83,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <p>
           {data === 'upgrade'
             ? 'برای فعال شدن بخش پیشنهادها پایگاه داده را به‌روز کنید.'
-            : 'مجوز بررسی پیشنهادهای این فروشگاه فعال نیست. دسترسی به اطلاعات مشتریان، فروش، حسابداری، هدف، گزارش‌ها، کالا، بازاریابی و تنظیمات را بررسی کنید.'}
+            : 'مجوز بررسی پیشنهادهای این فروشگاه فعال نیست. دسترسی به اطلاعات مشتریان، فروش، اطلاعات مالی، هدف، گزارش‌ها، کالا، بازاریابی و تنظیمات را بررسی کنید.'}
         </p>
       </main>
     );
@@ -268,7 +277,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     new URLSearchParams({ store, issue: issue?.id || '', group, goal, choice: String(i) })
                   }
                 >
-                  گزینه {faInt(i + 1)}
+                  {choice===i?'✓ ':''}{v}
                 </Link>
               ))}
             </div>
@@ -303,12 +312,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <details className={s.box}>
           <summary>کمپین‌ها و پیشنهادهای هوشمند · {faInt(queue.length)}</summary>
           <p>
-            تأیید مربی مجوز بررسی همین نسخه توسط مالک است. تغییر متن، مبلغ یا مخاطب نیازمند بررسی دوباره است.
+            پس از تأیید مربی، مالک در گزارش همین نسخه را تأیید یا رد می‌کند. تغییر متن، مبلغ یا مخاطب نیازمند بررسی دوباره است.
           </p>
           {queue.map((n) => (
             <details key={n.id} id={'r-' + n.id}>
               <summary>
-                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : names[n.state]}
+                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : n.state==='ready'?'تأیید مربی ثبت شد':names[n.state]}
               </summary>
               <p>{n.description}</p>
               {n.terms.customer_id != null && (
@@ -483,8 +492,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             )}
             {b.result && (
               <p className={s.hint}>
-                {b.result.note} · {b.result.success} · هزینه {b.result.cost} · درآمد {b.result.revenue || '—'}{' '}
-                · سود {b.result.profit || '—'} تومان
+                گزارش مسئول اقدام · {b.result.note} · {b.result.success} · هزینه {amountLabel(b.result.cost)} · درآمد {amountLabel(b.result.revenue)}{' '}
+                · سود {amountLabel(b.result.profit)} تومان · <br/>{data.matches[r.id]?<>فروش مستند مخاطبان انتخابی در بازه برنامه، از تأیید تا ثبت نتیجه · {faInt(data.matches[r.id].orders)} فاکتور · {amountLabel(data.matches[r.id].revenue)} تومان</>:'بدون فهرست مشخص مخاطبان یا زمان تأیید، تطبیق فاکتور ممکن نیست.'} سهم واقعی اقدام از این فروش بدون مقایسه معتبر مشخص نیست.
               </p>
             )}
             <details>
@@ -529,3 +538,5 @@ function formatTerm(value: unknown): string {
   if (value && typeof value === 'object') return Object.values(value).map(formatTerm).join('، ');
   return Object.hasOwn(words, String(value)) ? words[String(value)] : String(value);
 }
+
+function amountLabel(v:unknown){return v==null||v===''?'—':Number(v).toLocaleString('fa-IR')}

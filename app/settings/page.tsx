@@ -70,7 +70,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div>
           <h1>تنظیمات</h1>
           {owner&&<a className="btn" href="/decisions#profile">شناسنامه کسب‌وکار و محدودیت پیشنهادها</a>}
-          <div className="muted">چهار تنظیم اصلی اینجاست؛ بقیه در گروه‌های پایین صفحه · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
+          <div className="muted">تنظیمات اصلی اینجاست؛ بقیه در گروه‌های پایین صفحه · هر تغییر در سابقه ممیزی ثبت می‌شود</div>
         </div>
         <div className="topbar-actions">{owner && <Link href="/team" className="btn">تیم</Link>}{owner && <Link href="/billing" className="btn">اشتراک</Link>}<Link href="/uplift" className="btn">اثر کمپین‌ها</Link></div>
       </header>

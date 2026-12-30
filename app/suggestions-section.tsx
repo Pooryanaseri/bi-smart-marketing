@@ -7,7 +7,8 @@ import { CHANNEL_FA as INQ_CHANNEL_FA } from '@/modules/inquiries';
 import { decideSuggestionAction } from './actions';
 
 /** Decision & Action Engine (PDF §14): every open suggestion with its evidence (GR-09). */
-export function SuggestionsSection({ items, summary, outcomes, journey, canDecide }: {
+export function SuggestionsSection({ items, summary, outcomes, journey, canDecide, ready=[] }: {
+  ready?:string[];
   items: Suggestion[]; summary: { type: string; status: string; n: number }[];
   outcomes: { treated: number; treatedBuyers: number; control: number; controlBuyers: number; treatedNetProfit: number };
   journey: Journey;
@@ -37,13 +38,13 @@ export function SuggestionsSection({ items, summary, outcomes, journey, canDecid
       ) : (
         <div className="card"><div className="table-wrap"><table className="sugg-table table-stack">
           <thead><tr><th>پیشنهاد</th><th>هدف</th><th>کانال و لحن</th><th className="num">سود خالص مورد انتظار</th><th>وضعیت</th><th>چرا؟</th></tr></thead>
-          <tbody>{items.slice(0, VISIBLE).map((s) => <SuggestionRow key={s.id} s={s} canDecide={canDecide} />)}</tbody>
+          <tbody>{items.slice(0, VISIBLE).map((s) => <SuggestionRow key={s.id} s={s} canDecide={canDecide||ready.includes(s.id)} />)}</tbody>
         </table></div>
         {items.length > VISIBLE && (
           <details className="evidence" style={{ padding: '8px 12px' }}>
             <summary>نمایش {faInt(items.length - VISIBLE)} پیشنهاد دیگر</summary>
             <div className="table-wrap"><table className="sugg-table table-stack">
-              <tbody>{items.slice(VISIBLE).map((s) => <SuggestionRow key={s.id} s={s} canDecide={canDecide} />)}</tbody>
+              <tbody>{items.slice(VISIBLE).map((s) => <SuggestionRow key={s.id} s={s} canDecide={canDecide||ready.includes(s.id)} />)}</tbody>
             </table></div>
           </details>
         )}
@@ -91,7 +92,7 @@ export function SuggestionRow({ s, canDecide }: { s: Suggestion; canDecide: bool
               <td className="num">{s.engine === 'inventory' ? '—' : faTomanCompact(s.expectedNetProfit)}</td>
               <td>
                 <span className={`badge ${RISK_META[s.risk].tone}`}>{RISK_META[s.risk].label}</span>
-                <div className="muted" style={{ fontSize: 12 }}>{STATUS_LABEL[s.status]}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{s.status==='pending_approval'&&canDecide?'منتظر تصمیم نهایی مالک':STATUS_LABEL[s.status]}</div>
                 {s.status === 'pending_approval' && canDecide && (
                   <form action={decideSuggestionAction} className="decide" style={{ marginBlockStart: 6 }}>
                     <input type="hidden" name="suggestionId" value={s.id} />

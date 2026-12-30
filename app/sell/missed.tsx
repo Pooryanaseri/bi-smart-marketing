@@ -1,6 +1,6 @@
 'use client';
 import { choices } from '@/modules/support/options';
-import { useActionState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { missed } from './missed-action';
 export default function Missed({
   products,
@@ -18,7 +18,33 @@ export default function Missed({
     window.addEventListener('hashchange', reveal);
     return () => window.removeEventListener('hashchange', reveal);
   }, []);
-  const [msg, action, pending] = useActionState(missed, '');
+  const [msg,setMsg]=useState('');
+  const [pending,setPending]=useState(false);
+  const [product,pick]=useState('');
+  const [text,type]=useState('');
+  const key=useRef('');
+  const busy=useRef(false);
+  async function submit(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(busy.current)return;
+    const form=e.currentTarget, data=new FormData(form);
+    key.current ||= crypto.randomUUID();
+    data.set('entry_key',key.current);
+    busy.current=true;setPending(true);
+    try{
+      const answer=await missed('',data);
+      setMsg(answer);
+      if(answer.startsWith('ثبت شد')){
+        key.current='';form.reset();pick('');type('');
+      }else{
+        const field=answer.includes('تاریخ')?'date':answer.includes('شماره')?'phone':data.get('product')||data.get('text')?'price':'text';
+        const input=form.elements.namedItem(field) as HTMLInputElement;
+        const parent=input.closest('details');if(parent)parent.open=true;
+        requestAnimationFrame(()=>input.focus());
+      }
+    }catch{setMsg('پاسخ دریافت نشد. بدون تغییر اطلاعات دوباره ثبت کنید.')}
+    finally{busy.current=false;setPending(false)}
+  }
   return (
     <>
       <nav style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -43,14 +69,15 @@ export default function Missed({
       </nav>
       <details id="missed" className="card card-body" ref={box}>
         <summary>مشتری نخرید؟ ثبت سریع درخواست</summary>
-        <form action={action} style={{ display: 'grid', gap: 10 }}>
+        <form onSubmit={submit} style={{ display: 'grid', gap: 10 }}>
+          <fieldset disabled={pending} style={{border:0,padding:0,margin:0,minWidth:0,display:'grid',gap:10}}>
           <small>
-            نام و شماره اختیاری‌اند. بدون شماره هم ثبت می‌شود. هر تقاضا را یک بار ثبت کنید. اتصال اینترنت لازم
+            نام و شماره اختیاری‌اند. برای تغییر روش انتخاب کالا، انتخاب یا متن قبلی را پاک کنید. بدون شماره هم ثبت می‌شود. هر تقاضا را یک بار ثبت کنید. اتصال اینترنت لازم
             است.
           </small>
           <label>
             کالا
-            <select name="product" defaultValue="" style={{ width: '100%' }}>
+            <select name="product" value={product} onChange={e=>pick(e.target.value)} disabled={!!text.trim()} style={{ width: '100%' }}>
               <option value="">نوشتن نام یا کالای خارج از فهرست</option>
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -60,7 +87,7 @@ export default function Missed({
             </select>
           </label>
           <input
-            name="text"
+            name="text" value={text} onChange={e=>type(e.target.value)} disabled={!!product} required={!product}
             placeholder="نام کالا، اگر از فهرست انتخاب نکردید"
             aria-label="نام کالای درخواست‌شده"
             minLength={2}
@@ -81,7 +108,7 @@ export default function Missed({
             </select>
           </label>
           <label>
-            مانع اصلی از زبان متقاضی
+            توضیح تکمیلی مانع خرید (اختیاری)
             <select name="barrier">
               <option value="">نامعلوم</option>
               {choices(industry, true).barriers.map((x) => (
@@ -117,7 +144,10 @@ export default function Missed({
             </label>
             <label>
               زمان خرید یا ساعت مناسب تماس
-              <input name="timing" maxLength={32} />
+              <input name="timing" maxLength={32} placeholder="مثلاً عصر، ساعت ۱۷" />
+            </label>
+            <label>تاریخ شمسی پیگیری (اختیاری)<input name="date" dir="ltr" placeholder="۱۴۰۵/۱۰/۱۵" maxLength={10}/></label>
+            <label>مسئول پیگیری<select name="assignee"><option>مالک</option><option>فروشنده</option><option>مربی</option></select>
             </label>
             <label>
               مسیر آشنایی
@@ -133,19 +163,9 @@ export default function Missed({
             </label>
             <small>ثبت شماره مجوز پیامک نیست. اجازه ثبت‌شده توسط فروشنده به تأیید مالک نیاز دارد.</small>
           </details>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {Object.entries({
-              out_of_stock: 'موجود نبود',
-              too_expensive: 'گران بود',
-              thinking: 'هنوز مردد است',
-              other: 'سایر',
-            }).map(([v, s]) => (
-              <button type="submit" key={v} disabled={pending} className="btn" name="reason" value={v}>
-                {s}
-              </button>
-            ))}
-          </div>
-          <small>انتخاب دلیل درخواست را ذخیره می‌کند. اگر مانع دیگری ثبت کردید، «سایر» را بزنید.</small>
+          <label>علت اصلی نخریدن<select name="reason" required defaultValue=""><option value="" disabled>انتخاب کنید</option><option value="out_of_stock">موجود نبود</option><option value="too_expensive">گران بود</option><option value="thinking">هنوز مردد است</option><option value="other">سایر</option></select></label>
+          <button type="submit" className="btn btn-primary" disabled={pending}>ثبت درخواست بدون خرید</button>
+          </fieldset>
           <span role="status">{pending ? 'در حال ثبت…' : msg}</span>
         </form>
       </details>

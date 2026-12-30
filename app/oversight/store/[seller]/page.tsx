@@ -29,7 +29,7 @@ const TABS=[
 ] as const;
 type Tab=typeof TABS[number][0];
 const segment:Record<string,string>={VIP:'ویژه',Opportunity:'فرصت رشد',New:'جدید','At Risk':'احتمال از دست رفتن',Churned:'مدت زیادی است خرید نکرده',Regular:'عادی',Dormant:'غیرفعال',Others:'سایر'};
-const status:Record<string,string>={draft:'پیش‌نویس',pending_approval:'منتظر تأیید مالک',approved:'تأییدشده',scheduled:'زمان‌بندی‌شده',executed:'اجراشده',expired:'منقضی',cancelled:'لغوشده',rejected:'ردشده',running:'در جریان',measured:'سنجیده‌شده',completed:'پایان‌یافته'};
+const status:Record<string,string>={draft:'پیش‌نویس',pending_approval:'در انتظار بررسی',approved:'تأییدشده',scheduled:'زمان‌بندی‌شده',executed:'اجراشده',expired:'منقضی',cancelled:'لغوشده',rejected:'ردشده',running:'در جریان',measured:'سنجیده‌شده',completed:'پایان‌یافته'};
 function Table({headers,rows,empty='داده‌ای برای نمایش نیست.'}:{headers:string[];rows:ReactNode[][];empty?:string}) {
  return rows.length?<div className="table-wrap"><table className="table-stack"><thead><tr>{headers.map((h,i)=><th key={i}>{h}</th>)}</tr></thead>
  <tbody>{rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j} data-label={headers[j]}>{v}</td>)}</tr>)}</tbody></table></div>:<p className="muted">{empty}</p>;

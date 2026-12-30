@@ -116,3 +116,13 @@ export async function provisionCoach(db, phone) {
   const {rows:[{seller}]}=await db.query('select app.current_seller_id() seller');
   return asRole(db,'none',async()=> (await db.query('select app.operator_support_member($1,app.normalize_phone($2)) id',[seller,phone])).rows[0].id);
 }
+
+// A positive baseline is a precondition for percentage caps. The fixed demo
+// seed ages out of a rolling window, so add a sale inside this test transaction.
+export async function recentProfitFixture(db,sellerId) {
+  await asRole(db,'none',async()=>{
+    await db.query(`INSERT INTO public.invoices(seller_id,order_number,status,subtotal,total_amount,net_profit,purchased_at)
+      VALUES ($1,'GOAL-BASELINE-TEST','completed',9000000,9000000,3000000,now()-interval '10 days')`,[sellerId]);
+    await db.query('DELETE FROM public.goal_levers_cache WHERE seller_id=$1',[sellerId]);
+  });
+}

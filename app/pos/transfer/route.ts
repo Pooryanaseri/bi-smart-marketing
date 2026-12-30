@@ -37,6 +37,15 @@ export async function POST(request:Request) {
       await withTenant(ctx.claims,db=>db.query('SELECT public.pos_add_phone($1,$2,$3)',[ctx.token,p.customer,p.mobile.slice(0,22)]));
       return reply({saved:true});
     }
+    if(p.action==='inquiry'){
+      if(!uuid.test(p.key)||typeof p.product!=='string'||p.product.trim().length<2||p.product.length>90||
+        !['thinking','other','out_of_stock','too_expensive'].includes(p.reason))return reply({error:'درخواست معتبر نیست.'},422);
+      const entry={channel:'in_store',entry_key:p.key,product_text:p.product.trim(),outcome:p.reason,
+        asked:p.reason==='out_of_stock'?'availability':p.reason==='too_expensive'?'price':'other',
+        note:'ثبت آفلاین · تاریخ گزارش بر اساس زمان انتقال'};
+      const saved=await withTenant(ctx.claims,async db=>(await db.query('SELECT public.record_inquiry($1::jsonb) r',[entry])).rows[0].r);
+      return reply({key:p.key,inquiry:saved.inquiry_id});
+    }
     const items=p.items;
     if (!uuid.test(p.key) || !Array.isArray(items) || !items.length || items.length>50 ||
       items.some(i=>!i || !uuid.test(i.product_id) || !Number.isSafeInteger(i.quantity) || i.quantity<1 ||

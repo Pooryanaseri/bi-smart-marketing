@@ -1,3 +1,4 @@
+import {ownerApprovals} from '@/modules/support/reviews';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AccessInactive, Kpi, QualityNotice } from '../home-states';
@@ -46,6 +47,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   // the two slowest reads (the benchmark, the second-purchase journey) on their own connection, at the same time as the rest
   const slow = withTenant(claims, async (db) => ({ benchmark: await getBenchmark(db, asOf), journey: await getJourney(db, asOf) }));
   slow.catch(() => undefined);                                    // awaited below (its error shown like any other)
+  const approvals=claims.seller_role==='owner'?await withTenant(claims,ownerApprovals):{direct:false,campaigns:[],suggestions:[]};
+  const directApproval=approvals.direct;
   const main = withTenant(claims, async (db) => {
     const seller = await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1');
     return {
@@ -107,7 +110,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <Kpi tone="info" label="در حال رفتن" value={faInt(segCount('At Risk'))} note={`خرید سالانه ${faTomanCompact(atRiskValue)}`} />
       </section>
 
-      <Findings id="find-h" title="مهم‌ترین یافته‌ها" empty="امروز تصمیمی از تحلیل‌ها منتظر شما نیست.">
+      <Findings id="find-h" title="مهم‌ترین یافته‌ها" empty="یافته تحلیلی تازه‌ای نداریم. وضعیت پیشنهادها و کمپین‌ها را در صف بررسی ببینید.">
         {insightCards(data.insights.filter((i) => i.automation !== 'info').slice(0, 3), ['pricing', 'dead_stock', 'product_pnl', 'scoreboard', 'buy_plan', 'credit'], claims.seller_role === 'owner', '/report')}
       </Findings>
       {data.insights.filter((i) => i.automation !== 'info').length > 3 && <p className="muted"><Link href="/insights">همه یافته‌ها</Link></p>}
@@ -115,9 +118,10 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       <PlainSummary title={`${faInt(data.sales.days)} روز اخیر به زبان ساده`} {...month} />
       <SalesSection s={data.sales} bench={data.benchmark} />
 
-      <SuggestionsSection items={data.suggestions} summary={data.suggestionSummary} outcomes={data.suggestionOutcomes} journey={data.journey} canDecide={claims.seller_role === 'owner'} />
+      {claims.seller_role==='owner'&&!directApproval&&<Link href="/decisions" className="btn">صف بررسی مربی · پس از بررسی، تصمیم نهایی هر مورد در همین گزارش فعال می‌شود</Link>}
+      <SuggestionsSection ready={approvals.suggestions} items={data.suggestions} summary={data.suggestionSummary} outcomes={data.suggestionOutcomes} journey={data.journey} canDecide={directApproval} />
 
-      <CampaignsSection campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} smsCost={data.smsCost} withLink={data.withLink} canDecide={claims.seller_role === 'owner'} notice={notice} />
+      <CampaignsSection ready={approvals.campaigns} canDispatch={claims.seller_role==='owner'} campaigns={data.campaigns} messagingEnabled={data.messagingEnabled} smsCost={data.smsCost} withLink={data.withLink} canDecide={directApproval} notice={notice} />
 
       <Details id="sec-1" title="هوش موجودی" extra={<><span className="muted">سرعت فروش در {faInt(inventoryRows[0]?.windowDays ?? 30)} روز اخیر · مرتب‌شده بر اساس فوریت · <Link href="/pricing">تخفیف پله‌ای کالاهای راکد</Link> · <Link href="/replenishment">یادآوری خرید دوباره</Link></span></>}>
         <div className="card">

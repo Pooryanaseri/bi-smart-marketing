@@ -35,7 +35,9 @@ const OK: Record<string, string> = {
 function Who({ r }: { r: InquiryRow }) {
   return (
     <>
-      {r.customer_id ? <Link href={`/customers/${r.customer_id}`}>{r.customer_name ?? r.phone ?? 'مشتری'}</Link> : '—'}
+      {r.customer_id ? <Link href={`/customers/${r.customer_id}`}>{r.customer_name ?? r.phone ?? 'مشتری'}</Link> : r.customer_name || '—'}
+      {r.requested_on&&<div>موعد {faDate(r.requested_on)}</div>}
+      {r.intake&&<small>{Object.values(r.intake).filter(Boolean).join(' · ')}</small>}
       {r.contact_handle && <div className="muted" style={{ fontSize: 12 }}><bdi dir="ltr">@{r.contact_handle}</bdi></div>}
     </>
   );
@@ -66,32 +68,37 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       <header className="topbar">
         <div>
           <h1>استعلام‌ها</h1>
-          <Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>
-          {owner && <Link href="/acquisition/hub">اولویت پیگیری تا اولین خرید</Link>}
+          <div className="inline-form"><Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>
+          {owner && <Link href="/acquisition/hub">اولویت پیگیری تا اولین خرید</Link>}</div>
           <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
         </div>
       </header>
 
       {owner && <Link className="btn" href="/acquisition/plan#responses">صف پاسخ و آزمایش جذب مشتری</Link>}
+      <nav className="inline-form" aria-label="دسترسی سریع استعلام"><a className="btn" href="#new-h">ثبت سریع</a><a className="btn" href="#manual-h">صف پیگیری · {faInt(manual.length)}</a><a className="btn" href="#conversion-data">گزارش تبدیل</a></nav>
+      <details className="details-block">
+        <summary>بررسی موجودی و قیمت · {faInt(lost.length)} کالا با گزارش کمبود و {faInt(pricey.length)} کالا با اعتراض به قیمت</summary>
       <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
         {[
           // three or more asks before a product counts as lost demand: one or two can be chance
           ...lost.filter((p) => p.out_of_stock >= 3).slice(0, 3).map((p) => (
             <Finding key={`o-${p.product}`} tone="bad" title={`${p.product}: پرسیدند و نبود`}
               data={`${faInt(p.out_of_stock)} استعلام در ${faInt(days)} روز اخیر که کالا موجود نبود`}
-              analysis="این مشتری‌ها دنبال همین کالا بودند و دست خالی رفتند."
-              action="موجودی این کالا را تأمین کنید"
-              value={p.price_now ? `حدود ${faTomanCompact(p.out_of_stock * p.price_now)} فروش ازدست‌رفته` : undefined} />
+              analysis="احتمال تکرار درخواست یا خرید جایگزین وجود دارد."
+              action="قبل از سفارش، تعداد متقاضیان یکتا، جایگزین‌ها، قیمت روز و نقدینگی را بررسی کنید."
+              value={p.price_now ? `حدود ${faTomanCompact(p.out_of_stock * p.price_now)} ارزش اسمی درخواست‌ها با قیمت فعلی` : undefined} />
           )),
           ...pricey.filter((p) => p.too_expensive >= 3).slice(0, 3).map((p) => (
             <Finding key={`e-${p.product}`} tone="warn" title={`${p.product}: به نظر مشتری‌ها گران است`}
-              data={`${faInt(p.too_expensive)} نفر از ${faInt(p.asked)} استعلام گفتند گران است`}
+              data={`${faInt(p.too_expensive)} مورد از ${faInt(p.asked)} استعلام، اعتراض به قیمت داشتند`}
               analysis="اعتراض به قیمت تکرار شده است؛ ولی تا قیمت رقبا را ندانید، معلوم نیست مشکل از قیمت است."
               action="قیمت این کالا را در «قیمت رقبا» ثبت و مقایسه کنید" link="/competitors" />
           )),
         ]}
       </Findings>
+      </details>
 
+      <details className="details-block" open={sp.ok==='storefront'}><summary>تنظیمات ویترین آنلاین · {shop.enabled?'فعال':'خاموش'}</summary>
       <section className="section" aria-labelledby="shop-h">
         <div className="section-head"><h2 id="shop-h">🛍️ ویترین آنلاین</h2>
           {shop.enabled && <span className="muted">۳۰ روز: {faInt(shop.requests30)} درخواست، {faInt(shop.converted30)} خرید</span>}</div>
@@ -112,6 +119,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           ) : !shop.enabled && <p className="muted" style={{ margin: 0 }}>ویترین را مالک فروشگاه روشن می‌کند.</p>}
         </div></div>
       </section>
+      </details>
 
       <section className="section" aria-labelledby="new-h">
         <div className="section-head"><h2 id="new-h">ثبت استعلام</h2></div>
@@ -183,7 +191,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
 
       <section className="section" aria-labelledby="manual-h">
         <div className="section-head"><h2 id="manual-h">پیگیری دستی</h2>
-          <span className="muted">بدون شماره یا بدون رضایت پیامک؛ ۱۴ روز اخیر</span></div>
+          <span className="muted">موعدهای رسیده و درخواست‌های فاقد امکان پیامک در ۱۴ روز اخیر · فقط با اجازه تماس بگیرید</span></div>
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>نتیجه</th><th /></tr></thead>
           <tbody>
@@ -228,19 +236,24 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
         </div></div>
       </Details>
 
-      <Details id="rep-h" title="تبدیل به مشتری" extra={<><nav className="seg-control" aria-label="بازه">
+      <Details open={sp.days!=null} id="rep-h" title="تبدیل به مشتری" extra={<><nav className="seg-control" aria-label="بازه">
             {DAYS.map((d) => (
               <FilterLink key={d} href={`/inquiries?days=${d}#rep-h`} className={`btn${d === days ? ' btn-primary' : ''}`} aria-current={d === days ? 'page' : undefined}>{faInt(d)} روز</FilterLink>
             ))}
           </nav></>}>
         <div className="card"><div className="card-body">
-          <p style={{ marginBlock: 0 }}>
-            {faInt(report.inquiries)} استعلام تا {faDate(asOf)}؛ {faInt(report.converted)} نفر ظرف ۱۴ روز خرید کردند
-            ({report.inquiries ? faPct(report.converted / report.inquiries) : '—'})؛ {faInt(report.with_contact)} استعلام شماره همراه داشت.
+          {report.eligible==null?<p id="conversion-data">گزارش خرید مستند پس از به‌روزرسانی پایگاه داده توسط مدیر در دسترس است.</p>:<>
+          <p id="conversion-data" style={{ marginBlock: 0 }}>
+            {faInt(report.inquiries)} درخواست تا پیش از {faDate(asOf)} · {faInt(report.inquiries-report.eligible)} در انتظار تکمیل ۱۴ روز
+            <br/>از {faInt(report.eligible)} درخواست با فرصت کامل، {faInt(report.converted)} مورد طی ۱۴ روز به خرید مستند رسید ({report.eligible?faPct(report.converted/report.eligible):'—'}).
+            <br/>{faInt(report.buyers)} خریدار یکتا · {faInt(report.orders)} فاکتور متمایز در تطبیق‌ها
+            <br/>همان کالا {faInt(report.same_item)} · سایر کالاها {faInt(report.alternative)} · کالای بدون شناسه {faInt(report.converted-report.same_item-report.alternative)}
+            <br/>خرید دیرهنگام مرتبط {faInt(report.late)} · خرید اعلامی بدون تطبیق {faInt(report.declared)} · خارج از نرخ ۱۴روزه
+            <br/>هر فاکتور ممکن است به چند استعلام مربوط باشد. جدول زیر فقط درخواست‌های با فرصت کامل را می‌شمارد.
           </p>
           {report.by.length > 0 && (
             <div className="table-wrap" style={{ marginBlockStart: 12 }}><table className="table-stack">
-              <thead><tr><th>گروه</th><th className="num">استعلام</th><th className="num">خرید</th><th className="num">نرخ (بازه ۹۵٪)</th></tr></thead>
+              <thead><tr><th>گروه</th><th className="num">استعلام</th><th className="num">درخواست منتهی به خرید</th><th className="num">نرخ (بازه ۹۵٪)</th></tr></thead>
               <tbody>{report.by.map((b) => (
                 <tr key={`${b.dimension}:${b.key}`}>
                   <td>{b.dimension === 'channel' ? CHANNEL_FA[b.key as keyof typeof CHANNEL_FA] : `نتیجه: ${OUTCOME_FA[b.key as keyof typeof OUTCOME_FA]}`}</td>
@@ -250,10 +263,11 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
               ))}</tbody>
             </table></div>
           )}
+          </>}
         </div></div>
       </Details>
 
-      <Details id="lost-h" title="تقاضای ازدست‌رفته و اعتراض به قیمت">
+      <Details id="lost-h" title="درخواست کالای ناموجود و اعتراض به قیمت">
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>کالا</th><th className="num">استعلام</th><th className="num">ناموجود بود</th><th className="num">گران بود</th>
             <th className="num">قیمت اعلام‌شده (میانگین)</th><th className="num">قیمت فعلی</th></tr></thead>
@@ -269,7 +283,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
             ))}
           </tbody>
         </table></div></div>
-        <p className="muted">«ناموجود بود» تقاضایی است که به‌خاطر نبود موجودی از دست رفت؛ برای سفارش دوباره مفید است. «گران بود» شاهدی برای بازبینی قیمت است، نه دلیل تخفیف خودکار.</p>
+        <p className="muted">هر استعلام ناموجود لزوماً به خرید منتهی نمی‌شد. پیش از سفارش، درخواست‌های تکراری و خرید جایگزین را بررسی کنید. اعتراض به قیمت به‌تنهایی برای تصمیم تخفیف کافی نیست.</p>
       </Details>
 
       <Details id="list-h" title="استعلام‌های اخیر">
@@ -294,8 +308,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           </tbody>
         </table></div></div>
         <p className="muted">
-          استعلام تا ۳۰ روز باز می‌ماند؛ اگر فرد ظرف ۱۴ روز خرید کند «خریدار شد» حساب می‌شود و از آن به بعد مسیرهای خوشامد، خرید دوم و باشگاه
-          وفاداری برایش اجرا می‌شود. نام کاربری و یادداشت ۹۰ روز پس از بسته شدن استعلام پاک می‌شود.
+          خرید اعلامی در سابقه می‌ماند. برای نرخ تبدیل، خرید تکمیل‌شده پس از درخواست ملاک است. با تعیین موعد پیگیری، زمان باز بودن درخواست می‌تواند بیشتر شود.
         </p>
       </Details>
     </main>

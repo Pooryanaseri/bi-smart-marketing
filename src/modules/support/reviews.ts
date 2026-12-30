@@ -29,7 +29,7 @@ export async function context(db: PoolClient) {
   const r = (
     await db.query(`select app.review_authority() authority,
  exists(select from public.seller_members m where m.seller_id=s.id and m.role='support' and app.review_live(m.user_id,'support')) reviewer_ready,app.claimed_membership_role() who,
- app.shop_guide() and app.support_may_enter_data() and exists(select from public.seller_members m where m.user_id=app.current_user_id() and m.seller_id=s.id and not(m.support_blocks && array['finance','accounting','goal','reports','sales'])) can,
+ app.shop_guide() and app.support_may_enter_data() and exists(select from public.seller_members m where m.user_id=app.current_user_id() and m.seller_id=s.id and not(m.support_blocks && array['finance','goal','reports','sales'])) can,
  coalesce(b.industry_key,s.industry,'other') industry,b.purchase_cycle cycle,b.sales_channels channels,r.body,r.version
  from public.sellers s left join public.business_profiles b on b.seller_id=s.id left join public.coach_reviews r on r.seller_id=s.id and r.kind='profile'
  where s.id=app.current_seller_id() and not(app.current_claims() ? 'monitor_visit')`)
@@ -126,4 +126,15 @@ export async function native(db: PoolClient) {
  select q.*,q.terms::text raw,coalesce(r.version,0) version,case when r.body->'terms'=q.terms then r.state else 'pending' end state,r.body->>'note' note,coalesce(app.review_live(r.reviewer,r.authority),false) live
  from queue q left join public.coach_reviews r on r.kind=q.kind and r.id=q.id and r.seller_id=app.current_seller_id() order by kind,id`)
   ).rows;
+}
+
+/** Only matching, current decisions unlock the owner's final approval. SQL checks again when writing. */
+export async function ownerApprovals(db: PoolClient) {
+  const direct=(await db.query("SELECT app.review_authority()='owner' AS ok")).rows[0].ok===true;
+  const ready=direct?[]:(await native(db)).filter(n=>n.live&&n.state==='ready');
+  return {
+    direct,
+    campaigns:ready.filter(n=>n.kind==='campaigns').map(n=>n.id),
+    suggestions:ready.filter(n=>n.kind==='smart_suggestions').map(n=>n.id),
+  };
 }

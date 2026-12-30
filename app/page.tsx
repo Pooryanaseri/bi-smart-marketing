@@ -73,6 +73,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     growth, pulse: await readPulse(db, growth),
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getWeeklySalesComparison(db, asOf),
+    coached:owner&&(await db.query("SELECT app.review_authority()='support' ok")).rows[0].ok,
     items: await getInbox(db, asOf, 'decisions'),
     quality: await getDataQuality(db),
     calls: canMessage ? calls : {...calls,list:[]},
@@ -153,7 +154,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <summary>پیگیری مشتریان ({faInt(data.calls.list.length)}) و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
         <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
-      {data.items.length > 0 && <Inbox items={data.items} owner={owner} part="decisions" />}
+      {data.items.length > 0 && <Inbox coached={data.coached} items={data.items} owner={owner} part="decisions" />}
       </details>
       <details className="home-more" open={goal ? true : undefined}>
         <summary>برنامهٔ امروز و جزئیات هدف درآمد و سود</summary>

@@ -181,7 +181,7 @@ export const DISPATCH_NOTICE: Record<string, string> = {
 
 export const STATUS_META: Record<CampaignStatus, { label: string; tone: string }> = {
   draft: { label: 'پیش‌نویس', tone: 'info' },
-  pending_approval: { label: 'در انتظار تأیید شما', tone: 'warning' },
+  pending_approval: { label: 'در انتظار بررسی', tone: 'warning' },
   approved: { label: 'تأییدشده', tone: 'success' },
   rejected: { label: 'ردشده', tone: 'danger' },
   running: { label: 'در حال اجرا', tone: 'primary' },

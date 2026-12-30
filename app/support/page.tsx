@@ -95,7 +95,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       </section>}
       {denied && <p role="alert" className="notice">مالک فروشگاه دسترسی به این بخش یا یکی از اطلاعات مورد نیاز آن را بسته است.</p>}
       {done && <p className="notice" role="status">ثبت شد.</p>}
-      {live.length === 0 && <p className="notice">هنوز مربی هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست، یا مالک از بخش تیم فروشگاه، باید کسب‌وکار را به شما تخصیص دهد.</p>}
+      {live.length === 0 && <p className="notice">هنوز مربی هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست باید کسب‌وکار را به شما تخصیص دهد.</p>}
       {portfolio===null&&<p className="notice">برای فعال شدن داشبورد جامع و یادآوری‌ها، Migration جدید را نصب کنید. امکانات قبلی در دسترس هستند.</p>}
       {portfolio!==null&&<>
         <h2>هشدارهای عملکرد و اشتراک · {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه</h2>

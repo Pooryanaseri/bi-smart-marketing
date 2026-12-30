@@ -124,8 +124,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         </div>
       </header>
 
-      <section className="section kpi-hero" aria-label="سود خالص دوره">
-        <div className="kpi-label">سود خالص {faInt(days)} روز</div>
+      <section className="section kpi-hero" aria-label="سود فروش پیش از هزینه‌های عملیاتی دوره">
+        <div className="kpi-label">سود فروش پیش از هزینه‌های عملیاتی {faInt(days)} روز</div>
         <div className="hero-figure">{show(hero)}</div>
         {(() => { const j = verdict('net_profit', hero, kp.profit.net_profit, vs); return j && <div className={`verdict verdict-${j.tone}`}>{j.tone === 'good' ? '▲ ' : j.tone === 'bad' ? '▼ ' : ''}{j.text}</div>; })()}
         <div className="kpi-note">

@@ -35,7 +35,9 @@ const OK: Record<string, string> = {
 function Who({ r }: { r: InquiryRow }) {
   return (
     <>
-      {r.customer_id ? <Link href={`/customers/${r.customer_id}`}>{r.customer_name ?? r.phone ?? 'مشتری'}</Link> : '—'}
+      {r.customer_id ? <Link href={`/customers/${r.customer_id}`}>{r.customer_name ?? r.phone ?? 'مشتری'}</Link> : r.customer_name || '—'}
+      {r.requested_on&&<div>موعد {faDate(r.requested_on)}</div>}
+      {r.intake&&<small>{Object.values(r.intake).filter(Boolean).join(' · ')}</small>}
       {r.contact_handle && <div className="muted" style={{ fontSize: 12 }}><bdi dir="ltr">@{r.contact_handle}</bdi></div>}
     </>
   );
@@ -73,19 +75,20 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       </header>
 
       {owner && <Link className="btn" href="/acquisition/plan#responses">صف پاسخ و آزمایش جذب مشتری</Link>}
+      <nav className="inline-form" aria-label="دسترسی سریع استعلام"><a className="btn" href="#new-h">ثبت سریع</a><a className="btn" href="#manual-h">صف پیگیری · {faInt(manual.length)}</a><a className="btn" href="#rep-h">گزارش تبدیل</a></nav>
       <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
         {[
           // three or more asks before a product counts as lost demand: one or two can be chance
           ...lost.filter((p) => p.out_of_stock >= 3).slice(0, 3).map((p) => (
             <Finding key={`o-${p.product}`} tone="bad" title={`${p.product}: پرسیدند و نبود`}
               data={`${faInt(p.out_of_stock)} استعلام در ${faInt(days)} روز اخیر که کالا موجود نبود`}
-              analysis="این مشتری‌ها دنبال همین کالا بودند و دست خالی رفتند."
-              action="موجودی این کالا را تأمین کنید"
-              value={p.price_now ? `حدود ${faTomanCompact(p.out_of_stock * p.price_now)} فروش ازدست‌رفته` : undefined} />
+              analysis="احتمال تکرار درخواست یا خرید جایگزین وجود دارد."
+              action="قبل از سفارش، تعداد متقاضیان یکتا، جایگزین‌ها، قیمت روز و نقدینگی را بررسی کنید."
+              value={p.price_now ? `حدود ${faTomanCompact(p.out_of_stock * p.price_now)} ارزش اسمی درخواست‌ها با قیمت فعلی` : undefined} />
           )),
           ...pricey.filter((p) => p.too_expensive >= 3).slice(0, 3).map((p) => (
             <Finding key={`e-${p.product}`} tone="warn" title={`${p.product}: به نظر مشتری‌ها گران است`}
-              data={`${faInt(p.too_expensive)} نفر از ${faInt(p.asked)} استعلام گفتند گران است`}
+              data={`${faInt(p.too_expensive)} مورد از ${faInt(p.asked)} استعلام، اعتراض به قیمت داشتند`}
               analysis="اعتراض به قیمت تکرار شده است؛ ولی تا قیمت رقبا را ندانید، معلوم نیست مشکل از قیمت است."
               action="قیمت این کالا را در «قیمت رقبا» ثبت و مقایسه کنید" link="/competitors" />
           )),
@@ -183,7 +186,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
 
       <section className="section" aria-labelledby="manual-h">
         <div className="section-head"><h2 id="manual-h">پیگیری دستی</h2>
-          <span className="muted">بدون شماره یا بدون رضایت پیامک؛ ۱۴ روز اخیر</span></div>
+          <span className="muted">موعدهای رسیده و درخواست‌های فاقد امکان پیامک در ۱۴ روز اخیر · فقط با اجازه تماس بگیرید</span></div>
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>نتیجه</th><th /></tr></thead>
           <tbody>
@@ -235,8 +238,12 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           </nav></>}>
         <div className="card"><div className="card-body">
           <p style={{ marginBlock: 0 }}>
-            {faInt(report.inquiries)} استعلام تا {faDate(asOf)}؛ {faInt(report.converted)} نفر ظرف ۱۴ روز خرید کردند
-            ({report.inquiries ? faPct(report.converted / report.inquiries) : '—'})؛ {faInt(report.with_contact)} استعلام شماره همراه داشت.
+            {faInt(report.inquiries)} درخواست تا پیش از {faDate(asOf)} · {faInt(report.inquiries-report.eligible)} در انتظار تکمیل ۱۴ روز
+            <br/>از {faInt(report.eligible)} درخواست با فرصت کامل، {faInt(report.converted)} مورد طی ۱۴ روز به خرید مستند رسید ({report.eligible?faPct(report.converted/report.eligible):'—'}).
+            <br/>{faInt(report.buyers)} خریدار یکتا · {faInt(report.orders)} فاکتور متمایز در تطبیق‌ها
+            <br/>همان کالا {faInt(report.same_item)} · سایر کالاها {faInt(report.alternative)} · کالای بدون شناسه {faInt(report.converted-report.same_item-report.alternative)}
+            <br/>خرید دیرهنگام مرتبط {faInt(report.late)} · خرید اعلامی بدون تطبیق {faInt(report.declared)} · خارج از نرخ ۱۴روزه
+            <br/>هر فاکتور ممکن است به چند استعلام مربوط باشد. جدول زیر فقط درخواست‌های با فرصت کامل را می‌شمارد.
           </p>
           {report.by.length > 0 && (
             <div className="table-wrap" style={{ marginBlockStart: 12 }}><table className="table-stack">
@@ -294,8 +301,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           </tbody>
         </table></div></div>
         <p className="muted">
-          استعلام تا ۳۰ روز باز می‌ماند؛ اگر فرد ظرف ۱۴ روز خرید کند «خریدار شد» حساب می‌شود و از آن به بعد مسیرهای خوشامد، خرید دوم و باشگاه
-          وفاداری برایش اجرا می‌شود. نام کاربری و یادداشت ۹۰ روز پس از بسته شدن استعلام پاک می‌شود.
+          خرید اعلامی در سابقه می‌ماند. برای نرخ تبدیل، خرید تکمیل‌شده پس از درخواست ملاک است. با تعیین موعد پیگیری، زمان باز بودن درخواست می‌تواند بیشتر شود.
         </p>
       </Details>
     </main>

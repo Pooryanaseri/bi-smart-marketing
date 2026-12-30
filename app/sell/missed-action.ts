@@ -1,4 +1,5 @@
 'use server';
+import {isoToJalali,jalaliToIso} from '@/lib/jalali.mjs';
 import { saleClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
@@ -18,17 +19,17 @@ export async function missed(_: string, form: FormData) {
   )
     return 'کالا و مبلغ اعلام‌شده را بررسی کنید.';
   if (form.has('sms_permission') && !v('phone')) return 'برای اجازه پیامک، شماره متقاضی را وارد کنید.';
-  const note = [
-    v('need'),
-    v('barrier'),
-    v('payment'),
-    v('capacity') && 'بودجه/اقساط ' + v('capacity'),
-    v('timing') && 'زمان ' + v('timing'),
-    v('source'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  if (note.length > 200 || v('name').length > 80) return 'اطلاعات را کوتاه‌تر وارد کنید.';
+  if(product&&text)return 'فقط یک کالا را انتخاب یا تایپ کنید.';
+  if(!/^[a-f0-9-]{36}$/i.test(v('entry_key')))return 'فرم را دوباره باز کنید.';
+  let requested_on=null;
+  if(v('date')){
+    const parts=v('date').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).split('/').map(Number);
+    const [y,m,d]=parts;
+    if(parts.length!==3||!(y>=1400&&y<1500&&m>=1&&m<=12&&d>=1&&d<=31))return 'تاریخ پیگیری را به شکل ۱۴۰۵/۱۰/۱۵ وارد کنید.';
+    requested_on=jalaliToIso(y,m,d);
+    const back=isoToJalali(requested_on);
+    if(back.jy!==y||back.jm!==m||back.jd!==d)return 'تاریخ پیگیری معتبر نیست.';
+  }
   try {
     await withTenant(c, async (db) => {
       await db.query('select public.record_inquiry($1::jsonb)', [
@@ -40,7 +41,9 @@ export async function missed(_: string, form: FormData) {
             outcome === 'too_expensive' ? 'price' : outcome === 'out_of_stock' ? 'availability' : 'other',
           quoted_price: price?.toString(),
           outcome,
-          note: note || 'درخواست بدون خرید در صندوق',
+          entry_key:v('entry_key'), requested_on,
+          need:v('need')||null,barrier:v('barrier')||null,payment:v('payment')||null,capacity:v('capacity')||null,
+          source:v('source')||null,timing:v('timing')||null,assignee:v('assignee')||null,
           phone: v('phone') || null,
           name: v('name') || null,
           handle: v('handle') || null,

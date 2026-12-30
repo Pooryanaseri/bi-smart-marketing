@@ -28,12 +28,15 @@ export function TermReport({ rows }: { rows: Awaited<ReturnType<typeof termRevie
             درخواست خرید {faInt(+r.requests)} · جلسات ثبت‌شده {faInt(+r.meetings)}
           </p>
           <p>
-            فعالیت ثبت‌شده مربی · {faInt(+r.tasks)} کار و {faInt(+r.minutes)} دقیقه
+            کارهای ثبت‌شده مربی، بدون زمان جلسات · {faInt(+r.tasks)} کار و {faInt(+r.minutes)} دقیقه
           </p>
           <p>
-            برنامه‌ها بر اساس آخرین تغییر · {faInt(+r.programs)} برنامه، {faInt(+r.finished)} نتیجه و{' '}
+            وضعیت پایان بازه با احتساب کارهای باز منتقل‌شده · {faInt(+r.programs)} برنامه، {faInt(+r.finished)} نتیجه و{' '}
             {faInt(+r.waiting)} کار باز
           </p>
+          <p>از {faInt(+r.mature)} درخواست با فرصت کامل، {faInt(+r.converted)} مورد تا ۱۴ روز خرید مستند داشتند · {+r.mature?faInt(Math.round(+r.converted*100/+r.mature))+'٪':'هنوز قابل محاسبه نیست'}</p>
+          <details><summary>روند فروش ماهانه از شروع اشتراک</summary>
+          {r.trend?.map((t:{month:string;sales:number})=><p key={t.month}>از {faDate(t.month)} · {faToman(t.sales)}</p>)}<small>بازه آخر می‌تواند ناقص باشد. مرزهای این گزارش به اشتراک وابسته‌اند و ممکن است با بازه هدف درآمد متفاوت باشند.</small></details>
           <p>هزینه واقعی ثبت‌شده اقدامات · {r.costs === null ? 'گزارش نشده' : faToman(r.costs)}</p>
           <small>
             هزینه اقدام جدا نمایش داده می‌شود. کل فروش دوره را نمی‌توان به مربی یا یک اقدام نسبت داد.
@@ -41,10 +44,10 @@ export function TermReport({ rows }: { rows: Awaited<ReturnType<typeof termRevie
           {r.items?.map((b, j) => (
             <details key={j}>
               <summary>
-                {b.issue} · {status[b.state]}
+                {b.issue||"برنامه انتقالی"} · {status[b.state]}
               </summary>
               <p>
-                {b.action} · مسئول {b.person}
+                {b.action} · مسئول {b.person||'ثبت نشده'} · موعد {b.end&&/^\d{4}-\d{2}-\d{2}$/.test(b.end)?faDate(b.end):b.end||'تعیین نشده'}
               </p>
               <p>{b.result || 'نتیجه ثبت نشده است.'}</p>
             </details>

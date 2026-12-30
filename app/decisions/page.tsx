@@ -268,7 +268,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     new URLSearchParams({ store, issue: issue?.id || '', group, goal, choice: String(i) })
                   }
                 >
-                  گزینه {faInt(i + 1)}
+                  {choice===i?'✓ ':''}{v}
                 </Link>
               ))}
             </div>
@@ -303,12 +303,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <details className={s.box}>
           <summary>کمپین‌ها و پیشنهادهای هوشمند · {faInt(queue.length)}</summary>
           <p>
-            تأیید مربی مجوز بررسی همین نسخه توسط مالک است. تغییر متن، مبلغ یا مخاطب نیازمند بررسی دوباره است.
+            پس از تأیید مربی، مالک در گزارش همین نسخه را تأیید یا رد می‌کند. تغییر متن، مبلغ یا مخاطب نیازمند بررسی دوباره است.
           </p>
           {queue.map((n) => (
             <details key={n.id} id={'r-' + n.id}>
               <summary>
-                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : names[n.state]}
+                {n.title} · {n.state === 'ready' && !n.live ? 'بررسی دوباره' : n.state==='ready'?'بررسی مربی انجام شد':names[n.state]}
               </summary>
               <p>{n.description}</p>
               {n.terms.customer_id != null && (
@@ -483,8 +483,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             )}
             {b.result && (
               <p className={s.hint}>
-                {b.result.note} · {b.result.success} · هزینه {b.result.cost} · درآمد {b.result.revenue || '—'}{' '}
-                · سود {b.result.profit || '—'} تومان
+                گزارش مسئول اقدام · {b.result.note} · {b.result.success} · هزینه {amountLabel(b.result.cost)} · درآمد {amountLabel(b.result.revenue)}{' '}
+                · سود {amountLabel(b.result.profit)} تومان · تطبیق با فاکتور و سهم واقعی اقدام از فروش تأیید نشده است.
               </p>
             )}
             <details>
@@ -529,3 +529,5 @@ function formatTerm(value: unknown): string {
   if (value && typeof value === 'object') return Object.values(value).map(formatTerm).join('، ');
   return Object.hasOwn(words, String(value)) ? words[String(value)] : String(value);
 }
+
+function amountLabel(v:unknown){return v==null||v===''?'—':Number(v).toLocaleString('fa-IR')}

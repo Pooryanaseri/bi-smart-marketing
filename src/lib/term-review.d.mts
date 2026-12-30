@@ -7,6 +7,7 @@ export function termReview(
     b: Date;
     ended: boolean;
     meetings: string;
+    mature: string; converted: string; trend: {month:string; sales:number}[];
     requests: string;
     tasks: string;
     minutes: string;
@@ -17,6 +18,6 @@ export function termReview(
     finished: string;
     waiting: string;
     costs: string | null;
-    items: { issue: string; state: string; action: string; person: string; result?: string }[] | null;
+    items: { issue: string; state: string; action: string; person: string; end?:string; result?: string }[] | null;
   }>
 >;

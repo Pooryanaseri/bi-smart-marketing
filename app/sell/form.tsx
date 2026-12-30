@@ -154,7 +154,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   }, [phone, byId]);
   const top = products.slice(0, 8);
   const payload = JSON.stringify({
-    pos, birthday_token: applied?.token, idempotency_key: key, phone, name, channel, pay, consent_sms: consent, discount_amount: discount,
+    pos, birthday_token: applied?.token, idempotency_key: key, phone, name, channel, pay, consent_sms: !!phone && consent, discount_amount: discount,
     items: rows.filter((r) => r.product).map((r) => ({ product_id: r.product, quantity: r.qty, unit_price: r.price })),
     addons_shown: shown,
   });
@@ -231,8 +231,8 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
       </div>
       <div className="sell-checkout">
         <fieldset className="sell-box">
-          <legend>{pos ? 'مشتری فاکتور' : 'مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)'}</legend>
-          <label>شماره همراه<input type="tel" required={pos} inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
+          <legend>{pos ? 'فروش نقدی مهمان · نام و تلفن را خالی بگذارید' : 'مشتری (اختیاری، ولی تحلیل‌ها به آن نیاز دارند)'}</legend>
+          <label>شماره همراه<input type="tel" required={pay==='credit'||!!name.trim()} inputMode="tel" autoComplete="off" placeholder="۰۹۱۲۱۲۳۴۵۶۷" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" /></label>
           {last.length > 0 && (
             <button type="button" className="btn" onClick={() => last.forEach((x) => add(x.product_id, x.qty, x.price))}>
               🔁 تکرار خرید قبلی این مشتری ({fa(last.length)} قلم)

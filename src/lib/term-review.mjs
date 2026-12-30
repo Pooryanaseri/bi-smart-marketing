@@ -14,14 +14,31 @@ export async function termReview(db) {
  (select count(*) from public.inquiries where seller_id=app.current_seller_id() and created_at>=a and created_at<z) requests,
  (select count(*) from public.support_task_log where seller_id=app.current_seller_id() and done_at>=a and done_at<z) tasks,
  (select coalesce(sum(minutes),0) from public.support_task_log where seller_id=app.current_seller_id() and done_at>=a and done_at<z) minutes,
+ (select count(*) from public.inquiries iq where iq.seller_id=app.current_seller_id() and iq.created_at>=a and iq.created_at+interval '14 days'<=z) mature,
+ (select count(*) from public.inquiries iq where iq.seller_id=app.current_seller_id() and iq.created_at>=a and iq.created_at+interval '14 days'<=z
+  and exists(select from public.v_valid_invoices v where v.seller_id=iq.seller_id and v.customer_id=iq.customer_id and v.status='completed'
+  and v.purchased_at>=iq.created_at and v.purchased_at<iq.created_at+interval '14 days')) converted,
+ (select jsonb_agg(jsonb_build_object('month',m,'sales',coalesce((select sum(subtotal-discount_amount) from public.v_valid_invoices
+   where seller_id=app.current_seller_id() and status='completed' and purchased_at>=m and purchased_at<least(z,m+interval '1 month')),0)) order by m)
+  from generate_series(a,z-interval '1 microsecond',interval '1 month') m) trend,
  sales.*,reviews.* from windows cross join lateral (
  select count(*) orders,coalesce(sum(subtotal-discount_amount),0) revenue,sum(net_profit) profit
  from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=a and purchased_at<z
  ) sales cross join lateral (
  select count(*) programs,count(*) filter(where state='done') finished,count(*) filter(where state in ('pending','info','consent','ready')) waiting,
  sum(case when state='done' and body#>>'{result,cost}' ~ '^[0-9]{1,12}$' then (body#>>'{result,cost}')::numeric end) costs,
- jsonb_agg(jsonb_build_object('issue',body->>'issue','state',state,'action',body->>'action','person',body->>'person','result',body#>>'{result,note}') order by modified desc) items
- from public.coach_reviews where seller_id=app.current_seller_id() and kind='plan' and modified>=a and modified<z
+ jsonb_agg(jsonb_build_object('issue',body->>'issue','state',state,'action',body->>'action','person',body->>'person','end',body->>'end','result',body#>>'{result,note}') order by modified desc) items
+ from (
+   select event->>'state' state,(event->>'at')::timestamptz modified,
+     case when event->>'version'=c.version::text then c.body
+          else coalesce(nullif(event->'snapshot','null'::jsonb),'{}'::jsonb)||jsonb_build_object('action',event->>'action') end body
+   from public.coach_reviews c cross join lateral (
+     select h event from jsonb_array_elements(c.history) h
+     where (h->>'at')::timestamptz<z order by (h->>'at')::timestamptz desc,(h->>'version')::int desc limit 1
+   ) last_event
+   where c.seller_id=app.current_seller_id() and c.kind='plan'
+    and ((event->>'at')::timestamptz>=a or event->>'state' in ('pending','info','consent','ready'))
+ ) as period_plans
  ) reviews order by a desc`);
   return rows;
 }

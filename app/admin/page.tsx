@@ -34,12 +34,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const q = (sp.q ?? '').trim().slice(0, 80);
   const r = await withTenant(claims, async (db) => ((await amOperator(db))
-    ? { kpi: await operatorGoalKpi(db), errors: await operatorAppErrors(db, 24), stores: await operatorStores(db, q || null) } : null));
+    ? { requests:(await db.query('select * from public.renewal_requests order by requested_at')).rows,kpi: await operatorGoalKpi(db), errors: await operatorAppErrors(db, 24), stores: await operatorStores(db, q || null) } : null));
   if (!r) notFound();
   const { kpi, errors, stores } = r;
   const local = authProvider() === 'local';
   return (
     <main className="shell">
+      {r.requests.length>0&&<section className="card card-body"><h2>درخواست‌های تمدید</h2>{r.requests.map(req=><p key={req.seller_id}>{stores.find(st=>st.id===req.seller_id)?.name??req.seller_id} · {faInt(req.months)} ماه · {faDate(req.requested_at)} · پس از تأیید پرداخت از فهرست فروشگاه‌ها تمدید کنید.</p>)}</section>}
       <header className="topbar">
         <div><h1>مدیریت سرویس</h1><Link href="/admin/pilot" className="btn">اقتصاد اشتراک و پایلوت</Link><div className="muted">ثبت و تمدید اشتراک فقط توسط مدیر اپ انجام می‌شود. پرداخت خارج از کیمیاست.</div></div>
       </header>
@@ -71,7 +72,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <OwnerFields />
                 <Term />
                 <small>دوره از زمان ثبت فروشگاه شروع می‌شود. پرداخت را پیش از ثبت، خارج از اپ بررسی کنید.</small>
-                <label>شماره همراه مربی (اختیاری؛ یک مربی برای هر فروشگاه)<input name="support_phone" inputMode="tel" dir="ltr" /></label>
+                <label>شماره همراه مربی (الزامی برای شروع دوره)<input required name="support_phone" inputMode="tel" dir="ltr" /></label>
                 <label><input type="checkbox" name="support_existing"/> مربی از قبل حساب دارای رمز دارد</label>
                 <button type="submit" className="btn btn-primary">ساختن فروشگاه</button>
                 <p className="muted" style={{ margin: 0 }}>
@@ -112,7 +113,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     {' · '}مربی: {st.support ? <><bdi dir="ltr">{st.support.phone ? `0${st.support.phone.slice(3)}` : '—'}</bdi>{st.support.name ? ` (${st.support.name})` : ''}{st.support.enters_data ? ' · اجازه ورود داده دارد' : ''}</> : 'ندارد'}</p>
                   <InviteForm action={operatorStoreAction} className="inline-form">
                     <input type="hidden" name="seller" value={st.id} /><input type="hidden" name="what" value="support" /><input type="hidden" name="q" value={q} />
-                    <label>مربی (خالی = برداشتن)<input name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label><label><input type="checkbox" name="support_existing"/> مربی از قبل حساب دارای رمز دارد</label>
+                    <label>مربی یا جایگزین او<input required name="support_phone" inputMode="tel" dir="ltr" defaultValue={st.support?.phone ? `0${st.support.phone.slice(3)}` : ''} style={{ inlineSize: 140 }} /></label><label><input type="checkbox" name="support_existing"/> مربی از قبل حساب دارای رمز دارد</label>
                     <button type="submit" className="btn">ذخیره مربی</button>
                   </InviteForm>
                   <details>

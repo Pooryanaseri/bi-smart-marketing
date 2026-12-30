@@ -10,12 +10,12 @@ import {
 } from '@/modules/action-engine';
 import { SEGMENT_META, type Segment } from '@/modules/customer-intelligence';
 
-export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notice, smsCost = 100, withLink = false }: {
+export function CampaignsSection({ campaigns, messagingEnabled, canDecide, canDispatch=canDecide, ready=[], notice, smsCost = 100, withLink = false }: {
   campaigns: Campaign[];
   messagingEnabled: boolean;
   smsCost?: number;
   withLink?: boolean;
-  canDecide: boolean;
+  canDecide: boolean; canDispatch?: boolean; ready?:string[];
   notice?: string | null;
 }) {
   return (
@@ -30,14 +30,14 @@ export function CampaignsSection({ campaigns, messagingEnabled, canDecide, notic
         <div className="card"><div className="empty">هنوز کمپینی تعریف نشده است.</div></div>
       ) : (
         <div className="campaigns">
-          {campaigns.map((c) => <CampaignCard key={c.id} c={c} canDecide={canDecide} smsCost={smsCost} withLink={withLink} />)}
+          {campaigns.map((c) => <CampaignCard key={c.id} c={c} canDispatch={canDispatch&&(canDecide||ready.includes(c.id))} canDecide={canDecide||ready.includes(c.id)} smsCost={smsCost} withLink={withLink} />)}
         </div>
       )}
     </Details>
   );
 }
 
-function CampaignCard({ c, canDecide, smsCost, withLink }: { c: Campaign; canDecide: boolean; smsCost: number; withLink: boolean }) {
+function CampaignCard({ c, canDecide, canDispatch, smsCost, withLink }: { c: Campaign; canDispatch:boolean; canDecide: boolean; smsCost: number; withLink: boolean }) {
   const status = STATUS_META[c.status];
   const audience = c.risk?.audience;
   const estimate = c.risk?.incentive_estimate;
@@ -107,20 +107,20 @@ function CampaignCard({ c, canDecide, smsCost, withLink }: { c: Campaign; canDec
                 <button className="btn" name="decision" value="reject" type="submit">رد کمپین</button>
               </form>
             ) : (
-              <p className="notice">فقط مالک فروشگاه می‌تواند این کمپین را تأیید کند.</p>
+              <p className="notice">تأیید کمپین اشتراکی در صف بررسی مربی انجام می‌شود.</p>
             )}
           </div>
         )}
 
         {c.status === 'approved' && (
-          canDecide ? (
+          canDispatch ? (
             <form action={dispatchCampaignAction} className="decide">
               <input type="hidden" name="campaignId" value={c.id} />
               <button className="btn btn-primary" type="submit">شروع ارسال به گروه آزمون</button>
               <span className="muted">گروه مقایسه پیامی دریافت نمی‌کند تا اثر واقعی کمپین سنجیده شود.</span>
             </form>
           ) : (
-            <p className="notice">فقط مالک فروشگاه می‌تواند ارسال را آغاز کند.</p>
+            <p className="notice">ارسال فقط توسط مالک با تأیید معتبر همین نسخه امکان دارد.</p>
           )
         )}
 

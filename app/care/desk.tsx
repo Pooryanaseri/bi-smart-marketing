@@ -229,7 +229,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       )}
       {monitor ? (
         <>
-          {portfolio?.stores&&<Supervision stores={portfolio.stores} rows={portfolio.checks}/> }
+          {portfolio?.stores&&<details><summary>جزئیات ارزیابی تیم</summary><Supervision stores={portfolio.stores} rows={portfolio.checks}/></details> }
           {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">برای نمایش داشبورد جامع، Migration جدید را نصب کنید. پایش قبلی همچنان فعال است.</p>}
           <VisitHistory visits={portfolio?.visits??null}/>
           <h2>عددهای رسیدگی و عملکرد مربیان</h2>

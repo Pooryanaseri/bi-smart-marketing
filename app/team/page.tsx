@@ -61,14 +61,14 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{per
             <div className="section-head"><h2 id="add-h">افزودن عضو</h2></div>
             <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
               <p className="muted" style={{ margin: 0 }}>
-                شماره همراه یا ایمیل را وارد کنید. پیوند خصوصی را فقط به همان فرد بدهید تا خودش رمز تعیین کند. برای صندوق‌دار، قبل از تحویل پیوند، دسترسی را به صندوق محدود کنید.
+                شماره همراه یا ایمیل را وارد کنید. پیوند خصوصی را فقط به همان فرد بدهید تا خودش رمز تعیین کند. دسترسی صندوق‌دار از لحظه دعوت فقط به صندوق محدود است.
                 «کارمند» فروش و مشتری‌ها را می‌بیند؛ تصمیم‌های پرخطر (قیمت، تخفیف، پیام انبوه، نسیه) فقط با «مالک» است.
                 تخصیص و تغییر مربی با مدیر یا سرپرست کیمیا است. مجوزهای کاری مربی جدید به‌صورت پیش‌فرض باز است، از جمله مشاهده اطلاعات مشتری، سود و اطلاعات مالیاتی. پس از افزودن، مجوزها را از بخش دسترسی مربیان تنظیم کنید.
               </p>
               <InviteForm action={inviteMemberAction} className="inline-form">
                 <input type="text" name="email" required maxLength={254} placeholder="۰۹۱۲۱۲۳۴۵۶۷ یا name@example.ir" aria-label="شماره همراه یا ایمیل" dir="ltr" />
-                <select name="role" defaultValue="staff" aria-label="نقش">
-                  <option value="staff">کارمند (صندوق‌دار)</option>
+                <select name="role" defaultValue="cashier" aria-label="نقش">
+                  <option value="cashier">صندوق‌دار · فقط صندوق</option><option value="staff">کارمند · دسترسی به فروش و مشتریان</option>
                   <option value="owner">مالک</option>
 
                 </select>

@@ -3,8 +3,10 @@
 <p id="status" role="status">در حال باز کردن صندوق…</p>
 <form id="unlock" hidden><label id="prompt" for="pin">رمز محلی این صندوق</label><input id="pin" type="password" minlength="8" required autocomplete="off"><button>باز کردن صندوق</button></form>
 <section id="counter" hidden><header><h2 id="station"></h2><button id="lock">قفل</button></header>
-<form id="sale"><label>نام یا شماره مشتری <input id="query" autocomplete="off" placeholder="نام یا چهار رقم آخر"></label><div id="matches"></div>
-<label>نام مشتری <input id="name" required maxlength="80"></label><label>شماره همراه <input id="phone" type="tel" dir="ltr" required></label>
+<details><summary>درخواست بدون خرید</summary><form id="miss"><label>نام کالا، بدون مشخصات شخصی<input id="asked" required minlength="2" maxlength="90"></label>
+<label>علت<select id="reason"><option value="out_of_stock">ناموجود</option><option value="too_expensive">قیمت</option><option value="thinking">نیاز به زمان</option><option value="other">سایر</option></select></label><button>ثبت درخواست روی دستگاه</button></form></details>
+<form id="sale"><p>برای فروش مهمان نام و شماره را خالی بگذارید. فروش نسیه به مشخصات نیاز دارد.</p><label>نام یا شماره مشتری <input id="query" autocomplete="off" placeholder="نام یا چهار رقم آخر"></label><div id="matches"></div>
+<label>نام مشتری <input id="name" maxlength="80"></label><label>شماره همراه <input id="phone" type="tel" dir="ltr"></label>
 <details id="aliases" hidden><summary>افزودن شماره به همین پرونده</summary><input id="alias" type="tel" aria-label="شماره دوم"><button id="addAlias" type="button">ذخیره شماره دوم</button></details>
 <fieldset><legend>اقلام فروش</legend><div id="items"></div><button id="add" type="button">افزودن کالا</button></fieldset>
 <label>پرداخت <select id="pay"><option value="pos">کارت‌خوان</option><option value="cash">نقد</option><option value="bank">واریز</option><option value="credit">نسیه</option></select></label>

@@ -79,7 +79,7 @@ export const INCENTIVE_LABEL: Record<string, string> = {
 };
 export const LADDER = ['پیام خدماتی', 'درخواست بازخورد', 'اعتبار خرید', 'تخفیف هدفمند', 'توقف پیام‌رسانی'];
 export const STATUS_LABEL: Record<SuggestionStatus, string> = {
-  draft: 'پیش‌نویس', pending_approval: 'منتظر تأیید مالک', approved: 'تأییدشده', rejected: 'ردشده', scheduled: 'زمان‌بندی‌شده',
+  draft: 'پیش‌نویس', pending_approval: 'در انتظار بررسی', approved: 'تأییدشده', rejected: 'ردشده', scheduled: 'زمان‌بندی‌شده',
   executed: 'اجراشده', expired: 'منقضی', cancelled: 'بدون اقدام',
 };
 

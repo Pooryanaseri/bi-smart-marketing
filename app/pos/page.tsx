@@ -18,7 +18,7 @@ export default async function POS({searchParams}:{searchParams:Promise<{ok?:stri
   const logout=<form method="post" action="/api/logout"><button className="btn">خروج از حساب</button></form>;
   const token=(await cookies()).get('kimia_pos')?.value;
   const station=token && /^[a-f0-9-]{36}$/i.test(token) ? await withTenant(claims,async db=>(await db.query('SELECT public.pos_station($1) AS s',[token])).rows[0].s) : null;
-  if (!station) return <main className="shell"><h1>صندوق کیمیا</h1><p>این مرورگر به شعبهٔ فعالی متصل نیست.</p>{logout}{!restricted && claims.seller_role==='owner'&&<Link className="btn" href="/settings/branches">اتصال دستگاه به شعبه</Link>}</main>;
+  if (!station) return <main className="shell"><h1>صندوق کیمیا</h1><p>این مرورگر به شعبهٔ فعالی متصل نیست. از مالک بخواهید در تنظیمات شعبه‌ها، همین مرورگر را متصل کند.</p><a className="btn" href="/pos">بررسی دوباره اتصال</a>{logout}{!restricted && claims.seller_role==='owner'&&<Link className="btn" href="/settings/branches">اتصال دستگاه به شعبه</Link>}</main>;
   const products=await withTenant(claims,listSellProducts);
   const q=await searchParams;
  const industry=await withTenant(claims,async db=>(await db.query("select coalesce(b.industry_key,s.industry,'other') k from public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()")).rows[0]?.k??'other');

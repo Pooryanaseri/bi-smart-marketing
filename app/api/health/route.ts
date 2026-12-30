@@ -33,7 +33,8 @@ export async function GET() {
   if (!r.ok) return NextResponse.json({ ok: false, db: false }, { status: 503, headers });
   const m = r.worker?.minutes_since;
   // 0114: a worker started every few minutes by an outside timer stays ok for 3 of its intervals
-  const workerOk = m === null || m === undefined || m <= Math.max(WORKER_STALE_MIN, Number(r.worker?.stale_after ?? 0));
+  const workerOk = m != null && !r.worker?.failing.length && m <= Math.max(WORKER_STALE_MIN, Number(r.worker?.stale_after ?? 0));
+  const readiness=m==null?'unknown':r.worker?.failing.length?'failing':workerOk?'current':'stale';
   const worker = r.worker ? { ok: workerOk, minutes_since: m, failing: r.worker.failing } : undefined;
-  return NextResponse.json({ ok: workerOk, db: true, ms: r.ms, worker }, { status: workerOk ? 200 : 503, headers });
+  return NextResponse.json({ ok: workerOk, readiness, live:true, db: true, ms: r.ms, worker }, { status: readiness==='stale'||readiness==='failing'?503:200, headers });
 }

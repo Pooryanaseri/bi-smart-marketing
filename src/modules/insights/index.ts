@@ -67,7 +67,7 @@ export function explain(i: Insight): Explained {
     case 'buy_list':
       return { title: 'فهرست خرید این هفته', data: `${faInt(num(d.products))} کالا تا رسیدن خرید بعدی کم می‌آید`,
         analysis: 'فروش پیش‌بینی‌شده از موجودی بیشتر است.', action: `فهرست آماده شد: ${tm(d.cash_needed)} خرید`,
-        value: i.expected_value ? `صرفه‌جویی خرید زودتر ${value}` : 'کالا تمام نمی‌شود' };
+        value: i.expected_value ? `صرفه‌جویی خرید زودتر ${value}` : 'فقط فهرست آماده شده است. تأمین کالا و کاهش کمبود هنوز تأیید نشده است.' };
     case 'cash_only':
       return { title: `${name}: نسیه به او به‌صرفه نیست`,
         data: [`طلب ${tm(d.receivable)}`, num(d.bounced_cheques) ? `${faInt(num(d.bounced_cheques))} چک برگشتی` : null, `سود یک سال ${tm(d.profit_365)}`].filter(Boolean).join(' · '),

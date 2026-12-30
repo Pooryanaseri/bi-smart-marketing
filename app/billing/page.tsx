@@ -10,6 +10,16 @@ import { getSubscription, STATE_FA } from '@/modules/billing';
 export default async function BillingPage() {
   const claims = await getSessionClaims('/billing');
   if (claims?.seller_role !== 'owner') redirect('/');
+  async function renew(data:FormData){
+    'use server';
+    const user=await getSessionClaims('/billing');
+    if(user?.seller_role!=='owner')redirect('/');
+    const months=Number(data.get('months'));
+    if(![3,6,12].includes(months))throw Error('مدت معتبر نیست');
+    await withTenant(user,db=>db.query('insert into public.renewal_requests(seller_id,months) values(app.current_seller_id(),$1) on conflict do nothing',[months]));
+    redirect('/billing');
+  }
+  const request=await withTenant(claims,async db=>(await db.query('select * from public.renewal_requests where seller_id=app.current_seller_id()')).rows[0]);
   const sub = await withTenant(claims, getSubscription);
   const rows=await withTenant(claims,termReview);
   const days = sub.ends_at ? Math.max(0, Math.ceil((Date.parse(sub.ends_at)-Date.now())/86400000)) : null;
@@ -17,6 +27,7 @@ export default async function BillingPage() {
     <header className="topbar"><h1>اشتراک</h1><Link className="btn" href="/settings">تنظیمات</Link></header>
     <section className="card card-body">
       <h2>{STATE_FA[sub.state]}</h2>
+      {request?<p role="status">درخواست تمدید {faInt(request.months)} ماهه در {faDate(request.requested_at)} ثبت شد و در انتظار بررسی مدیر است.</p>:<form action={renew}><label>درخواست تمدید <select name="months"><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select></label> <button className="btn">ثبت درخواست برای مدیر</button><small> ثبت درخواست به‌تنهایی اشتراک را تمدید نمی‌کند.</small></form>}
       <p>همه دوره‌های اشتراک همراه مربی هستند. تأیید پیشنهادها با مربی است و اجازه هزینه، ارتباط مستقیم و تغییر قیمت با مالک می‌ماند.</p>
       <Link href="/decisions" className="btn">بررسی وضعیت مربی و پیشنهادها</Link>
       {sub.term_months && <p>آخرین دوره ثبت‌شده {faInt(sub.term_months)} ماهه</p>}

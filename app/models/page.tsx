@@ -147,10 +147,10 @@ export default async function ModelsPage() {
             <div className="muted wrap"><bdi dir="ltr">{uplift.latest.decision_reason}</bdi></div>
             {uplift.scores.customers > 0 && <div>{faInt(uplift.scores.customers)} مشتری امتیاز گرفته‌اند: {faInt(uplift.scores.positive)} با اثر مثبت، {faInt(uplift.scores.negative)} با اثر منفی (پیام برایشان مضر پیش‌بینی می‌شود).</div>}
           </div></div>
-        ) : <p className="notice">هنوز آموزش ندیده است (<bdi dir="ltr">npm run job:train-uplift</bdi>). داده لازم: دست‌کم ۲۰۰ مشتری آزمون و ۱۰۰ کنترل از کمپین‌های سنجیده‌شده.</p>}
+        ) : <p className="notice">آموزش هنوز کامل نشده است. داده لازم: دست‌کم ۲۰۰ مشتری آزمون و ۱۰۰ کنترل از کمپین‌های سنجیده‌شده.</p>}
       </Details>
 
-      {models.length === 0 && <p className="notice">هنوز مدلی آموزش داده نشده است. Job آموزش هفتگی (<bdi dir="ltr">npm run job:train-models</bdi>) آن را می‌سازد.</p>}
+      {models.length === 0 && <p className="notice">هنوز مدلی آموزش داده نشده است. اگر پس از به‌روزرسانی هفتگی همچنان داده‌ای نیست، به مدیر اطلاع دهید.</p>}
 
       {MODEL_KEYS.filter((k) => models.some((m) => m.model_key === k)).map((k) => (
         <Details key={k} id={`m-${k}`} title={`جزئیات ${MODEL_FA[k].title}`}>

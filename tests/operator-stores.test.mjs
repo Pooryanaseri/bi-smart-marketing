@@ -88,7 +88,10 @@ test('external terms: operator as owner, calendar extension, stale form and dupl
     const id=ownerOf(A).sub;
     await asSuper(()=>db.query("INSERT INTO public.local_users(id,email) VALUES ($1,'operator-term@example.test') ON CONFLICT(id) DO NOTHING",[id]));
     const input={name:'فروشگاه مدیر',billing:'managed',term_months:3,self_owner:true,idempotency_key:randomUUID()};
+    await expectSqlError(db,'SELECT public.operator_create_store($1)',[input],'22023');
+    input.support_phone='09120001982';
     const {seller_id:sid}=await create(input);
+    assert.deepEqual(await asSuper(()=>q1('select messaging_enabled from messaging_settings where seller_id=$1',[sid])),{messaging_enabled:false});
     assert.equal((await create(input)).created,false);
     const read=async()=> (await q1("SELECT public.operator_stores($1)->0 AS s",[input.name])).s;
     const store=await read();

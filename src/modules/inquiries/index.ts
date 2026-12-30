@@ -51,12 +51,12 @@ export const updateInquiry = (db: PoolClient, id: string, outcome: Outcome | nul
 export interface InquiryRow {
   id: string; created_at: string; channel: InquiryChannel; product: string; asked: string; outcome: Outcome; status: string;
   quoted_price: number | null; in_stock: boolean | null; contact_handle: string | null; note: string | null; consent_request: string;
-  due_now?: boolean; followed_up_at: string | null; customer_id: string | null; customer_name: string | null; phone: string | null; consent_sms: boolean | null;
+  requested_on?:string; intake?:Record<string,string>; due_now?: boolean; followed_up_at: string | null; customer_id: string | null; customer_name: string | null; phone: string | null; consent_sms: boolean | null;
 }
 
-const ROW_SQL = `SELECT case when i.customer_id is null then i.followed_up_at is null else coalesce(f.pending and f.due <= (now() at time zone app.business_tz())::date,false) end due_now, i.id, i.created_at, i.channel, coalesce(p.name, i.product_text) AS product, i.asked, i.outcome, i.status,
+const ROW_SQL = `SELECT i.intake,i.requested_on::text,case when i.requested_on is not null then i.followed_up_at is null and i.requested_on <= (now() at time zone app.business_tz())::date when i.customer_id is null then i.followed_up_at is null else coalesce(f.pending and f.due <= (now() at time zone app.business_tz())::date,false) end due_now, i.id, i.created_at, i.channel, coalesce(p.name, i.product_text) AS product, i.asked, i.outcome, i.status,
     i.quoted_price::float8 AS quoted_price, i.in_stock, i.contact_handle, i.note, i.consent_request, i.followed_up_at, i.customer_id,
-    nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), '') AS customer_name, c.phone, c.consent_sms
+    coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''),i.contact_label) AS customer_name, c.phone, c.consent_sms
   FROM public.inquiries i
   LEFT JOIN public.v_acquisition_followup f ON f.id=i.id
   LEFT JOIN public.products p ON p.id = i.product_id
@@ -64,7 +64,7 @@ const ROW_SQL = `SELECT case when i.customer_id is null then i.followed_up_at is
 
 /** Recent inquiries; the page splits them into the owner's consent requests, manual follow-ups and the rest. */
 export async function recentInquiries(db: PoolClient, limit = 200): Promise<InquiryRow[]> {
-  return (await db.query(`${ROW_SQL} ORDER BY i.created_at DESC LIMIT $1`, [limit])).rows;
+  return (await db.query(`${ROW_SQL} ORDER BY (i.requested_on is not null and i.status='open' and i.followed_up_at is null and i.requested_on <= (now() at time zone app.business_tz())::date) DESC,i.created_at DESC LIMIT $1`, [limit])).rows;
 }
 
 /**
@@ -72,10 +72,10 @@ export async function recentInquiries(db: PoolClient, limit = 200): Promise<Inqu
  * (no mobile or no SMS consent), and not already bought.
  */
 export const needsManualFollowUp = (r: InquiryRow, now = Date.now()) =>
-  r.status === 'open' && r.outcome !== 'bought' && (r.due_now ?? !r.followed_up_at) && !(r.customer_id && r.consent_sms)
-  && now - Date.parse(r.created_at) < 14 * 86_400_000;
+  r.status === 'open' && r.outcome !== 'bought' && (r.due_now ?? !r.followed_up_at) && (!!r.requested_on || (!(r.customer_id && r.consent_sms) && now - Date.parse(r.created_at) < 14 * 86_400_000));
 
 export interface Report {
+  eligible:number;buyers:number;orders:number;same_item:number;alternative:number;late:number;declared:number;
   inquiries: number; converted: number; with_contact: number; open: number;
   by: { dimension: 'channel' | 'outcome'; key: string; inquiries: number; converted: number; rate: number; lo: number; hi: number }[];
   products: { product: string; product_id: string | null; asked: number; out_of_stock: number; too_expensive: number; converted: number;

@@ -112,7 +112,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       {run && <section className="card card-body"><strong>اعتبار پیش‌بینی چهار هفته</strong>
         {['revenue','net_profit','units'].map(m=><p key={m}>{METRIC_FA[m]} · {gate(m) || 'قابل بررسی برای برنامه‌ریزی'} · خطای گذشته {chosen('seller',m)?.wape==null?'نامشخص':faPct(chosen('seller',m)!.wape)}</p>)}
         <small>برای سری‌هایی با هشدار، پیش از خرید یا تعهد نقدی، سفارش واقعی و موجودی را کنترل کنید. خطای گذشته سقف خطای آینده نیست.</small></section>}
-      <Findings id="find-h"  empty="پیش‌بینی هنوز به دقت کافی نرسیده و خریدی هم لازم نیست.">
+      <Findings id="find-h"  empty="یافته قابل اتکایی از پیش‌بینی نداریم. فهرست پیشنهادی تأمین را جداگانه با موجودی و سفارش‌های واقعی مقایسه کنید.">
         {[
           ...insightCards(d.insights, ['buy_plan'], owner, '/forecast'),
           usable && (
@@ -186,7 +186,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       </Details>
 
       {!run ? (
-        <p className="notice">Job هفتگی پیش‌بینی (<bdi dir="ltr">npm run job:forecast-sales</bdi>) هنوز اجرا نشده است.</p>
+        <p className="notice">پیش‌بینی هفتگی هنوز اجرا نشده است.</p>
       ) : (
         <>
           <Details id="f-h" title="درآمد هفتگی: ۲۶ هفته گذشته و ۱۲ هفته آینده" extra={<><span className="muted">روش: {METHOD_FA[revChoice?.method ?? ''] ?? '—'}</span></>}>

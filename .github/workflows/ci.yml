@@ -188,12 +188,6 @@ jobs:
       - name: Tests
         run: npm test
 
-      - name: Built-in scheduler - one tick runs every due job, beats, and is healthy
-        run: |
-          npm run worker:once | tee /tmp/worker.log
-          grep -q "nightly \[" /tmp/worker.log && ! grep -qE "^✗ (nightly|shop-events|outbox) " /tmp/worker.log
-          node --env-file-if-exists=.env.local scripts/worker.mjs --health
-
       - name: Build
         run: npm run build
 
@@ -204,6 +198,13 @@ jobs:
 
       - name: Outside services end to end (Zarinpal verify through the built app, the morning message to Bale; stand-ins)
         run: npm run test:integrations
+
+      # Run wall-clock retention only after the HTTP tests have read the pinned analytics fixtures.
+      - name: Built-in scheduler - one tick runs every due job, beats, and is healthy
+        run: |
+          npm run worker:once | tee /tmp/worker.log
+          grep -q "nightly \[" /tmp/worker.log && ! grep -qE "^✗ (nightly|shop-events|outbox) " /tmp/worker.log
+          node --env-file-if-exists=.env.local scripts/worker.mjs --health
 
   web-image:
     name: web container image builds (docs/deploy.md, option C)

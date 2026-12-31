@@ -16,6 +16,7 @@ test('new shop can reach essentials without analytical or online options in the 
     '/goal',
     '/report',
     '/inquiries',
+    '/competitors',
   ])
     assert.ok(main.includes(path));
   for (const path of [
@@ -27,7 +28,6 @@ test('new shop can reach essentials without analytical or online options in the 
     '/wholesale',
     '/basket',
     '/tourist',
-    '/competitors',
     '/accounting?tab=cheques',
   ])
     assert.ok(!main.includes(path));
@@ -36,7 +36,7 @@ test('new shop can reach essentials without analytical or online options in the 
 test('a recorded activity opens a tool even before setup and preserves the purchase cycle', () => {
   const hidden = hiddenTools(
     profile,
-    { web: true, orders: true, credit: true, prices: true, hours: true, pairs: true },
+    { web: true, orders: true, credit: true, hours: true, pairs: true },
     ['/carts', '/replenishment', '/basket'],
   );
   for (const path of ['/carts', '/preorders', '/competitors', '/hours', '/basket', '/accounting?tab=cheques'])

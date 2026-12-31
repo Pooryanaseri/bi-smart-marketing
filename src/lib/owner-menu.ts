@@ -4,7 +4,6 @@ type Signals = {
   season: boolean;
   bulk: boolean;
   orders: boolean;
-  prices: boolean;
   pairs: boolean;
   hours: boolean;
   credit: boolean;
@@ -17,7 +16,7 @@ export function hiddenTools(profile: Profile | null, signals: Partial<Signals>, 
   show('/carts', channels.includes('website') || !!signals.web);
   show('/preorders', !!signals.orders);
   show('/tourist', profile?.industry_key === 'handicraft' || !!signals.season);
-  show('/competitors', !!signals.prices);
+  hidden.delete('/competitors');
   show('/basket', !!signals.pairs);
   show('/hours', !!signals.hours);
   show('/accounting?tab=cheques', !!signals.credit);
@@ -79,7 +78,7 @@ export const ownerMenu: Area[] = [
   {
     title: 'هوش بازار و رقبا',
     links: [
-      ['/competitors', 'قیمت رقبا'],
+      ['/competitors', 'دیده‌بان رقبا'],
       ['/tourist', 'فصل گردشگری'],
     ],
   },
@@ -145,7 +144,7 @@ export const workspaces: Destination[][] = [
     ['/service-review', 'گزارش همکاری'],
   ],
   [
-    ['/competitors', 'قیمت رقبا'],
+    ['/competitors', 'دیده‌بان رقبا'],
     ['/tourist', 'گردشگری'],
   ],
 ];

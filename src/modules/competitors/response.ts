@@ -4,7 +4,7 @@ import { eligible, groups, type Audience, type Person, type Plan, type Profile }
 import { industryKey } from '../support/industry-guides.ts';
 import { marketLink, observations } from './watch.ts';
 
-type Evidence = { product?:string; id:string; label:string; kind:string; version:string; detail:string; margin?:number; extraPercent?:number };
+type Evidence = { reviewReason?:string; product?:string; id:string; label:string; kind:string; version:string; detail:string; margin?:number; extraPercent?:number };
 type Source = {
   rival?:string; latest_id?:string; latest_at?:Date; latest_origin?:string;
   id:string; url:string; kind:string; observation:string|null; observed_at:Date|null;
@@ -83,7 +83,7 @@ export async function marketEvidence(db:PoolClient,id:string,day:string) {
   const current=evidence(s,offer.length===1 ? offer[0] : undefined);
   if (s.kind!=='web') return current;
   const rows=await activity(db,id,day);
-  if(current?.kind==='price' && coverageIssue(rows)) return {...current,kind:'verify',
+  if(current?.kind==='price' && coverageIssue(rows)) return {...current,reviewReason:coverageIssue(rows),
     detail:current.detail+' · '+coverageIssue(rows),version:JSON.stringify(['coverage',current.version,coverageIssue(rows)])};
   const trend=marketTrend(rows,current?.kind);
   if(!trend) return current;
@@ -105,7 +105,7 @@ const tactics:Record<string,string>={
 };
 
 export function responseFor(e:Evidence,p:Profile,pool:Person[],requested?:string) {
-  const verify=e.kind==='verify';
+  const verify=e.kind==='verify'||!!e.reviewReason;
   const industry=industryKey(p.industry);
   const focus=/عطر|ادکلن|پرفیوم|perfume/i.test(p.niche+' '+p.industry+' '+e.detail) ? 'رایحه، غلظت و حجم عطر' :
     industry==='fashion' ? 'جنس، سایز و تن‌خور' : industry==='beauty' ? 'کاربرد، حجم و اصالت محصول' :
@@ -130,11 +130,11 @@ export function responseFor(e:Evidence,p:Profile,pool:Person[],requested?:string
   const tactic=e.kind==='price' ? e.margin!==undefined && e.margin>0 && !p.noDiscount ?
     'در دو سناریوی قیمت، امکان جبران کاهش سود با حجم فروش و موجودی فعلی را بسنجید' :
     'قیمت را حفظ کنید و مزیت قابل اثبات خود را کنار محصول نمایش دهید' : tactics[e.kind];
-  const action=verify ? 'منبع را بررسی کنید و '+focus+' را با محصول خود بسنجید. فقط در صورت تطابق، مشاهده را ثبت کنید.' :
+  const action=e.reviewReason ? e.reviewReason+' فعلاً قیمت را تغییر ندهید.' : verify ? 'منبع را بررسی کنید و '+focus+' را با محصول خود بسنجید. فقط در صورت تطابق، مشاهده را ثبت کنید.' :
     context[group]+' '+tactic+'. مقایسه بر اساس '+focus+' باشد.';
-  const metric=verify?'تعداد کالاهای واقعاً همسان':goal==='profit'?'سود ناخالص کالا':goal==='retain'?'تعداد خرید دوباره':
+  const metric=e.reviewReason?'تأیید کامل بودن ثبت و موجودی هر دو دوره':verify?'تعداد کالاهای واقعاً همسان':goal==='profit'?'سود ناخالص کالا':goal==='retain'?'تعداد خرید دوباره':
     goal==='revenue'?'تعداد فاکتورهای دارای کالای مکمل':'نسبت خرید به مراجعه';
   return {available,group,goal,action,metric,issue:(e.label+' · '+e.detail).slice(0,490),
-    reason:e.detail+' · '+(e.kind==='price'?margin:'این نشانه به‌تنهایی اثبات افت فروش نیست.')+' · '+groups[group],
-    market:{id:e.id,version:e.version,...(e.product?{product:e.product}:{})}};
+    reason:e.detail+' · '+(!verify && e.kind==='price'?margin:'این نشانه به‌تنهایی اثبات افت فروش نیست.')+' · '+(verify?'بررسی داخلی':groups[group]),
+    market:{id:e.id,version:e.version,...(verify?{reviewOnly:true}:{}),...(e.product?{product:e.product}:{})}};
 }

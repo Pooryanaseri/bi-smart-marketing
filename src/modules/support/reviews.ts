@@ -99,7 +99,7 @@ export async function plans(db: PoolClient, known?: Awaited<ReturnType<typeof ap
     const market=r.body.market;
     if (!market || !['ready','consent','pending'].includes(r.state)) continue;
     if (!checked.has(market.id)) checked.set(market.id,(await marketEvidence(db,market.id,day))?.version);
-    if (!checked.get(market.id) || checked.get(market.id)!==market.version) r.live=false;
+    if ((market.reviewOnly && r.body.risk!=='observe') || !checked.get(market.id) || checked.get(market.id)!==market.version) r.live=false;
   }
   return list;
 }

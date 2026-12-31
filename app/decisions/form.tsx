@@ -89,6 +89,7 @@ export default function Form({
                 key={v}
                 value={v}
                 disabled={
+                  (!!b.market?.reviewOnly && v!=='observe') ||
                   (v === 'price' && p.noDiscount) ||
                   (v === 'contact' && (generic || p.noContact)) ||
                   (b.group === 'late' && ['price', 'spend'].includes(v))

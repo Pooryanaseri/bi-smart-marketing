@@ -133,6 +133,8 @@ export async function change(x: Binding, f: FormData) {
       const market=r?.body.market ?? x.draft?.market;
       if (market && ['submit','approve','consent'].includes(op)) {
         const current=await marketEvidence(db,market.id,day);
+        if (current && (current.reviewReason || current.kind==='verify') &&
+            (op==='consent'||get('risk')!=='observe')) throw Error('changed');
         if (!current || current.version!==market.version || (op==='approve' && ctx.owner))
           throw Error('changed');
       }

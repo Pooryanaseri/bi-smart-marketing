@@ -52,7 +52,7 @@ export default function Form({
       <div className={s.grid}>
         <label>
           مسئله یا فرصت
-          <input name="issue" readOnly={!!b.finding} required defaultValue={b.issue} maxLength={500} />
+          <input name="issue" readOnly={!!b.finding || !!b.market} required defaultValue={b.issue} maxLength={500} />
         </label>
         {generic && (
           <label>

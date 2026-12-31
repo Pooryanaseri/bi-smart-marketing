@@ -1,15 +1,16 @@
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { randomUUID } from 'node:crypto';
+import { changeSource } from './watch';
+import { choices, marketLink, observations } from '@/modules/competitors/watch';
 import { getGoalPlan } from '@/modules/goals';
 import { goalGap } from '@/modules/goals/decision-review';
 import { seesOwnerViews, getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDateTime, faDec, faInt, faSigned, faTomanCompact } from '@/lib/format';
-import { competitorConnectorAction, competitorConnectorConfigAction, competitorSiteAction, recordCompetitorPriceAction, trackCompetitorAction } from '../actions';
-import { ALERT_FA, AVAILABILITY_FA, getAlerts, getConnectors, getTracked, RECOMMENDATION_FA } from '@/modules/competitors';
+import { competitorConnectorAction, competitorConnectorConfigAction } from '../actions';
+import { ALERT_FA, AVAILABILITY_FA, getAlerts, getConnectors, getTracked, siteForUrl, RECOMMENDATION_FA } from '@/modules/competitors';
 import { Details, Finding, Findings } from '../finding';
 
 // what the owner does with each recommendation, and why (in their words)
@@ -21,8 +22,7 @@ const REC_WHY: Record<string, string> = {
 
 export const dynamic = 'force-dynamic';
 
-/** Competitor prices (PDF §17): manual tracking, alerts with a margin-aware recommendation; connectors only after legal review. */
-export default async function CompetitorsPage({searchParams}: {searchParams: Promise<{h?:string; margin?:string}>}) {
+export default async function CompetitorsPage({searchParams}: {searchParams: Promise<{focus?:string; h?:string; margin?:string}>}) {
   const claims = await getSessionClaims('/competitors');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
@@ -30,12 +30,17 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
   const horizon = Number(query.h);
   const minMargin = Math.max(0,Math.min(100,Number(query.margin)||0));
   const owner = claims.seller_role === 'owner';
-  const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: adds competitor sites
-  const d = await withTenant(claims, async (db) => ({
+  const save = changeSource.bind(null, claims.seller_id);
+  const d = await withTenant(claims, async (db) => {
+    const prep = await mayPrepare(db, claims.seller_role);
+    const ready = prep && (await db.query("SELECT to_regclass('public.market_sources') IS NOT NULL ok")).rows[0].ok;
+    const sources = ready ? (await db.query(`SELECT s.*, (SELECT industry_key FROM public.business_profiles LIMIT 1) industry
+      FROM public.market_sources s ORDER BY added_at DESC`)).rows : [];
+    return {prep, ready, sources,
     goal: seesOwnerViews(claims) && [3,6,12].includes(horizon) ? (await getGoalPlan(db,asOf,[horizon]))[0] : null,
     tracked: await getTracked(db), alerts: await getAlerts(db, asOf), connectors: await getConnectors(db),
-    products: (await db.query('SELECT id, sku, name FROM public.products WHERE is_active ORDER BY sku')).rows,
-  }));
+    products: sources.some(s=>s.id===query.focus && s.kind==='web') ? (await db.query('SELECT id, sku, name FROM public.products WHERE is_active ORDER BY sku')).rows : [],
+  }; });
   const gap = d.goal ? goalGap(d.goal).gap : 0;
   const active = d.alerts.filter((a) => a.alert !== 'none');
   const sites = d.connectors.filter((c) => c.adapter === 'web_page');
@@ -45,20 +50,76 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>قیمت رقبا</h1>
-          <div className="muted">قیمت رقیب از صفحه سایت‌هایی که نام می‌برید یا ثبت دستی، و هشدار با پیشنهاد سودمحور · قیمت شما هرگز خودکار تغییر نمی‌کند</div>
+          <h1>دیده‌بان رقبا</h1>
+          <div className="muted">قیمت فروش شما خودکار تغییر نمی‌کند.</div>
         </div>
         <div className="topbar-actions"><Link href="/basket" className="btn">سبد و بسته</Link></div>
       </header>
 
-      <Findings id="find-h" empty={d.alerts.length ? 'قیمت رقبا تغییری نکرده که کاری لازم باشد.' : 'هنوز قیمت رقیبی ثبت نشده است.'}>
+      {d.prep && !d.ready && <p className="notice">ثبت لینک به به‌روزرسانی پایگاه داده نیاز دارد.</p>}
+      {d.ready && <section id="sources" className="card card-body" style={{display:'grid',gap:12,minWidth:0}}>
+        <form action={save.bind(null,'add')} className="inline-form">
+          <input name="address" aria-label="لینک رقیب" dir="ltr" placeholder="لینک سایت، اینستاگرام یا تلگرام" required maxLength={1000} style={{minWidth:0,flex:'1 1 230px'}}/>
+          <button className="btn btn-primary" type="submit" value="add">ثبت لینک</button>
+        </form>
+        {!d.sources.length && <small>برای بررسی قیمت، لینک مستقیم صفحه کالا را وارد کنید. لینک شبکه اجتماعی به‌تنهایی دسترسی به پست‌ها نمی‌دهد.</small>}
+        {d.sources.map(s=>{
+          const link = marketLink(s.url);
+          if (!link || link.kind!==s.kind) return null;
+          const web = s.kind==='web', tg = s.kind==='telegram';
+          const source = siteForUrl(sites,s.url);
+          const t = web && d.tracked.find(x=>x.source_url===s.url && sites.some(c=>c.source===x.source));
+          const status = !web ? (tg && s.post_id ? 'آخرین پست دریافتی' : 'فقط لینک') :
+            !t ? 'بدون اتصال به کالا' : t.status==='error' ? 'خطا در دریافت' : t.status!=='active'||!source||!crawler ? 'بررسی خاموش' :
+            t.error_count ? 'خطا در دریافت' : !t.checked_at ? 'در انتظار بررسی' : 'بررسی در '+faDateTime(t.checked_at);
+          const focus = query.focus===s.id;
+          return <details key={s.id} open={focus} style={{overflowWrap:'anywhere',minWidth:0}}>
+            <summary><b>{web?'سایت':tg?'تلگرام':'اینستاگرام'} · <bdi dir="ltr">{link.label}</bdi></b>
+              {t && ' · '+t.product_name} · {status}
+              {s.observation && ' · '+observations[s.observation]}</summary>
+            <div style={{display:'grid',gap:10,paddingBlock:10,minWidth:0}}>
+              <a href={link.url} target="_blank" rel="noopener noreferrer nofollow"><bdi dir="ltr">{link.url}</bdi> ↗</a>
+              {tg && (s.post_id ? <div><a href={link.url+'/'+s.post_id} target="_blank" rel="noopener noreferrer">مشاهده پست</a> · {faDateTime(s.post_at)} ·
+                {s.price_toman ? ' مبلغ متن '+faInt(Number(s.price_toman))+' تومان، خارج از مقایسه کالا' : ' مبلغ قطعی پیدا نشد'}</div>
+                : <small>دریافت پست جدید فقط با عضویت مجاز ربات و تنظیم سرور ممکن است.</small>)}
+              {web && !t && (!focus ? <Link href={'/competitors?focus='+s.id+'#sources'}>اتصال به کالا</Link> :
+                !d.products.length ? <p>ابتدا کالا را در فروشگاه ثبت کنید.</p> :
+                <form action={save.bind(null,'pair')} style={{display:'grid',gap:8,minWidth:0}}>
+                  <input type="hidden" name="id" value={s.id}/>
+                  <label>فقط صفحه یک کالا با مدل، حجم یا اندازه یکسان را وصل کنید.</label>
+                  <select name="product" aria-label="کالای یکسان" defaultValue="" required style={{width:'100%',minWidth:0}}>
+                    <option value="" disabled>انتخاب کالای فروشگاه</option>
+                    {d.products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}
+                  </select>
+                  {!source && <input required name="permission" minLength={20} placeholder="مبنای مجوز خواندن روزانه سایت" aria-label="مبنای مجوز" />}
+                  <small>فقط قیمت ساختاریافته خوانده می‌شود. {crawler?'':'دریافت خودکار روی سرور خاموش است.'}</small>
+                  <button className="btn" type="submit" value="pair">اتصال کالا</button>
+                </form>)}
+              {s.observation && <small>آخرین مشاهده فروشگاه · {observations[s.observation]} · {faDateTime(s.observed_at)}</small>}
+              <form action={save.bind(null,'observe')} className="inline-form">
+                <input type="hidden" name="id" value={s.id}/>
+                <select name="note" aria-label="مشاهده" defaultValue="" required>
+                  <option value="" disabled>چه دیدید؟</option>
+                  {choices(s.industry).map(k=><option key={k} value={k}>{observations[k]}</option>)}
+                </select>
+                <button className="btn" type="submit" value="observe">ثبت مشاهده</button>
+              </form>
+              {owner && <details><summary>حذف منبع</summary><form action={save.bind(null,'remove')}>
+                <input type="hidden" name="id" value={s.id}/>
+                <button className="btn" type="submit" value="remove">حذف لینک و توقف ردیابی همین نشانی</button></form></details>}
+            </div>
+          </details>
+        })}
+      </section>}
+
+      {active.some(a=>a.alert!=='stale' && REC_WHY[a.recommendation]) && <Findings id="find-h" empty="">
         {active.filter((a) => a.alert !== 'stale' && REC_WHY[a.recommendation]).slice(0, 5).map((a) => (
           <Finding key={a.tracking_id} tone={a.recommendation === 'service_perk' ? 'bad' : 'warn'} title={`${a.product_name}: ${ALERT_FA[a.alert]}`}
             data={`قیمت شما ${faTomanCompact(a.our_price)} · ${a.competitor_name} ${faTomanCompact(a.competitor_price)}${a.gap_pct == null ? '' : ` (${faDec(a.gap_pct)}٪ فاصله)`} · ${faDateTime(a.checked_at)}`}
             analysis={REC_WHY[a.recommendation]} action={RECOMMENDATION_FA[a.recommendation]}
             value={a.margin_if_matched == null ? undefined : `سود هر عدد اگر هم‌قیمت شوید: ${faTomanCompact(a.margin_if_matched)}`} />
         ))}
-      </Findings>
+      </Findings>}
 
       {gap>0 && <section className="card card-body"><h2>اثر قیمت بر پوشش کسری درآمد</h2>
         <p>کسری مبنای تصمیم {faTomanCompact(gap)} است. تعداد زیر فرض می‌کند کل کسری از فروش یک کالا پوشش داده شود. تقاضا و موجودی لازم باید جداگانه بررسی شوند.</p>
@@ -69,7 +130,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
               : ' بهای خرید یا حاشیه سود، هم‌قیمت شدن با رقیب را توجیه نمی‌کند.'}</li>)}</ul>
         {!active.some(a=>a.alert==='competitor_lower' && a.our_price>0 && a.competitor_price>0) && <p>برای مقایسه، قیمت پایین‌تر و به‌روز رقیب لازم است.</p>}
       </section>}
-      <Details id="al-h" title="هشدارها" extra={<><span className="muted">{active.length ? `${faInt(active.length)} مورد` : 'هشداری نیست'}</span></>}>
+      {d.alerts.length>0 && <Details id="al-h" title="هشدارها" extra={<><span className="muted">{active.length ? `${faInt(active.length)} مورد` : 'هشداری نیست'}</span></>}>
         {d.alerts.length === 0 ? <p className="notice">هنوز قیمت رقیبی ثبت نشده است.</p> : (
           <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>کالا</th><th>رقیب</th><th className="num">قیمت ما</th><th className="num">قیمت رقیب</th><th className="num">فاصله</th>
@@ -86,15 +147,9 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           </table></div></div>
         )}
         <p className="muted">فاصله = (قیمت ما − قیمت رقیب) ÷ قیمت ما. اگر هم‌قیمت شدن سود هر واحد را صفر یا منفی کند، پیشنهاد مزیت خدماتی است نه تخفیف؛ اگر کالا بسته معنادار دارد، بسته. هر تغییر قیمت تصمیم مالک است.</p>
-      </Details>
+      </Details>}
 
-      <Details id="site-h" title="سایت‌های رقیب" extra={<><span className="muted">{sites.length ? `${faInt(sites.length)} سایت` : 'هنوز سایتی نام نبرده‌اید'}{!crawler && ' · بررسی خودکار روی سرور خاموش است'}</span></>}>
-        <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-          <p className="muted" style={{ margin: 0 }}>
-            سایت رقیب را یک بار نام ببرید؛ بعد هر کالایی که لینک صفحه‌اش را از همان سایت در «کالاهای ردیابی‌شده» بگذارید، روزی یک بار خودکار بررسی می‌شود.
-            قیمت فقط از داده ساختاریافته صفحه خوانده می‌شود (همان که موتورهای جستجو می‌خوانند)؛ اگر صفحه آن را نداشته باشد، خطا نشان داده می‌شود و حدس زده نمی‌شود.
-            ورود به حساب یا دور زدن محدودیت سایت انجام نمی‌شود و هر سایت حداکثر ۶ درخواست در دقیقه می‌گیرد. قیمت ریالی به تومان تبدیل می‌شود.
-          </p>
+      {sites.length>0 && <Details id="site-h" title="وضعیت سایت‌ها" extra={<span>{!crawler && 'بررسی خودکار خاموش است'}</span>}>
           {sites.length > 0 && (
             <ul className="today-list">{sites.map((c) => (
               <li key={c.source}><b>{c.config?.note ?? c.config?.host}</b> · <bdi dir="ltr">{c.config?.host}</bdi> · {c.enabled ? 'روشن' : 'خاموش'}
@@ -102,62 +157,30 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
                 {c.last_error && <div className="muted">آخرین خطا: {c.last_error}</div>}</li>
             ))}</ul>
           )}
-          {prep && (
-            <form action={competitorSiteAction} style={{ display: 'grid', gap: 8, maxInlineSize: 560 }}>
-              <div className="inline-form">
-                <input name="name" placeholder="نام رقیب" aria-label="نام رقیب" required />
-                <input name="address" placeholder="shop.example.ir" aria-label="نشانی سایت" dir="ltr" required />
-              </div>
-              <input name="attestation" aria-label="چرا مجاز است" placeholder="چرا خواندن صفحه‌های عمومی این سایت مجاز است (قوانین سایت را خواندم، روزی یک بار)" required minLength={20} />
-              <div><button type="submit" className="btn btn-primary">افزودن سایت</button></div>
-            </form>
-          )}
-        </div></div>
-      </Details>
+      </Details>}
 
-      <Details id="tr-h" title="کالاهای ردیابی‌شده">
-        {d.tracked.length === 0 && <p className="notice">هنوز کالایی برای ردیابی قیمت رقیب ثبت نشده است؛ از فرم زیر شروع کنید.</p>}
+      {d.tracked.length>0 && <Details id="tr-h" title="کالاهای ردیابی‌شده">
         {d.tracked.length > 0 && (
           <div className="card"><div className="table-wrap"><table className="table-stack">
-            <thead><tr><th>کالا</th><th>رقیب</th><th>منبع</th><th className="num">قیمت فعلی</th><th>وضعیت کالا نزد رقیب</th><th>آخرین بررسی</th><th>ثبت قیمت جدید</th></tr></thead>
+            <thead><tr><th>کالا</th><th>رقیب</th><th>منبع</th><th className="num">قیمت فعلی</th><th>وضعیت کالا نزد رقیب</th><th>آخرین بررسی</th></tr></thead>
             <tbody>{d.tracked.map((t) => (
               <tr key={t.id}><td>{t.product_name}</td><td>{t.competitor_name}{t.source_url ? <> · <a href={t.source_url} target="_blank" rel="noopener noreferrer nofollow">لینک</a></> : null}</td>
                 <td>{t.source === 'manual' ? 'دستی' : sites.find((x) => x.source === t.source) ? `خودکار از ${sites.find((x) => x.source === t.source)?.config.host}` : t.source}{t.error_count > 0 && <div className="muted">{faInt(t.error_count)} خطا</div>}</td><td className="num">{t.current_price ? faTomanCompact(t.current_price) : '—'}</td>
                 <td>{AVAILABILITY_FA[t.availability]}</td><td>{t.checked_at ? faDateTime(t.checked_at) : '—'}</td>
-                <td>{t.source === 'manual' && (
-                  <form action={recordCompetitorPriceAction} className="inline-form">
-                    <input type="hidden" name="trackingId" value={t.id} />
-                    <input type="hidden" name="key" value={randomUUID()} />
-                    <input name="price" inputMode="numeric" placeholder="قیمت (تومان)" aria-label="قیمت رقیب" required />
-                    <select name="availability" aria-label="موجودی رقیب" defaultValue="in_stock">
-                      <option value="in_stock">موجود</option><option value="out_of_stock">ناموجود</option><option value="unknown">نامعلوم</option>
-                    </select>
-                    <button type="submit" className="btn">ثبت</button>
-                  </form>)}</td></tr>
+              </tr>
             ))}</tbody>
           </table></div></div>
         )}
-        <div className="card" style={{ marginBlockStart: 12 }}><div className="card-body">
-          <form action={trackCompetitorAction} className="inline-form">
-            <input type="hidden" name="key" value={randomUUID()} />
-            <select name="productId" aria-label="کالا" required>{d.products.map((p) => <option key={p.id} value={p.id}>{p.name} ({'\u2066'}{p.sku}{'\u2069'})</option>)}</select>
-            <input name="competitorName" placeholder="نام رقیب" aria-label="نام رقیب" required />
-            <input name="sourceUrl" placeholder="لینک صفحه کالا نزد رقیب (https، اختیاری)" aria-label="لینک" dir="ltr" />
-            <input name="price" inputMode="numeric" placeholder="قیمت فعلی (تومان، اختیاری)" aria-label="قیمت فعلی" />
-            <button type="submit" className="btn btn-primary">افزودن رقیب</button>
-          </form>
-          <p className="muted" style={{ marginBlockEnd: 0 }}>اگر لینک از سایتی باشد که بالا نام برده‌اید، قیمت خودکار بررسی می‌شود؛ وگرنه دستی ثبت کنید. فقط نام، لینک و قیمت ذخیره می‌شود.</p>
-        </div></div>
-      </Details>
+      </Details>}
 
       {/* automatic checks need a competitor with an official JSON API, which shops selling on Instagram rarely have:
           folded away unless a connection is on (the kill switch then stays in sight) */}
       <details className="advanced" open={d.connectors.some((c) => c.enabled && c.adapter !== 'web_page') || undefined}>
         <summary><h2 id="conn-h">پیشرفته: اتصال خودکار به API رقبا</h2></summary>
         <div className="section-head">
-          <span className="muted">فقط اگر رقیبی API رسمی دارد؛ ثبت دستی قیمت در بالا برای بیشتر فروشگاه‌ها کافی است.</span>
+          <span className="muted">فقط اگر رقیبی API رسمی دارد.</span>
           <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (کلید قطع اضطراری)</button></form></div>
-        <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت. وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا) و از اپراتور پلتفرم بخواهید آن را به فروشگاه شما و میزبان API متصل کند، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید. Ghost Shopper پیاده نشده است.</p>
+        <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت. وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا) و از اپراتور پلتفرم بخواهید آن را به فروشگاه شما و میزبان API متصل کند، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید.</p>
         {d.connectors.some((c) => c.adapter !== 'web_page') && (
           <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>منبع</th><th>وضعیت</th><th>آداپتور و نشانی</th><th>تأییدیه قانونی</th><th className="num">در صف</th><th>سلامت</th></tr></thead>

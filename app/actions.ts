@@ -17,7 +17,7 @@ import { redeemPoints } from '@/modules/loyalty';
 import { decideReferral, inviteReferral } from '@/modules/referral';
 import { decideBundle, proposeBundle } from '@/modules/recommender/bundles';
 import { decideCorrection, setActionKind, setHoldoutPct } from '@/modules/uplift';
-import { addCompetitorSite, disableCrawler, getConnectors, recordPrice, setConnector, setConnectorConfig, siteForUrl, trackProduct } from '@/modules/competitors';
+import { disableCrawler, setConnector, setConnectorConfig } from '@/modules/competitors';
 import { analyticsAsOf } from '@/lib/as-of';
 import { productIdBySku as pricingProductBySku, setReplacementCost } from '@/modules/pricing';
 import { parseProfileForm } from '@/lib/business-profile.mjs';
@@ -536,47 +536,6 @@ async function holdoutAction_(formData: FormData) {
   redirect('/uplift#hold-h');
 }
 
-/** A member tracks a competitor's offer of one of the seller's products (PDF §17). */
-async function trackCompetitorAction_(formData: FormData) {
-  const claims = await getSessionClaims('/competitors');
-  if (!claims) throw new Error('ابتدا وارد شوید.');
-  const productId = String(formData.get('productId') ?? '');
-  const name = String(formData.get('competitorName') ?? '').trim();
-  const url = String(formData.get('sourceUrl') ?? '').trim() || null;
-  const rawPrice = String(formData.get('price') ?? '').trim();
-  const price = rawPrice ? parseAmount(rawPrice) : 0;
-  const key = String(formData.get('key') ?? '');
-  if (!UUID_RE.test(productId) || !name || !KEY_RE.test(key)) throw new Error('درخواست نامعتبر');
-  // an entered price that cannot be read is an error, not silently dropped
-  if (rawPrice && !(price > 0)) throw new Error('قیمت باید عدد صحیح مثبت (تومان) باشد.');
-  await withTenant(claims, async (db) => {
-    // a link on a site the owner named is checked automatically (0104); any other link stays manual
-    const source = siteForUrl(await getConnectors(db), url) ?? 'manual';
-    const t = await trackProduct(db, productId, name, source, url, null);
-    if (price > 0) {
-      const mt = source === 'manual' ? t : await trackProduct(db, productId, name, 'manual', url, null);
-      await recordPrice(db, mt.tracking_id, price, 'in_stock', null, 'manual', `ui-price:${key}`);
-    }
-  });
-  revalidatePath('/competitors');
-  redirect('/competitors');
-}
-
-/** A member records a competitor price seen by hand (manual source; never an automatic price change of ours). */
-async function recordCompetitorPriceAction_(formData: FormData) {
-  const claims = await getSessionClaims('/competitors');
-  if (!claims) throw new Error('ابتدا وارد شوید.');
-  const id = String(formData.get('trackingId') ?? '');
-  const price = parseAmount(String(formData.get('price') ?? ''));
-  const availability = String(formData.get('availability') ?? 'in_stock');
-  const key = String(formData.get('key') ?? '');
-  if (!UUID_RE.test(id) || !KEY_RE.test(key) || !['in_stock', 'out_of_stock', 'unknown'].includes(availability)) throw new Error('درخواست نامعتبر');
-  if (!(price > 0)) throw new Error('قیمت باید عدد صحیح مثبت (تومان) باشد.');
-  await withTenant(claims, (db) => recordPrice(db, id, price, availability, null, 'manual', `ui-price:${key}`));
-  revalidatePath('/competitors');
-  redirect('/competitors');
-}
-
 /** Owner turns a connector on (with a legal attestation) or off; any member can pull the kill switch for all. */
 async function competitorConnectorAction_(formData: FormData) {
   const claims = await getSessionClaims('/competitors');
@@ -593,20 +552,6 @@ async function competitorConnectorAction_(formData: FormData) {
   }
   revalidatePath('/competitors');
   redirect('/competitors#conn-h');
-}
-
-/** Owner: a competitor site whose product pages are checked automatically (migration 0104). */
-async function competitorSiteAction_(formData: FormData) {
-  const claims = await getSessionClaims('/competitors');
-  if (!claims || !canPrepare(claims)) throw new Error('فقط مالک سایت رقیب را اضافه می‌کند.');
-  const name = String(formData.get('name') ?? '').trim();
-  const address = String(formData.get('address') ?? '').trim();
-  const attestation = String(formData.get('attestation') ?? '').trim();
-  if (name.length < 2 || !address) throw new Error('نام رقیب و نشانی سایت را وارد کنید.');
-  if (attestation.length < 20) throw new Error('بنویسید چرا خواندن صفحه‌های این سایت مجاز است (دست‌کم ۲۰ نویسه)، مثلاً «صفحه‌های عمومی کالا؛ قوانین سایت را خواندم؛ روزی یک بار».');
-  await withTenant(claims, (db) => addCompetitorSite(db, name, address, attestation));
-  revalidatePath('/competitors');
-  redirect('/competitors#site-h');
 }
 
 /** Owner: the adapter and config of an API connector (validated in SQL; a changed endpoint turns the connector off). */
@@ -1307,9 +1252,6 @@ export async function shopIntegrationAction(formData: FormData) { return guarded
 export async function addOccasionsAction(formData: FormData) { return guarded(() => addOccasionsAction_(formData)); }
 export async function shiftEventAction(formData: FormData) { return guarded(() => shiftEventAction_(formData)); }
 export async function holdoutAction(formData: FormData) { return guarded(() => holdoutAction_(formData)); }
-export async function trackCompetitorAction(formData: FormData) { return guarded(() => trackCompetitorAction_(formData)); }
-export async function recordCompetitorPriceAction(formData: FormData) { return guarded(() => recordCompetitorPriceAction_(formData)); }
-export async function competitorSiteAction(formData: FormData) { return guarded(() => competitorSiteAction_(formData)); }
 export async function competitorConnectorAction(formData: FormData) { return guarded(() => competitorConnectorAction_(formData)); }
 export async function competitorConnectorConfigAction(formData: FormData) { return guarded(() => competitorConnectorConfigAction_(formData)); }
 export async function acquisitionSpendAction(formData: FormData) { return guarded(() => acquisitionSpendAction_(formData)); }

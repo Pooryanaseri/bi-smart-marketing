@@ -55,7 +55,6 @@ async function frame(): Promise<{ pilot:string|null; monitor:boolean; blocked:st
            exists(select from public.abandoned_checkouts) web,
            exists(select from public.preorders) orders,
            exists(select from public.wholesale_settings) bulk,
-           exists(select from public.competitor_tracking where status <> 'removed' and current_price>0 and checked_at is not null) prices,
            exists(select from public.product_affinity_rules) pairs,
            exists(select from public.acc_cheques) or exists(select from public.coach_reviews where kind='profile' and body->>'model' in ('credit','mixed')) credit,
            exists(select from public.analytics_settings where cardinality(tourist_peak_months)>0 and tourist_peak_months <> array[10,11]::smallint[]) season,

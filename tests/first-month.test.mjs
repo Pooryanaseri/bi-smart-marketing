@@ -70,3 +70,11 @@ test('owner preferences and action coexist without repeat, leakage or staff acce
     await db.end();
   }
 });
+
+test('retail cosmetics, perfume and appointment businesses receive distinct first steps',()=>{
+  const copy=trade=>firstMonth({...m,trade},f,undefined,[],{},false).action.text;
+  assert.match(copy('beauty'),/محصول/);
+  assert.match(copy('perfume'),/رایحه/);
+  assert.match(copy('salon'),/نوبت/);
+  assert.doesNotMatch(copy('beauty')+copy('perfume'),/نوبت/);
+});

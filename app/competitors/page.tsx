@@ -39,10 +39,20 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
   const d = await withTenant(claims, async (db) => {
     const prep = await mayPrepare(db, claims.seller_role);
     const ready = prep && (await db.query("SELECT to_regclass('public.market_events') IS NOT NULL ok")).rows[0].ok;
-    const sources = ready ? (await db.query(`SELECT q.*, (SELECT industry_key FROM public.business_profiles LIMIT 1) industry FROM (${latestSource}) q ORDER BY added_at DESC`)).rows : [];
+    const sources = ready ? (await db.query(`SELECT q.*, exists(
+      select from public.competitor_tracking t join public.products p on p.seller_id=t.seller_id and p.id=t.product_id
+      join public.competitor_price_observations o on o.seller_id=t.seller_id and o.tracking_id=t.id and o.observed_at=t.checked_at
+      where t.seller_id=q.seller_id and t.source_url=q.url and t.status='active' and t.error_count=0
+        and t.checked_at between now()-interval '7 days' and now() and t.availability='in_stock'
+        and o.origin like 'adapter:%' and o.price=t.current_price and o.price>0 and p.is_active and p.sale_price>0
+    ) auto_price, (SELECT industry_key FROM public.business_profiles LIMIT 1) industry FROM (${latestSource}) q ORDER BY added_at DESC`)).rows : [];
     const focus=sources.find(s=>s.id===query.focus);
     const events=focus ? await history(db,focus.id,focus.url,offset) : [];
-    return {prep, ready, sources,events,
+    const impact=ready && sources.length ? (await db.query(`select count(*) plans,count(*) filter(where state in ('ready','done')) accepted,
+      count(*) filter(where state='done' and body->'result' is not null) results
+      from public.coach_reviews where seller_id=app.current_seller_id() and kind='plan' and body->'market'->>'id'=any($1::text[])
+      and modified between now()-interval '7 days' and now()`,[sources.map(s=>s.id)])).rows[0]:null;
+    return {prep, ready, sources,events,impact,
     results:focus ? await outcomes(db,focus.id) : [],
     counts:focus?.kind==='web' ? await activity(db,focus.id,asOf) : null,
     goal: seesOwnerViews(claims) && [3,6,12].includes(horizon) ? (await getGoalPlan(db,asOf,[horizon]))[0] : null,
@@ -55,6 +65,10 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
     if(!profiles.has(name))profiles.set(name,[]);
     profiles.get(name)!.push(s);
   }
+  const recent=d.sources.filter(s=>{
+          const at=[s.latest_at,s.post_at,s.observed_at,...d.tracked.filter(t=>t.source_url===s.url && t.status==='active' && !t.error_count).map(t=>t.checked_at)];
+          return at.some(x=>x && +new Date(x)<=Date.now() && +new Date(x)>=Date.now()-7*86400000);
+  });
   const gap = d.goal ? goalGap(d.goal).gap : 0;
   const active = d.alerts.filter((a) => a.alert !== 'none');
   const decisive = active.filter(a=>a.alert!=='stale' && a.availability==='in_stock' &&
@@ -80,10 +94,15 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           <datalist id="rivals">{[...profiles.keys()].map(name=><option key={name} value={name}/>)}</datalist>
           <button className="btn btn-primary" type="submit" value="add">ثبت لینک</button>
         </form>
-        {!!d.sources.length && <small>از {faInt(d.sources.length)} نشانی، {faInt(d.sources.filter(s=>{
-          const at=[s.latest_at,s.post_at,s.observed_at,...d.tracked.filter(t=>t.source_url===s.url && t.status==='active' && !t.error_count).map(t=>t.checked_at)];
-          return at.some(x=>x && +new Date(x)<=Date.now() && +new Date(x)>=Date.now()-7*86400000);
-        }).length)} مورد در ۷ روز اخیر مشاهده یا بررسی شده‌اند. این عدد شامل شواهد نیازمند تطبیق هم هست.</small>}
+        {!!d.sources.length && <details><summary>کیفیت رصد ۷ روز اخیر · {faInt(d.sources.filter(s=>s.auto_price).length)} نشانی با قیمت خودکار قابل مقایسه از {faInt(d.sources.length)}</summary>
+          {(['web','instagram','telegram'] as const).map(kind=>{
+            const links=d.sources.filter(s=>s.kind===kind);
+            const seen=recent.filter(s=>s.kind===kind).length;
+            return links.length?<p key={kind}>{{web:'سایت',instagram:'اینستاگرام',telegram:'تلگرام'}[kind]} · {faInt(links.length)} نشانی، {faInt(links.length-seen)} بدون شاهد تازه، {faInt(seen)} بررسی یا مشاهده، {faInt(links.filter(s=>s.auto_price).length)} قیمت قابل مقایسه</p>:null;
+          })}
+          <small>هر نشانی یک بار شمارش می‌شود. فقط قیمت خودکار تازه برای کالای موجود متصل به محصول قیمت‌دار فروشگاه محاسبه می‌شود. متن و عکس نیازمند تطبیق‌اند.</small>
+          {d.impact&&<p>برنامه‌های مرتبط که این هفته تغییر کرده‌اند · {faInt(+d.impact.plans)} برنامه، {faInt(+d.impact.accepted)} آماده یا اجراشده، {faInt(+d.impact.results)} نتیجه ثبت‌شده</p>}
+        </details>}
         {!d.sources.length && <small>نشانی سایت، پیج یا کانال کافی است. لینک به‌تنهایی مجوز دریافت خودکار نیست.</small>}
         {[...profiles].map(([name,list])=><details key={name} open={list.some(s=>s.id===query.focus)} style={{minWidth:0,overflowWrap:'anywhere'}}>
           <summary><strong>{name}</strong> · {faInt(list.length)} منبع {relations[list[0].relation]} {list[0].area}</summary>

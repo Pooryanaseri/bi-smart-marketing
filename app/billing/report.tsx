@@ -1,3 +1,4 @@
+import { nextStep, type evidence } from '../service-review/evidence';
 import Link from 'next/link';
 import { faDate, faInt, faToman } from '@/lib/format';
 import { termReview } from '@/lib/term-review.mjs';
@@ -10,10 +11,12 @@ const status: Record<string, string> = {
   rejected: 'رد شده',
   cancelled: 'لغو شده',
 };
-export function TermReport({ rows }: { rows: Awaited<ReturnType<typeof termReview>> }) {
+export function TermReport({ rows,available }: { available:Awaited<ReturnType<typeof evidence>>; rows: Awaited<ReturnType<typeof termReview>> }) {
+  const step=nextStep(available);
   return (
     <section id="term" className="card card-body">
       <h2>گزارش عملکرد دوره اشتراک</h2>
+      <p>گام بعدی · <Link href={step.url}>{step.label}</Link></p>
       {!rows.length && <p>هنوز دوره‌ای با تاریخ شروع و پایان قابل بررسی ندارید.</p>}
       {rows.map((r, i) => (
         <details key={String(r.a)} open={i === 0}>
@@ -28,13 +31,17 @@ export function TermReport({ rows }: { rows: Awaited<ReturnType<typeof termRevie
             درخواست خرید {faInt(+r.requests)} · جلسات ثبت‌شده {faInt(+r.meetings)}
           </p>
           <p>
-            کارهای ثبت‌شده مربی، بدون زمان جلسات · {faInt(+r.tasks)} کار و {faInt(+r.minutes)} دقیقه
+            دفتر کار مربی، جدا از جلسات و برنامه‌ها · {faInt(+r.tasks)} کار، {+r.timed ? faInt(+r.minutes)+' دقیقه برای '+faInt(+r.timed)+' کار':'زمان ثبت نشده'}
           </p>
           <p>
             وضعیت پایان بازه با احتساب کارهای باز منتقل‌شده · {faInt(+r.programs)} برنامه، {faInt(+r.finished)} نتیجه و{' '}
             {faInt(+r.waiting)} کار باز
           </p>
-          <p>از {faInt(+r.mature)} درخواست با فرصت کامل، {faInt(+r.converted)} مورد تا ۱۴ روز خرید مستند داشتند · {+r.mature?faInt(Math.round(+r.converted*100/+r.mature))+'٪':'هنوز قابل محاسبه نیست'}</p>
+          <p>{faInt(+r.contacts)} پیگیری · {faInt(+r.identified)} فاکتور با مشتری مشخص</p>
+          <p>پوشش تطبیق پس از ۱۴ روز · {faInt(+r.trackable)} از {faInt(+r.mature)} {+r.mature>0&&'('+faInt(Math.round(+r.trackable*100/+r.mature))+'٪)'} · بدون شناسه مشتری {faInt(+r.mature- +r.trackable)}</p>
+          <p>خرید مستند طی ۱۴ روز · {+r.trackable ? faInt(+r.converted)+' از '+faInt(+r.trackable)+' ('+faInt(Math.round(+r.converted*100/+r.trackable))+'٪)، از این تعداد خرید همان کالا '+faInt(+r.same_item) : 'نرخ قابل محاسبه نیست'}</p>
+          <small>هر فاکتور یک بار به حساب می‌آید. خرید بعدی می‌تواند مربوط به کالاهای دیگر باشد.</small>
+          <p><Link href="/uplift">کمپین‌های دارای گروه مقایسه با نتیجه قابل سنجش</Link> · {faInt(+r.measured)}، سود اضافه برآوردی {r.delta==null?'نامشخص':faToman(r.delta)}</p>
           <details><summary>روند فروش ماهانه از شروع اشتراک</summary>
           {r.trend?.map((t:{month:string;sales:number})=><p key={t.month}>از {faDate(t.month)} · {faToman(t.sales)}</p>)}<small>بازه آخر می‌تواند ناقص باشد. مرزهای این گزارش به اشتراک وابسته‌اند و ممکن است با بازه هدف درآمد متفاوت باشند.</small></details>
           <p>هزینه واقعی ثبت‌شده اقدامات · {r.costs === null ? 'گزارش نشده' : faToman(r.costs)}</p>

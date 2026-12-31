@@ -57,9 +57,16 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       tasks.tasks.unshift({key:'revenue_attention',kind:'daily',priority:portfolioSignal(summary).priority===3?0:1,title:'عقب‌ماندگی هدف درآمد فروش',why:'مانده هدف '+faTomanCompact(portfolioSignal(summary).remaining)+'؛ سهم زمان '+faInt(summary.pace)+'٪، تحقق '+faInt(portfolioSignal(summary).progress)+'٪.',action:'نقشه جبران درآمد و پیشنهادهای کیمیاگر را بررسی کنید؛ اقدامات نیازمند تأیید را به مالک بسپارید.',link:'/goal',period:asOf,done:existing});
     }
     const ctx=access.support_data&&await installed(db)?await context(db):null;
-    const pending=ctx?.decide?(await db.query("select count(*)::int n from public.coach_reviews where kind='plan' and seller_id=app.current_seller_id() and state='pending'")).rows[0].n as number:0;
+    const queue=ctx?.decide?(await db.query(`select
+      count(*) filter(where state='pending')::int n,count(*) filter(where state='consent')::int owners,
+      extract(epoch from now()-min(modified) filter(where state='pending'))/3600 hours
+      from public.coach_reviews where kind='plan' and seller_id=app.current_seller_id() and state in ('pending','consent')`)).rows[0]:null;
+    const pending:number=queue?.n??0;
+    const work=blocked.includes('tasks')?null:(await db.query(`select count(*)::int total,count(minutes)::int timed,sum(minutes)::int minutes
+      from public.support_task_log where seller_id=app.current_seller_id() and done_by=app.current_user_id()
+      and done_at>=app.day_start(app.week_start($1::date)) and done_at<app.day_start(app.week_start($1::date)+7)`,[asOf])).rows[0];
     const batch=pending && ctx && review===s.seller_id ? {ctx,pool:await people(db,businessToday()),rows:(await plans(db)).filter(r=>r.state==='pending')}:null;
-    return {pending,batch,route:await road(db,businessToday()),blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
+    return {work,queue,pending,batch,route:await road(db,businessToday()),blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
     store: s, tasks, week: blocked.includes('tasks') ? {week:asOf,tasks:0,minutes:0} : await supportWeekSummary(db, asOf),
     period: blocked.includes('tasks') || !permitted(blocked,'/service-review') ? null : (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
       CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log
@@ -70,7 +77,9 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   const summaries=live.flatMap(d=>d.summary?[{...scoredStore(d.summary,d.tasks.tasks.filter(t=>!t.done&&t.priority<=1).length),d}]:[]).sort(comparePortfolio);
   const attention=live.filter(d=>d.pending||d.questions?.length||Number(d.summary?.due)>0||d.tasks.tasks.some(t=>!t.done&&t.priority<=1)||(d.summary&&portfolioSignal(d.summary).priority>=2));
   const urgency=(d:typeof live[number])=>Math.max(d.summary?portfolioSignal(d.summary).priority:0,d.questions?.length||Number(d.summary?.due)>0?3:d.pending?2:1);
-  attention.sort((a,b)=>urgency(b)-urgency(a)||b.pending-a.pending);
+  attention.sort((a,b)=>urgency(b)-urgency(a)||Number(b.queue?.hours??0)-Number(a.queue?.hours??0)||b.pending-a.pending);
+  const work=live.flatMap(d=>d.work?[d.work]:[]);
+  const total=work.reduce((n,w)=>n+w.total,0), timed=work.reduce((n,w)=>n+w.timed,0);
   const rate = Number(process.env.SUPPORT_HOURLY_COST_TOMAN);
   const open = live.reduce((n, d) => n + d.tasks.tasks.filter((t) => !t.done).length, 0);
 
@@ -84,6 +93,11 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
           <div><b>{faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))}</b> پرسش مالک</div>
           {portfolio!==null&&<div><b>{faInt(summaries.reduce((n,s)=>n+Number(s.due??0),0))}</b> موعد پیگیری</div>}
         </div>
+        {!!live.length&&<details><summary>زمان کار و انتظار تصمیم</summary>
+          <p>این هفته در {faInt(work.length)} فروشگاه قابل مشاهده، زمان {faInt(timed)} از {faInt(total)} کار خودت ثبت شده است · {timed?faInt(work.reduce((n,w)=>n+Number(w.minutes),0))+' دقیقه':'زمان نامشخص'}</p>
+          <p>زمان ثبت کارها با حضور در اپ و گزارش ماهانه جمع نمی‌شود. برنامه‌های منتظر تصمیم ممکن است جزو کارهای باز هم باشند.</p>
+          {live.filter(d=>d.pending||d.queue?.owners).map(d=><p key={d.store.seller_id}>{d.store.name} · منتظر مربی {faInt(d.pending)} {d.pending>0&&'· قدیمی‌ترین انتظار حدود '+faInt(Math.max(0,Math.floor(+d.queue.hours)))+' ساعت'} · منتظر تأیید مالک {faInt(d.queue.owners)}</p>)}
+        </details>}
         {!!live.length&&<form className={deskStyle.pick} action="/support/diagnosis">
           <label htmlFor="diagnosis-store">پرونده کسب‌وکار</label>
           <select id="diagnosis-store" name="store" defaultValue={live.find(d=>d.store.seller_id===route)?.store.seller_id??live.find(d=>d.store.current)?.store.seller_id??live[0].store.seller_id}>

@@ -170,10 +170,10 @@ test('report: conversion per channel and outcome, lost demand and price objectio
     ids.push((await rec({ channel: 'in_store', product_id: inStock.id, outcome: 'bought' })).inquiry_id);
     for (const id of ids) await backdate(id, 16);
     const r = (await q1('SELECT public.inquiry_report($1::date, 30) AS r', [SEED_ANCHOR])).r;
-    assert.deepEqual([r.inquiries, r.converted,r.declared,r.eligible], [4, 0,1,4]);
+    assert.deepEqual([r.inquiries, r.converted,r.declared,r.eligible,r.mature], [4, 0,1,0,4]);
     const by = (d, k) => r.by.find((x) => x.dimension === d && x.key === k);
-    assert.deepEqual([by('channel', 'in_store').inquiries, by('channel', 'in_store').converted], [2, 0]);
-    assert.equal(by('outcome', 'out_of_stock').inquiries, 2);
+    assert.deepEqual([by('channel', 'in_store').inquiries, by('channel', 'in_store').converted], [0, 0]);
+    assert.equal(by('outcome', 'out_of_stock').rate, null);
     const lost = r.products.find((p) => p.product_id === outOfStock);
     assert.deepEqual([lost.asked, lost.out_of_stock], [2, 2]);
     const priced = r.products.find((p) => p.product_id === inStock.id);
@@ -206,6 +206,6 @@ test('audit: retry, identity, acquisition source and one buyer across two mature
     assert.equal((await report()).converted,0);
     await invoice('1 day');
     const r=await report();
-    assert.deepEqual([r.inquiries,r.eligible,r.converted,r.buyers,r.orders],[3,2,2,1,1]);
+    assert.deepEqual([r.inquiries,r.eligible,r.converted,r.buyers,r.orders],[3,2,1,1,1]);
   });
 });

@@ -6,7 +6,9 @@ import type { Limits } from '../../lib/growth-target';
 export const trades = {
   fashion: 'پوشاک',
   grocery: 'مواد غذایی',
-  beauty: 'آرایشگاه',
+  beauty: 'آرایشی و بهداشتی',
+  perfume: 'عطریات',
+  salon: 'آرایشگاه',
   cafe: 'کافه و رستوران',
   gold: 'طلا و جواهر',
   home: 'مبلمان',
@@ -103,7 +105,9 @@ type Event = { age: number; task: Key; result: 'done' | 'later' | 'blocked' };
 const kits: Record<Trade, [Key, string]> = {
   fashion: ['basket', 'کنار لباس انتخابی یک مکمل هماهنگ با قیمت مشخص نشان بده. اگر خرید، همان‌جا ثبت کن.'],
   grocery: ['basket', 'کنار خرید بعدی یک قلم مکمل موردنیاز مشتری را با قیمت روشن پیشنهاد بده.'],
-  beauty: ['visit', 'بعد از خدمت، یک زمان خالی برای نوبت بعد پیشنهاد بده و فقط با موافقت مشتری ثبت کن.'],
+  beauty: ['basket', 'از مشتری درباره کاربرد و بودجه بپرس و دو محصول موجود را با حجم و قیمت مشخص مقایسه کن.'],
+  perfume: ['basket', 'خانواده رایحه دلخواه را بپرس و دو عطر موجود را با غلظت، حجم و قیمت مشخص مقایسه کن.'],
+  salon: ['visit', 'بعد از خدمت، یک زمان خالی برای نوبت بعد پیشنهاد بده و فقط با موافقت مشتری ثبت کن.'],
   cafe: ['basket', 'کنار سفارش بعدی یک نوشیدنی یا خوراکی متناسب با قیمت مشخص پیشنهاد بده.'],
   gold: [
     'quote',
@@ -123,7 +127,9 @@ function known(m: Model): Trade {
     ['fashion', /پوشاک|لباس/],
     ['home', /مبل|furniture/],
     ['credit', /اقساط/],
-    ['beauty', /آرایشگاه/],
+    ['salon', /آرایشگاه|سالن زیبایی/],
+    ['perfume', /عطر|ادکلن|پرفیوم/],
+    ['beauty', /آرایشی|بهداشتی|مراقبت پوست/],
     ['cafe', /کافه|رستوران/],
     ['grocery', /سوپر|خواربار/],
     ['service', /خدمات/],
@@ -263,7 +269,7 @@ export async function readStart(
   ).rows[0];
   f.age = Math.max(f.age, log.at(-1)?.age ?? 0);
   return firstMonth(
-    m,
+    known(m)==='beauty' && /عطر|ادکلن|پرفیوم|perfume/i.test((await db.query("select body->>'niche' niche from public.coach_reviews where seller_id=app.current_seller_id() and kind='profile'")).rows[0]?.niche??'') ? {...m,trade:'perfume'} : m,
     f,
     log.find((x) => x.concern),
     log.filter((x) => x.task),

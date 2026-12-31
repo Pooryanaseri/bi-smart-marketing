@@ -1,3 +1,4 @@
+import { Capacity } from './capacity';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -12,7 +13,7 @@ const fields = {
   earned: 'سهم درآمد اشتراک این ماه',
   marketing: 'هزینه جذب فروشگاه',
   other_cost: 'سایر هزینه‌ها',
-  minutes: 'دقیقه مربیگری',
+  minutes: 'کل دقیقه کار واقعی مربی شامل جلسه، آماده‌سازی و پیگیری',
   hourly: 'هزینه هر ساعت',
 };
 function period(v: string) {
@@ -133,6 +134,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
           فقط نتایج همین فهرست، حداکثر ۲۰۰ مورد، بدون فروشگاه نمونه. برای ماه جاری ارقام تا امروز را ثبت کنید.
           مبالغ تومان هستند. پرداخت خارج از اپ انجام می‌شود.
         </p>
+        <Capacity/>
         {rows.length > 0 && (
           <>
             <p>
@@ -215,7 +217,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
                     required
                     name={k}
                     inputMode="numeric"
-                    defaultValue={r?.[k] ?? (k === 'minutes' ? (measured?.minutes ?? '') : '')}
+                    defaultValue={r?.[k] ?? ''}
                   />
                 </label>
               ))}

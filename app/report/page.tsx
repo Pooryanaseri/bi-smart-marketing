@@ -92,10 +92,10 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <div>
           <h1>گزارش فروشگاه {data.sellerName}</h1>
           <div className="muted">تحلیل تا {faDate(asOf)} · فقط فاکتورهای معتبر</div>
-          <div className={stale ? 'badge warning' : 'muted'} style={{ marginBlockStart: 4 }}>
+          <div className={stale ? 'badge warning' : 'muted'} style={{ marginBlockStart: 4, whiteSpace:"normal", overflowWrap:"anywhere", maxWidth:"100%" }}>
             {source.kind === 'snapshot'
-              ? `${stale ? 'هشدار: ' : ''}داده‌های تحلیلی از عکس شبانه ${faDate(source.asOf)}، محاسبه‌شده در ${faDateTime(source.computedAt)}`
-              : 'محاسبه زنده (هنوز عکس شبانه‌ای ساخته نشده است)'}
+              ? `آخرین به‌روزرسانی ${faDateTime(source.computedAt)} · داده‌ها تا ${faDate(source.asOf)}`
+              : 'با اطلاعات فعلی فروشگاه'}
           </div>
         </div>
         <div className="topbar-actions"><Link href="/inquiries" className="btn">ثبت استعلام</Link></div>
@@ -103,6 +103,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
 
       <QualityNotice q={data.quality} />
 
+      <h2>خلاصه مدیریتی</h2>
+      <PlainSummary title={`${faInt(data.sales.days)} روز اخیر به زبان ساده`} {...month} />
       <section className="kpis" aria-label="عددهای مهم">
         <Kpi tone="danger" label="نیاز فوری به تأمین" value={faInt(inv.restock)} note="پوشش موجودی کمتر از مرز و تقاضای غیرنزولی" />
         <Kpi tone="warning" label="کالای راکد" value={faInt(inv.deadStock)} note={`${faInt(inv.deadStockUnits)} واحد، ${inv.deadStockValue === null ? 'ارزش نامشخص' : `به ارزش ${faTomanCompact(inv.deadStockValue)}`}`} />
@@ -115,7 +117,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       </Findings>
       {data.insights.filter((i) => i.automation !== 'info').length > 3 && <p className="muted"><Link href={claims.seller_role==='owner'?'/decisions#evidence-panel':'/insights'}>همه یافته‌ها</Link></p>}
 
-      <PlainSummary title={`${faInt(data.sales.days)} روز اخیر به زبان ساده`} {...month} />
+
       <SalesSection s={data.sales} bench={data.benchmark} />
 
       {claims.seller_role==='owner'&&!directApproval&&<Link href="/decisions" className="btn">صف بررسی مربی · پس از بررسی، تصمیم نهایی هر مورد در همین گزارش فعال می‌شود</Link>}

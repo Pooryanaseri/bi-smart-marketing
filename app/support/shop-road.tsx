@@ -421,7 +421,7 @@ export function ShopRoads({ rows, selected }: { rows: Row[]; selected?: string }
               {label} · {n(list.length)}
             </summary>
             {list.map((row) => (
-              <StoreRoad key={row.id} row={row} selected={row.id === selected} />
+              rows.length>1&&row.id!==selected?<p key={row.id}><a href={'/support?route='+row.id+'#roads'}>{row.name} · باز کردن پرونده</a></p>:<StoreRoad key={row.id} row={row} selected={row.id === selected} />
             ))}
           </details>
         );

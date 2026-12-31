@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
 import { isMain } from './lib/is-main.mjs';
-import { signHs256 } from '../src/lib/session-tokens.mjs';
+import { signHs256, DEMO_ISSUER } from '../src/lib/session-tokens.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : d; };
 
@@ -103,8 +103,8 @@ async function buildStore(c, i, n, opts) {
   }
   // Small, medium and busy shops share the exact same import route.
   const multiplier = opts.mixed ? [1, 3, 10][i % 3] : 1;
-  const rows = storeRows(i, { ...opts, ordersPerMonth: opts.ordersPerMonth * multiplier,
-    customers: opts.customers * multiplier, products: opts.products * multiplier });
+  const rows = storeRows(i, { ...opts, ordersPerMonth: opts.pilot ? ([1000,10000,100000][i] ?? 30) : opts.ordersPerMonth * multiplier,
+    customers: opts.pilot?(i<3?500:25):opts.customers * multiplier, products: opts.products * multiplier });
   const claims = JSON.stringify({ sub: owner, role: 'authenticated', seller_id: seller, seller_role: 'owner' });
   for (const [kind, list] of [['products', rows.products], ['customers', rows.customers], ['invoices', rows.invoices]]) {
     for (let k = 0; k < list.length; k += 5000) {
@@ -139,20 +139,22 @@ function runJobs(jobsUrl) {
 async function httpLoad(base, owners, users, seconds) {
   const bases = base.split(',').map((b) => b.trim().replace(/\/$/, '')).filter(Boolean);
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET (the server\'s) is needed for --http');
-  const pages = ['/', '/report', '/insights', '/sell', '/kpi', '/pricing'];
+  if (process.argv.includes('--demo-sessions') && bases.some(b=>!['localhost','127.0.0.1','[::1]'].includes(new URL(b).hostname))) throw Error('Use a local scratch app for demo sessions');
+  const pages = ['/', '/report', '/decisions', '/sell', '/customers', '/accounting'];
   const now = Math.floor(Date.now() / 1000);
-  const tokens = owners.map((o) => signHs256({ sub: o.owner, role: 'authenticated', aud: 'authenticated', iss: 'local-auth', seller_id: o.seller, seller_role: 'owner', iat: now, exp: now + 3600 }, process.env.JWT_SECRET));
+  const tokens = owners.map((o) => signHs256({ sub: o.owner, role: 'authenticated', aud: 'authenticated', iss: process.argv.includes('--demo-sessions') ? DEMO_ISSUER : 'local-auth', seller_id: o.seller, seller_role: 'owner', iat: now, exp: now + 3600 }, process.env.JWT_SECRET));
   const times = {}, errors = {};
   const stopAt = Date.now() + seconds * 1000;
   await Promise.all(Array.from({ length: users }, async (_, u) => {
     let k = u;
     while (Date.now() < stopAt) {
       const path = pages[k++ % pages.length];
+      const index=(u+Math.floor((k-u-1)/pages.length)*users)%tokens.length;
       const t0 = performance.now();
       try {
-        const r = await fetch(bases[u % bases.length] + path, { headers: { cookie: `bi_session=${tokens[u % tokens.length]}` }, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
-        await r.arrayBuffer();
-        if (r.status !== 200) errors[path] = (errors[path] ?? 0) + 1;
+        const r = await fetch(bases[u % bases.length] + path, { headers: { cookie: `bi_session=${tokens[index]}` }, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+        const body = await r.text();
+        if (r.status !== 200 || body.includes('data-dgst=') || !body.includes('nav-title')) errors[path] = (errors[path] ?? 0) + 1;
       } catch { errors[path] = (errors[path] ?? 0) + 1; }
       (times[path] ??= []).push(performance.now() - t0);
     }
@@ -190,6 +192,14 @@ async function main() {
   const n = Number(arg('--stores', 0));
   const opts = { mixed: process.argv.includes('--store-mix'), months: Number(arg('--months', 12)), ordersPerMonth: Number(arg('--orders', 300)),
     customers: Number(arg('--customers', 1500)), products: Number(arg('--products', 150)) };
+  if(process.argv.includes('--pilot-mix')) {
+    if(n!==100)throw Error('--pilot-mix requires --stores 100 and an empty load cohort');
+    const db = new pg.Client({connectionString:url});await db.connect();
+    try{
+      if((await db.query("select 1 from public.sellers where name like 'فروشگاه آزمون بار %' limit 1")).rowCount)throw Error('Use a fresh scratch database');
+    }finally{await db.end()}
+    Object.assign(opts,{pilot:true,months:1,products:20,end:new Date()});
+  }
   const stores = n > 0 ? await buildStores(url, n, opts, Number(arg('--parallel', 1))) : [];
   let jobs = [];
   if (process.argv.includes('--jobs')) {

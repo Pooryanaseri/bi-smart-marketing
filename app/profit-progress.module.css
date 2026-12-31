@@ -239,3 +239,22 @@
 .block {margin-block:1.2rem;min-width:0;overflow-wrap:anywhere}
 .block h2 {font-size:1.08rem;margin-block:.6rem}
 .block summary {cursor:pointer;padding-block:.5rem}
+@media(max-width:700px) {
+ .card {padding:12px;margin-block:4px 10px}
+ .card .header {gap:3px;align-items:center}
+ .card .header h2 {font-size:15px}
+ .card .header a,.card .profit a {font-size:12px;padding:4px}
+ .card .summary {margin-block:6px;gap:6px}
+ .card .summary strong {font-size:23px}
+ .card .profit {margin-block-start:6px;padding-block-start:6px;gap:4px}
+ .card .profit h3,.card .profit span,.card .summary span {font-size:13px}
+ .card details {margin-block-start:4px;padding-block:2px;font-size:13px}
+ .card .track {margin-block:5px}
+ .quick {margin-block:6px}
+ .block {padding:10px;margin-block:8px}
+}
+@media (max-width:700px) {
+ .block {padding:4px 0}
+ .review {gap:4px;padding:9px;margin-block-end:6px;min-height:44px}
+ .review b {font-size:13px}
+}

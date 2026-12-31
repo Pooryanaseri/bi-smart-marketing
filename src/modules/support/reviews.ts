@@ -78,14 +78,14 @@ export async function people(db: PoolClient, day: string) {
     )
   ).rows;
 }
-export async function plans(db: PoolClient) {
+export async function plans(db: PoolClient, known?: Awaited<ReturnType<typeof approvedIssues>>) {
   const list = (
     await db.query<Row<Plan>>(
       `select id,kind,body,state,version,history,app.review_live(reviewer,authority) live from public.coach_reviews where kind='plan' and seller_id=app.current_seller_id() order by modified desc`,
     )
   ).rows;
   if (list.some((r) => r.body.finding)) {
-    const issues = await approvedIssues(db);
+    const issues = known ?? await approvedIssues(db);
     for (const r of list) {
       const link = r.body.finding;
       if (link && !issues.some((i) => i.id === link.id && i.revision === link.revision)) r.live = false;
@@ -114,9 +114,9 @@ export function usable(
     (['custom', 'prospect'].includes(b.group) || targets(b, ctx.profile, pool).length > 0)
   );
 }
-export async function duePlans(db: PoolClient, day: string) {
+export async function duePlans(db: PoolClient, day: string, known?: Awaited<ReturnType<typeof approvedIssues>>) {
   if (!(await installed(db))) return [];
-  const list = (await plans(db)).filter(
+  const list = (await plans(db,known)).filter(
     (r) => r.state === 'ready' && r.body.start <= day && r.body.end >= day,
   );
   if (!list.length) return [];
@@ -125,6 +125,7 @@ export async function duePlans(db: PoolClient, day: string) {
   const pool = await people(db, day);
   return list
     .filter((r) => usable(r, ctx, day, pool))
+    .sort((a,b)=>a.body.end.localeCompare(b.body.end))
     .map((r) => ({ id: r.id, action: r.body.action, person: r.body.person }));
 }
 export async function native(db: PoolClient) {

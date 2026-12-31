@@ -27,6 +27,7 @@ type Binding = {
   kind: Kind;
   id: string;
   version: number;
+  desk?:boolean;
   draft?: Plan;
   terms?: string;
 };
@@ -251,5 +252,6 @@ export async function change(x: Binding, f: FormData) {
     msg = ['invalid', 'changed', 'note', 'members', 'duplicate'].includes(reason) ? reason : 'failed';
   }
   for (const p of ['/', '/support', '/growth', '/decisions', '/report']) revalidatePath(p);
+  if (x.desk && c.seller_role==='support' && msg==='saved') redirect('/support?review='+x.store+'&reviewed=yes#triage');
   redirect(url + '&msg=' + msg + (x.id ? '#r-' + x.id : ''));
 }

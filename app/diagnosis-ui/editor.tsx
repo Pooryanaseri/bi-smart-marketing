@@ -1,4 +1,6 @@
 'use client';
+import {outcomes} from '@/modules/support/economic';
+import {Choice} from '../support/choice';
 import SolarDate from '../solar-date';
 import { useActionState, useState, useRef } from 'react';
 import {
@@ -366,6 +368,12 @@ export function Editor({
           {input('reason')}
         </div>
         <div className={css.grid}>
+          {coach?<details><summary>هزینه و امکان اجرا · اختیاری</summary>
+            <p>برای مقایسه مسائل نزدیک، اثر مالی، اطمینان، هزینه، دشواری و زمان را در نظر می‌گیریم. موعد گذشته مقدم است.</p>
+            {select('هزینه نسبی','expense',levels,b?.expense)}
+            {select('دشواری اجرا','effort',levels,b?.effort)}
+            {select('زمان تا نتیجه','delay',levels,b?.delay)}
+          </details>:['expense','effort','delay'].map(k=><input key={k} type="hidden" name={k} value={b?.[k as 'expense'|'effort'|'delay']??''}/>)}
           {select('شدت', 'severity', levels, b?.severity)}
           {select('فوریت', 'urgency', levels, b?.urgency)}
           {coach ? (
@@ -428,7 +436,7 @@ export function Editor({
           تاریخ مرور
           <SolarDate name="due" required={stage === 'doing'} defaultValue={b?.due} />
         </label>
-        {input('result')}
+        <label>نتیجه بازبینی<Choice name="result" items={outcomes} limit={1000} value={b?.result}/></label>
       </details>
       <label>
         <input type="checkbox" name="shared" defaultChecked={row?.shared} /> نمایش تمام این نوشته به{' '}

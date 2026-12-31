@@ -10,14 +10,14 @@ export async function ProfitProgress({
   period,
   owner,
 }: {
-  period: Promise<{ active: GoalStatus; pace?: Pace | null }>;
+  period: Promise<{ active: GoalStatus | Awaited<ReturnType<typeof import('@/modules/goals').goalPreview>>; pace?: Pace | null }>;
   owner: boolean;
 }) {
   const { active: s, pace } = await period;
   const { actual, target, available, covered } = s.revenue;
   const path = revenuePath(s.revenue, s.days_elapsed, s.days_total);
   const percent = path?.percent ?? null;
-  const next = revenueFollowUp(path, s.proposal.levers);
+  const next = 'proposal' in s ? revenueFollowUp(path, s.proposal.levers) : null;
   const bar = Math.max(0, Math.min(100, percent ?? 0));
   return (
     <section className={styles.card} aria-labelledby="revenue-progress-title">
@@ -38,7 +38,7 @@ export async function ProfitProgress({
         <>
           <div className={styles.summary}>
             <strong>{pct(percent)}</strong>
-            <span>از هدف درآمد فروش محقق شده</span>
+            <span>{faTomanCompact(actual)} از {faTomanCompact(target)}</span>
           </div>
           <div
             className={styles.track}
@@ -51,35 +51,7 @@ export async function ProfitProgress({
           >
             <span style={{ inlineSize: `${bar}%` }} />
           </div>
-          <div className={styles.pace}>
-            <b>
-              {actual >= target
-                ? 'به هدف درآمد رسیدید'
-                : path.shortfall === 0
-                  ? 'به سهم فروش تا پایان امروز رسیده‌اید'
-                  : 'تا سهم فروش امروز مانده ' + faTomanCompact(path.shortfall)}
-            </b>
-            <span>
-              {path.remaining > 0
-                ? 'از امروز، روزی حدود ' + faTomanCompact(path.dailyFromToday) + ' تا هدف'
-                : pct(s.time_pct) + ' از دوره گذشته'}{' '}
-              · {faInt(s.days_left)} روز مانده
-            </span>
-          </div>
-          <dl className={styles.figures}>
-            <div>
-              <dt>درآمد فروش ثبت‌شده</dt>
-              <dd>{faTomanCompact(actual)}</dd>
-            </div>
-            <div>
-              <dt>هدف درآمد دوره</dt>
-              <dd>{faTomanCompact(target)}</dd>
-            </div>
-            <div>
-              <dt>مانده تا هدف درآمد</dt>
-              <dd>{faTomanCompact(path.remaining)}</dd>
-            </div>
-          </dl>
+
         </>
       ) : (
         <>
@@ -111,6 +83,35 @@ export async function ProfitProgress({
           <small>هزینهٔ خرید فقط برای {pct(covered)} مبلغ فروش ثبت شده است. سود کامل نیست.</small>
         )}
       </div>
+      {path && target!==null && (          <details><summary>مانده تا هدف · {faTomanCompact(path.remaining)} · {faInt(s.days_left)} روز</summary><div className={styles.pace}>
+            {'proposal' in s && <b>
+              {actual >= target
+                ? 'به هدف درآمد رسیدید'
+                : path.shortfall === 0
+                  ? 'به سهم فروش تا پایان امروز رسیده‌اید'
+                  : 'تا سهم فروش امروز مانده ' + faTomanCompact(path.shortfall)}
+            </b>}
+            <span>
+              {path.remaining > 0
+                ? 'از امروز، روزی حدود ' + faTomanCompact(path.dailyFromToday) + ' تا هدف'
+                : pct(s.time_pct) + ' از دوره گذشته'}{' '}
+              · {faInt(s.days_left)} روز مانده
+            </span>
+          </div>
+          <dl className={styles.figures}>
+            <div>
+              <dt>درآمد فروش ثبت‌شده</dt>
+              <dd>{faTomanCompact(actual)}</dd>
+            </div>
+            <div>
+              <dt>هدف درآمد دوره</dt>
+              <dd>{faTomanCompact(target)}</dd>
+            </div>
+            <div>
+              <dt>مانده تا هدف درآمد</dt>
+              <dd>{faTomanCompact(path.remaining)}</dd>
+            </div>
+          </dl></details>)}
       {next && (
         <details>
           <summary>کدام فرصت فروش را بررسی کنم؟</summary>

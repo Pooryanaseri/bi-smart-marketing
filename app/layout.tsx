@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {PilotClock} from './pilot-clock';
 import {hiddenTools} from '@/lib/owner-menu';
 import { permitted } from '@/lib/support-policy';
 import type { Metadata, Viewport } from 'next';
@@ -31,7 +33,7 @@ export const viewport: Viewport = {
 };
 
 /** The store's name for the frame; a signed-out visitor (or a session without a store) gets the bare page. */
-async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null; supportStores: {seller_id:string;name:string;current:boolean}[] } | null> {
+async function frame(): Promise<{ pilot:string|null; monitor:boolean; blocked:string[]; goalSummary: string | null; storeName: string; isOwner: boolean; seesOwner: boolean; folded: string[]; industry: string | null; hasProfile: boolean; billing: Billing | null; setup: SetupStep[] | null; isOperator: boolean; workerStopped: number | null; supportStores: {seller_id:string;name:string;current:boolean}[] } | null> {
   const { claims, restricted,blocked } = await registerSession();
   if (!claims || restricted || claims.kimia_team) return null;
   try {
@@ -82,6 +84,7 @@ async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary
       { key: 'invoices', done: r.has_invoices, text: 'مسیر شروع را بر اساس سابقه فروشگاه انتخاب کنید', href: '/service-review' },
     ];
     return {
+      pilot:isOwner||claims.seller_role==='support'?createHash('sha256').update(claims.sub+'|'+claims.seller_role+(isOwner?claims.seller_id:'')).digest('hex'):null,
       monitor:r.monitor===true, blocked, supportStores, goalSummary, storeName: r.name, isOwner, seesOwner, folded:isOwner?hiddenTools(r.profile,r.signals??{},folded):folded, industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
       billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
@@ -113,7 +116,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <SwRegister />
         {f
-          ? <AppShell monitor={f.monitor} blocked={f.blocked} goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} supportPicker={f.supportStores.length>0?<div className="shell-top kimia-context support-context"><div><strong>{f.storeName}</strong><small> · شما در جایگاه مربی هستید؛ محدودیت‌های مالک اعمال می‌شود.</small></div><form action={switchStoreAction} className="portfolio-switch"><label htmlFor="portfolio-store">تغییر کسب‌وکار</label><select id="portfolio-store" name="seller" key={f.supportStores.find(s=>s.current)?.seller_id} defaultValue={f.supportStores.find(s=>s.current)?.seller_id} required>{f.supportStores.map(s=><option key={s.seller_id} value={s.seller_id}>{s.name}</option>)}</select><button className="btn" type="submit">ورود</button></form><form action={returnSupportDeskAction}><button className="btn">بازگشت به میز کار</button></form></div>:null} notice={<FlashNotice flash={flash} />}>{children}</AppShell>
+          ? <AppShell monitor={f.monitor} blocked={f.blocked} goalSummary={f.goalSummary} pinnedAsOf={pinnedAsOf()} storeName={f.storeName} isOwner={f.isOwner} seesOwner={f.seesOwner} folded={f.folded} industry={f.industry} askProfile={f.isOwner && !f.hasProfile && !f.setup} billing={f.billing} setup={f.setup} isOperator={f.isOperator} workerStopped={f.workerStopped} supportPicker={f.supportStores.length>0?<div className="shell-top kimia-context support-context"><div><strong>{f.storeName}</strong><small> · شما در جایگاه مربی هستید؛ محدودیت‌های مالک اعمال می‌شود.</small></div><form action={switchStoreAction} className="portfolio-switch"><label htmlFor="portfolio-store">تغییر کسب‌وکار</label><select id="portfolio-store" name="seller" key={f.supportStores.find(s=>s.current)?.seller_id} defaultValue={f.supportStores.find(s=>s.current)?.seller_id} required>{f.supportStores.map(s=><option key={s.seller_id} value={s.seller_id}>{s.name}</option>)}</select><button className="btn" type="submit">ورود</button></form><form action={returnSupportDeskAction}><button className="btn">بازگشت به میز کار</button></form></div>:null} notice={<FlashNotice flash={flash} />}>{f.pilot&&<PilotClock key={f.pilot} scope={f.pilot}/>}{children}</AppShell>
           : <><FlashNotice flash={flash} />{children}</>}
       </body>
     </html>

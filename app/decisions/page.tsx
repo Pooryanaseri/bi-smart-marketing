@@ -1,3 +1,4 @@
+import {connected} from '@/modules/support/economic';
 import Evidence from './evidence';
 import { FilterLink } from '../filter-link';
 import { approvedIssues } from '@/modules/support/confirmation';
@@ -66,7 +67,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       ...ctx,
       shop,
       issues,
-      list: await plans(db),
+      list: await plans(db,issues),
       matches: Object.fromEntries(
         (
           await db.query(`
@@ -121,7 +122,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   }
   const related =
     issue && issue.topic !== 'other'
-      ? data.issues.filter((i) => i.id !== issue.id && i.topic === issue.topic)
+      ? data.issues.filter((i) => connected(issue,i))
       : [];
   if (issue?.evidence && group !== 'late') {
     const alternative = evidenceTrials[issue.topic as Key];
@@ -238,8 +239,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <button className="btn btn-primary">ذخیره شناسنامه</button>
         </form>
       </details>
-      <section className={s.box}>
-        <h2>از مسئله تا اقدام</h2>
+      <details className={s.box} open={!owner||!list.length||q.issue!==undefined||!!q.group}>
+        <summary>از مسئله تا اقدام · طراحی پیشنهاد</summary>
         {q.issue && !issue && (
           <p role="alert">این نسخه در فهرست تأییدشده نیست. پیشنهاد زیر برای هدف مستقل است.</p>
         )}
@@ -250,6 +251,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           </p>
         )}
         {issue?.evidence && <p>شاهد ثبت‌شده · {issue.evidence}</p>}
+        {related.length>0&&<p>این مسائل ممکن است مرتبط باشند. پیش از ساخت برنامه تازه، اقدام‌های مشترک را بررسی کنید.</p>}
+        {list.filter(r=>!['cancelled','done','rejected'].includes(r.state)&&[issue,...related].some(i=>i&&i.id===r.body.finding?.id)).map(r=><p key={r.id}><a href={'#r-'+r.id}>برنامه موجود · {r.body.action} · {names[r.state]}</a></p>)}
         {related.map((i) => (
           <p key={i.id}>
             <FilterLink href={'/decisions?' + new URLSearchParams({ store, issue: i.id })}>
@@ -361,7 +364,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <Form b={draft} day={day} p={p} pool={pool} edit={false} review={false} />
           </form>
         </details>
-      </section>
+      </details>
       {queue.length > 0 && (
         <details className={s.box}>
           <summary>کمپین‌ها و پیشنهادهای هوشمند · {faInt(queue.length)}</summary>
@@ -438,13 +441,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       )}
       <h2>برنامه‌ها و سوابق تصمیم</h2>
       {!list.length && <p>هنوز برنامه‌ای ثبت نشده است.</p>}
-      {list.map((r) => {
+      {[...list].sort((a,b)=>Number(['done','cancelled','rejected'].includes(a.state))-Number(['done','cancelled','rejected'].includes(b.state))).map((r) => {
         const b = r.body,
           ok = usable(r, data, day, pool),
           closed = ['done', 'cancelled'].includes(r.state);
         const save = change.bind(null, { ...bind, kind: 'plan' as const, id: r.id, version: r.version });
         return (
-          <section className={s.box} id={'r-' + r.id} key={r.id + r.version}>
+          <details open={!closed&&r.state!=='rejected'} className={s.box} id={'r-' + r.id} key={r.id + r.version}><summary>{names[r.state]} · {b.action}</summary>
             <div className={s.row}>
               <span>{names[r.state]}</span>
               <span>
@@ -456,8 +459,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               {b.finding && b.finding.source + ' · '}
               {b.issue} · {goals[b.goal]}
             </h3>
-            <p>{b.action}</p>
-            <small>{b.reason}</small>
+            <details><summary>چرا این اقدام؟</summary><p>{b.reason}</p></details>
             <p>
               {b.person} · {faDate(b.start)} {b.end !== b.start && ' تا ' + faDate(b.end)} · {risks[b.risk]} ·{' '}
               {b.costKind && b.costKind + ' · '}
@@ -487,6 +489,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                   .join('، ') || 'بدون فهرست اسامی'}
               </details>
             )}
+            {owner&&!closed&&<Link href="/growth#human">درخواست بازبینی از مربی</Link>}
             {owner && ok && r.state === 'consent' && (
               <form action={save}>
                 <button className="btn btn-primary" name="op" value="consent">
@@ -585,7 +588,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 </button>
               </form>
             )}
-          </section>
+          </details>
         );
       })}
     </main>

@@ -1175,3 +1175,16 @@ main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
 .owner-tools { display:flex; flex-wrap:wrap; gap:.4rem; margin-block:.65rem; }
 .owner-tools a {display:inline-flex; align-items:center; min-height:42px; padding:.35rem .8rem; border:1px solid #afcbc6; border-radius:1rem; color:#12524c; background:#f6fbf9; text-decoration:none; font-size:.88rem}
 .owner-tools a[aria-current],.owner-tools a:hover {background:#145e54;color:#fff;border-color:#145e54}
+.sale-mode,.agile-row {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.agile-row {padding:.65rem;border-block-end:1px solid var(--border);overflow-wrap:anywhere}
+.agile-home .home-more {margin-block:5px;padding-block:6px}
+.agile-home h2 {margin-block:4px}
+.agile-home .home-ask {margin-block:6px;padding:10px}
+.agile-home .home-kpis {margin-block:4px}
+@media(max-width:700px){
+.agile-home .topbar {margin-block-end:5px}
+.agile-home .home-kpis .kpi {padding:8px}
+.agile-home .home-ask small {display:none}
+.agile-home nav[aria-label="ثبت سریع"] {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.agile-home nav[aria-label="ثبت سریع"] .btn {font-size:12px;padding:4px;min-height:44px;min-width:0;white-space:normal}
+}

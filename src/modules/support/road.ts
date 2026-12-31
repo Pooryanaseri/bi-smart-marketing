@@ -1,3 +1,4 @@
+import {approvedIssues,hasVotes} from './confirmation.ts';
 import { draft, quality, auditSession } from './discovery.ts';
 import { appointments, type Visit } from './appointments.ts';
 import { observation } from './cycle.ts';
@@ -482,7 +483,11 @@ export async function road(db: PoolClient, day: string) {
   const branches: string[] = editing
     ? (await db.query('select name from public.discovery_branches()')).rows.map((b) => b.name)
     : [];
+  const shared=editing&&await hasVotes(db);
+  const topics=shared?(await approvedIssues(db)).map(i=>i.title):[];
+  const profile=shared?(await db.query(`select body->>'niche' niche,body->>'market' market,body->>'need' need,body->>'advantage' advantage,body->>'limits' limits,body->>'exclude' exclusions from public.coach_reviews where seller_id=app.current_seller_id() and kind='profile'`)).rows[0]:null;
   return {
+    topics,profile,
     pendingDraft,
     branches,
     allowed,

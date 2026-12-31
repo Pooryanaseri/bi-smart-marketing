@@ -113,7 +113,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       <Findings id="find-h" title="مهم‌ترین یافته‌ها" empty="یافته تحلیلی تازه‌ای نداریم. وضعیت پیشنهادها و کمپین‌ها را در صف بررسی ببینید.">
         {insightCards(data.insights.filter((i) => i.automation !== 'info').slice(0, 3), ['pricing', 'dead_stock', 'product_pnl', 'scoreboard', 'buy_plan', 'credit'], claims.seller_role === 'owner', '/report')}
       </Findings>
-      {data.insights.filter((i) => i.automation !== 'info').length > 3 && <p className="muted"><Link href="/insights">همه یافته‌ها</Link></p>}
+      {data.insights.filter((i) => i.automation !== 'info').length > 3 && <p className="muted"><Link href={claims.seller_role==='owner'?'/decisions#evidence-panel':'/insights'}>همه یافته‌ها</Link></p>}
 
       <PlainSummary title={`${faInt(data.sales.days)} روز اخیر به زبان ساده`} {...month} />
       <SalesSection s={data.sales} bench={data.benchmark} />

@@ -1,7 +1,7 @@
 import { FilterLink } from '../filter-link';
 import { Picker } from './picker';
 import { catalog, type Key } from '@/modules/support/topics';
-import { causes } from '@/modules/support/causes';
+import { causes, trials } from '@/modules/support/causes';
 import { hasVotes, lockCase } from '@/modules/support/confirmation';
 import type { PoolClient } from 'pg';
 import { choices } from '@/modules/support/options';
@@ -43,6 +43,23 @@ async function industryFor(db: PoolClient) {
   ).rows[0]?.k;
 }
 
+function desiredResult(k: Key) {
+  const increase: Key[] = [
+    'reach',
+    'convert',
+    'basket',
+    'sales',
+    'ads',
+    'return',
+    'social',
+    'web',
+    'margin',
+    'hiring',
+    'direction',
+    'team',
+  ];
+  return (increase.includes(k) ? 'افزایش ' : 'کاهش ') + trials[k][1];
+}
 async function record(
   store: string,
   coach: boolean,
@@ -81,10 +98,17 @@ async function record(
       input.set('topic', k);
       input.set('title', alert?.title || catalog[k].label);
       input.set('stage', 'open');
+      input.set('metric', trials[k][1]);
+      input.set('outcome', desiredResult(k));
       input.set('confidence', '1');
       input.set('منبع شواهد', alert ? 'داده کیمیا' : coach ? 'مشاهده مربی' : 'تجربه مالک');
       input.set('reason', picked.sort().join('، '));
       if (alert) {
+        input.set(
+          'outcome',
+          (['risk', 'stale'].includes(k) || alert.title.includes('فاصله') ? 'کاهش ' : 'افزایش ') +
+            alert.metric,
+        );
         input.set('example', alert.example);
         input.set('metric', alert.metric);
       }
@@ -168,6 +192,10 @@ async function save(
   let body;
   try {
     f.set('kind', mode);
+    if (!id && mode === 'issue' && !String(f.get('title') ?? '').trim()) {
+      const key = String(f.get('topic')) as Key;
+      if (Object.hasOwn(catalog, key)) f.set('title', catalog[key].label);
+    }
     body = readFinding(f);
   } catch (e) {
     return (e as Error).message;
@@ -184,6 +212,12 @@ async function save(
           ).rows[0]?.body
         : null;
       if (body.stage === 'doing' && prior?.stage !== 'doing') return 0;
+      if (prior?.stage !== 'doing') {
+        body.action = prior?.action ?? '';
+        body.person = prior?.person ?? '';
+        body.actionDay = prior?.actionDay;
+      }
+      if (!coach) body.confidence = prior?.confidence ?? 1;
       if (prior?.signal)
         Object.assign(body, {
           signal: prior.signal,
@@ -333,7 +367,8 @@ function RecordView({
       <small>
         {faDate(row.saved)} · {b.topic !== topic ? 'پیشنهادی · ' : ''}
         {topics[topic]} · شدت {levels[b.severity as keyof typeof levels]} · فوریت{' '}
-        {levels[b.urgency as keyof typeof levels]} · اطمینان {levels[b.confidence as keyof typeof levels]}
+        {levels[b.urgency as keyof typeof levels]}{' '}
+        {coach && <>· اطمینان {levels[b.confidence as keyof typeof levels]}</>}
       </small>
       {b.probe && <p>بررسی شواهد · {b.probe}</p>}
       {row.confirmed && row.shared && b.kind !== 'intro' && b.stage !== 'closed' && (
@@ -428,9 +463,9 @@ export async function Panel({
       <header className={css.intro}>
         <Link href={coach ? '/support' : '/'}>{coach ? 'میز مربی' : 'امروز'}</Link>
         <h1>{chosen ? 'پروندهٔ ' + chosen.name : 'عارضه‌یابی و بهبود کسب‌وکار'}</h1>
-        {id && (
+        {id && coach && (
           <Link className="btn" href={'/decisions?store=' + id}>
-            پیشنهاد برای گروه مشتری و تأییدها
+            پیشنهاد و اقدام
           </Link>
         )}
         <p>
@@ -456,7 +491,7 @@ export async function Panel({
             </form>
           )
         ) : (
-          <Link href="/growth">ادامه به مسیر رشد من</Link>
+          <Link href="/growth">بازگشت به پرونده رشد</Link>
         )}
       </header>
       {id &&
@@ -559,7 +594,7 @@ export async function Panel({
               )}
             </section>
             <details id="intro" className="card card-body" open={saved === 'intro'}>
-              <summary>معرفی اولیه کسب‌وکار (اختیاری)</summary>
+              <summary>یادداشت تکمیلی معرفی (اختیاری)</summary>
               {saved === 'intro' && <p role="status">معرفی ذخیره شد.</p>}
               {data.introductions.map((r) => (
                 <div key={r.id}>
@@ -580,6 +615,9 @@ export async function Panel({
                   )}
                 </div>
               ))}
+              <Link className="btn" href={'/decisions?store=' + id + '#profile'}>
+                شناسنامه مشترک کسب‌وکار
+              </Link>
               {data.edit && !data.introductions.some((r) => r.mine) && (
                 <Editor coach={coach} intro save={save.bind(null, id, coach, '', 0, c.sub, 'intro')} />
               )}

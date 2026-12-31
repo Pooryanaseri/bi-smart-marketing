@@ -100,12 +100,12 @@ export function Editor({
             ? 'تحلیل مربی یا متن گزارش بیرونی'
             : 'شرح مسئله و مشاهدات شما'
           : k === 'title'
-            ? 'عنوان مسئله (ضروری)'
+            ? 'عنوان مسئله'
             : fields[k]}
         {k === 'title' ? (
           <input
             name={k}
-            required
+            required={!!row || main === 'auto' || main === 'other'}
             maxLength={160}
             readOnly={!!b?.signal}
             defaultValue={b?.title}
@@ -136,6 +136,14 @@ export function Editor({
   }
   function apply() {
     const data = parseReport(preview);
+    // Imported plans are historical notes, never executable actions.
+    const notes = (['action', 'person', 'metric'] as const).flatMap((key) => {
+      if (!data[key]) return [];
+      const note = fields[key] + ' · ' + data[key];
+      delete data[key];
+      return [note];
+    });
+    if (notes.length) data.detail = [data.detail, ...notes].filter(Boolean).join('\n');
     for (const [key, value] of Object.entries(data)) {
       const el = form.current?.elements.namedItem(key) as HTMLTextAreaElement;
       if (
@@ -360,7 +368,11 @@ export function Editor({
         <div className={css.grid}>
           {select('شدت', 'severity', levels, b?.severity)}
           {select('فوریت', 'urgency', levels, b?.urgency)}
-          {select('اطمینان به تشخیص', 'confidence', levels, b?.confidence ?? 1)}
+          {coach ? (
+            select('اطمینان به تشخیص', 'confidence', levels, b?.confidence ?? 1)
+          ) : (
+            <input type="hidden" name="confidence" value={b?.confidence ?? 1} />
+          )}
         </div>
       </details>
       {(main !== 'auto' || matches.length === 1) && (
@@ -396,16 +408,22 @@ export function Editor({
       </label>
       <details open={stage !== 'open'}>
         <summary>یادداشت پیگیری و مرور نتیجه</summary>
-        {input('action')}
-        <label>
-          روز اجرا (اختیاری)
-          <SolarDate name="actionDay" defaultValue={b?.actionDay} />
-        </label>
-        <small>برای زمان‌بندی اقدام جدید، پس از تأیید مالک از «طراحی راهکار» استفاده کنید.</small>
-        <div className={css.grid}>
-          {input('person')}
-          {input('metric')}
-        </div>
+        {b?.stage === 'doing' ? (
+          <>
+            {input('action')}
+            <label>
+              روز اجرا
+              <SolarDate name="actionDay" defaultValue={b?.actionDay} />
+            </label>
+            {input('person')}
+            {input('metric')}
+          </>
+        ) : (
+          <>
+            <input type="hidden" name="metric" value={b?.metric ?? ''} />
+            <small>پس از تأیید مالک، اقدام و زمان‌بندی را در «پیشنهاد و اقدام» تعیین کنید.</small>
+          </>
+        )}
         <label>
           تاریخ مرور
           <SolarDate name="due" required={stage === 'doing'} defaultValue={b?.due} />

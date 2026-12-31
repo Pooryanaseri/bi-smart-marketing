@@ -92,7 +92,7 @@ export function choices(industry: string, credit = false) {
     barriers: split(barriers + (credit ? '|پیش‌پرداخت|مبلغ قسط|ضمانت' : '')),
     need: split(need),
     advantage: split('قیمت|کیفیت|اعتماد|تحویل سریع|شرایط پرداخت|تنوع|مشاوره'),
-    channels: split('حضوری|اینستاگرام|معرفی|وب‌سایت|پیامک|تبلیغات محلی'),
+    channels: split('حضوری|شبکه‌های اجتماعی|اینستاگرام|معرفی|وب‌سایت|پیامک|تبلیغات محلی'),
     ...(credit
       ? {
           advance: split('بدون پیش‌پرداخت|تا ۲۵ درصد|۲۶ تا ۵۰ درصد|بیشتر از ۵۰ درصد'),

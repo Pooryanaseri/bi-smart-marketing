@@ -1,4 +1,5 @@
 import {duePlans} from "@/modules/support/reviews";
+import {approvedIssues} from '@/modules/support/confirmation';
 import { todayFindings } from '@/modules/support/today-findings';
 import home from './profit-progress.module.css';
 import {Appointments} from './support/appointments';
@@ -67,9 +68,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const limits = owner ? (await todayContext(db,asOf)).limits : null;
     const canMessage = owner && !limits?.contacts && !limits?.noSms;
     return {
+    focus:owner?(await approvedIssues(db))[0]:null,
+    meeting:owner?(await db.query("select answers->>'nextMeeting' as day,answers->>'nextTime' as clock from public.store_interviews where seller_id=app.current_seller_id() order by started desc,id desc limit 1")).rows[0]:null,
     reviewed:owner?await duePlans(db,asOf):[],
     diagnosis:owner ? await todayFindings(db,asOf) : null,
-    gettingStarted:owner && !(await db.query("select 1 from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at<app.day_start($1::date+1) offset 4 limit 1",[asOf])).rowCount,
     growth, pulse: await readPulse(db, growth),
     sellerName: (await db.query<{ name: string }>('SELECT name FROM public.sellers LIMIT 1')).rows[0]?.name ?? '—',
     week: await getWeeklySalesComparison(db, asOf),
@@ -109,7 +111,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const c = data.week.current, p = data.week.previous;
   const waiting = data.items.filter((i) => i.decidable).length;
   const review=data.diagnosis;
-  const compact=owner&&!goal&&!done&&!waiting&&!data.calls.list.length&&data.gettingStarted;
+  const actions=[...data.reviewed.map(v=>({...v,url:'/decisions#r-'+v.id})),...(review?.actions??[]).map(v=>({...v,url:'/growth/diagnosis?review='+v.id+'#issue-'+v.id}))];
+  const task=(item:typeof actions[number])=><Link className={home.review} key={item.url} href={item.url}><span><strong>{item.action}</strong><small>مسئول · {item.person}</small></span><b>ثبت نتیجه ←</b></Link>;
+  const focus=data.focus;
+  const metric=focus&&({
+    return:'مشتریان قبلی که خرید کردند · '+faInt(c.customers-c.new_customers),
+    basket:'میانگین فاکتور · '+(c.aov==null?'—':faTomanCompact(c.aov)),
+    reach:'مشتری جدید · '+faInt(c.new_customers),
+    margin:'سود نسبت به فروش · '+(c.revenue>0?(100*c.net_profit/c.revenue).toLocaleString('fa-IR',{maximumFractionDigits:1})+'٪':'—'),
+    sales:'تعداد فاکتور · '+faInt(c.orders),
+  } as Record<string,string>)[focus.topic];
   const week = explainSales(c, p, { period: 'هفته', vs: 'هفته قبل' });
 
   return (
@@ -119,52 +130,53 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className={home.greet}>{greeting()}، {data.sellerName} 👋</div>
           <h1>امروز <small>{faDate(asOf)}</small></h1>
         </div>
-        <div className="topbar-actions">
-          <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
-          <Link href="/inquiries" className="btn">درخواست مشتری</Link>
-          {review && !review.started&&<Link href="/growth/diagnosis" className="btn">عارضه‌یابی و بهبود</Link>}
-          {owner&&<Link href="/growth#human" className="btn">مربی من</Link>}
-        </div>
       </header>
 
       <Suspense fallback={<section className={home.card} aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
         <ProfitProgress period={goalPeriod} owner={owner} />
       </Suspense>
-      {data.reviewed.map(item=><Link className={home.review} key={item.id} href={"/decisions#r-"+item.id}><span><strong>اقدام تأییدشده · {item.action}</strong><small>مسئول · {item.person}</small></span><b>بررسی و ثبت نتیجه ←</b></Link>)}
-       {review?.pending && <Link className={home.review} href={'/growth/diagnosis?review='+review.pending+'#issue-'+review.pending}>عارضه منتظر بررسی و تأیید شماست</Link>}
+
+      <nav className={home.quick} aria-label="ثبت سریع">
+        <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
+        {claims.seller_role!=='support'&&<Link href="/sell#missed" className="btn">عدم خرید</Link>}
+        {owner?<><Link href="/accounting?tab=money#expense" className="btn">هزینه</Link><Link href="/accounting?tab=money#receipt" className="btn">دریافت</Link></>:<Link href="/inquiries" className="btn">درخواست مشتری</Link>}
+      </nav>
+      {owner&&<section className={home.block}>
+       <h2 id="work-today">کارهای امروز</h2>
+       {actions.slice(0,3).map(task)}
+       {actions.length>3&&<details><summary>{faInt(actions.length-3)} کار دیگر</summary>{actions.slice(3).map(task)}</details>}
+       {!actions.length&&(review&&!review.started?<Link className="btn" href="/growth/diagnosis">شروع عارضه‌یابی با مربی</Link>:<Link href="/decisions">مشاهده پیشنهادها و وضعیت تأیید</Link>)}
+       <details className="home-more" open={goal ? true : undefined}>
+        <summary>برنامه روزانه و جزئیات هدف</summary>
+        <Suspense fallback={<GoalWaiting />}><GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting}/></Suspense>
+       </details>
+       <details className="home-more"><summary>پیگیری جذب مشتری</summary><Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense><Link href="/acquisition">برنامه جذب مشتری</Link></details>
+      </section>}
+      <section className={home.block}><h2>نیازمند توجه</h2>
+      {data.meeting?.day>=asOf&&<Link className={home.review} href="/growth#human">جلسه با مربی · {faDate(data.meeting.day)} {data.meeting.clock}</Link>}
+      {review?.pending && <Link className={home.review} href={'/growth/diagnosis?review='+review.pending+'#issue-'+review.pending}>عارضه منتظر بررسی و تأیید شماست</Link>}
       {review?.id && review.due && <Link className={home.review} href={'/growth/diagnosis?review='+review.id+'#issue-'+review.id}>
         <span><strong>{review.due<asOf?'مرور عقب‌افتاده':'موعد مرور امروز'} · {review.title}</strong>
         <small>{faDate(review.due)}{review.count>1?' · '+faInt(review.count-1)+' مورد دیگر هم موعد مرورشان رسیده است':''}</small></span>
         <b>بررسی نتیجه ←</b>
       </Link>}
-      {review?.actions.map(item=><Link className={home.review} key={item.id} href={'/growth/diagnosis?review='+item.id+'#issue-'+item.id}>
-        <span><strong>اقدام امروز · {item.action}</strong><small>مسئول · {item.person}</small></span><b>برنامه بهبود ←</b>
-      </Link>)}
       {owner&&<Appointments claims={claims}/>}
-      {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense>}
       {done && DONE[done] && <p className="notice" role="status">{DONE[done]}</p>}
-      <HomeDetails compact={compact}>
-      {owner && <Suspense fallback={null}>{goalPeriod.then(({active}) =>
-        <details className="home-more"><summary>جزئیات مربی رشد</summary><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/></details>)}</Suspense>}
       <StaleNotice lastPurchaseAt={data.quality.last_purchase_at ?? null} asOf={asOf} bale={baleEnabled()} />
       <QualityNotice q={data.quality} />
 
 
       {!data.quality.last_purchase_at && <Link href="/import" className="btn">ورود فایل فروش</Link>}
-      <details id="follow-up" className="home-more" open={!owner || !!done}>
+      <details id="follow-up" className="home-more" open={!owner || !!done || waiting>0}>
         <summary>پیگیری مشتریان ({faInt(data.calls.list.length)}) و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
         <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} />
       {data.items.length > 0 && <Inbox coached={data.coached} items={data.items} owner={owner} part="decisions" />}
       </details>
-      <details className="home-more" open={goal ? true : undefined}>
-        <summary>برنامهٔ امروز و جزئیات هدف درآمد و سود</summary>
-        <Suspense fallback={<GoalWaiting />}>
-          <GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting} />
-        </Suspense>
-      </details>
-      <details className="home-more">
-        <summary>فروش و سود این هفته</summary><Link href="/report">گزارش جامع فروشگاه</Link>
+      <Suspense fallback={null}><HomeAlerts claims={claims} asOf={asOf} owner={owner} /></Suspense>
+      </section>
+      <section className={home.block}><h2>خلاصه عملکرد · ۷ روز کامل اخیر</h2>
+      {focus&&<Link className={home.review} href={'/decisions?issue='+focus.id}><span>{focus.title}<small>{metric||focus.metric||'مرور برنامه و نتیجه'}</small></span></Link>}
         <section className="kpis home-kpis" aria-label="این هفته، در برابر هفته قبل">
           <div className="kpi primary">
             <div className="kpi-label">فروش ۷ روز اخیر</div>
@@ -179,17 +191,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
         <p className="kpis-vs">▲▼ نسبت به هفته قبل</p>
         <Link href="/report">مشاهده گزارش فروشگاه</Link>
-      </details>
-
-      {/* streamed after the top of the page: the alerts, then the rest one tap away */}
-      <Suspense fallback={<p className="muted">در حال آماده کردن هشدارها…</p>}>
-        <HomeAlerts claims={claims} asOf={asOf} owner={owner} />
-      </Suspense>
+      </section>
       <Link href="/assistant" className="home-ask">
         <span aria-hidden style={{ fontSize: 24 }}>💬</span>
         <span className="ha-q"><strong>{BRAND.assistant}</strong><small>{BRAND.assistantLine}: «امروز چی بفروشم؟»، «به کی زنگ بزنم؟»، «چی سفارش بدم؟»</small></span>
         <span className="ha-go">بپرس</span>
       </Link>
+      <details className="home-more"><summary>ابزارهای بیشتر و جزئیات عملکرد</summary>
+      {!owner&&<Suspense fallback={<GoalWaiting />}><GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target} calls={data.calls.list.length} waiting={waiting}/></Suspense>}
+      {owner&&<Suspense fallback={null}>{goalPeriod.then(({active})=><GrowthBrief journal={data.growth} pulse={displayPulse(data.pulse,data.growth,active)}/>)}</Suspense>}
       {!data.briefOn && (
         <p className="brief-offer"><span aria-hidden>📩</span> هر صبح فروش و سود دیروز و کار امروز را در {baleEnabled() ? 'بله یا پیامک' : 'پیامک'} بگیرید.{' '}
           <Link href="/settings#notify-h">روشن کردن خلاصه صبح</Link></p>
@@ -198,7 +208,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Suspense fallback={null}>
         <HomeMore claims={claims} asOf={asOf} owner={owner} week={week} />
       </Suspense>
-      </HomeDetails>
+      </details>
     </main>
   );
 }
@@ -216,7 +226,7 @@ async function HomeMore({ claims, asOf, owner, week }: { claims: TenantClaims; a
   }));
   return (
     <details className="home-more">
-      <summary>بیشتر: پول خوابیده، فصل گردشگری، این هفته به زبان ساده</summary>
+      <summary>پول خوابیده و توضیح عملکرد هفته</summary>
       <MoneyCard m={d.money} leaks={d.leaks} />
       <TouristCard inSeason={d.tourist.inSeason} favorites={d.tourist.favorites} />
       <PlainSummary title="این هفته به زبان ساده" tone={week.tone} headline={week.headline} reasons={week.reasons} next={week.next} link={week.link}>
@@ -255,8 +265,4 @@ function GoalWaiting() {
       </div>
     </section>
   );
-}
-
-function HomeDetails({compact,children}:{compact:boolean;children:React.ReactNode}){
- return compact?<details className="home-more"><summary>هدف، ورود فایل و سایر امکانات</summary>{children}</details>:<>{children}</>;
 }

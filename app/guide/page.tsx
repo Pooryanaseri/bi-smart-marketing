@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 type Step = [string, string, string];                  // what to do, where, why (one short line)
 const ROLES: { key: string; title: string; who: string; parts: { when: string; steps: Step[] }[] }[] = [
   { key: 'owner', title: 'مالک فروشگاه', who: 'مربی پیشنهادها را بررسی می‌کند. در اقدامات نیازمند اجازه، رضایت خود را ثبت کنید و پس از اجرا نتیجه را وارد کنید.', parts: [
-    { when: 'شناخت اولیه (اختیاری)', steps: [['کسب‌وکار و مشکل خود را معرفی کنید', '/growth/diagnosis', 'برای نمایش نوشته به مربی، گزینه اشتراک را فعال کنید.']] },
+    { when: 'شناخت اولیه (اختیاری)', steps: [['مسئله را از پرونده رشد انتخاب کنید', '/growth/diagnosis', 'در فرم انتخابی، مسئله مشترک است. یادداشت خصوصی را از بخش سایر موارد ثبت کنید.']] },
     { when: 'روز اول (یک بار)', steps: [
       ['صنف ثبت‌شده توسط مدیر را بررسی کنید', '/settings#profile-h', 'منو و پیشنهادها برای صنف شما چیده می‌شود'],
       ['کالاها را وارد کنید', '/products', 'یکی‌یکی، یا یکجا با فایل از «ورود داده»'],
@@ -16,8 +16,10 @@ const ROLES: { key: string; title: string; who: string; parts: { when: string; s
     ] },
     { when: 'هر روز (۵ دقیقه)', steps: [
       ['فروش‌ها را ثبت کنید', '/sell', 'هر فروش، با نام یا موبایل مشتری اگر می‌دانید'],
-      ['برنامه تأییدشده امروز را بررسی کنید', '/#plan-h', 'مسئول اقدام و موعد ثبت نتیجه را ببینید'],
+      ['عدم خرید را ثبت کنید', '/sell#missed', 'اطلاعات تماس را فقط با اجازه متقاضی بگیرید'],
+      ['برنامه تأییدشده امروز را بررسی کنید', '/#work-today', 'مسئول اقدام و موعد ثبت نتیجه را ببینید'],
       ['فقط با مجوز و رضایت، مشتری‌های قبلی را پیگیری کنید', '/#calls-h', 'فهرست و متن آماده است؛ پیامک یا واتس‌اپ با یک لمس'],
+      ['مسائل بررسی‌شده را تأیید یا برای اصلاح برگردانید','/growth/diagnosis','پس از تأیید، راهکار هر مسئله را با مربی انتخاب کنید'],
       ['وضعیت بررسی مربی را ببینید', '/decisions', 'درخواست رضایت و نتیجه اقدام را پیگیری کنید'],
     ] },
     { when: 'هر هفته', steps: [
@@ -61,7 +63,7 @@ export default async function GuidePage() {
         </div>
         <div className="topbar-actions"><Link href="/" className="btn btn-primary">امروز</Link></div>
       </header>
-      {claims.seller_role === 'owner' && <p><Link href="/service-review">مالک فروشگاه: انتخاب مسیر شروع و بررسی نتیجه دوره</Link></p>}
+      {claims.seller_role === 'owner' && <p><Link href="/service-review">انتخاب مسیر شروع و بررسی نتیجه دوره</Link></p>}
       <nav className="goal-tabs" aria-label="نقش">
         {ROLES.map((r) => <a key={r.key} href={`#${r.key}`} className="btn">{r.title}</a>)}
         <a href="#words" className="btn">واژه‌ها</a>

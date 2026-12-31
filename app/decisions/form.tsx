@@ -1,4 +1,5 @@
 'use client';
+import { Choice } from '../support/choice';
 import SolarDate from '../solar-date';
 import { useState } from 'react';
 import { eligible, risks, modes, type Profile, type Person, type Plan } from '@/modules/support/audience';
@@ -18,6 +19,20 @@ export default function Form({
   review: boolean;
   edit: boolean;
 }) {
+  const metrics = [
+    ...new Set([
+      b.metric,
+      ...{
+        reach: ['تعداد مراجعه جدید', 'تعداد درخواست جدید'],
+        retain: ['سهم خریداران بازگشتی', 'تعداد خرید دوباره'],
+        convert: ['نسبت خرید به مراجعه', 'تعداد خرید موفق'],
+        profit: ['سود پس از هزینه اقدام', 'حاشیه سود'],
+        revenue: ['درآمد فروش گروه', 'میانگین مبلغ فاکتور', 'تعداد فاکتورها'],
+        collect: ['مبلغ وصول‌شده', 'تعداد مطالبات معوق'],
+      }[b.goal],
+    ]),
+  ].filter(Boolean);
+  const [selectedMetric, pickMetric] = useState(b.metric);
   const [mode, setMode] = useState(b.mode),
     [risk, setRisk] = useState(b.risk),
     [q, setQ] = useState('');
@@ -136,11 +151,25 @@ export default function Form({
       <div className={s.grid}>
         <label>
           مسئول
-          <input name="person" required defaultValue={b.person} />
+          <Choice
+            name="person"
+            items={['مالک', 'مربی', 'صندوق‌دار', 'فروشنده', 'مسئول شیفت']}
+            value={b.person}
+          />
         </label>
         <label>
           معیار موفقیت
-          <input name="metric" required defaultValue={b.metric} />
+          <select
+            value={selectedMetric}
+            name={selectedMetric ? 'metric' : undefined}
+            onChange={(e) => pickMetric(e.target.value)}
+          >
+            {metrics.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+            <option value="">معیار دیگر</option>
+          </select>
+          {!selectedMetric && <input name="metric" required maxLength={500} placeholder="معیار اختصاصی" />}
         </label>
         <label>
           هزینه مستقیم اقدام

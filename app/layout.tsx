@@ -1,3 +1,4 @@
+import {hiddenTools} from '@/lib/owner-menu';
 import { permitted } from '@/lib/support-policy';
 import type { Metadata, Viewport } from 'next';
 import { registerSession, seesOwnerViews } from '@/lib/auth';
@@ -45,11 +46,30 @@ async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary
         EXISTS (SELECT 1 FROM public.v_valid_invoices) AS has_invoices,
         public.worker_stopped_minutes() AS worker_stopped
       FROM public.sellers s LEFT JOIN public.business_profiles p ON p.seller_id = s.id LIMIT 1`)).rows[0];
+      if(r&&claims.seller_role==='owner'){
+        await db.query('SAVEPOINT menu_signals');
+        try{
+          r.signals=(await db.query(`SELECT
+           exists(select from public.abandoned_checkouts) web,
+           exists(select from public.preorders) orders,
+           exists(select from public.wholesale_settings) bulk,
+           exists(select from public.competitor_tracking where status <> 'removed' and current_price>0 and checked_at is not null) prices,
+           exists(select from public.product_affinity_rules) pairs,
+           exists(select from public.acc_cheques) or exists(select from public.coach_reviews where kind='profile' and body->>'model' in ('credit','mixed')) credit,
+           exists(select from public.analytics_settings where cardinality(tourist_peak_months)>0 and tourist_peak_months <> array[10,11]::smallint[]) season,
+           (select count(*)>=20 and count(distinct (purchased_at at time zone 'Asia/Tehran')::date)>=4
+             from (select purchased_at from public.v_valid_invoices where status='completed' and purchased_at>=now()-interval '90 days' order by purchased_at desc limit 2000) recent) hours`)).rows[0];
+        } catch(e) {
+          await db.query('ROLLBACK TO SAVEPOINT menu_signals');
+          console.warn('Menu signals unavailable',(e as {code?:string}).code);
+        } finally {await db.query('RELEASE SAVEPOINT menu_signals')}
+      }
       if(r?.monitor_ready)
         r.monitor=(await db.query("SELECT public.support_role_live() IN ('lead','admin') AS allowed")).rows[0].allowed;
       return { r, supportStores:claims.seller_role==='support'&&authProvider()==='local'?await mySupportStores(db):[], active: r?.name && seesOwner && permitted(blocked,'goal') ? await activeAnalysisSummary(db, analyticsAsOf()) : null };
     });
     if (!r?.name) return null;
+    const folded=foldedPages(r.profile).map((f) => f.href);
     const isOwner = claims.seller_role === 'owner';
     const goalSummary = active ? [
       `هدف ${active.horizon.toLocaleString('fa-IR')} ماهه`,
@@ -62,7 +82,7 @@ async function frame(): Promise<{ monitor:boolean; blocked:string[]; goalSummary
       { key: 'invoices', done: r.has_invoices, text: 'مسیر شروع را بر اساس سابقه فروشگاه انتخاب کنید', href: '/service-review' },
     ];
     return {
-      monitor:r.monitor===true, blocked, supportStores, goalSummary, storeName: r.name, isOwner, seesOwner, folded: foldedPages(r.profile).map((f) => f.href), industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
+      monitor:r.monitor===true, blocked, supportStores, goalSummary, storeName: r.name, isOwner, seesOwner, folded:isOwner?hiddenTools(r.profile,r.signals??{},folded):folded, industry: r.profile?.industry_key ?? null, hasProfile: r.profile != null,
       billing: r.sub?.state && r.sub.state !== 'unmanaged' ? { state: r.sub.state, endsAt: r.sub.ends_at, stopsAt: r.sub.stops_at } : null,
       setup: isOwner && r.sub?.state !== 'unmanaged' && setup.some((x) => !x.done) ? setup : null,
       isOperator: r.operator === true,

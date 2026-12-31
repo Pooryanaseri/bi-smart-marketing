@@ -1,3 +1,6 @@
+import {installed,context,people,plans} from '@/modules/support/reviews';
+import Form from '../decisions/form';
+import {change} from '../decisions/actions';
 import SolarDate from '../solar-date';
 import deskStyle from './desk.module.css';
 import {ShopRoads} from './shop-road';
@@ -30,10 +33,10 @@ export const dynamic = 'force-dynamic';
  * them) and the week's, each with the numbers behind it; done with minutes and a note. Each store is read with that
  * store's own claims (the database checks the membership). Supporters only.
  */
-export default async function SupportDesk({ searchParams }: { searchParams: Promise<{ done?: string;denied?:string;route?:string }> }) {
+export default async function SupportDesk({ searchParams }: { searchParams: Promise<{ done?: string;denied?:string;route?:string;review?:string; reviewed?:string }> }) {
   const claims = (await getSessionClaims('/support')) ?? redirect('/');
   if (claims.seller_role !== 'support') redirect('/');
-  const { done, denied,route } = await searchParams;
+  const { done, denied,route,review,reviewed } = await searchParams;
   const asOf = analyticsAsOf();
   const { stores, portfolio } = await withTenant(claims, async db => ({
     stores: await mySupportStores(db),
@@ -53,7 +56,10 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       const existing=(await db.query("SELECT done_at AS at,minutes,note,period::text FROM public.support_task_log WHERE seller_id=$1 AND task_key='revenue_attention' AND period=$2::date",[s.seller_id,asOf])).rows[0]??null;
       tasks.tasks.unshift({key:'revenue_attention',kind:'daily',priority:portfolioSignal(summary).priority===3?0:1,title:'عقب‌ماندگی هدف درآمد فروش',why:'مانده هدف '+faTomanCompact(portfolioSignal(summary).remaining)+'؛ سهم زمان '+faInt(summary.pace)+'٪، تحقق '+faInt(portfolioSignal(summary).progress)+'٪.',action:'نقشه جبران درآمد و پیشنهادهای کیمیاگر را بررسی کنید؛ اقدامات نیازمند تأیید را به مالک بسپارید.',link:'/goal',period:asOf,done:existing});
     }
-    return {route:await road(db,businessToday()),blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
+    const ctx=access.support_data&&await installed(db)?await context(db):null;
+    const pending=ctx?.decide?(await db.query("select count(*)::int n from public.coach_reviews where kind='plan' and seller_id=app.current_seller_id() and state='pending'")).rows[0].n as number:0;
+    const batch=pending && ctx && review===s.seller_id ? {ctx,pool:await people(db,businessToday()),rows:(await plans(db)).filter(r=>r.state==='pending')}:null;
+    return {pending,batch,route:await road(db,businessToday()),blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
     store: s, tasks, week: blocked.includes('tasks') ? {week:asOf,tasks:0,minutes:0} : await supportWeekSummary(db, asOf),
     period: blocked.includes('tasks') || !permitted(blocked,'/service-review') ? null : (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
       CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log
@@ -62,6 +68,9 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   for(let i=0;i<stores.length;i+=4) desk.push(...await Promise.all(stores.slice(i,i+4).map(loadStore)));
   const live=desk.filter((d):d is NonNullable<typeof d>=>d!==null);
   const summaries=live.flatMap(d=>d.summary?[{...scoredStore(d.summary,d.tasks.tasks.filter(t=>!t.done&&t.priority<=1).length),d}]:[]).sort(comparePortfolio);
+  const attention=live.filter(d=>d.pending||d.questions?.length||Number(d.summary?.due)>0||d.tasks.tasks.some(t=>!t.done&&t.priority<=1)||(d.summary&&portfolioSignal(d.summary).priority>=2));
+  const urgency=(d:typeof live[number])=>Math.max(d.summary?portfolioSignal(d.summary).priority:0,d.questions?.length||Number(d.summary?.due)>0?3:d.pending?2:1);
+  attention.sort((a,b)=>urgency(b)-urgency(a)||b.pending-a.pending);
   const rate = Number(process.env.SUPPORT_HOURLY_COST_TOMAN);
   const open = live.reduce((n, d) => n + d.tasks.tasks.filter((t) => !t.done).length, 0);
 
@@ -84,9 +93,34 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
           <button type="submit" className="btn" formAction="/decisions">بررسی و تأیید پیشنهادها</button>
         </form>}
       </header>
+      <section className="card card-body" id="triage">
+        <h2>نیازمند رسیدگی · {faInt(attention.length)} فروشگاه</h2>
+        {reviewed==='yes'&&<p role="status">تصمیم ثبت شد.</p>}
+        {!attention.length&&<p>مورد فوری یا پیشنهادی برای بررسی ندارید.</p>}
+        {attention.map(d=><div className="agile-row" key={d.store.seller_id}>
+          <strong>{d.store.name} · {urgency(d)>=3?'فوری':'پیگیری'}</strong>
+          {!!d.pending&&<a className="btn" href={'/support?review='+d.store.seller_id+'#queue'}>بررسی {faInt(d.pending)} برنامه</a>}
+          {!!d.questions?.length&&<a href="#questions">پاسخ به مالک</a>}
+          <a href={'/support?route='+d.store.seller_id+'#roads'}>{Number(d.summary?.due)>0?'موعد پیگیری':d.tasks.tasks.filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0]?.title||'مرور پرونده'}</a>
+        </div>)}
+        {live.map(({store,batch})=>batch&&<div id="queue" key={store.seller_id}>
+          <h2>تصمیم مربی · {store.name}</h2>
+          {batch.rows.map(r=><details key={r.id+'-'+r.version} className="home-more">
+            <summary>{r.body.action} · {faDate(r.body.start)}</summary>
+            <p>{r.body.issue} · {r.body.reason}</p>
+            {r.body.profile!==batch.ctx.stamp?<a href={'/decisions?store='+store.seller_id+'#r-'+r.id}>شناسنامه تغییر کرده است. بازبینی برنامه</a>:
+            <form action={change.bind(null,{actor:claims.sub,store:store.seller_id,kind:'plan',stamp:batch.ctx.stamp,id:r.id,version:r.version,desk:true})}>
+              <Form b={r.body} p={batch.ctx.profile} pool={batch.pool} day={businessToday()} review edit/>
+            </form>}
+          </details>)}
+          <a href={'/decisions?store='+store.seller_id}>همه پیشنهادها و سوابق</a>
+        </div>)}
+      </section>
+      <details id="roads" open={!!route}><summary>مسیر رشد و کارهای فروشگاه‌ها</summary>
       <ShopRoads selected={route} rows={live.flatMap(d=>d.route?[{id:d.store.seller_id,name:d.store.name,r:d.route}]:[])}/>
+      </details>
       <div id="coach-cases">{live.map(d=><Cases key={d.store.seller_id} store={d.store} rows={d.shared}/>)}</div>
-      {live.some(d=>d.questions?.length)&&<section className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
+      {live.some(d=>d.questions?.length)&&<section id="questions" className="card card-body"><h2>پرسش‌های رشد · {faInt(live.reduce((n,d)=>n+(d.questions?.length??0),0))} پرسش باز</h2>
         {live.map(d=>d.questions?.map(q=><form key={q.id} action={saveGrowth} className="card card-body">
          <strong>{d.store.name} · {faDate(q.sent)}</strong><p style={{overflowWrap:'anywhere'}}>{q.question}</p>
          <input type="hidden" name="store" value={d.store.seller_id}/><input type="hidden" name="op" value="reply"/><input type="hidden" name="id" value={q.id}/>
@@ -98,19 +132,19 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       {live.length === 0 && <p className="notice">هنوز مربی هیچ فروشگاهی نیستید. مدیر اپ یا سرپرست باید کسب‌وکار را به شما تخصیص دهد.</p>}
       {portfolio===null&&<p className="notice">برای فعال شدن داشبورد جامع و یادآوری‌ها، Migration جدید را نصب کنید. امکانات قبلی در دسترس هستند.</p>}
       {portfolio!==null&&<>
-        <h2>هشدارهای عملکرد و اشتراک · {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه</h2>
+        <details><summary>گزارش تفصیلی فروشگاه‌ها و اشتراک‌ها</summary><h2>هشدارهای عملکرد و اشتراک · {faInt(summaries.filter(s=>s.signal.priority>=2||s.d.questions?.length).length)} فروشگاه</h2>
         <details><summary>وضعیت همه فروشگاه‌ها</summary><StatTiles items={[
           ['نیازمند اقدام فوری',summaries.filter(s=>s.signal.priority===3).length],['کارهای امروز من',summaries.reduce((n,s)=>n+Number(s.agents[0]?.todayDone??0),0)],['اشتراک رو به پایان',summaries.filter(s=>s.signal.renewal).length]
         ]}/>
         <p className="muted">اولویت بر مبنای هشدار واقعی، فاصله از مسیر درآمد، پیگیری و اشتراک است؛ رشد ناشی از اقدام تضمین یا برآورد نشده است. اطلاعات محدودشده توسط مالک در محاسبات لحاظ نمی‌شود.</p>
         </details><PortfolioFilter exceptions entries={summaries.map(s=>({id:s.id,name:s.name,search:s.name,priority:s.d.questions?.length?3:s.signal.priority,behind:s.signal.behind,renewal:s.signal.renewal,noAgent:false,supervisors:[],card:<StoreCard s={s} open={s.d.tasks.tasks.filter(t=>!t.done).length}>
           {s.signal.priority>=2&&<p><strong>گام راهبری · </strong>{s.signal.reasons.some(r=>r.key==='case')?'اول وضعیت پرونده باز را روشن کن.':s.signal.reasons.some(r=>r.key==='due')?'نتیجه قول قبلی را از مالک بپرس.':s.signal.behind?'مانع فروش را از مالک بپرس و فقط یک اقدام با موعد مشخص توافق کن.':s.signal.renewal?'با مالک وضعیت ادامه همکاری را روشن کن.':'کار فوری را با مالک مرور کن.'}</p>}
-          <TypeLink d={s.d}/>
+          {live.length===1||route===s.id?<TypeLink d={s.d}/>:<a href={'/support?route='+s.id+'#roads'}>جزئیات پرونده</a>}
           <form action={switchStoreAction} className="inline-form"><input type="hidden" name="seller" value={s.id}/><button className="btn btn-primary">ورود به کسب‌وکار</button>{s.signal.behind&&permitted(s.d.blocked,'/goal')&&<button className="btn" name="destination" value="/goal">نقشه جبران درآمد</button>}</form>
           {s.d.tasks.tasks.some(t=>!t.done)&&<div className="portfolio-next"><strong>موضوع گفتگو با مالک</strong><p>{[...s.d.tasks.tasks].filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0].action}</p></div>}
           <details><summary>اقدامات و پیگیری‌های فروشگاه</summary><StoreTasks d={s.d} rate={rate}/></details>
           {s.tasksVisible&&<Followups s={s}/>}
-        </StoreCard>}))}/>
+        </StoreCard>}))}/></details>
       </>}
       {portfolio===null&&live.map(d=><section key={d.store.seller_id} id={'s-'+d.store.seller_id} className="card card-body"><h2>{d.store.name}</h2><TypeLink d={d}/><form action={switchStoreAction}><input type="hidden" name="seller" value={d.store.seller_id}/><button className="btn">ورود به فروشگاه</button></form><StoreTasks d={d} rate={rate}/></section>)}
     </main>

@@ -361,6 +361,14 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
   }, [path]);
   useEffect(() => {                                             // a link to #section opens the folded group around it
     const reveal = () => {
+      if(path==='/' && ['#calls-h','#follow-up'].includes(location.hash) && document.getElementById('load-calls')){
+        const next=new URL(location.href);
+        if(next.searchParams.get('follow')!=='1'){
+          next.searchParams.set('follow','1');
+          location.replace(next.href);
+          return;
+        }
+      }
       const el = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
       if (!el) return;
       for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;

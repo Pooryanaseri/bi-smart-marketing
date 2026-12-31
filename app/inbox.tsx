@@ -100,11 +100,11 @@ export function Inbox({ items, owner, coached=false, part = 'all' }: { coached?:
         <div className="section-head"><h2 id="al-h">هشدارها</h2></div>
         {alerts.length === 0 ? <p className="notice">هشداری نیست.</p> : (
           <>
-            <ul className="today-list">{alerts.slice(0, 2).map(alert)}</ul>
-            {alerts.length > 2 && (
+            <ul className="today-list">{alerts.slice(0, owner?1:2).map(alert)}</ul>
+            {alerts.length > (owner?1:2) && (
               <details className="fold-more">
-                <summary>{faInt(alerts.length - 2)} هشدار دیگر</summary>
-                <ul className="today-list">{alerts.slice(2).map(alert)}</ul>
+                <summary>{faInt(alerts.length - (owner?1:2))} هشدار دیگر</summary>
+                <ul className="today-list">{alerts.slice(owner?1:2).map(alert)}</ul>
               </details>
             )}
           </>

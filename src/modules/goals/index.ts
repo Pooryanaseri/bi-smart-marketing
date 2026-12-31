@@ -327,3 +327,30 @@ export async function createSuccessCard(db: PoolClient, goalId: string, showName
 export async function revokeSuccessCard(db: PoolClient, code: string) {
   await db.query('SELECT public.revoke_success_card($1)', [code]);
 }
+
+// The first screen needs booked totals, not campaign proposals or their history.
+export async function goalPreview(db: PoolClient, day: string) {
+  const available = await hasRevenueGoals(db);
+  const horizon = await activeHorizon(db,day,undefined,available);
+  const {name,start,end} = await periodFor(db,day,horizon,available);
+  const {rows:[a]} = await db.query(`
+    WITH costs AS (
+      SELECT invoice_id, bool_and(cost_price>0) ok FROM public.invoice_items
+      WHERE seller_id=app.current_seller_id() GROUP BY invoice_id
+    ), amounts AS (
+      SELECT coalesce(sum(i.subtotal-i.discount_amount),0) sales, coalesce(sum(i.net_profit),0) profit,
+        coalesce(sum(i.subtotal-i.discount_amount) FILTER(WHERE c.ok),0) costed
+      FROM public.v_valid_invoices i LEFT JOIN costs c ON c.invoice_id=i.id
+      WHERE i.status='completed' AND i.purchased_at >= app.day_start($1::date) AND i.purchased_at < app.day_start($2::date+1)
+    )
+    SELECT a.sales::float8 actual, a.profit::float8 profit, (100*a.costed/nullif(a.sales,0))::float8 covered,
+      p.target_profit::float8 target_profit, round(100*a.profit/nullif(p.target_profit,0),1)::float8 progress,
+      ${available?'(SELECT target::float8 FROM public.revenue_goals WHERE horizon_months=$3 AND month_start=$1::date)':'NULL::float8'} target,
+      $4::date-$1::date+1 total, $2::date-$1::date+1 elapsed
+    FROM amounts a LEFT JOIN public.profit_goals p ON p.horizon_months=$3 AND p.month_start=$1::date
+  `,[start,day,horizon,end]);
+  return {name,horizon,days_total:Number(a.total),days_elapsed:Number(a.elapsed),days_left:a.total-a.elapsed,
+    time_pct:100*a.elapsed/a.total,profit_so_far:Number(a.profit),achieved_pct:a.progress as number|null,
+    goal:a.target_profit==null?null:{target:Number(a.target_profit)},
+    revenue:{actual:Number(a.actual),target:a.target as number|null,covered:a.covered as number|null,available}};
+}

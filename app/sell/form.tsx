@@ -44,6 +44,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const options = useMemo(() => products.map(p => <option key={p.id} value={p.id}>{p.name}</option>), [products]);
   const first = preselect && byId.has(preselect) ? preselect : '';
+  const [full,setFull]=useState(pos);
   const [key] = useState(newKey);
   const [receipt, setReceipt] = useState<{url:string;number:string} | null>(null);
   async function save(form: FormData) {
@@ -166,7 +167,9 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
     <form action={save} className="sell-form sell-workspace">
       <input type="hidden" name="payload" value={payload} />
       <div className="sell-cart">
-        <VoiceFill products={products} onFill={fill} />
+        {!pos&&<div className="sale-mode"><strong>{full?'جزئیات فروش':'فروش سریع'}</strong><button type="button" className="btn" aria-expanded={full} onClick={()=>setFull(!full)}>{full?'بازگشت به فروش سریع':'تخفیف و امکانات بیشتر'}</button></div>}
+        <div hidden={!full}>
+        <VoiceFill products={products} onFill={fill} /></div>
         <fieldset className="sell-box">
           <legend>چه فروختید؟</legend>
           {top.length > 1 && (
@@ -226,7 +229,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
                 ...bundle.map(i => ({product:i.id, qty:rs.find(r => r.product === i.id)?.qty || '1', price:String(i.price)}))]);
             }
           }}/> اعمال هدیه تولد · {fa(gift.pct)}٪ · {gift.coupon ? 'تخفیف خرید' : gift.bundle?.map(i => i.name).join(' + ')}</label>}
-          <label>تخفیف کل فاکتور (تومان، اختیاری)<input inputMode="numeric" disabled={Boolean(applied)} value={applied ? String(Math.round(base * applied.pct / 100)) : discount} onChange={(e) => setDiscount(e.target.value)} dir="ltr" /></label>
+          {(full||discount||applied)&&<label>تخفیف کل فاکتور (تومان، اختیاری)<input inputMode="numeric" disabled={Boolean(applied)} value={applied ? String(Math.round(base * applied.pct / 100)) : discount} onChange={(e) => setDiscount(e.target.value)} dir="ltr" /></label>}
         </fieldset>
       </div>
       <div className="sell-checkout">
@@ -238,7 +241,8 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
               🔁 تکرار خرید قبلی این مشتری ({fa(last.length)} قلم)
             </button>
           )}
-          <label>نام (اگر مشتری تازه است)<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+          {(full||phone||name)&&<label>نام (اگر مشتری تازه است)<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>}
+          {(full||phone||consent||channel!==defaultChannel)&&<>
           <label>مشتری جدید چطور آشنا شد؟ (اختیاری)
             <select value={channel} onChange={(e) => setChannel(e.target.value)}>{CHANNELS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </label>
@@ -248,7 +252,7 @@ export function QuickSaleForm({ products, addons = [], preselect, defaultChannel
           </label>
           {/* what the store really gives for the number (lib/counter-pitch.mjs): the customer's own reason to say it */}
           {pitch && !phone && <p className="sell-pitch" style={{ margin: 0 }}>💬 بگویید: «{pitch}»</p>}
-          <p hidden={pos} className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p>
+          <p hidden={pos} className="muted" style={{ margin: 0 }}>شماره را بپرسید: بدون آن، این خرید به هیچ مشتری‌ای وصل نمی‌شود و در تحلیل مشتری‌ها دیده نمی‌شود.</p></>}
         </fieldset>
 
         <fieldset className="sell-box">

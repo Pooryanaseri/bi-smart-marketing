@@ -1,3 +1,4 @@
+import { rank } from './economic.ts';
 import { catalog, topics, detect, type Key } from './topics.ts';
 export { topics, infer } from './topics.ts';
 export const levels = { 1: 'کم', 2: 'متوسط', 3: 'زیاد' };
@@ -29,6 +30,7 @@ export type Finding = { [K in keyof typeof fields]: string } & {
   due: string;
   severity: number;
   urgency: number;
+  effort?: number; expense?: number; delay?: number;
   confidence: number;
 };
 export type Entry = {
@@ -131,6 +133,7 @@ export function readFinding(f: FormData): Finding {
     due,
     severity: Number(choice('severity', levels)),
     urgency: Number(choice('urgency', levels)),
+    ...Object.fromEntries(['effort','expense','delay'].filter(k=>get(k)).map(k=>[k,Number(choice(k,levels))])),
     confidence: Number(choice('confidence', levels)),
   };
 }
@@ -165,9 +168,7 @@ const aligned = (b: Finding, goal?: GoalGap | null) =>
 
 export function rankedFindings(rows: Entry[], today: string, goal?: GoalGap | null) {
   const active = rows.filter((x) => x.body.kind !== 'intro' && x.body.stage !== 'closed');
-  const due = (b: Finding) => !!b.due && b.due <= today;
-  const score = (b: Finding) =>
-    Number(b.severity) + Number(b.urgency) + (due(b) ? 7 : 0) + (aligned(b, goal) ? 0.5 : 0);
+  const score = (b: Finding) => rank(b,today,aligned(b,goal));
   return active.sort((a, b) => score(b.body) - score(a.body));
 }
 export function priority(rows: Entry[], today: string, signal = 'unknown', goal?: GoalGap | null) {

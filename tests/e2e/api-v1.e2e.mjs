@@ -785,11 +785,20 @@ test('desktop menu keeps seller workflows under their intelligence areas', async
   const nav = html.match(/<aside class="sidebar">([\s\S]*?)<\/aside>/)?.[1];
   assert.ok(nav);
   for (const [group, href] of [
-    ['هوش مشتری','/customers/groups'],['هوش فروش','/inquiries'],['هوش کالا و موجودی','/basket'],
-    ['هوش بازاریابی','/report#campaigns-h'],['هوش مالی','/leaks'],['هوش بازار و رقبا','/competitors'],['حسابداری','/accounting'],
+    ['هوش مشتری','/customers/groups'],['هوش فروش','/inquiries'],['هوش کالا و موجودی','/products'],
+    ['هوش بازاریابی','/report#campaigns-h'],['هوش مالی','/leaks'],['پرونده رشد','/decisions'],['حسابداری','/accounting'],
   ]) {
     const section = nav.split('<summary class="nav-title">'+group+'</summary>')[1]?.split('<summary class="nav-title">')[0];
     assert.ok(section?.includes('href="'+href+'"'),group);
+  }
+  const settings = await fetch(new URL('/settings', BASE), {headers:{cookie:'bi_session='+OWNER}});
+  assert.equal(settings.status, 200);
+  const tools = (await settings.text()).split('<summary>ابزارهای اختیاری و وضعیت سامانه</summary>')[1]?.split('</details>')[0];
+  assert.ok(tools);
+  for (const [group, href] of [['هوش کالا و موجودی','/basket'],['هوش بازار و رقبا','/competitors']]) {
+    const section = nav.split('<summary class="nav-title">'+group+'</summary>')[1]?.split('<summary class="nav-title">')[0];
+    const link = 'href="'+href+'"';
+    assert.equal(Number(!!section?.includes(link)) + Number(tools.includes(link)), 1, href);
   }
   assert.ok(nav.indexOf('href="/sell"') < nav.indexOf('class="nav-title"'));
   const current = nav.match(/<a [^>]*aria-current="page"[^>]*>/g);

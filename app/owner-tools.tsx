@@ -14,10 +14,19 @@ export function OwnerMenu({ path, folded, operator }: { path: string; folded: st
         {label}
       </FilterLink>
     ));
-  const areas = ownerMenu.map((area) => ({
-    ...area,
-    links: area.links.filter(([href]) => !folded.includes(href)),
-  }));
+  const group = workspaces.find((items) => items.some(([url]) => url === path));
+  const current = group?.find(([url]) => url === path);
+  const areas = ownerMenu.map((area) => {
+    const items = area.links.filter(([href]) => href === path || !folded.includes(href));
+    if (
+      current &&
+      group &&
+      area.links.some(([url]) => url === group[0][0]) &&
+      !ownerMenu.some((section) => section.links.some(([url]) => url === path))
+    )
+      items.push(current);
+    return { ...area, links: items };
+  });
   return (
     <>
       {areas.map(

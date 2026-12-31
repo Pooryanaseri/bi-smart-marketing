@@ -1,3 +1,4 @@
+import { FilterLink } from '../filter-link';
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -82,7 +83,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
               {tg && (s.post_id ? <div><a href={link.url+'/'+s.post_id} target="_blank" rel="noopener noreferrer">مشاهده پست</a> · {faDateTime(s.post_at)} ·
                 {s.price_toman ? ' مبلغ متن '+faInt(Number(s.price_toman))+' تومان، خارج از مقایسه کالا' : ' مبلغ قطعی پیدا نشد'}</div>
                 : <small>دریافت پست جدید فقط با عضویت مجاز ربات و تنظیم سرور ممکن است.</small>)}
-              {web && !t && (!focus ? <Link href={'/competitors?focus='+s.id+'#sources'}>اتصال به کالا</Link> :
+              {web && !t && (!focus ? <FilterLink href={'/competitors?focus='+s.id+'#sources'}>اتصال به کالا</FilterLink> :
                 !d.products.length ? <p>ابتدا کالا را در فروشگاه ثبت کنید.</p> :
                 <form action={save.bind(null,'pair')} style={{display:'grid',gap:8,minWidth:0}}>
                   <input type="hidden" name="id" value={s.id}/>

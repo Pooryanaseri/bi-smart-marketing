@@ -122,7 +122,7 @@ function NavLink({ i, path }: { i: NavItem; path: string }) {
 }
 
 function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, industry, isOperator = false }: { monitor:boolean; blocked:string[]; path: string; isOwner: boolean; seesOwner?: boolean; folded: string[]; industry: string | null; isOperator?: boolean }) {
-  const mine = (items: NavItem[]) => items.filter((i) => permitted(blocked,i.href) && (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
+  const mine = (items: NavItem[]) => items.filter((i) => (seesOwner || ["/customers","/inquiries","/guide","/care"].includes(i.href)) && permitted(blocked,i.href) && (!i.ownerOnly || isOwner) && (!i.ownerView || seesOwner) && (!i.supportOnly || (seesOwner && !isOwner)));
   const featured = kitOf(industry)?.featured ?? [];
   const vocabulary = vocabOf(industry);
   const [hash, setHash] = useState('');
@@ -157,7 +157,7 @@ function Nav({ monitor, blocked, path, isOwner, seesOwner = isOwner, folded, ind
           </details>
         );
       })}
-      {permitted(blocked,ASK.href) && <NavLink i={ASK} path={current} />}
+      {seesOwner && permitted(blocked,ASK.href) && <NavLink i={ASK} path={current} />}
       <div className="nav-group">{mine(FOOT).map((i) => i.href==='/support'?<form key={i.href} action={returnSupportDeskAction}><button className="nav-link"><Icon name="status"/><span>میز مربی</span></button></form>:<NavLink key={i.href} i={i} path={current} />)}</div>
       </>}
       {monitor && <Link href="/kimia-team" className="nav-link"><Icon name="status"/><span>مدیریت تیم کیمیا</span></Link>}
@@ -400,7 +400,7 @@ export function AppShell({ monitor=false, blocked=[], goalSummary, storeName, is
       <header className="appbar">
         <Brand storeName={storeName} />
         <Link href="/sell" className="btn btn-primary appbar-today"><Icon name="cart" size={18} /><span>ثبت فروش</span></Link>
-        <Link href={ASK.href} className="appbar-ask" aria-label={ASK.label}><Icon name={ASK.icon} size={18} /><span>بپرس</span></Link>
+        {seesOwner && <Link href={ASK.href} className="appbar-ask" aria-label={ASK.label}><Icon name={ASK.icon} size={18} /><span>بپرس</span></Link>}
         <button type="button" className="appbar-menu" aria-expanded={open} aria-controls="drawer" onClick={() => setOpen(true)}>
           <Icon name="menu" /><span className="sr-only">منو</span>
         </button>

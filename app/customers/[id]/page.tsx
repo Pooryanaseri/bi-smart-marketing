@@ -51,6 +51,15 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   if (!claims) redirect('/');
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
+  if (claims.seller_role==='staff') {
+    const summary=await withTenant(claims,async db=>(await db.query(
+      `SELECT code,concat_ws(' ',first_name,last_name) AS name,city FROM public.customers
+        WHERE id=$1 AND seller_id=app.current_seller_id() AND erased_at IS NULL`,[id])).rows[0]);
+    if(!summary) notFound();
+    return <main className="shell"><h1>{summary.name||summary.code}</h1>
+      <p>{summary.code} · {summary.city}</p><a className="btn" href="/sell">ثبت فروش</a>{' '}
+      <a className="btn" href="/inquiries">پیگیری درخواست‌ها</a></main>;
+  }
   const asOf = analyticsAsOf();
 
   const data = await withTenant(claims, async (db) => {

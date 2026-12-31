@@ -57,14 +57,18 @@ export function rivalName(s:{rival:string|null;url:string}){
 type Product={id:string;name:string;sku:string};
 export function matches(item:string,products:Product[],industry:string){
   const norm=(x:string)=>x.toLowerCase().replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15))
-    .replaceAll('ي','ی').replaceAll('ك','ک').replace(/(\d)\s*(ml|میل(?:ی لیتر)?|گرم|g)\b/gi,'$1 $2')
+    .replaceAll('ي','ی').replaceAll('ك','ک').replaceAll('‌',' ')
+    .replace(/(\d)\s*(ml|میلی\s*لیتر|میل|گرم|g)(?![\p{L}\d])/giu,
+      (_,n,u)=>n+' '+(['g','گرم'].includes(u)?'g':'ml'))
+    .replace(/ادو\s*پرفیوم/g,'edp').replace(/ادو\s*تویلت/g,'edt')
+    .replace(/دو\s*شات/g,'دبل').replace(/یک\s*شات/g,'تک')
     .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const text=norm(item);
   const features=(x:string)=>new Set(x.split(' ').filter(Boolean));
   const tokens=features(text);
-  const variants=industry==='fashion' ? ['xl','xxl','m','l','s','سفید','مشکی','آبی','قرمز'] :
-    industry==='cafe'?['کوچک','متوسط','بزرگ','سرد','گرم','تک','دبل'] :
-    ['edt','edp','پرفیوم','تویلت','میل','ml','گرم','g','چرب','خشک'];
+  const variants=industry==='fashion' ? ['xs','xxs','xl','xxl','xxxl','m','l','s','فری','سبز','زرد','طوسی','نقره','طلایی','نارنجی','خاکستری','کرم','صورتی','بنفش','زرشکی','قهوه','سرمه','سورمه','جین','شیری','تیره','روشن','سفید','مشکی','آبی','قرمز'] :
+    industry==='cafe'?['کوچک','متوسط','بزرگ','سرد','گرم','تک','دبل','تریپل','یخ','بدون','کم','شکر','رژیمی'] :
+    ['edt','edp','پرفیوم','تویلت','میل','ml','گرم','g','چرب','خشک','معمولی','حساس','مختلط','مات','براق','رنگی','بی','بدون','تستر','اکستریت','spf'];
   return products.map(p=>{
     const name=norm(p.name), words=features(name);
     const shared=[...words].filter(x=>tokens.has(x)).length;

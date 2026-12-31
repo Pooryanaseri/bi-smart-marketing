@@ -78,3 +78,19 @@ test('deployment gate rejects changed, extra, missing or empty migrations',async
  for(const stale of [[],[row,row],[{...row,checksum:'old'}]]) assert.equal(sameLedger([row],stale),false);
  assert.equal(sameLedger([],[]),false);
 });
+
+test('only the two audited legacy releases with the exact reconciliation migration pass preflight',async()=>{
+  const {sameLedger}=await import('../scripts/pilot-check.mjs');
+  const {loadMigrations}=await import('../scripts/migrate.mjs');
+  const local=await loadMigrations();
+  const historical=local.map(x=>({...x}));
+  const coach=historical.find(x=>x.version==='20261229000001');
+  coach.checksum='25d28cbda423e3e5c6b79500db59363540f61e2da0300f3331e2a569459f9142';
+  historical.find(x=>x.version==='20261231000001').checksum='507bddaa0b0b146fd14d7463380ce961336b3e8ab104c471badbc1d010157dd4';
+  assert.ok(sameLedger(local,historical));
+  const before=x=>x.version<'20261231000005';
+  assert.equal(sameLedger(local.filter(before),historical.filter(before)),false);
+  assert.equal(sameLedger(local,historical.filter(before)),false);
+  coach.checksum='unknown';
+  assert.equal(sameLedger(local,historical),false);
+});

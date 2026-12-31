@@ -304,7 +304,7 @@ export const counters: Record<string, [string, string, string, string]> = {
   close: ['records', 'بستن صندوق ثبت‌شده در حسابداری', 'ثبت', '/accounting'],
   expenses: ['margin', 'سند هزینه ثبت‌شده و برگشت‌نخورده', 'سند', '/accounting'],
   stocktake: ['stock', 'کالای متمایز با اصلاح موجودی ثبت‌شده', 'کالا', '/accounting'],
-  prices: ['strategy', 'قیمت رقیب ثبت‌شده دستی یا از فایل', 'قیمت', '/competitors'],
+  prices: ['strategy', 'قیمت ثبت‌شده رقیب، شامل رصد خودکار کالای موجود', 'قیمت', '/competitors'],
   inquiries: ['market', 'پرس‌وجوی مشتری ثبت‌شده در فروشگاه', 'پرس‌وجو', '/inquiries'],
   followup: ['orders', 'استعلام دارای پیگیری ثبت‌شده', 'پیگیری', '/inquiries'],
   reasons: ['records', 'علت برگشت ثبت‌شده در فروشگاه', 'ثبت', '/returns'],

@@ -1,5 +1,5 @@
 import {installed,context,people,plans} from '@/modules/support/reviews';
-import Form from '../decisions/form';
+import Form from '../decisions/audience-form';
 import {change} from '../decisions/actions';
 import SolarDate from '../solar-date';
 import deskStyle from './desk.module.css';
@@ -110,7 +110,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
             <p>{r.body.issue} · {r.body.reason}</p>
             {r.body.profile!==batch.ctx.stamp?<a href={'/decisions?store='+store.seller_id+'#r-'+r.id}>شناسنامه تغییر کرده است. بازبینی برنامه</a>:
             <form action={change.bind(null,{actor:claims.sub,store:store.seller_id,kind:'plan',stamp:batch.ctx.stamp,id:r.id,version:r.version,desk:true})}>
-              <Form b={r.body} p={batch.ctx.profile} pool={batch.pool} day={businessToday()} review edit/>
+              <Form store={store.seller_id} b={r.body} p={batch.ctx.profile} pool={batch.pool} day={businessToday()} review edit/>
             </form>}
           </details>)}
           <a href={'/decisions?store='+store.seller_id}>همه پیشنهادها و سوابق</a>

@@ -1,7 +1,7 @@
 // Initial, messaging-off pilot only. Never migrate, send messages or change the source.
 import { spawnSync } from 'node:child_process';
 import pg from 'pg';
-import { applied, loadMigrations } from './migrate.mjs';
+import { compatibleMigration, applied, loadMigrations } from './migrate.mjs';
 import { targetProblem } from './restore-check.mjs';
 import { isMain } from './lib/is-main.mjs';
 export function sameLedger(local, live) {
@@ -9,7 +9,7 @@ export function sameLedger(local, live) {
     local.length > 0 &&
     local.length === live.length &&
     local.every(
-      (m, i) => m.version === live[i].version && m.name === live[i].name && m.checksum === live[i].checksum,
+      (m, i) => compatibleMigration(m,live[i],local),
     )
   );
 }

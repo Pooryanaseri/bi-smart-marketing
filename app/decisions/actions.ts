@@ -133,10 +133,13 @@ export async function change(x: Binding, f: FormData) {
       const market=r?.body.market ?? x.draft?.market;
       if (market && ['submit','approve','consent'].includes(op)) {
         const current=await marketEvidence(db,market.id,day);
+        if (current && (current.reviewReason || current.kind==='verify') &&
+            (op==='consent'||get('risk')!=='observe')) throw Error('changed');
         if (!current || current.version!==market.version || (op==='approve' && ctx.owner))
           throw Error('changed');
       }
       if (op === 'cancelled' && r) return put(r.body, 'cancelled');
+      if (op === 'done' && market && !r?.live) throw Error('changed');
       if (op === 'done' && r && ctx.owner && r.state === 'ready' && r.body.start <= day) {
         const outcome = get('outcome');
         if (!note || !['positive', 'negative', 'unknown'].includes(outcome)) throw Error('note');

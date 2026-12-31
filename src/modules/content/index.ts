@@ -31,7 +31,7 @@ export async function getContent(db: PoolClient, asOf: string, store: string, gu
   }).filter((o) => o.ok).sort((a, b) => b.rank - a.rank);
   const seen = new Set<string>();
   const offers = built.filter((o) => (seen.has(o.antecedentId) ? false : (seen.add(o.antecedentId), true))).slice(0, 3)
-    .map(({ rank: _r, ...o }) => o);
+    .map(({ rank, ...o }) => { void rank; return o; });
 
   // real facts for the week (each optional)
   const q1 = async <T>(sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows[0] as T | undefined;

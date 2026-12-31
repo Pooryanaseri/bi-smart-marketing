@@ -28,7 +28,7 @@ import {
   type Plan,
 } from '@/modules/support/audience';
 import { change } from './actions';
-import Form from './form';
+import Form from './audience-form';
 import s from './board.module.css';
 export const dynamic = 'force-dynamic';
 const names: Record<string, string> = {
@@ -73,14 +73,26 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       matches: Object.fromEntries(
         (
           await db.query(`
-        SELECT p.id,count(v.id)::int AS orders,coalesce(sum(v.subtotal-v.discount_amount),0) AS revenue
-        FROM public.coach_reviews p LEFT JOIN public.v_valid_invoices v
+        WITH matched AS (
+        SELECT p.id,v.id AS invoice,v.subtotal-v.discount_amount AS revenue,
+          p.body->'market'->>'product' AS product,
+          count(v.id) OVER(PARTITION BY v.id) AS memberships
+        FROM public.coach_reviews p JOIN public.v_valid_invoices v
           ON v.seller_id=p.seller_id AND v.status='completed' AND v.customer_id IS NOT NULL
           AND p.body->'ids' ? v.customer_id::text AND v.purchased_at>=p.decided AND v.purchased_at<=p.modified
           AND ((v.purchased_at AT TIME ZONE app.business_tz())::date)::text BETWEEN p.body->>'start' AND p.body->>'end'
         WHERE p.seller_id=app.current_seller_id() AND p.kind='plan' AND p.state='done' AND p.decided IS NOT NULL
           AND jsonb_typeof(p.body->'ids')='array' AND p.body->'ids'<>'[]'::jsonb
-        GROUP BY p.id`)
+         )
+        SELECT m.id,count(*)::int AS orders,
+          count(*) FILTER(WHERE memberships>1)::int AS shared,
+          coalesce(sum(m.revenue) FILTER(WHERE memberships=1),0) AS revenue,
+          sum(item.sales) FILTER(WHERE memberships=1) AS target_sales
+        FROM matched m LEFT JOIN LATERAL (
+          SELECT sum(it.quantity*it.unit_price-coalesce(it.discount_amount,0)) AS sales
+            FROM public.invoice_items it WHERE m.product IS NOT NULL AND it.invoice_id=m.invoice
+              AND it.seller_id=app.current_seller_id() AND it.product_id::text=m.product
+        ) item ON true GROUP BY m.id`)
         ).rows.map((x) => [x.id, x]),
       ),
       pool: await people(db, day),
@@ -168,7 +180,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     draft.action=proposal.action;
     draft.metric=proposal.metric;
     draft.reason=proposal.reason;
-    if (data.market?.kind==='verify') { draft.cap=1; draft.label='بررسی داخلی یک منبع'; }
+    if (proposal.market.reviewOnly) { draft.cap=1; draft.label='بررسی داخلی یک منبع'; }
   }
   if (options[choice]) draft.action = options[choice];
   if (
@@ -335,7 +347,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </form></>}
         <div className={s.hint} key={draft.reason}>
           <b>
-            {data.market?.kind==='verify' ? 'بررسی داخلی منبع رقیب' : groups[group]+' · '+goals[goal]}
+            {proposal?.market.reviewOnly ? 'بررسی داخلی منبع رقیب' : groups[group]+' · '+goals[goal]}
           </b>
           {proposal && <small>{proposal.reason}</small>}
           <small>پیشنهاد برای امروز · {faInt(draft.cap)} مورد · مسئول پیشنهادی مالک</small>
@@ -388,7 +400,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <summary>تدوین برنامه برای {groups[group]}</summary>
           {!proposal && data.issues.length > 0 && <p>مسائل مشترک پرونده · {data.issues.map((r) => r.title).join('، ')}</p>}
           <form action={change.bind(null, { ...bind, kind: 'plan', id: '', version: 0, draft })}>
-            <Form b={draft} day={day} p={p} pool={pool} edit={false} review={false} />
+            <Form store={store} b={draft} day={day} p={p} pool={pool} edit={false} review={false} />
           </form>
         </details>
       </details>
@@ -505,7 +517,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {b.note && <p>توضیح · {b.note}</p>}
             {!closed && ['ready', 'consent'].includes(r.state) && !ok && (
               <p role="status">
-                اجرا متوقف است. تأیید نسخه عارضه، تاریخ، مجوز مربی، شرایط گروه یا شناسنامه را بازبینی کنید.
+                اجرا متوقف است. تأیید نسخه عارضه، تاریخ، مجوز مربی، اعتبار منبع رقیب، شرایط گروه یا شناسنامه را بازبینی کنید.
               </p>
             )}
             {!closed && (
@@ -533,7 +545,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                     : 'اصلاح و ارسال برای بررسی مجدد'}
                 </summary>
                 <form action={save}>
-                  <Form
+                  <Form store={store}
                     b={b}
                     day={day}
                     p={p}
@@ -544,7 +556,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 </form>
               </details>
             )}
-            {owner && r.state === 'ready' && b.start <= day && (
+            {owner && r.state === 'ready' && b.start <= day && (!b.market || r.live) && (
               <details>
                 <summary>ثبت اجرای واقعی و نتیجه</summary>
                 <form action={save}>
@@ -586,18 +598,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             )}
             {b.result && (
               <p className={s.hint}>
-                گزارش مسئول اقدام · {b.result.note} · {b.result.success} · هزینه {amountLabel(b.result.cost)}{' '}
+                گزارش مسئول اقدام · {b.result.note} · {b.result.success} · گزارش مجری · هزینه {amountLabel(b.result.cost)}{' '}
                 · درآمد {amountLabel(b.result.revenue)} · سود {amountLabel(b.result.profit)} تومان · <br />
                 {data.matches[r.id] ? (
                   <>
-                    فروش مستند مخاطبان انتخابی در بازه برنامه، از تأیید تا ثبت نتیجه ·{' '}
-                    {faInt(data.matches[r.id].orders)} فاکتور · {amountLabel(data.matches[r.id].revenue)}{' '}
-                    تومان
+                    خرید مخاطبان در بازه برنامه و پس از تأیید ·{' '}
+                    {faInt(data.matches[r.id].orders)} فاکتور · {faInt(data.matches[r.id].shared)} مشترک با برنامه‌های دیگر ·
+                    فروش پس از کنار گذاشتن فاکتورهای مشترک {amountLabel(data.matches[r.id].revenue)} تومان
+                    {b.market?.product && <> · از کالای هدف پیش از تخفیف کلی فاکتور {amountLabel(data.matches[r.id].target_sales??'0')} تومان</>}
                   </>
                 ) : (
-                  'بدون فهرست مشخص مخاطبان یا زمان تأیید، تطبیق فاکتور ممکن نیست.'
+                  'فاکتور منطبق پیدا نشد یا فهرست مخاطبان یا زمان تأیید موجود نیست.'
                 )}{' '}
-                سهم واقعی اقدام از این فروش بدون مقایسه معتبر مشخص نیست.
+                این فروش میزان اثر اقدام را مشخص نمی‌کند. <Link href="/uplift">سنجش اثر کمپین‌های دارای گروه مقایسه</Link>
               </p>
             )}
             <details>

@@ -78,9 +78,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       )}
 
         <div className="grid-2">
-        <div>
+        <details className="card card-body" open={!!activeSegment}><summary>گروه‌های مشتری</summary>
           <div className="section-head">
-            <h2>گروه‌های مشتری</h2>
             {activeSegment && <FilterLink href="/customers" className="muted">نمایش همه</FilterLink>}
           </div>
           <div className="card"><div className="card-body seg-bars">
@@ -105,10 +104,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <p className="muted" style={{ margin: 0 }} data-no-clamp>
               مرزهای فروشگاه شما: «در حال رفتن» بعد از {faInt(data.bounds.at_risk)} روز بی‌خریدی، «رفته» بعد از {faInt(data.bounds.churned)} روز؛
               «مشتری ویژه» از {faInt(data.bounds.f_high)} خرید و جزو {faInt(data.bounds.top)}٪ بالای خرید؛ «تازه‌وارد» تا {faInt(data.bounds.new_max)} خرید.
-              {' '}<Link href="/customers/groups">تنظیم گروه‌ها با خودتان</Link>
+              {' '}{claims.seller_role!=='staff' && <Link href="/customers/groups">تنظیم گروه‌ها با خودتان</Link>}
             </p>
           </div></div>
-        </div>
+        </details>
 
         <div>
           <div className="section-head">
@@ -155,8 +154,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                             <ul>
                               <li>میانگین فاصله خرید: {faDec(c.ipiDays)} روز{c.evidence.values.ipi_is_seller_median_fallback ? ' (میانه فروشگاه، چون یک خرید دارد)' : ''}</li>
                               <li>خرید بعدی مورد انتظار: {faDate(c.expectedNextPurchase)}</li>
-                              <li>میانگین سبد: {faTomanCompact(c.aov)} · سود حاصل از فروش سال: {faTomanCompact(c.netProfit)}</li>
-                              <li>ارزش عمر تخمینی (با فرض ادامه رابطه): {faTomanCompact(c.clv)}</li>
+                              <li>میانگین سبد: {faTomanCompact(c.aov)}{claims.seller_role!=='staff' && <> · سود حاصل از فروش سال {faTomanCompact(c.netProfit)}</>}</li>
+                              {claims.seller_role!=='staff' && <li>ارزش عمر تخمینی (با فرض ادامه رابطه) {faTomanCompact(c.clv)}</li>}
                               <li>نرخ مرجوعی: {faPct(c.returnRate)} · سهم خرید تخفیف‌دار: {faPct(c.discountRatio)}</li>
                               <li>اقدام پیشنهادی: {SEGMENT_META[c.segment].action}</li>
                             </ul>

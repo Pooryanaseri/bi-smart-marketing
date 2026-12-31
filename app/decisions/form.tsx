@@ -1,20 +1,22 @@
 'use client';
 import { Choice } from '../support/choice';
 import SolarDate from '../solar-date';
-import { useState } from 'react';
-import { eligible, risks, modes, type Profile, type Person, type Plan } from '@/modules/support/audience';
+import { useEffect, useState } from 'react';
+import { risks, modes, type Profile, type Plan } from '@/modules/support/audience';
 import s from './board.module.css';
+type Candidate={id:string;code:string;contact:boolean};
 export default function Form({
   b,
   p,
-  pool,
+  sample, lookup,
   day,
   review,
   edit,
 }: {
   b: Plan;
   p: Profile;
-  pool: Person[];
+  sample: {normal:Candidate[];contact:Candidate[];total:number;reachable:number;initial:Candidate[]};
+  lookup:(q:string,contact:boolean)=>Promise<Candidate[]>;
   day: string;
   review: boolean;
   edit: boolean;
@@ -38,15 +40,24 @@ export default function Form({
     [q, setQ] = useState('');
   const [costType, setCost] = useState(b.costUnknown ? 'unknown' : Number(b.cost) > 0 ? 'paid' : 'free');
   const generic = ['prospect', 'custom'].includes(b.group);
-  const members = eligible(
-    pool,
-    b.group,
-    risk,
-    p.model !== 'normal' && ['mixed', 'credit'].includes(p.model),
-  );
-  const [selected, select] = useState(b.ids);
-  const visible = members.filter((m) => m.code.includes(q)).slice(0, 100);
-  const chosen = members.filter((m) => selected.includes(m.id));
+  const contact=risk==='contact';
+  const total=contact?sample.reachable:sample.total;
+  const [selected,select]=useState(sample.initial);
+  const [result,setResult]=useState<{key:string;rows:Candidate[];failed?:boolean}>();
+  const term=q.trim().slice(0,60);
+  const key=String(contact)+term;
+  const first=contact?sample.contact:sample.normal;
+  const remote=!!term && total>100;
+  useEffect(()=>{
+    if(!remote) return;
+    let active=true;
+    const timer=setTimeout(()=>lookup(term,contact).then(rows=>{
+      if(active)setResult({key,rows});
+    }).catch(()=>{if(active)setResult({key,rows:[],failed:true})}),350);
+    return ()=>{active=false;clearTimeout(timer)};
+  },[remote,term,key,contact,lookup]);
+  const visible=remote?(result?.key===key?result.rows:[]):first.filter(x=>x.code.includes(term));
+  const chosen=selected.filter(x=>!contact||x.contact);
   return (
     <>
       <div className={s.grid}>
@@ -78,6 +89,7 @@ export default function Form({
                 key={v}
                 value={v}
                 disabled={
+                  (!!b.market?.reviewOnly && v!=='observe') ||
                   (v === 'price' && p.noDiscount) ||
                   (v === 'contact' && (generic || p.noContact)) ||
                   (b.group === 'late' && ['price', 'spend'].includes(v))
@@ -91,7 +103,7 @@ export default function Form({
       </div>
       {!generic && (
         <div className={s.hint}>
-          <b>{members.length.toLocaleString('fa-IR')} مشتری واجد شرایط</b>
+          <b>{total.toLocaleString('fa-IR')} مشتری واجد شرایط</b>
           <small>
             چک معوق یا برگشتی از پیشنهاد فروش حذف می‌شود. در فروش اقساطی، چک باز و الزام خرید نقدی هم مانع
             است. برای پیام، رضایت و امکان دریافت پیامک بررسی می‌شود.
@@ -102,9 +114,11 @@ export default function Form({
                 پیدا کردن با کد مشتری
                 <input value={q} onChange={(e) => setQ(e.target.value)} />
               </label>
+              {remote && result?.key!==key && <small>جست‌وجو…</small>}
+              {remote && result?.key===key && result.failed && <small role="alert">جست‌وجو انجام نشد. دوباره تلاش کنید.</small>}
               <p>{chosen.length.toLocaleString('fa-IR')} انتخاب شده · نمایش حداکثر ۱۰۰ کد</p>
               {mode === 'batch' && (
-                <button type="button" className="btn" onClick={() => select(visible.map((m) => m.id))}>
+                <button type="button" className="btn" onClick={() => select(visible)}>
                   انتخاب همین فهرست
                 </button>
               )}
@@ -116,14 +130,14 @@ export default function Form({
                   <label key={m.id}>
                     <input
                       type="checkbox"
-                      checked={selected.includes(m.id)}
+                      checked={chosen.some(x=>x.id===m.id)}
                       onChange={(e) =>
                         select(
                           e.target.checked
                             ? mode === 'one'
-                              ? [m.id]
-                              : [...selected, m.id]
-                            : selected.filter((id) => id !== m.id),
+                              ? [m]
+                              : [...selected, m]
+                            : selected.filter((x) => x.id !== m.id),
                         )
                       }
                     />

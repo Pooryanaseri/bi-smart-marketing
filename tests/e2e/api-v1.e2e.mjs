@@ -77,10 +77,10 @@ test('customers: a seller sees only its own; another seller\'s customer is 404',
 
 test('analytics: every endpoint answers with evidence-bearing data for the pinned day', async () => {
   for (const p of ['rfm', 'segments', 'profitability', 'forecast', 'inventory', 'market-basket', 'campaign-effectiveness', 'benchmark', 'kpi', 'price-sensitivity']) {
-    const r = await call('GET', `/analytics/${p}`, { tok: STAFF });
+    const r = await call('GET', `/analytics/${p}`, { tok: OWNER });
     assert.equal(r.status, 200, `${p}: ${JSON.stringify(r.json)}`);
   }
-  const profitability = (await call('GET', '/analytics/profitability?days=30', { tok: STAFF })).json.data;
+  const profitability = (await call('GET', '/analytics/profitability?days=30', { tok: OWNER })).json.data;
   assert.equal(profitability.as_of, '2026-10-01');
   assert.ok(profitability.summary.current && profitability.summary.previous);
   assert.equal(typeof profitability.summary.current.revenue, 'number');
@@ -117,7 +117,7 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
     assert.deepEqual(result.json.data.tools, [tool]);
     if (expected) assert.ok(result.json.data.reply.includes(expected), result.json.data.reply);
   }
-  const goals = await call('POST', '/assistant/chat', { tok: STAFF, body: { message: 'چقدر تا هدف فروش سه ماهه مانده؟' }, key: null });
+  const goals = await call('POST', '/assistant/chat', { tok: OWNER, body: { message: 'چقدر تا هدف فروش سه ماهه مانده؟' }, key: null });
   assert.equal(goals.status, 200);
   assert.deepEqual(goals.json.data.tools, ['goal_progress']);
   assert.ok(goals.json.data.reply.indexOf('درآمد فروش') >= 0);
@@ -136,7 +136,7 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.equal((await call('GET', '/referrals?status=review')).status, 200);
   const tiers = (await call('GET', '/loyalty/tiers')).json.data.tiers;
   assert.deepEqual(tiers.map((t) => t.code), ['bronze', 'silver', 'gold'], 'the CI loyalty job created the default tiers');
-  const models = (await call('GET', '/models', { tok: STAFF })).json.data;
+  const models = (await call('GET', '/models', { tok: OWNER })).json.data;
   assert.ok(models.runs.some((r) => r.run_type === 'score'), 'the CI scoring job ran');
   const churn = (await call('GET', '/analytics/churn?limit=5')).json.data.predictions;
   assert.ok(churn.length > 0 && churn.every((p, i) => i === 0 || p.probability <= churn[i - 1].probability));
@@ -153,27 +153,27 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   assert.ok(sf.forecast.forecasts.every((f) => f.lo <= f.yhat && f.yhat <= f.hi));
   assert.equal((await call('GET', '/analytics/sales-forecast?scope=planet')).status, 422);
   const seas = (await call('GET', '/analytics/seasonality')).json.data;
-  const up = (await call('GET', '/analytics/uplift?dimension=objective', { tok: STAFF })).json.data;
+  const up = (await call('GET', '/analytics/uplift?dimension=objective', { tok: OWNER })).json.data;
   assert.ok(Array.isArray(up.strata) && Array.isArray(up.expectation_vs_realized));
   assert.ok(up.strata.every((r) => ['profitable', 'unprofitable', 'uncertain', 'insufficient'].includes(r.verdict)));
   assert.equal((await call('GET', '/analytics/uplift?dimension=nope')).status, 422);
-  assert.equal((await call('GET', '/corrections', { tok: STAFF })).status, 200);
+  assert.equal((await call('GET', '/corrections', { tok: OWNER })).status, 200);
   assert.equal((await call('POST', `/corrections/${randomUUID()}/decide`, { tok: STAFF, body: { approve: true } })).status, 403);
   assert.equal((await call('POST', `/corrections/${randomUUID()}/decide`, { body: { approve: true } })).status, 404);
   // competitor alert path (PDF §21 E2E): track, record a cheaper price, see the alert; our price never changes
   const anyProduct = (await call('GET', '/inventory/velocity')).json.data.products?.[0];
   if (anyProduct) {
     const pid = anyProduct.product_id;
-    const tr = await call('POST', '/competitors/tracked-products', { tok: STAFF, body: { product_id: pid, competitor_name: `رقیب ${randomUUID().slice(0, 6)}` } });
+    const tr = await call('POST', '/competitors/tracked-products', { tok: OWNER, body: { product_id: pid, competitor_name: `رقیب ${randomUUID().slice(0, 6)}` } });
     assert.equal(tr.status, 201, JSON.stringify(tr.json));
     const tid = tr.json.data.tracking.tracking_id;
-    assert.equal((await call('POST', `/competitors/${tid}/prices`, { tok: STAFF, body: { price: 1000, availability: 'in_stock' } })).status, 201);
-    const al = (await call('GET', '/competitors/alerts', { tok: STAFF })).json.data.alerts.find((x) => x.tracking_id === tid);
+    assert.equal((await call('POST', `/competitors/${tid}/prices`, { tok: OWNER, body: { price: 1000, availability: 'in_stock' } })).status, 201);
+    const al = (await call('GET', '/competitors/alerts', { tok: OWNER })).json.data.alerts.find((x) => x.tracking_id === tid);
     assert.equal(al.alert, 'competitor_lower');
     assert.ok(['service_perk', 'bundle', 'price_review'].includes(al.recommendation));
-    assert.equal((await call('POST', `/competitors/${tid}/check`, { tok: STAFF })).status, 409, 'a manual source has no automatic check');
+    assert.equal((await call('POST', `/competitors/${tid}/check`, { tok: OWNER })).status, 409, 'a manual source has no automatic check');
     assert.equal((await call('POST', '/competitors/tracked-products', { body: { product_id: pid, competitor_name: 'x', source: 'fixture', source_url: 'http://insecure.test/p' } })).status, 422);
-    assert.equal((await call('POST', '/competitors/crawler/disable', { tok: STAFF })).status, 200);
+    assert.equal((await call('POST', '/competitors/crawler/disable', { tok: OWNER })).status, 200);
     const cfg = { url_template: 'https://api.example.test/v1/{identifier}', auth: { type: 'header', name: 'X-Api-Key', secret_env: 'COMPETITOR_E2E_KEY' }, price_path: 'price' };
     assert.equal((await call('POST', '/competitors/connectors', { tok: STAFF, body: { source: 'e2e_api', config: cfg } })).status, 403);
     assert.equal((await call('POST', '/competitors/connectors', { body: { source: 'e2e_api', config: { ...cfg, api_key: 'secret' } } })).status, 422, 'no secret in the config');
@@ -188,10 +188,10 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
   if (cand) {
     const loss = cand.ladder.find((s) => !s.profitable_at_cap);
     if (loss) {
-      const bad = await call('POST', '/bundles', { tok: STAFF, body: { antecedent_product_id: cand.antecedent_product_id, consequent_product_id: cand.consequent_product_id, discount_pct: loss.discount_pct } });
+      const bad = await call('POST', '/bundles', { tok: OWNER, body: { antecedent_product_id: cand.antecedent_product_id, consequent_product_id: cand.consequent_product_id, discount_pct: loss.discount_pct } });
       assert.equal(bad.status, 422, 'GR-06: a loss-making bundle discount is refused');
     }
-    const made = await call('POST', '/bundles', { tok: STAFF, body: { antecedent_product_id: cand.antecedent_product_id, consequent_product_id: cand.consequent_product_id, discount_pct: 0 } });
+    const made = await call('POST', '/bundles', { tok: OWNER, body: { antecedent_product_id: cand.antecedent_product_id, consequent_product_id: cand.consequent_product_id, discount_pct: 0 } });
     assert.ok([201, 409].includes(made.status), JSON.stringify(made.json));
     if (made.status === 201) {
       const id = made.json.data.bundle.bundle_id;
@@ -206,7 +206,7 @@ test('analytics: every endpoint answers with evidence-bearing data for the pinne
 });
 
 test('assistant reports the signed-in seller’s own profit and keeps its follow-up period', async () => {
-  for (const tok of [STAFF, OWNER_B]) {
+  for (const tok of [OWNER, OWNER_B]) {
     const reference = await call('GET', '/analytics/profitability?days=7', {tok});
     const result = await call('POST','/assistant/chat',{tok,key:null,body:{message:'سودم ۷ روز اخیر چقدر شد؟'}});
     assert.equal(result.status,200);
@@ -265,7 +265,7 @@ test('consent and archive: withdraw a channel; archiving is one-way', async () =
 });
 
 test('suggestions: only the owner decides; a rejection needs a reason; execute is the job\'s', async (t) => {
-  const list = (await call('GET', '/suggestions?status=pending_approval', { tok: STAFF })).json.data.suggestions;
+  const list = (await call('GET', '/suggestions?status=pending_approval', { tok: OWNER })).json.data.suggestions;
   const s = list[0];
   // a fresh CI database has pending suggestions from the suggestions job; a re-run may have approved them all
   if (!s) { t.skip('no pending suggestion left in this database (re-run)'); return; }
@@ -278,7 +278,7 @@ test('suggestions: only the owner decides; a rejection needs a reason; execute i
 });
 
 test('campaigns: create a draft, launch runs the gates, results are honest before measurement', async () => {
-  const created = await call('POST', '/campaigns', { tok: STAFF, body: {
+  const created = await call('POST', '/campaigns', { tok: OWNER, body: {
     name: 'API آزمون', objective: 'winback', segments: ['At Risk'], message: 'سلام، مجموعه جدید رسیده است؛ خوشحال می‌شویم سری بزنید.',
   } });
   assert.equal(created.status, 201, JSON.stringify(created.json));
@@ -318,7 +318,7 @@ async function assertPage(path, tok, marker) {
   const body = await res.text();
   assert.equal(res.status, 200, path + ' ' + serverErrors);
   assert.ok(body.replaceAll('<!-- -->','').includes(marker), path + ' missing ' + marker + ' ' + serverErrors);
-  if (path === '/') {
+  if (path === '/' && tok===OWNER) {
     const income = body.indexOf('id="revenue-progress-title"');
     assert.ok(income >= 0 && body.indexOf('id="profit-progress-title"') > income);
   }
@@ -326,7 +326,26 @@ async function assertPage(path, tok, marker) {
 }
 
 test('signed-in store pages finish rendering for owner and staff', async () => {
-  for (const tok of [OWNER, STAFF]) {
+  await assertPage('/', STAFF, 'فروش و پیگیری مشتریان');
+  await assertPage('/sell', STAFF, '<h1>ثبت فروش');
+  await assertPage('/customers',STAFF,'مشتریان');
+  for (const path of ['/goal','/report','/accounting','/settings','/assistant','/api/accounting/export']) {
+    const response=await fetch(new URL(path,BASE),{headers:{cookie:'bi_session='+STAFF},redirect:'manual'});
+    assert.ok([303,307,308,403].includes(response.status),path);
+  }
+  for(const path of ['/analytics/profitability','/analytics/uplift','/analytics/kpi','/suggestions','/models','/competitors/alerts','/bundles','/corrections']){
+    assert.equal((await call('GET',path,{tok:STAFF})).status,403,path);
+  }
+  for(const path of ['/competitors/tracked-products','/competitors/crawler/disable','/bundles','/campaigns'])
+    assert.equal((await call('POST',path,{tok:STAFF,body:{}})).status,403,path);
+  for(const message of ['سودم ۷ روز اخیر چقدر شد؟','چقدر تا هدف فروش سه ماهه مانده؟']){
+    const staff=await call('POST','/assistant/chat',{tok:STAFF,key:null,body:{message}});
+    assert.equal(staff.status,200);
+    assert.deepEqual(staff.json.data.tools,[]);
+    assert.deepEqual(staff.json.data.actions,[]);
+    assert.match(staff.json.data.reply,/در دسترس نیست/);
+  }
+  for (const tok of [OWNER]) {
     for (const [path, marker] of [['/', 'id="profit-progress-title"'], ['/goal', 'id="revenue-goal"'], ['/sell', '<h1>ثبت فروش'], ['/report', '<h1>گزارش فروشگاه'], ['/assistant', '<h1>کیمیاگر']]) {
       await assertPage(path, tok, marker);
     }
@@ -357,7 +376,7 @@ test('quick sale form renders before the per-invoice loyalty cap migration', asy
     try {
       for (const token of [OWNER, STAFF]) {
         await assertPage('/sell', token, 'class="sell-form sell-workspace"');
-        await assertPage('/settings', token, 'ویرایش قوانین باشگاه پس از به‌روزرسانی');
+        if(token===OWNER)await assertPage('/settings', token, 'ویرایش قوانین باشگاه پس از به‌روزرسانی');
       }
     } finally {
       await db.query('ALTER TABLE public.loyalty_programs RENAME COLUMN test_pending_cap TO max_points_per_invoice');

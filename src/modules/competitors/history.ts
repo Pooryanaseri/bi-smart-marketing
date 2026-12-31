@@ -22,8 +22,15 @@ export async function activity(db:PoolClient,id:string,day:string) {
       JOIN public.competitor_tracking t ON t.seller_id=s.seller_id AND t.source_url=s.url
       WHERE s.id=$1 AND t.status='active' AND t.source<>'manual'),
     windows AS (SELECT n,app.day_start($2::date-14*(n+1)) lo,app.day_start($2::date-14*n) hi FROM generate_series(0,1) n)
-    SELECT n,(SELECT count(*)::int FROM public.inquiries i JOIN target t USING(product_id)
-      WHERE i.created_at>=lo AND i.created_at<hi AND i.outcome IS DISTINCT FROM 'bought') missed,
+    SELECT n,coalesce((app.recording_check($2::date-14*(n+1),$2::date-14*n-1)->>'complete')::boolean,false) AS complete,
+      (SELECT count(DISTINCT (v.purchased_at AT TIME ZONE app.business_tz())::date)::int
+       FROM public.v_valid_invoices v WHERE v.status='completed' AND v.purchased_at>=lo AND v.purchased_at<hi) AS days,
+      (SELECT coalesce(sum(e.quantity),0)>0 FROM public.inventory_events e JOIN target USING(product_id)
+       WHERE e.seller_id=app.current_seller_id() AND e.occurred_at<hi) AS stocked,
+      (SELECT count(*)::int FROM public.inquiries i JOIN target USING(product_id)
+       WHERE i.created_at>=lo AND i.created_at<hi AND i.status='open' AND i.outcome<>'bought') AS pending,
+      (SELECT count(*)::int FROM public.inquiries i JOIN target t USING(product_id)
+      WHERE i.created_at>=lo AND i.created_at<hi AND i.status='closed' AND i.outcome<>'bought') missed,
       (SELECT coalesce(sum(it.quantity),0)::float8 FROM public.v_valid_invoices v JOIN public.invoice_items it
         ON it.invoice_id=v.id AND it.seller_id=v.seller_id JOIN target t USING(product_id)
         WHERE v.status='completed' AND v.purchased_at>=lo AND v.purchased_at<hi) sold

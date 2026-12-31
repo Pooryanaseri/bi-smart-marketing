@@ -4,14 +4,14 @@ import { eligible, groups, type Audience, type Person, type Plan, type Profile }
 import { industryKey } from '../support/industry-guides.ts';
 import { marketLink, observations } from './watch.ts';
 
-type Evidence = { id:string; label:string; kind:string; version:string; detail:string; margin?:number; extraPercent?:number };
+type Evidence = { reviewReason?:string; product?:string; id:string; label:string; kind:string; version:string; detail:string; margin?:number; extraPercent?:number };
 type Source = {
   rival?:string; latest_id?:string; latest_at?:Date; latest_origin?:string;
   id:string; url:string; kind:string; observation:string|null; observed_at:Date|null;
   post_id:string|null; post_at:Date|null; price_toman:string|null;
 };
 type Offer = {
-  tracking_id:string; alert:string; availability:string; checked_at:Date;
+  tracking_id:string; product_id?:string; alert:string; availability:string; checked_at:Date;
   product_name:string; our_price:string; cost_price:string; competitor_price:string;
 };
 const num = (n:number)=>n.toLocaleString('fa-IR');
@@ -27,7 +27,7 @@ export function evidence(s:Source, offer:Offer|undefined, now=Date.now()): Evide
     const detail=offer.product_name.slice(0,100)+' · ما '+num(+offer.our_price)+' و رقیب '+num(+offer.competitor_price)+' تومان';
     // Extra units at the rival price to preserve gross profit, assuming unchanged unit cost.
     const extraPercent=margin && margin>0 ? Math.ceil(100*(+offer.our_price-Number(offer.competitor_price))/margin) : undefined;
-    return {...base,kind:'price',detail,margin,extraPercent,version:JSON.stringify([offer.tracking_id,offer.product_name,
+    return {...base,product:offer.product_id,kind:'price',detail,margin,extraPercent,version:JSON.stringify([offer.tracking_id,offer.product_name,
       offer.our_price,offer.competitor_price,offer.cost_price])};
   }
   if (s.observation && Object.hasOwn(observations,s.observation) && fresh(s.observed_at,now))
@@ -49,14 +49,22 @@ export const latestSource = `SELECT s.*,e.id latest_id,e.occurred latest_at,e.or
     AND occurred>=now()-interval '7 days' AND (price IS NOT NULL OR item IS NOT NULL OR tags<>'{}')
     ORDER BY occurred DESC,id DESC LIMIT 1) e ON true`;
 
-type Counts={sold:number;missed:number}[];
+type Counts={sold:number;missed:number;complete:boolean;days:number;stocked:boolean}[];
+export function coverageIssue(rows:Counts|null) {
+  if (!rows || rows.length!==2) return 'برای مقایسه، منبع را به یک کالای مشخص متصل کنید.';
+  if (rows.some(r=>!r.complete)) return 'ابتدا کامل بودن ثبت فروش هر دو دوره را بررسی کنید.';
+  if (rows.some(r=>r.days<3) || rows[0].days<0.8*rows[1].days)
+    return 'روزهای دارای فروش برای مقایسه دو دوره کافی یا هم‌سطح نیستند.';
+  if (rows.some(r=>!r.stocked)) return 'موجودی پایان دوره صفر یا نامشخص است. ابتدا موجودی را بررسی کنید.';
+  return '';
+}
 export function marketTrend(counts:Counts|null,kind?:string) {
-  if(!counts||counts.length<2)return '';
+  if(!counts||coverageIssue(counts))return '';
   const [recent,prior]=counts;
   if (kind==='price' && prior.sold>=5 && recent.sold<=0.8*prior.sold)
     return 'تهدید احتمالی · فروش تعدادی از '+num(prior.sold)+' به '+num(recent.sold)+' رسید و قیمت رقیب پایین‌تر است. موجودی و کامل بودن ثبت را هم بررسی کنید.';
   if(recent.missed>=3 && recent.missed>=prior.missed+2)
-    return 'فرصت احتمالی · درخواست بدون خرید از '+num(prior.missed)+' به '+num(recent.missed)+' رسید. علت را پیش از تغییر قیمت بررسی کنید.';
+    return 'فرصت احتمالی · درخواست بسته‌شده بدون خرید از '+num(prior.missed)+' به '+num(recent.missed)+' رسید. علت را پیش از تغییر قیمت بررسی کنید.';
   return '';
 }
 
@@ -74,7 +82,10 @@ export async function marketEvidence(db:PoolClient,id:string,day:string) {
     ORDER BY a.checked_at DESC, t.id LIMIT 2`,[day,s.url])).rows : [];
   const current=evidence(s,offer.length===1 ? offer[0] : undefined);
   if (s.kind!=='web') return current;
-  const trend=marketTrend(await activity(db,id,day),current?.kind);
+  const rows=await activity(db,id,day);
+  if(current?.kind==='price' && coverageIssue(rows)) return {...current,reviewReason:coverageIssue(rows),
+    detail:current.detail+' · '+coverageIssue(rows),version:JSON.stringify(['coverage',current.version,coverageIssue(rows)])};
+  const trend=marketTrend(rows,current?.kind);
   if(!trend) return current;
   if(current) return {...current,detail:current.detail+' · '+trend,version:JSON.stringify([current.version,trend])};
   return {id,label:s.rival||marketLink(s.url)?.label||'کالا',kind:'demand',detail:trend,version:JSON.stringify(['demand',trend])};
@@ -94,7 +105,7 @@ const tactics:Record<string,string>={
 };
 
 export function responseFor(e:Evidence,p:Profile,pool:Person[],requested?:string) {
-  const verify=e.kind==='verify';
+  const verify=e.kind==='verify'||!!e.reviewReason;
   const industry=industryKey(p.industry);
   const focus=/عطر|ادکلن|پرفیوم|perfume/i.test(p.niche+' '+p.industry+' '+e.detail) ? 'رایحه، غلظت و حجم عطر' :
     industry==='fashion' ? 'جنس، سایز و تن‌خور' : industry==='beauty' ? 'کاربرد، حجم و اصالت محصول' :
@@ -119,11 +130,11 @@ export function responseFor(e:Evidence,p:Profile,pool:Person[],requested?:string
   const tactic=e.kind==='price' ? e.margin!==undefined && e.margin>0 && !p.noDiscount ?
     'در دو سناریوی قیمت، امکان جبران کاهش سود با حجم فروش و موجودی فعلی را بسنجید' :
     'قیمت را حفظ کنید و مزیت قابل اثبات خود را کنار محصول نمایش دهید' : tactics[e.kind];
-  const action=verify ? 'منبع را بررسی کنید و '+focus+' را با محصول خود بسنجید. فقط در صورت تطابق، مشاهده را ثبت کنید.' :
+  const action=e.reviewReason ? e.reviewReason+' فعلاً قیمت را تغییر ندهید.' : verify ? 'منبع را بررسی کنید و '+focus+' را با محصول خود بسنجید. فقط در صورت تطابق، مشاهده را ثبت کنید.' :
     context[group]+' '+tactic+'. مقایسه بر اساس '+focus+' باشد.';
-  const metric=verify?'تعداد کالاهای واقعاً همسان':goal==='profit'?'سود ناخالص کالا':goal==='retain'?'تعداد خرید دوباره':
+  const metric=e.reviewReason?'تأیید کامل بودن ثبت و موجودی هر دو دوره':verify?'تعداد کالاهای واقعاً همسان':goal==='profit'?'سود ناخالص کالا':goal==='retain'?'تعداد خرید دوباره':
     goal==='revenue'?'تعداد فاکتورهای دارای کالای مکمل':'نسبت خرید به مراجعه';
   return {available,group,goal,action,metric,issue:(e.label+' · '+e.detail).slice(0,490),
-    reason:e.detail+' · '+(e.kind==='price'?margin:'این نشانه به‌تنهایی اثبات افت فروش نیست.')+' · '+groups[group],
-    market:{id:e.id,version:e.version}};
+    reason:e.detail+' · '+(!verify && e.kind==='price'?margin:'این نشانه به‌تنهایی اثبات افت فروش نیست.')+' · '+(verify?'بررسی داخلی':groups[group]),
+    market:{id:e.id,version:e.version,...(verify?{reviewOnly:true}:{}),...(e.product?{product:e.product}:{})}};
 }

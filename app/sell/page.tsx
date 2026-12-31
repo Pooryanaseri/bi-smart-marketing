@@ -38,14 +38,14 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
     <main className="shell sell">
       <header className="topbar">
         <div><h1>ثبت فروش</h1><div className="muted">هر فروش، حضوری یا اینستاگرامی، در چند ثانیه؛ همان فاکتور حسابداری و موجودی</div></div>
-        <div className="topbar-actions"><Link href="/accounting?tab=sale" className="btn">فاکتور کامل</Link></div>
+        {claims.seller_role!=='staff' && <div className="topbar-actions"><Link href="/accounting?tab=sale" className="btn">فاکتور کامل</Link></div>}
       </header>
 
       {ok && (
         <p className="notice" role="status">
           فروش {ok} ثبت شد{q.t && /^\d+$/.test(q.t) ? `: ${faInt(Number(q.t))} تومان` : ''}.{q.new === '1' ? ' مشتری تازه هم ثبت شد.' : ''}
           {q.vip && /^\d+$/.test(q.vip) ? ` تخفیف مشتریان ویژه (تأییدشده مالک): ${faInt(Number(q.vip))} تومان خودکار کم شد.` : ''}
-          {q.inv && /^[0-9a-f-]{36}$/.test(q.inv) && <> <Link href={`/accounting/invoices/${q.inv}`}>چاپ فاکتور</Link></>}
+          {claims.seller_role!=='staff' && q.inv && /^[0-9a-f-]{36}$/.test(q.inv) && <> <Link href={`/accounting/invoices/${q.inv}`}>چاپ فاکتور</Link></>}
         </p>
       )}
       {ok && q.consent && /^[0-9a-f-]{36}$/.test(q.consent) && (
@@ -79,7 +79,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
 
       <p className="muted" style={{ marginBlock: 4 }}><Link href="/sell/printer">رسیدهای چاپگر</Link> · رسیدهایی که نرم‌افزار فروش شما چاپ کرده، با یک لمس فاکتور می‌شوند.</p>
 
-      <Suspense fallback={null}><SaleReview claims={claims} asOf={asOf}/></Suspense>
+      {claims.seller_role!=='staff' && <Suspense fallback={null}><SaleReview claims={claims} asOf={asOf}/></Suspense>}
 
       {owner && (
         <details className="card sell-new" open={products.length === 0 || undefined}>

@@ -61,6 +61,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const claims = await getSessionClaims('/');
   if (!claims) { const sp = await searchParams; return <SignedOut demo={sp.demo} why={sp.why} />; }
   const asOf = analyticsAsOf();
+  if (claims.seller_role==='staff') return <main className="shell">
+    <h1>امروز</h1><p>فروش و پیگیری مشتریان</p>
+    <Link className="btn btn-primary" href="/sell">ثبت فروش</Link>{' '}
+    <Link className="btn" href="/inquiries">ثبت عدم خرید و پیگیری</Link>{' '}
+    <Link className="btn" href="/customers">جست‌وجوی مشتری</Link>
+  </main>;
   const owner = claims.seller_role === 'owner';
   const { done, goal, more, follow } = await searchParams;
   const expanded = !owner || !!goal || more === '1';

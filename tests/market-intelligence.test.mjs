@@ -62,9 +62,9 @@ test('matching respects volume, concentration, size, skin type and serving tempe
 });
 
 test('falling unit sales require a confirmed price signal, missed demand has a minimum count',()=>{
-  assert.equal(marketTrend([{sold:2,missed:2},{sold:8,missed:0}]),'');
-  assert.match(marketTrend([{sold:2,missed:2},{sold:8,missed:0}],'price'),/تهدید/);
-  assert.match(marketTrend([{sold:8,missed:4},{sold:8,missed:1}]),/فرصت/);
+  assert.equal(marketTrend([{complete:true,days:12,stocked:true,sold:2,missed:2},{complete:true,days:12,stocked:true,sold:8,missed:0}]),'');
+  assert.match(marketTrend([{complete:true,days:12,stocked:true,sold:2,missed:2},{complete:true,days:12,stocked:true,sold:8,missed:0}],'price'),/تهدید/);
+  assert.match(marketTrend([{complete:true,days:12,stocked:true,sold:8,missed:4},{complete:true,days:12,stocked:true,sold:8,missed:1}]),/فرصت/);
 });
 
 test('history cannot be forged across sellers, read by cashiers or used to insert an automatic price',async()=>{
@@ -84,4 +84,14 @@ test('history cannot be forged across sellers, read by cashiers or used to inser
       }
     });
   } finally{await db.end();}
+});
+
+test('coverage and stock failures suppress competitive attribution',()=>{
+  const prior={complete:true,days:10,stocked:true,sold:10,missed:0};
+  for(const flag of [{days:2},{days:7},{complete:false},{stocked:false}])
+    assert.equal(marketTrend([{...prior,sold:0,missed:7,...flag},prior],'price'),'');
+  assert.equal(matches('شومیز زنانه سبز',[{name:'شومیز زنانه زرد'}],'fashion').length,0);
+  assert.equal(matches('عطر رز ۵۰ میل',[{name:'عطر رز 50ml'}],'beauty').length,1);
+  assert.equal(matches('ضد آفتاب مدل ۳ پوست مختلط',[{name:'ضد آفتاب مدل ۴ پوست مختلط'}],'beauty').length,0);
+  assert.equal(matches('لاته دو شات',[{name:'لاته تک'}],'cafe').length,0);
 });

@@ -1,3 +1,4 @@
+import HubSections from './hub-sections';
 import SolarDate from '../../solar-date';
 import {
   model,
@@ -160,7 +161,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         ))}
       </nav>
       <Launch p={p} day={day} f={stats} report={report} />
-      <section id="model">
+      <HubSections/><section id="model"><details><summary>تنظیم شیوه فروش</summary>
         <Adaptive m={data.adaptive} p={data.pipeline} gap={data.cap.active?.gap} hub />
         <form action={change}>
           <Op op="model" />
@@ -183,8 +184,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           </small>
           <button>ذخیره مسیر رشد</button>
         </form>
-      </section>
-      <section id="invite">
+      </details></section>
+      <section id="invite"><details><summary>۱ · دعوت دوستان</summary>
         {s.allow_single ? (
           <form action={change}>
             <Op op="single" />
@@ -230,7 +231,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             </small>
           </details>
         )}
-        <h2>۱ · دعوت دوستان</h2>
+
         <p>
           مشتری راضی با خرید تکراری و اجازه پیامک در اولویت است. شکایت حل‌نشده، نشانه تقلب، گروه شاهد و دعوت
           قبلی مانع انتخاب خودکارند.
@@ -339,9 +340,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           ))}
         </details>
         <Link href="/gifts">گزارش هدیه و خرید معرفی‌شده‌ها</Link>
-      </section>
-      <section id="landing">
-        <h2>۲ · صفحه جذب بساز</h2>
+      </details></section>
+      <section id="landing"><details><summary>۲ · صفحه جذب بساز</summary>
+
         {!s.enabled ? (
           <Link href="/inquiries#shop-h">ابتدا ویترین فروشگاه را فعال کن</Link>
         ) : (
@@ -543,7 +544,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             </form>
           </article>
         ))}
-      </section>
+      </details></section>
       <section id="leads">
         <h2>۳ · پیگیری تا خرید اول</h2>
         <p>
@@ -703,14 +704,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           </details>
         ))}
       </section>
-      <section id="partners">
+      <section id="partners"><details><summary>۴ · همکاری با فروشگاه‌ها</summary>
         {acquisitionFirst(data.adaptive) && (
           <p>
             یک همکار مکمل برای معرفی با رضایت دو طرف انتخاب کن. به‌جای فرستادن شماره مشتری، پیوند معرفی را در
             اختیار خود مشتری بگذار.
           </p>
         )}
-        <h2>۴ · همکاری با فروشگاه‌ها</h2>
+
         <form action={change}>
           <Op op="directory" />
           <label>
@@ -966,12 +967,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
             </details>
           ))}
         <Link href="/gifts">سنجش عملکرد و ثبت تسویه با معرف</Link>
-      </section>
-      <section id="sms">
-        <h2>۵ · متن پیامک جذب</h2>
+      </details></section>
+      <section id="sms"><details><summary>۵ · متن پیامک جذب</summary>
+
         <Link href="/settings/coach-copy">بازنویسی و ویرایش پیامک جذب</Link>
         <p>مالک و مربی با مجوز ورود داده و دسترسی تنظیمات و بازاریابی می‌توانند متن‌ها را ویرایش کنند.</p>
-      </section>
+      </details></section>
     </main>
   );
 }

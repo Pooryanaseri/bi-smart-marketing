@@ -88,3 +88,13 @@ test('site evidence is seller-bound and requires an active matched product with 
     });
   } finally {await db.end();}
 });
+
+test('a confirmed price with incomplete local evidence stays a price but can only trigger verification',()=>{
+  const price=evidence(s,offer,now);
+  const plan=responseFor({...price,reviewReason:'موجودی نامشخص است.'},p,pool,'VIP');
+  assert.equal(price.kind,'price');
+  assert.equal(plan.market.reviewOnly,true);
+  assert.deepEqual(plan.available,['prospect']);
+  assert.match(plan.action,/موجودی نامشخص/);
+  assert.doesNotMatch(plan.reason,/سود ناخالص هر واحد/);
+});

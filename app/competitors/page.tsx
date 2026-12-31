@@ -1,6 +1,6 @@
 import History from './history';
 import { activity, history, outcomes } from '@/modules/competitors/history';
-import { evidence, latestSource, marketTrend } from '@/modules/competitors/response';
+import { coverageIssue, evidence, latestSource, marketTrend } from '@/modules/competitors/response';
 import { FilterLink } from '../filter-link';
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
@@ -80,6 +80,10 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           <datalist id="rivals">{[...profiles.keys()].map(name=><option key={name} value={name}/>)}</datalist>
           <button className="btn btn-primary" type="submit" value="add">ثبت لینک</button>
         </form>
+        {!!d.sources.length && <small>از {faInt(d.sources.length)} نشانی، {faInt(d.sources.filter(s=>{
+          const at=[s.latest_at,s.post_at,s.observed_at,...d.tracked.filter(t=>t.source_url===s.url && t.status==='active' && !t.error_count).map(t=>t.checked_at)];
+          return at.some(x=>x && +new Date(x)<=Date.now() && +new Date(x)>=Date.now()-7*86400000);
+        }).length)} مورد در ۷ روز اخیر مشاهده یا بررسی شده‌اند. این عدد شامل شواهد نیازمند تطبیق هم هست.</small>}
         {!d.sources.length && <small>نشانی سایت، پیج یا کانال کافی است. لینک به‌تنهایی مجوز دریافت خودکار نیست.</small>}
         {[...profiles].map(([name,list])=><details key={name} open={list.some(s=>s.id===query.focus)} style={{minWidth:0,overflowWrap:'anywhere'}}>
           <summary><strong>{name}</strong> · {faInt(list.length)} منبع {relations[list[0].relation]} {list[0].area}</summary>
@@ -89,7 +93,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           const web = s.kind==='web', tg = s.kind==='telegram';
           const source = siteForUrl(sites,s.url);
           const t = web && d.tracked.find(x=>x.source_url===s.url && sites.some(c=>c.source===x.source));
-          const status = !web ? (tg && s.post_id ? 'آخرین پست دریافتی' : 'فقط لینک') :
+          const status = !web ? (s.latest_at ? 'شاهد دریافتی · '+faDateTime(s.latest_at) : tg && s.post_id ? 'آخرین پست دریافتی' : s.observed_at?'مشاهده ثبت شده':'فقط لینک') :
             !t ? 'بدون اتصال به کالا' : t.status==='error' ? 'خطا در دریافت' : t.status!=='active'||!source||!crawler ? 'بررسی خاموش' :
             t.error_count ? 'خطا در دریافت' : !t.checked_at ? 'در انتظار بررسی' : 'بررسی در '+faDateTime(t.checked_at);
           const signal = evidence(s,t && source && t.status==='active' && !t.error_count ?
@@ -132,10 +136,11 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
               {tg && (s.post_id ? <div><a href={link.url+'/'+s.post_id} target="_blank" rel="noopener noreferrer">مشاهده پست</a> · {faDateTime(s.post_at)} ·
                 {s.price_toman ? ' مبلغ متن '+faInt(Number(s.price_toman))+' تومان، خارج از مقایسه کالا' : ' مبلغ قطعی پیدا نشد'}</div>
                 : <small>دریافت مستقیم پست‌های جدید نیاز به عضویت مجاز ربات دارد.</small>)}
+              {web && t && <small>۱۴ روز کامل اخیر · پیگیری باز {faInt(d.counts?.[0]?.pending??0)} · بسته‌شده بدون خرید {faInt(d.counts?.[0]?.missed??0)} · {coverageIssue(d.counts)}</small>}
               {trend && <div className="notice">{trend}</div>}
               {(signal||trend) && <Link className="btn" prefetch={false}
                 href={'/decisions?store='+claims.seller_id+'&market='+s.id+'#market-plan'}>
-                {signal?.kind==='verify'?'بررسی تطابق با مربی':'پیشنهاد کیمیاگر برای این رقیب'}</Link>}
+                {signal?.kind==='verify'||(signal?.kind==='price'&&coverageIssue(d.counts))?'بررسی تطابق با مربی':'پیشنهاد کیمیاگر برای این رقیب'}</Link>}
               {!signal && !trend && s.observation && <small>برای پیشنهاد تازه، مشاهده را دوباره بررسی و ثبت کنید.</small>}
               <History id={s.id} offset={offset} industry={s.industry} rows={d.events} results={d.results}
                 counts={d.counts} products={d.products} candidate={save.bind(null,'candidate')}/>

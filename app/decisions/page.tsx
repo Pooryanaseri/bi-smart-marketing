@@ -168,7 +168,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     draft.action=proposal.action;
     draft.metric=proposal.metric;
     draft.reason=proposal.reason;
-    if (data.market?.kind==='verify') { draft.cap=1; draft.label='بررسی داخلی یک پست'; }
+    if (data.market?.kind==='verify') { draft.cap=1; draft.label='بررسی داخلی یک منبع'; }
   }
   if (options[choice]) draft.action = options[choice];
   if (
@@ -335,7 +335,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </form></>}
         <div className={s.hint} key={draft.reason}>
           <b>
-            {data.market?.kind==='verify' ? 'بررسی داخلی پست تلگرام' : groups[group]+' · '+goals[goal]}
+            {data.market?.kind==='verify' ? 'بررسی داخلی منبع رقیب' : groups[group]+' · '+goals[goal]}
           </b>
           {proposal && <small>{proposal.reason}</small>}
           <small>پیشنهاد برای امروز · {faInt(draft.cap)} مورد · مسئول پیشنهادی مالک</small>

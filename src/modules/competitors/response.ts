@@ -1,3 +1,4 @@
+import {activity} from './history.ts';
 import type { PoolClient } from 'pg';
 import { eligible, groups, type Audience, type Person, type Plan, type Profile } from '../support/audience.ts';
 import { industryKey } from '../support/industry-guides.ts';
@@ -5,6 +6,7 @@ import { marketLink, observations } from './watch.ts';
 
 type Evidence = { id:string; label:string; kind:string; version:string; detail:string; margin?:number; extraPercent?:number };
 type Source = {
+  rival?:string; latest_id?:string; latest_at?:Date; latest_origin?:string;
   id:string; url:string; kind:string; observation:string|null; observed_at:Date|null;
   post_id:string|null; post_at:Date|null; price_toman:string|null;
 };
@@ -18,7 +20,7 @@ const fresh = (date:Date|null,now:number)=>!!date && +date<=now && +date>=now-7*
 export function evidence(s:Source, offer:Offer|undefined, now=Date.now()): Evidence|null {
   const link=marketLink(s.url);
   if (!link || link.kind!==s.kind) return null;
-  const base={id:s.id,label:link.label};
+  const base={id:s.id,label:s.rival||link.label};
   if (s.kind==='web' && offer?.alert==='competitor_lower' && offer.availability==='in_stock'
       && fresh(offer.checked_at,now) && +offer.our_price>+offer.competitor_price && +offer.competitor_price>0) {
     const margin=+offer.cost_price>0 ? +offer.competitor_price-Number(offer.cost_price) : undefined;
@@ -31,16 +33,37 @@ export function evidence(s:Source, offer:Offer|undefined, now=Date.now()): Evide
   if (s.observation && Object.hasOwn(observations,s.observation) && fresh(s.observed_at,now))
     return {...base,kind:s.observation,detail:'مشاهده فروشگاه · '+observations[s.observation],
       version:JSON.stringify([s.observation,s.observed_at])};
+  if (s.latest_id && fresh(s.latest_at??null,now))
+    return {...base,kind:'verify',detail:(s.latest_origin==='image'?'تصویر':'پست تلگرام')+' نیاز به بررسی مشخصات کالا دارد',
+      version:JSON.stringify(['review',s.latest_id])};
   if (s.kind==='telegram' && s.post_id && s.price_toman && fresh(s.post_at,now))
     return {...base,kind:'verify',detail:'مبلغ پست تلگرام هنوز با کالا تطبیق ندارد',
       version:JSON.stringify([s.post_id,s.post_at,s.price_toman])};
   return null;
 }
 
+export const latestSource = `SELECT s.*,e.id latest_id,e.occurred latest_at,e.origin latest_origin
+  FROM public.market_sources s LEFT JOIN LATERAL (
+    SELECT id,occurred,origin FROM public.market_events e
+    WHERE e.seller_id=s.seller_id AND e.source_id=s.id AND origin IN ('image','channel','forward')
+    AND occurred>=now()-interval '7 days' AND (price IS NOT NULL OR item IS NOT NULL OR tags<>'{}')
+    ORDER BY occurred DESC,id DESC LIMIT 1) e ON true`;
+
+type Counts={sold:number;missed:number}[];
+export function marketTrend(counts:Counts|null,kind?:string) {
+  if(!counts||counts.length<2)return '';
+  const [recent,prior]=counts;
+  if (kind==='price' && prior.sold>=5 && recent.sold<=0.8*prior.sold)
+    return 'تهدید احتمالی · فروش تعدادی از '+num(prior.sold)+' به '+num(recent.sold)+' رسید و قیمت رقیب پایین‌تر است. موجودی و کامل بودن ثبت را هم بررسی کنید.';
+  if(recent.missed>=3 && recent.missed>=prior.missed+2)
+    return 'فرصت احتمالی · درخواست بدون خرید از '+num(prior.missed)+' به '+num(recent.missed)+' رسید. علت را پیش از تغییر قیمت بررسی کنید.';
+  return '';
+}
+
 // RLS applies on every visit and again at each decision. Never trust a URL-supplied amount or group.
 export async function marketEvidence(db:PoolClient,id:string,day:string) {
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return null;
-  const s=(await db.query<Source>('SELECT * FROM public.market_sources WHERE id=$1',[id])).rows[0];
+  const s=(await db.query<Source>(latestSource+' WHERE s.id=$1',[id])).rows[0];
   if (!s) return null;
   const offer=s.kind==='web' ? (await db.query<Offer>(`
     SELECT a.* FROM public.competitor_alerts($1::date) a
@@ -49,10 +72,16 @@ export async function marketEvidence(db:PoolClient,id:string,day:string) {
     WHERE t.source_url=$2 AND t.status='active' AND t.error_count=0 AND c.enabled AND c.adapter='web_page'
       AND a.alert='competitor_lower' AND a.availability='in_stock'
     ORDER BY a.checked_at DESC, t.id LIMIT 2`,[day,s.url])).rows : [];
-  return evidence(s,offer.length===1 ? offer[0] : undefined);
+  const current=evidence(s,offer.length===1 ? offer[0] : undefined);
+  if (s.kind!=='web') return current;
+  const trend=marketTrend(await activity(db,id,day),current?.kind);
+  if(!trend) return current;
+  if(current) return {...current,detail:current.detail+' · '+trend,version:JSON.stringify([current.version,trend])};
+  return {id,label:s.rival||marketLink(s.url)?.label||'کالا',kind:'demand',detail:trend,version:JSON.stringify(['demand',trend])};
 }
 
 const tactics:Record<string,string>={
+  demand:'سه درخواست بی‌نتیجه اخیر را از نظر موجودی، قیمت و تنوع دسته‌بندی کنید',
   shipping:'هزینه و زمان تحویل را پیش از پرداخت شفاف کنید',
   gift:'ارزش خرید بدون هدیه را با یک مزیت واقعی توضیح دهید',
   bundle:'قیمت دو قلم مکمل را جدا و در کنار هم نمایش دهید',
@@ -90,7 +119,7 @@ export function responseFor(e:Evidence,p:Profile,pool:Person[],requested?:string
   const tactic=e.kind==='price' ? e.margin!==undefined && e.margin>0 && !p.noDiscount ?
     'در دو سناریوی قیمت، امکان جبران کاهش سود با حجم فروش و موجودی فعلی را بسنجید' :
     'قیمت را حفظ کنید و مزیت قابل اثبات خود را کنار محصول نمایش دهید' : tactics[e.kind];
-  const action=verify ? 'پست را باز کنید و '+focus+' را با محصول خود بسنجید. فقط در صورت تطابق، مشاهده را ثبت کنید.' :
+  const action=verify ? 'منبع را بررسی کنید و '+focus+' را با محصول خود بسنجید. فقط در صورت تطابق، مشاهده را ثبت کنید.' :
     context[group]+' '+tactic+'. مقایسه بر اساس '+focus+' باشد.';
   const metric=verify?'تعداد کالاهای واقعاً همسان':goal==='profit'?'سود ناخالص کالا':goal==='retain'?'تعداد خرید دوباره':
     goal==='revenue'?'تعداد فاکتورهای دارای کالای مکمل':'نسبت خرید به مراجعه';

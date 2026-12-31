@@ -1,10 +1,12 @@
-import { evidence } from '@/modules/competitors/response';
+import History from './history';
+import { activity, history, outcomes } from '@/modules/competitors/history';
+import { evidence, latestSource, marketTrend } from '@/modules/competitors/response';
 import { FilterLink } from '../filter-link';
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { changeSource } from './watch';
-import { choices, marketLink, observations } from '@/modules/competitors/watch';
+import { choices, marketLink, observations, rivalName, relations } from '@/modules/competitors/watch';
 import { getGoalPlan } from '@/modules/goals';
 import { goalGap } from '@/modules/goals/decision-review';
 import { seesOwnerViews, getSessionClaims } from '@/lib/auth';
@@ -24,25 +26,35 @@ const REC_WHY: Record<string, string> = {
 
 export const dynamic = 'force-dynamic';
 
-export default async function CompetitorsPage({searchParams}: {searchParams: Promise<{focus?:string; h?:string; margin?:string}>}) {
+export default async function CompetitorsPage({searchParams}: {searchParams: Promise<{focus?:string;offset?:string; h?:string; margin?:string}>}) {
   const claims = await getSessionClaims('/competitors');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
   const query = await searchParams;
+  const offset=Math.min(1000000,Math.max(0,Math.floor((Number(query.offset)||0)/10)*10));
   const horizon = Number(query.h);
   const minMargin = Math.max(0,Math.min(100,Number(query.margin)||0));
   const owner = claims.seller_role === 'owner';
   const save = changeSource.bind(null, claims.seller_id);
   const d = await withTenant(claims, async (db) => {
     const prep = await mayPrepare(db, claims.seller_role);
-    const ready = prep && (await db.query("SELECT to_regclass('public.market_sources') IS NOT NULL ok")).rows[0].ok;
-    const sources = ready ? (await db.query(`SELECT s.*, (SELECT industry_key FROM public.business_profiles LIMIT 1) industry
-      FROM public.market_sources s ORDER BY added_at DESC`)).rows : [];
-    return {prep, ready, sources,
+    const ready = prep && (await db.query("SELECT to_regclass('public.market_events') IS NOT NULL ok")).rows[0].ok;
+    const sources = ready ? (await db.query(`SELECT q.*, (SELECT industry_key FROM public.business_profiles LIMIT 1) industry FROM (${latestSource}) q ORDER BY added_at DESC`)).rows : [];
+    const focus=sources.find(s=>s.id===query.focus);
+    const events=focus ? await history(db,focus.id,focus.url,offset) : [];
+    return {prep, ready, sources,events,
+    results:focus ? await outcomes(db,focus.id) : [],
+    counts:focus?.kind==='web' ? await activity(db,focus.id,asOf) : null,
     goal: seesOwnerViews(claims) && [3,6,12].includes(horizon) ? (await getGoalPlan(db,asOf,[horizon]))[0] : null,
     tracked: await getTracked(db), alerts: await getAlerts(db, asOf), connectors: await getConnectors(db),
-    products: sources.some(s=>s.id===query.focus && s.kind==='web') ? (await db.query('SELECT id, sku, name FROM public.products WHERE is_active ORDER BY sku')).rows : [],
+    products: focus && (focus.kind==='web'||events.some(e=>e.item)) ? (await db.query('SELECT id, sku, name FROM public.products WHERE is_active ORDER BY sku')).rows : [],
   }; });
+  const profiles=new Map<string,typeof d.sources>();
+  for(const s of d.sources){
+    const name=rivalName(s);
+    if(!profiles.has(name))profiles.set(name,[]);
+    profiles.get(name)!.push(s);
+  }
   const gap = d.goal ? goalGap(d.goal).gap : 0;
   const active = d.alerts.filter((a) => a.alert !== 'none');
   const decisive = active.filter(a=>a.alert!=='stale' && a.availability==='in_stock' &&
@@ -63,11 +75,15 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
       {d.prep && !d.ready && <p className="notice">ثبت لینک به به‌روزرسانی پایگاه داده نیاز دارد.</p>}
       {d.ready && <section id="sources" className="card card-body" style={{display:'grid',gap:12,minWidth:0}}>
         <form action={save.bind(null,'add')} className="inline-form">
-          <input name="address" aria-label="لینک رقیب" dir="ltr" placeholder="لینک سایت، اینستاگرام یا تلگرام" required maxLength={1000} style={{minWidth:0,flex:'1 1 230px'}}/>
+          <textarea name="address" aria-label="لینک رقیب" dir="ltr" placeholder="لینک‌های یک رقیب، هر کدام در یک خط" rows={2} required maxLength={10010} style={{minWidth:0,flex:'1 1 240px'}}/>
+          <input name="rival" list="rivals" aria-label="نام رقیب" placeholder="نام رقیب یا انتخاب از سابقه" maxLength={80}/>
+          <datalist id="rivals">{[...profiles.keys()].map(name=><option key={name} value={name}/>)}</datalist>
           <button className="btn btn-primary" type="submit" value="add">ثبت لینک</button>
         </form>
-        {!d.sources.length && <small>برای بررسی قیمت، لینک مستقیم صفحه کالا را وارد کنید. لینک شبکه اجتماعی به‌تنهایی دسترسی به پست‌ها نمی‌دهد.</small>}
-        {d.sources.map(s=>{
+        {!d.sources.length && <small>نشانی سایت، پیج یا کانال کافی است. لینک به‌تنهایی مجوز دریافت خودکار نیست.</small>}
+        {[...profiles].map(([name,list])=><details key={name} open={list.some(s=>s.id===query.focus)} style={{minWidth:0,overflowWrap:'anywhere'}}>
+          <summary><strong>{name}</strong> · {faInt(list.length)} منبع {relations[list[0].relation]} {list[0].area}</summary>
+          {list.map(s=>{
           const link = marketLink(s.url);
           if (!link || link.kind!==s.kind) return null;
           const web = s.kind==='web', tg = s.kind==='telegram';
@@ -79,20 +95,58 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           const signal = evidence(s,t && source && t.status==='active' && !t.error_count ?
             d.alerts.find(a=>a.tracking_id===t.id) : undefined);
           const focus = query.focus===s.id;
+          const trend=focus ? marketTrend(d.counts,signal?.kind) : '';
+          if(!focus) return <div key={s.id} style={{marginBlock:10}}>
+            <FilterLink href={'/competitors?focus='+s.id+'#sources'}>
+              {web?'سایت':tg?'تلگرام':'اینستاگرام'} · <bdi>{t?.product_name||link.label}</bdi> · {status}
+              {s.catalog && ' · جست‌وجوی کالا'} {signal && ' · بررسی پیشنهاد'}
+            </FilterLink>
+          </div>;
           return <details key={s.id} open={focus} style={{overflowWrap:'anywhere',minWidth:0}}>
             <summary><b>{web?'سایت':tg?'تلگرام':'اینستاگرام'} · <bdi dir="ltr">{link.label}</bdi></b>
               {t && ' · '+t.product_name} · {status}
               {s.observation && ' · '+observations[s.observation]}</summary>
             <div style={{display:'grid',gap:10,paddingBlock:10,minWidth:0}}>
               <a href={link.url} target="_blank" rel="noopener noreferrer nofollow"><bdi dir="ltr">{link.url}</bdi> ↗</a>
+              <details><summary>تنظیم پرونده و جابه‌جایی منبع</summary>
+                <form action={save.bind(null,'profile')} className="inline-form">
+                  <input type="hidden" name="id" value={s.id}/>
+                  <input required name="rival" list="rivals" maxLength={80} defaultValue={name} aria-label="پرونده رقیب"/>
+                  <input name="area" maxLength={80} placeholder="محدوده اختیاری" defaultValue={s.area||''}/>
+                  <select name="relation" defaultValue={s.relation||''} aria-label="نوع رقیب">
+                    <option value="">نامشخص</option>
+                    {Object.entries(relations).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+                  </select><button className="btn">ذخیره در این پرونده</button>
+                </form></details>
+              {web && !t && <details open={s.catalog||new URL(link.url).pathname==='/'}>
+                <summary>یافتن کالاها از این صفحه</summary>
+                {s.catalog && <p>{!crawler||!source||process.env.KIMIA_MARKET_DISCOVERY!=='true'?'بررسی سایت خاموش است':s.scan_status==='found'?'کالا پیدا شد':s.scan_status==='empty'?'کالای قابل تشخیص پیدا نشد':s.scan_status==='error'?'دریافت ناموفق':s.scan_status==='checking'?'در حال بررسی':'در انتظار پردازشگر'} {s.scanned_at && faDateTime(s.scanned_at)}</p>}
+                <form action={save.bind(null,s.catalog?'stop':'scan')} className="inline-form">
+                  <input type="hidden" name="id" value={s.id}/>
+                  {!s.catalog && !source && <input required name="permission" minLength={20} placeholder="مبنای مجوز خواندن روزانه سایت" aria-label="مجوز کشف کالا"/>}
+                  <button className="btn">{s.catalog?'توقف کشف کالا':'بررسی روزانه صفحه مجاز'}</button>
+                </form>
+                <small>فقط لینک‌های محصول همین دامنه بررسی می‌شوند. پردازشگر کشف کالا باید روی سرور فعال باشد.</small>
+              </details>}
+              {tg && !s.post_id && <small>اگر فرستنده مجاز هستید، پست عمومی را برای ربات کیمیا فوروارد کنید.</small>}
               {tg && (s.post_id ? <div><a href={link.url+'/'+s.post_id} target="_blank" rel="noopener noreferrer">مشاهده پست</a> · {faDateTime(s.post_at)} ·
                 {s.price_toman ? ' مبلغ متن '+faInt(Number(s.price_toman))+' تومان، خارج از مقایسه کالا' : ' مبلغ قطعی پیدا نشد'}</div>
-                : <small>دریافت پست جدید فقط با عضویت مجاز ربات و تنظیم سرور ممکن است.</small>)}
-              {signal && <Link className="btn" prefetch={false}
+                : <small>دریافت مستقیم پست‌های جدید نیاز به عضویت مجاز ربات دارد.</small>)}
+              {trend && <div className="notice">{trend}</div>}
+              {(signal||trend) && <Link className="btn" prefetch={false}
                 href={'/decisions?store='+claims.seller_id+'&market='+s.id+'#market-plan'}>
-                {signal.kind==='verify'?'بررسی تطابق با مربی':'پیشنهاد کیمیاگر برای این رقیب'}</Link>}
-              {!signal && s.observation && <small>برای پیشنهاد تازه، مشاهده را دوباره بررسی و ثبت کنید.</small>}
-              {web && !t && (!focus ? <FilterLink href={'/competitors?focus='+s.id+'#sources'}>اتصال به کالا</FilterLink> :
+                {signal?.kind==='verify'?'بررسی تطابق با مربی':'پیشنهاد کیمیاگر برای این رقیب'}</Link>}
+              {!signal && !trend && s.observation && <small>برای پیشنهاد تازه، مشاهده را دوباره بررسی و ثبت کنید.</small>}
+              <History id={s.id} offset={offset} industry={s.industry} rows={d.events} results={d.results}
+                counts={d.counts} products={d.products} candidate={save.bind(null,'candidate')}/>
+              {process.env.KIMIA_MARKET_OCR==='true' && <details><summary>خواندن عکس محصول یا آگهی</summary>
+                <form action={save.bind(null,'image')} style={{display:'grid',gap:8,minWidth:0}}>
+                  <input type="hidden" name="id" value={s.id}/>
+                  <input type="file" accept="image/png,image/jpeg" name="photo" required style={{maxWidth:'100%',minWidth:0}}/>
+                  <small>تا ۴ مگابایت، بدون اطلاعات شخصی. خود عکس ذخیره نمی‌شود.</small>
+                  <button className="btn">استخراج اطلاعات</button>
+                </form></details>}
+              {web && !t && !s.catalog && (
                 !d.products.length ? <p>ابتدا کالا را در فروشگاه ثبت کنید.</p> :
                 <form action={save.bind(null,'pair')} style={{display:'grid',gap:8,minWidth:0}}>
                   <input type="hidden" name="id" value={s.id}/>
@@ -116,10 +170,10 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
               </form>
               {owner && <details><summary>حذف منبع</summary><form action={save.bind(null,'remove')}>
                 <input type="hidden" name="id" value={s.id}/>
-                <button className="btn" type="submit" value="remove">حذف لینک و توقف ردیابی همین نشانی</button></form></details>}
+                <button className="btn" type="submit" value="remove">حذف لینک و سوابق دیده‌بان و توقف ردیابی همین نشانی</button></form></details>}
             </div>
           </details>
-        })}
+        })}</details>)}
       </section>}
 
       {decisive.length>0 && <Findings id="find-h" empty="">

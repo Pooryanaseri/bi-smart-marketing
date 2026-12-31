@@ -38,3 +38,39 @@ export function choices(industry: string) {
     industry === 'cafe' ? ['menu','hours'] : ['stock'];
   return [...extra,'discount','shipping','gift','bundle'];
 }
+
+export const relations:Record<string,string>={direct:'مستقیم',indirect:'غیرمستقیم',example:'الگوی یادگیری'};
+export function linksForRival(value:string) {
+  const rows=value.trim().split(/\s+/).filter(Boolean);
+  if (!rows.length || rows.length>10) throw Error('هر بار یک تا ده لینک وارد کنید.');
+  const links=rows.map(raw=>{
+    const link=marketLink(raw);
+    if(!link) throw Error('نشانی عمومی سایت، کانال تلگرام یا صفحه اینستاگرام را بررسی کنید.');
+    return link;
+  });
+  return [...new Map(links.map(l=>[l.url,l])).values()];
+}
+export function rivalName(s:{rival:string|null;url:string}){
+  return s.rival || marketLink(s.url)?.label.slice(0,80) || 'رقیب';
+}
+
+type Product={id:string;name:string;sku:string};
+export function matches(item:string,products:Product[],industry:string){
+  const norm=(x:string)=>x.toLowerCase().replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15))
+    .replaceAll('ي','ی').replaceAll('ك','ک').replace(/(\d)\s*(ml|میل(?:ی لیتر)?|گرم|g)\b/gi,'$1 $2')
+    .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const text=norm(item);
+  const features=(x:string)=>new Set(x.split(' ').filter(Boolean));
+  const tokens=features(text);
+  const variants=industry==='fashion' ? ['xl','xxl','m','l','s','سفید','مشکی','آبی','قرمز'] :
+    industry==='cafe'?['کوچک','متوسط','بزرگ','سرد','گرم','تک','دبل'] :
+    ['edt','edp','پرفیوم','تویلت','میل','ml','گرم','g','چرب','خشک'];
+  return products.map(p=>{
+    const name=norm(p.name), words=features(name);
+    const shared=[...words].filter(x=>tokens.has(x)).length;
+    const conflict=[...new Set([...words,...tokens])].some(t=>
+      (/\d/.test(t)||variants.includes(t)) && words.has(t)!==tokens.has(t));
+    const score=conflict?0:text===name?1:shared>=2?shared/Math.max(tokens.size,words.size):0;
+    return {...p,score};
+  }).filter(p=>p.score>=0.6).sort((a,b)=>b.score-a.score).slice(0,3);
+}

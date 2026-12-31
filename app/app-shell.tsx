@@ -92,7 +92,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     { href: '/wholesale', label: 'قیمت عمده', icon: 'tag' },
   ] },
   { title: 'هوش بازار و رقبا', items: [
-    { href: '/competitors', label: 'قیمت رقبا', icon: 'scale' },
+    { href: '/competitors', label: 'دیده‌بان رقبا', icon: 'scale' },
     { href: '/tourist', label: 'فصل گردشگری', icon: 'calendar' },
   ] },
   { title: 'حسابداری', items: [

@@ -53,7 +53,7 @@ export const SETTING_DEFAULTS = {
 /** @type {Record<string, string>} */
 const PAGE_LABELS = {
   '/carts': 'سبد نیمه‌کاره سایت', '/models': 'مدل‌های پیش‌بینی', '/replenishment': 'خرید دوباره', '/calendar': 'تقویم مناسبت‌ها',
-  '/competitors': 'قیمت رقبا', '/wholesale': 'قیمت عمده', '/gifts': 'هدیه و استوری', '/content': 'پیشنهاد و محتوای هفته', '/basket': 'سبد و بسته',
+  '/competitors': 'دیده‌بان رقبا', '/wholesale': 'قیمت عمده', '/gifts': 'هدیه و استوری', '/content': 'پیشنهاد و محتوای هفته', '/basket': 'سبد و بسته',
 };
 
 /**

@@ -60,3 +60,17 @@ test('the owner names a site with a reason; it is on at once; bad addresses and 
     await expectSqlError(db, "SELECT public.add_competitor_site('رقیب', 'shop2.ir', 'صفحه‌های عمومی کالا؛ قوانین سایت را خواندم')", [], '42501');
   });
 });
+
+test('automated web checks refuse price ranges, competing offers, mixed metadata and unclear currency', async () => {
+  const offer = { '@type': 'Offer', price: 110000, priceCurrency: 'IRT' };
+  const check = { source_url: 'https://shop.example.ir/a', config: { host: 'shop.example.ir', currency: 'auto' } };
+  for (const html of [
+    LD([offer,{...offer,price:220000}]),
+    LD({'@type':'AggregateOffer',lowPrice:1,highPrice:5,priceCurrency:'IRT'}),
+    LD(offer)+'<meta property="product:price:amount" content="12000">',
+    LD({...offer,priceCurrency:null}), LD({...offer,priceCurrency:'USD'})
+  ]) {
+    const fetchImpl = async () => ({status:200,ok:true,headers:{ get:()=> 'text/html' },text:async()=>html});
+    await assert.rejects(ADAPTERS.web_page(check,{}, {fetchImpl}), /structured data|واحد قیمت/);
+  }
+});

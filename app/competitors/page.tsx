@@ -92,7 +92,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
                     {d.products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}
                   </select>
                   {!source && <input required name="permission" minLength={20} placeholder="مبنای مجوز خواندن روزانه سایت" aria-label="مبنای مجوز" />}
-                  <small>فقط قیمت ساختاریافته خوانده می‌شود. {crawler?'':'دریافت خودکار روی سرور خاموش است.'}</small>
+                  <small>فقط یک قیمت ساختاریافته با واحد مشخص پذیرفته می‌شود. {crawler?'':'دریافت خودکار روی سرور خاموش است.'}</small>
                   <button className="btn" type="submit" value="pair">اتصال کالا</button>
                 </form>)}
               {s.observation && <small>آخرین مشاهده فروشگاه · {observations[s.observation]} · {faDateTime(s.observed_at)}</small>}
@@ -179,7 +179,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
         <summary><h2 id="conn-h">پیشرفته: اتصال خودکار به API رقبا</h2></summary>
         <div className="section-head">
           <span className="muted">فقط اگر رقیبی API رسمی دارد.</span>
-          <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">خاموش کردن همه (کلید قطع اضطراری)</button></form></div>
+          <form action={competitorConnectorAction}><input type="hidden" name="op" value="kill" /><button type="submit" className="btn">توقف بررسی سایت‌ها و APIها</button></form></div>
         <p className="notice">اتصال خودکار فقط با API رسمی یا منبع مجاز و پس از بررسی قانونی: رعایت قوانین استفاده و محدودیت درخواست، بدون دور زدن احراز هویت. وقتی API گرفتید: (۱) کلید را در محیط Worker با نامی مثل <bdi dir="ltr">COMPETITOR_SHOP_KEY</bdi> بگذارید (هرگز اینجا) و از اپراتور پلتفرم بخواهید آن را به فروشگاه شما و میزبان API متصل کند، (۲) تنظیمات را ثبت کنید، (۳) با <bdi dir="ltr">npm run competitor:test-connector</bdi> آزمایش کنید، (۴) با تأییدیه قانونی روشن کنید.</p>
         {d.connectors.some((c) => c.adapter !== 'web_page') && (
           <div className="card"><div className="table-wrap"><table className="table-stack">

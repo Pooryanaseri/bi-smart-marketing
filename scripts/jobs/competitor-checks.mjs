@@ -240,9 +240,12 @@ export const ADAPTERS = {
     if (!check.source_url) throw new Error('the tracked offer has no product link');
     const key = `page:${check.source_url}`;
     if (!cache.has(key)) cache.set(key, fetchPage(check.source_url, config, { fetchImpl }));
-    const hit = extractPagePrice(await cache.get(key));
+    const hit = extractPagePrice(await cache.get(key), true);
     if (!hit) throw new Error('no price in the page\'s structured data (schema.org Product/Offer or product:price meta)');
-    return { price: toToman(hit.price, hit.currency, config.currency ?? 'auto'), availability: hit.availability };
+    const currency = String(hit.currency ?? '').trim().toUpperCase();
+    if ((!config.currency || config.currency === 'auto') && !/^(IRR|RIAL|ریال|IRT|TOMAN|تومان)$/.test(currency))
+      throw new Error('واحد قیمت نامشخص است یا ریال و تومان نیست.');
+    return { price: toToman(hit.price, currency, config.currency ?? 'auto'), availability: hit.availability };
   },
   /** An official JSON API, configured per connector (no code per source). */
   async http_json(check, env = process.env, { fetchImpl = safeFetch, cache = new Map(), sellerId = check.seller_id } = {}) {

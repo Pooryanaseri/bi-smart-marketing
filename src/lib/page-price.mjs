@@ -26,21 +26,47 @@ const attr = (tag, name) => tag.match(new RegExp(`${name}\\s*=\\s*["']([^"']*)["
 
 /**
  * @param {string} html
+ * @param {boolean} [singleOffer] Refuse ambiguous structured prices in automated checks.
  * @returns {{ price: number, currency: string | null, availability: 'in_stock' | 'out_of_stock' | 'unknown', via: 'json-ld' | 'meta' } | null}
  */
-export function extractPagePrice(html) {
+export function extractPagePrice(html, singleOffer = false) {
+  let offer = null;
+  let products = 0;
   for (const m of html.matchAll(/<script[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     let data;
     try { data = JSON.parse(m[1].trim()); } catch { continue; }
     for (const o of walk(data)) {
       const t = typeOf(o);
+      if (singleOffer && ((t.includes('Product') && ++products > 1) ||
+          t.some(x => ['ItemList','ProductGroup','AggregateOffer'].includes(x)) ||
+          (Array.isArray(o.offers) && o.offers.length > 1))) return null;
       if (t.some((x) => /^(Offer|AggregateOffer)$/.test(x))) {
         const r = fromOffer(o);
-        if (r) return { ...r, via: 'json-ld' };
+        if (singleOffer && (offer || !r || o.lowPrice != null || o.highPrice != null)) return null;
+        if (r) {
+          offer = { ...r, via: 'json-ld' };
+          if (!singleOffer) return offer;
+        }
       }
     }
   }
   const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map((x) => x[0]);
+  if (singleOffer) {
+    const prices = new Set(), currencies = new Set();
+    if (offer) {
+      prices.add(offer.price);
+      if (offer.currency) currencies.add(String(offer.currency).trim().toUpperCase());
+    }
+    for (const tag of metas) {
+      const names = [attr(tag,'property'),attr(tag,'name'),attr(tag,'itemprop')];
+      if (names.some(n=>['product:price:amount','og:price:amount','price'].includes(n)))
+        prices.add(parsePrice(attr(tag,'content') ?? ''));
+      if (names.some(n=>['product:price:currency','og:price:currency','priceCurrency'].includes(n)))
+        currencies.add(String(attr(tag,'content') ?? '').trim().toUpperCase());
+    }
+    if (prices.size > 1 || currencies.size > 1) return null;
+  }
+  if (offer) return offer;
   const meta = (key) => metas.find((t) => [attr(t, 'property'), attr(t, 'name'), attr(t, 'itemprop')].includes(key));
   const p = meta('product:price:amount') ?? meta('og:price:amount') ?? meta('price');
   const price = p ? parsePrice(attr(p, 'content') ?? '') : null;

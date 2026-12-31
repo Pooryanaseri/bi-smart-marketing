@@ -1,3 +1,4 @@
+import { evidence } from '@/modules/competitors/response';
 import { FilterLink } from '../filter-link';
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
@@ -16,9 +17,9 @@ import { Details, Finding, Findings } from '../finding';
 
 // what the owner does with each recommendation, and why (in their words)
 const REC_WHY: Record<string, string> = {
-  price_review: 'رقیب ارزان‌تر است و هم‌قیمت شدن هنوز برای شما سود دارد.',
+  price_review: 'بهای واحد و هزینه‌های جانبی را پیش از هر تصمیم بررسی کنید.',
   bundle: 'هم‌قیمت شدن سود را کم می‌کند، ولی این کالا با کالای دیگری زیاد با هم خریده می‌شود.',
-  service_perk: 'اگر هم‌قیمت شوید، هر فروش زیان می‌دهد؛ با خدمات (ارسال، ضمانت) رقابت کنید.',
+  service_perk: 'هم‌قیمتی سود ناخالص مثبتی ندارد. مزیت خدمات را بررسی کنید.',
 };
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,8 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
   }; });
   const gap = d.goal ? goalGap(d.goal).gap : 0;
   const active = d.alerts.filter((a) => a.alert !== 'none');
+  const decisive = active.filter(a=>a.alert!=='stale' && a.availability==='in_stock' &&
+    Number(a.cost_price)>0 && REC_WHY[a.recommendation]);
   const sites = d.connectors.filter((c) => c.adapter === 'web_page');
   const crawler = process.env.COMPETITOR_CRAWLER_ENABLED === 'true';
 
@@ -73,6 +76,8 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           const status = !web ? (tg && s.post_id ? 'آخرین پست دریافتی' : 'فقط لینک') :
             !t ? 'بدون اتصال به کالا' : t.status==='error' ? 'خطا در دریافت' : t.status!=='active'||!source||!crawler ? 'بررسی خاموش' :
             t.error_count ? 'خطا در دریافت' : !t.checked_at ? 'در انتظار بررسی' : 'بررسی در '+faDateTime(t.checked_at);
+          const signal = evidence(s,t && source && t.status==='active' && !t.error_count ?
+            d.alerts.find(a=>a.tracking_id===t.id) : undefined);
           const focus = query.focus===s.id;
           return <details key={s.id} open={focus} style={{overflowWrap:'anywhere',minWidth:0}}>
             <summary><b>{web?'سایت':tg?'تلگرام':'اینستاگرام'} · <bdi dir="ltr">{link.label}</bdi></b>
@@ -83,6 +88,10 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
               {tg && (s.post_id ? <div><a href={link.url+'/'+s.post_id} target="_blank" rel="noopener noreferrer">مشاهده پست</a> · {faDateTime(s.post_at)} ·
                 {s.price_toman ? ' مبلغ متن '+faInt(Number(s.price_toman))+' تومان، خارج از مقایسه کالا' : ' مبلغ قطعی پیدا نشد'}</div>
                 : <small>دریافت پست جدید فقط با عضویت مجاز ربات و تنظیم سرور ممکن است.</small>)}
+              {signal && <Link className="btn" prefetch={false}
+                href={'/decisions?store='+claims.seller_id+'&market='+s.id+'#market-plan'}>
+                {signal.kind==='verify'?'بررسی تطابق با مربی':'پیشنهاد کیمیاگر برای این رقیب'}</Link>}
+              {!signal && s.observation && <small>برای پیشنهاد تازه، مشاهده را دوباره بررسی و ثبت کنید.</small>}
               {web && !t && (!focus ? <FilterLink href={'/competitors?focus='+s.id+'#sources'}>اتصال به کالا</FilterLink> :
                 !d.products.length ? <p>ابتدا کالا را در فروشگاه ثبت کنید.</p> :
                 <form action={save.bind(null,'pair')} style={{display:'grid',gap:8,minWidth:0}}>
@@ -113,8 +122,8 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
         })}
       </section>}
 
-      {active.some(a=>a.alert!=='stale' && REC_WHY[a.recommendation]) && <Findings id="find-h" empty="">
-        {active.filter((a) => a.alert !== 'stale' && REC_WHY[a.recommendation]).slice(0, 5).map((a) => (
+      {decisive.length>0 && <Findings id="find-h" empty="">
+        {decisive.slice(0, 5).map((a) => (
           <Finding key={a.tracking_id} tone={a.recommendation === 'service_perk' ? 'bad' : 'warn'} title={`${a.product_name}: ${ALERT_FA[a.alert]}`}
             data={`قیمت شما ${faTomanCompact(a.our_price)} · ${a.competitor_name} ${faTomanCompact(a.competitor_price)}${a.gap_pct == null ? '' : ` (${faDec(a.gap_pct)}٪ فاصله)`} · ${faDateTime(a.checked_at)}`}
             analysis={REC_WHY[a.recommendation]} action={RECOMMENDATION_FA[a.recommendation]}

@@ -1,3 +1,4 @@
+import { marketEvidence, responseFor } from '@/modules/competitors/response';
 import {connected} from '@/modules/support/economic';
 import Evidence from './evidence';
 import { FilterLink } from '../filter-link';
@@ -65,6 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     const issues = await approvedIssues(db);
     return {
       ...ctx,
+      market:q.market ? await marketEvidence(db,q.market,day) : null,
       shop,
       issues,
       list: await plans(db,issues),
@@ -97,11 +99,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     );
   const { profile: p, owner, decide, authority, list, pool, queue } = data;
   const bind = { actor: c.sub, store, stamp: data.stamp };
-  const issue = q.issue === undefined ? data.issues[0] : data.issues.find((i) => i.id === q.issue);
+  if (q.market && !data.market) return <main className="shell"><p role="alert">
+    نشانه معتبر و تازه برای این رقیب در دسترس نیست. لینک و آخرین مشاهده را در دیده‌بان بررسی کنید.
+  </p><Link href="/competitors">بازگشت به دیده‌بان رقبا</Link></main>;
+  const proposal = data.market ? responseFor(data.market,p,pool,q.group) : null;
+  const issue = proposal ? undefined : q.issue === undefined ? data.issues[0] : data.issues.find((i) => i.id === q.issue);
   const contextTitle = [issue?.title, issue?.reason].filter(Boolean).join(' · ');
   const route = routeIssue(issue?.topic ?? '', contextTitle, pool, p);
-  const group = Object.hasOwn(groups, q.group) ? (q.group as Plan['group']) : route.group;
-  const goal =
+  const group = proposal?.group ?? (Object.hasOwn(groups, q.group) ? (q.group as Plan['group']) : route.group);
+  const goal = proposal ? proposal.goal :
     group === 'late'
       ? 'collect'
       : Object.hasOwn(goals, q.goal) && q.goal !== 'collect'
@@ -109,7 +115,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         : route.goal === 'collect'
           ? 'convert'
           : route.goal;
-  const options = suggestions(p, group, goal, issue?.topic ?? '', contextTitle);
+  const options = proposal ? [] : suggestions(p, group, goal, issue?.topic ?? '', contextTitle);
   const trial =
     issue && Object.hasOwn(catalog, issue.topic) && group !== 'late' ? trials[issue.topic as Key] : null;
   if (issue && trial) {
@@ -131,7 +137,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const members = eligible(pool, group, 'observe', ['mixed', 'credit'].includes(p.model)).slice(0, 10);
   const choice = Number(q.choice) || 0;
   const prev = list.filter(
-    (r) => r.body.finding?.id === issue?.id && r.body.group === group && r.body.goal === goal,
+    (r) => r.body.market?.id === proposal?.market.id && r.body.finding?.id === issue?.id && r.body.group === group && r.body.goal === goal,
   );
   const learned = prev.find((r) => r.state === 'done' && r.body.result?.outcome === 'positive');
   const last = prev.find((r) => r.state === 'rejected' || r.state === 'done');
@@ -156,6 +162,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     message: '',
     profile: data.stamp,
   };
+  if (proposal) {
+    draft.market=proposal.market;
+    draft.issue=proposal.issue;
+    draft.action=proposal.action;
+    draft.metric=proposal.metric;
+    draft.reason=proposal.reason;
+    if (data.market?.kind==='verify') { draft.cap=1; draft.label='بررسی داخلی یک پست'; }
+  }
   if (options[choice]) draft.action = options[choice];
   if (
     (last?.state === 'rejected' && last.body.action === draft.action) ||
@@ -239,7 +253,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <button className="btn btn-primary">ذخیره شناسنامه</button>
         </form>
       </details>
-      <details className={s.box} open={!owner||!list.length||q.issue!==undefined||!!q.group}>
+      <details id="market-plan" className={s.box} open={!!proposal||!owner||!list.length||q.issue!==undefined||!!q.group}>
         <summary>از مسئله تا اقدام · طراحی پیشنهاد</summary>
         {q.issue && !issue && (
           <p role="alert">این نسخه در فهرست تأییدشده نیست. پیشنهاد زیر برای هدف مستقل است.</p>
@@ -262,6 +276,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {i.reason && <small> · علت احتمالی {i.reason}</small>}
           </p>
         ))}
+        {proposal ? <>
+          <p><bdi>{data.market?.label}</bdi></p>
+          <Link href={'/competitors?focus='+proposal.market.id+'#sources'}>مشاهده منبع</Link>
+          {proposal.available.length>1 && <form className={s.row}>
+            <input type="hidden" name="market" value={proposal.market.id}/>
+            <input type="hidden" name="store" value={store}/>
+            <select name="group" aria-label="گروه هدف فروشگاه" defaultValue={group}>
+              {proposal.available.map(g=><option key={g} value={g}>{groups[g]}</option>)}
+            </select>
+            <button className="btn">تغییر گروه هدف</button>
+          </form>}
+        </> : <>
         <p>مسئله را انتخاب کنید تا گروه، معیار و اقدام پیشنهاد شود.</p>
         <form>
           <input type="hidden" name="store" value={store} />
@@ -306,16 +332,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             </details>
           </div>
           <button className="btn">نمایش پیشنهاد کیمیاگر</button>
-        </form>
+        </form></>}
         <div className={s.hint} key={draft.reason}>
           <b>
-            {groups[group]} · {goals[goal]}
+            {data.market?.kind==='verify' ? 'بررسی داخلی پست تلگرام' : groups[group]+' · '+goals[goal]}
           </b>
+          {proposal && <small>{proposal.reason}</small>}
           <small>پیشنهاد برای امروز · {faInt(draft.cap)} مورد · مسئول پیشنهادی مالک</small>
           <strong>{draft.action}</strong>
           <details>
             <summary>چرا این پیشنهاد؟</summary>
-            <p>{draft.reason}</p>
+            {!proposal && <p>{draft.reason}</p>}
             <p>
               گروه بر اساس نوع مسئله و دسترسی به سوابق پیشنهاد شده است. پیش از اجرا، تناسب و فهرست مخاطبان را
               کنترل کنید.
@@ -359,7 +386,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         )}
         <details key={choice + group + goal + data.stamp + (issue?.id || '')}>
           <summary>تدوین برنامه برای {groups[group]}</summary>
-          {data.issues.length > 0 && <p>مسائل مشترک پرونده · {data.issues.map((r) => r.title).join('، ')}</p>}
+          {!proposal && data.issues.length > 0 && <p>مسائل مشترک پرونده · {data.issues.map((r) => r.title).join('، ')}</p>}
           <form action={change.bind(null, { ...bind, kind: 'plan', id: '', version: 0, draft })}>
             <Form b={draft} day={day} p={p} pool={pool} edit={false} review={false} />
           </form>
@@ -459,7 +486,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               {b.finding && b.finding.source + ' · '}
               {b.issue} · {goals[b.goal]}
             </h3>
-            <details><summary>چرا این اقدام؟</summary><p>{b.reason}</p></details>
+            {b.market && <Link prefetch={false} href={'/competitors?focus='+b.market.id+'#sources'}>مشاهده منبع رقیب</Link>}
+          <details><summary>چرا این اقدام؟</summary><p>{b.reason}</p></details>
             <p>
               {b.person} · {faDate(b.start)} {b.end !== b.start && ' تا ' + faDate(b.end)} · {risks[b.risk]} ·{' '}
               {b.costKind && b.costKind + ' · '}

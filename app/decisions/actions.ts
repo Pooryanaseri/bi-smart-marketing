@@ -1,4 +1,5 @@
 'use server';
+import { marketEvidence } from '@/modules/competitors/response';
 import { approvedIssues } from '@/modules/support/confirmation';
 import { choices } from '@/modules/support/options';
 import { randomUUID } from 'node:crypto';
@@ -129,6 +130,12 @@ export async function change(x: Binding, f: FormData) {
       const allPlans = await plans(db);
       const r = allPlans.find((a) => a.id === x.id);
       if (x.id && (!r || r.version !== x.version)) throw Error('changed');
+      const market=r?.body.market ?? x.draft?.market;
+      if (market && ['submit','approve','consent'].includes(op)) {
+        const current=await marketEvidence(db,market.id,day);
+        if (!current || current.version!==market.version || (op==='approve' && ctx.owner))
+          throw Error('changed');
+      }
       if (op === 'cancelled' && r) return put(r.body, 'cancelled');
       if (op === 'done' && r && ctx.owner && r.state === 'ready' && r.body.start <= day) {
         const outcome = get('outcome');
@@ -168,6 +175,7 @@ export async function change(x: Binding, f: FormData) {
       const draft = r?.body ?? x.draft;
       if (!draft || !Object.hasOwn(groups, draft.group) || !Object.hasOwn(goals, draft.goal))
         throw Error('invalid');
+      if (draft.market && get('issue')!==draft.issue) throw Error('changed');
       const issues = draft.finding ? await approvedIssues(db) : [];
       if (draft.finding) {
         const link = draft.finding;
@@ -181,7 +189,7 @@ export async function change(x: Binding, f: FormData) {
       const b: Plan = {
         ...draft,
         guidance: idea.guidance,
-        reason: idea.reason,
+        reason: draft.market ? draft.reason : idea.reason,
         profile: ctx.stamp,
         note,
         action: get('action', 1000),
@@ -228,7 +236,7 @@ export async function change(x: Binding, f: FormData) {
         if (!live.length || (b.mode !== 'period' && live.length !== b.ids.length)) throw Error('members');
       } else b.ids = [];
       if (
-        b.finding &&
+        (b.finding || b.market) &&
         allPlans.some((a) => {
           if (a.id === x.id || !['pending', 'info', 'consent', 'ready'].includes(a.state)) return false;
           const prior = a.body.finding;

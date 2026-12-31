@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { discover } from '../lib/market-catalog.mjs';
 // Worker: competitor price checks from the queue (PDF §17; migration 0038).
 //
 //   COMPETITOR_CRAWLER_ENABLED=true node scripts/jobs/competitor-checks.mjs
@@ -316,6 +317,7 @@ async function main() {
     await forEachSeller(client, async (c, s) => {
       try {
         const r = await runSeller(c, s.id);
+        if (process.env.KIMIA_MARKET_DISCOVERY === "true") await discover(c,s.id,fetchPage);
         console.log(`✓ ${s.name}: ${r.queued} queued as due, ${r.claimed} claimed, ${r.done} done, ${r.failed} failed (retried with backoff)`);
       } catch (e) {
         failed++;

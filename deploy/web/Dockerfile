@@ -8,6 +8,7 @@ COPY . .
 RUN npm run build && npm prune --omit=dev && npm cache clean --force
 
 FROM node:22.22.0-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production PORT=3000
 WORKDIR /app
 # only what `next start` needs: the build, the production packages and the public files (no sources, tests or secrets)

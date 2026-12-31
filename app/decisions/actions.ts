@@ -137,6 +137,7 @@ export async function change(x: Binding, f: FormData) {
           throw Error('changed');
       }
       if (op === 'cancelled' && r) return put(r.body, 'cancelled');
+      if (op === 'done' && market && !r?.live) throw Error('changed');
       if (op === 'done' && r && ctx.owner && r.state === 'ready' && r.body.start <= day) {
         const outcome = get('outcome');
         if (!note || !['positive', 'negative', 'unknown'].includes(outcome)) throw Error('note');

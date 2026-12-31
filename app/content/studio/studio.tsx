@@ -564,8 +564,8 @@ export default function Studio({
               </label>
             )}
           </section>
-          <section className={css.box}>
-            <h2>۲ · هویت و تصویر</h2>
+          <details className={css.box}>
+            <summary>۲ · هویت و تصویر</summary>
             {buttons(looks, look, style)}
             <div className={css.row}>
               {keys(colors).map((k) => (
@@ -622,7 +622,7 @@ export default function Studio({
             ) : (
               <small>بدون عکس، طرح تزئینی ساخته می‌شود. عکس اصلی در مرورگر می‌ماند.</small>
             )}
-          </section>
+          </details>
           <section className={css.box}>
             <h2>۳ · نوشتهٔ {story ? 'اسلاید ' + num(i + 1) : 'تصویر'}</h2>
             {keys(slide).map((k) => (
@@ -805,8 +805,8 @@ export default function Studio({
           {notice}
         </div>
       )}
-      <section className={css.box}>
-        <h2>سابقه انتشار</h2>
+      <details className={css.box}>
+        <summary>سابقه انتشار</summary>
         {!history.length && <p>هنوز پستی در صف ثبت نشده است.</p>}
         {history.map((h) => (
           <article key={h.id}>
@@ -840,7 +840,7 @@ export default function Studio({
           </article>
         ))}
         <button onClick={() => router.refresh()}>تازه‌سازی سابقه</button>
-      </section>
+      </details>
     </main>
   );
 }

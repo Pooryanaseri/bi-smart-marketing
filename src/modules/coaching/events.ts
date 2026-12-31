@@ -14,7 +14,7 @@ export async function countEvents(db: PoolClient, a: Plan) {
       AND e.created_at>=p.start AND e.created_at<p.finish AND NOT EXISTS
       (SELECT FROM public.acc_entries r WHERE r.seller_id=e.seller_id AND r.reverses_id=e.id AND r.created_at<p.finish))
     WHEN 'stocktake' THEN (SELECT count(DISTINCT product_id) FROM public.inventory_events WHERE event_type='adjustment' AND created_at>=p.start AND created_at<p.finish)
-    WHEN 'prices' THEN (SELECT count(*) FROM public.competitor_price_observations WHERE origin IN ('manual','csv')
+    WHEN 'prices' THEN (SELECT count(DISTINCT (tracking_id,observed_at,price)) FROM public.competitor_price_observations WHERE price>0 AND (origin IN ('manual','csv') OR (origin LIKE 'adapter:%' AND availability='in_stock'))
        AND created_at>=p.start AND created_at<p.finish)
     WHEN 'inquiries' THEN (SELECT count(*) FROM public.inquiries WHERE created_at>=p.start AND created_at<p.finish)
     WHEN 'followup' THEN (SELECT count(*) FROM public.inquiries WHERE followed_up_at>=p.start AND followed_up_at<p.finish)

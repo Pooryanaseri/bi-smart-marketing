@@ -118,8 +118,10 @@ export const registerSession = cache(async () => {
 
 export async function getSessionClaims(path = "unclassified"): Promise<TenantClaims | null> {
   const { claims, restricted,blocked } = await registerSession();
-  if (claims?.kimia_team && !['/kimia-team','/oversight','/admin'].includes(path)) redirect('/kimia-team');
+  if (claims?.kimia_team && !['/kimia-team','/oversight','/admin','/admin/pilot'].includes(path)) redirect('/kimia-team');
   if (restricted) redirect('/pos');
+  if (claims?.seller_role==='staff' && !claims.kimia_team &&
+      !['/','/sell','/customers','/inquiries','/pos','/care','/guide'].includes(path)) redirect('/sell');
   if (!permitted(blocked,path)) redirect('/support?denied=1');
   return claims;
 }

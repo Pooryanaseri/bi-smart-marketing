@@ -231,7 +231,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
         <>
           {portfolio?.stores&&<details><summary>جزئیات ارزیابی تیم</summary><Supervision stores={portfolio.stores} rows={portfolio.checks}/></details> }
           {portfolio?.stores!=null?<MonitorPortfolio stores={portfolio.stores} role={data.role} uid={claims.sub} people={portfolio.people} leads={portfolio.leads}/>:<p className="notice">برای نمایش داشبورد جامع، Migration جدید را نصب کنید. پایش قبلی همچنان فعال است.</p>}
-          <VisitHistory visits={portfolio?.visits??null}/>
+          <details className="card card-body"><summary>تاریخچه بازدیدها و شاخص‌های تیم</summary><VisitHistory visits={portfolio?.visits??null}/>
           <h2>عددهای رسیدگی و عملکرد مربیان</h2>
           <div className={styles.stats}>
             {stats.map(([k, n]) => (
@@ -245,6 +245,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
             پایش هر دقیقه هنگام باز بودن صفحه و خارج از فرم‌ها به‌روز می‌شود. عقب‌ماندگی یعنی درصد تحقق درآمد بیش از ۱۰
             واحد درصد از سهم زمان سپری‌شده کمتر است. در فروش فصلی، روند واقعی را هم بررسی کنید.
           </p>
+          </details>
           <details className="card card-body">
             <summary>
               روند هفت روز اخیر ·{' '}
@@ -353,9 +354,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
       {!agents.length && <p>مربی فعالی ثبت نشده است.</p>}
       {agents.map((a) => (
         <article key={a.seller + a.id} className="card card-body">
-          <h3>
-            {a.store} · {a.name}
-          </h3>
+          <details><summary>{a.store} · {a.name} {a.idle || behind(a) ? " · نیازمند پیگیری" : ""}</summary>
           {a.idle && <span className="badge warning">۷ روز بدون ثبت کار</span>}{' '}
           {behind(a) && <span className="badge warning">نیاز به بررسی برنامه فروش</span>}
           <p>
@@ -407,7 +406,7 @@ export async function Desk({ monitor, saved }: { monitor: boolean; saved: boolea
                 <p>{t.note}</p>
               </div>
             ))}
-          </details>
+          </details></details>
         </article>
       ))}
     </main>

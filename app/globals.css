@@ -680,7 +680,7 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
   background: linear-gradient(160deg, var(--success-soft, #e8f7ee), var(--surface) 70%); }
 .share-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .story-text { white-space: pre-wrap; background: var(--surface-muted, #f8fafc); padding: 10px 12px; border-radius: var(--radius-md); margin: 0; font-size: 14px; }
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: flex-end; }
 .form-grid label { display: grid; gap: 4px; }
 .just-made { outline: 2px solid var(--primary, #0f766e); }
 .consent-check { display: flex; gap: 8px; align-items: flex-start; }
@@ -809,7 +809,7 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 /* phones: the five daily things at the thumb, the sale raised in the middle */
 .tabbar { display: none; }
 @media (max-width: 1023px) {
-  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); align-items: end; position: fixed; z-index: 35; inset-inline: 0; inset-block-end: 0;
+  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); align-items: flex-end; position: fixed; z-index: 35; inset-inline: 0; inset-block-end: 0;
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); background: color-mix(in srgb, var(--surface) 92%, transparent);
     backdrop-filter: saturate(1.4) blur(12px); border-block-start: 1px solid var(--border); box-shadow: 0 -8px 24px -18px rgba(16, 40, 36, 0.4); }
   .tab { display: grid; justify-items: center; gap: 2px; padding: 4px 2px; border-radius: var(--radius-md); color: var(--text-2);
@@ -911,7 +911,7 @@ details.advanced > summary h2 { display: inline; font-size: 16px; margin: 0; }
 .sell-top { display: flex; flex-wrap: wrap; gap: 6px; }
 .sell-top .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface, #fff); font: inherit; cursor: pointer; }
 .sell-top .chip:active { background: var(--primary-soft); }
-.sell-code { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.sell-code { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .sell-video { inline-size: 100%; max-block-size: 240px; border-radius: var(--radius-md); background: #000; }
 
 /* تنظیمات: متن پیام‌ها (0159) */
@@ -1058,7 +1058,7 @@ main span > a:not(.btn) { display: inline-block; padding-block: 3px; }
 .sell .btn, .sell .chip { white-space: normal; overflow-wrap: anywhere; }
 .sell .sell-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: end;
+  align-items: flex-end;
 }
 .sell-row > select { grid-column: 1 / -1; }
 .sell-row:has(button) > select { grid-column: 1 / 3; }

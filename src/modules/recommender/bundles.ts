@@ -16,7 +16,7 @@ export async function getBasketPairs(db: PoolClient, asOf: string) {
   const { rows } = await db.query('SELECT * FROM public.basket_pairs_summary($1::date)', [asOf]);
   const head = rows[0];
   return {
-    pairs: rows.filter((r) => r.ordinality != null).map(({ significant_rows: _s, first_evidence: _e, ordinality: _o, ...rule }) => rule),
+    pairs: rows.filter((r) => r.ordinality != null).map(({ significant_rows: _s, first_evidence: _e, ordinality: _o, ...rule }) => { void _s; void _e; void _o; return rule; }),
     significant: Number(head?.significant_rows ?? 0) / 2,
     evidence: head?.first_evidence ?? null,
   };

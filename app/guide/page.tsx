@@ -74,24 +74,24 @@ export default async function GuidePage() {
             <h2 id={`${r.key}-h`} style={{ margin: 0 }}>{r.title}</h2>
             <p className="muted" style={{ margin: 0 }}>{r.who}</p>
             {r.parts.map((part) => (
-              <div key={part.when} style={{ display: 'grid', gap: 6 }}>
-                <h3 style={{ margin: 0, fontSize: 15 }}>{part.when}</h3>
+              <details key={part.when}>
+                <summary>{part.when}</summary>
                 <ol className="today-steps">
                   {part.steps.map(([what, href, why]) => (
                     <li key={what}><Link href={href}><span className="step-mark" aria-hidden />{what}</Link><span className="muted">{why}</span></li>
                   ))}
                 </ol>
-              </div>
+              </details>
             ))}
           </div>
         </section>
       ))}
       <section id="words" className="card" aria-labelledby="words-h">
         <div className="card-body" style={{ display: 'grid', gap: 8 }}>
-          <h2 id="words-h" style={{ margin: 0 }}>واژه‌ها به زبان ساده</h2>
+          <details><summary id="words-h">واژه‌ها به زبان ساده</summary>
           <dl className="glossary">
             {GLOSSARY.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}
-          </dl>
+          </dl></details>
         </div>
       </section>
     </main>

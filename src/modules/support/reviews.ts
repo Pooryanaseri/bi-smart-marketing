@@ -1,3 +1,5 @@
+import {marketEvidence} from '../competitors/response';
+import {businessToday} from '../../lib/as-of';
 import { approvedIssues } from './confirmation';
 import type { PoolClient } from 'pg';
 import { eligible, validPlan, type Person, type Plan, type Profile } from './audience';
@@ -63,7 +65,7 @@ export async function context(db: PoolClient) {
     version: Number(r.version ?? 0),
   };
 }
-export async function people(db: PoolClient, day: string) {
+export async function people(db: PoolClient, day: string, term="") {
   return (
     await db.query<Person>(
       `with debt as (select customer_id,bool_or(status='bounced' or (status='open' and due_date<$1::date)) late,bool_and(status='cleared') settled,bool_or(status<>'cleared') unpaid from public.acc_cheques where direction='received' and seller_id=app.current_seller_id() group by 1),
@@ -73,8 +75,8 @@ export async function people(db: PoolClient, day: string) {
  coalesce(d.late,false) late,coalesce(d.settled,false) settled,coalesce(d.unpaid,false) or c.cash_only "creditBlocked",
  c.marketing_consent and not c.archived_for_marketing and c.consent_sms and c.phone_norm is not null and c.sms_undeliverable_at is null contact
  from public.customers c left join buyers b on b.customer_id=c.id left join requests q on q.customer_id=c.id left join debt d on d.customer_id=c.id
- where c.seller_id=app.current_seller_id() and c.erased_at is null order by c.code,c.id`,
-      [day],
+ where c.seller_id=app.current_seller_id() and c.erased_at is null and ($2='' or strpos(c.code,$2)>0) order by c.code,c.id`,
+      [day,term],
     )
   ).rows;
 }
@@ -90,6 +92,14 @@ export async function plans(db: PoolClient, known?: Awaited<ReturnType<typeof ap
       const link = r.body.finding;
       if (link && !issues.some((i) => i.id === link.id && i.revision === link.revision)) r.live = false;
     }
+  }
+  const checked=new Map<string,string|undefined>();
+  const day=businessToday();
+  for (const r of list) {
+    const market=r.body.market;
+    if (!market || !['ready','consent','pending'].includes(r.state)) continue;
+    if (!checked.has(market.id)) checked.set(market.id,(await marketEvidence(db,market.id,day))?.version);
+    if (!checked.get(market.id) || checked.get(market.id)!==market.version) r.live=false;
   }
   return list;
 }

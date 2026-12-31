@@ -253,3 +253,8 @@
  .quick {margin-block:6px}
  .block {padding:10px;margin-block:8px}
 }
+@media (max-width:700px) {
+ .block {padding:4px 0}
+ .review {gap:4px;padding:9px;margin-block-end:6px;min-height:44px}
+ .review b {font-size:13px}
+}

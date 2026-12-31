@@ -100,7 +100,8 @@ async function record(
       input.set('stage', 'open');
       input.set('metric', trials[k][1]);
       input.set('outcome', desiredResult(k));
-      input.set('confidence', '1');
+      input.set('confidence', coach ? String(f.get('confidence')||'1') : '1');
+      if(coach)for(const key of ['expense','effort','delay'])if(f.get(key))input.set(key,String(f.get(key)));
       input.set('منبع شواهد', alert ? 'داده کیمیا' : coach ? 'مشاهده مربی' : 'تجربه مالک');
       input.set('reason', picked.sort().join('، '));
       if (alert) {
@@ -509,7 +510,7 @@ export async function Panel({
                 مسئله راهکار جداگانه طراحی کنید.
               </p>
               {data.edit && (
-                <Picker
+                <Picker coach={coach}
                   key={id}
                   barriers={data.barriers}
                   save={record.bind(null, id, coach, c.sub, '', '')}
@@ -575,7 +576,7 @@ export async function Panel({
                           </p>
                         ))}
                         {!existing && data.edit && (
-                          <Picker
+                          <Picker coach={coach}
                             signal={a.topic}
                             barriers={data.barriers}
                             save={record.bind(null, id, coach, c.sub, a.title, a.example)}

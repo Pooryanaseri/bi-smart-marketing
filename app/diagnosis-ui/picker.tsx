@@ -6,7 +6,7 @@ import { historyFields, levels, impact } from '@/modules/support/finding';
 import css from './intake.module.css';
 
 type Save = (s: string, f: FormData) => Promise<string>;
-export function Picker({ barriers, save, signal }: { barriers: string[]; save: Save; signal?: string }) {
+export function Picker({ coach, barriers, save, signal }: { coach:boolean; barriers: string[]; save: Save; signal?: string }) {
   const [topic, set] = useState<Key | ''>('');
   const [error, send, busy] = useActionState(save, '');
   const key = (signal as Key) || topic;
@@ -78,6 +78,18 @@ export function Picker({ barriers, save, signal }: { barriers: string[]; save: S
               </label>
             ))}
           </div>
+          {coach&&<details>
+            <summary>برآورد مربی برای اولویت‌بندی (اختیاری)</summary>
+            <div className={css.grid}>
+              {Object.entries({expense:'هزینه نسبی',effort:'دشواری اجرا',delay:'زمان تا نتیجه',confidence:'اطمینان به تشخیص'}).map(([name,label])=>
+                <label key={name}>{label}
+                  <select name={name} defaultValue="">
+                    <option value="">برآورد نشده</option>
+                    {Object.entries(levels).map(([k,t])=><option value={k} key={k}>{t}</option>)}
+                  </select>
+                </label>)}
+            </div>
+          </details>}
           <details>
             <summary>توضیح یا علت دیگر (اختیاری)</summary>
             <textarea name="detail" maxLength={1000} />

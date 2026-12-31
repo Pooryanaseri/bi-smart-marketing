@@ -182,7 +182,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </details>
       <Suspense fallback={null}><HomeAlerts claims={claims} asOf={asOf} owner={owner} /></Suspense>
       </section>
-      <section className={home.block}><h2>خلاصه عملکرد · ۷ روز کامل اخیر</h2>
+      <details className="home-more">
+        <summary>۷ روز کامل اخیر · فروش {faTomanCompact(c.revenue)} · سود {faTomanCompact(c.net_profit)}</summary>
       {focus&&<Link className={home.review} href={'/decisions?issue='+focus.id}><span>{focus.title}<small>{metric||focus.metric||'مرور برنامه و نتیجه'}</small></span></Link>}
         <section className="kpis home-kpis" aria-label="این هفته، در برابر هفته قبل">
           <div className="kpi primary">
@@ -198,7 +199,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
         <p className="kpis-vs">▲▼ نسبت به هفته قبل</p>
         <Link href="/report">مشاهده گزارش فروشگاه</Link>
-      </section>
+      </details>
       <Link href="/assistant" className="home-ask">
         <span aria-hidden style={{ fontSize: 24 }}>💬</span>
         <span className="ha-q"><strong>{BRAND.assistant}</strong><small>{BRAND.assistantLine}: «امروز چی بفروشم؟»، «به کی زنگ بزنم؟»، «چی سفارش بدم؟»</small></span>

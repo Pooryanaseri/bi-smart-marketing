@@ -30,6 +30,10 @@ export const POST = apiQuery(async ({ body, run, claims }) => {
   }
   const message = cleanMessage(body.message);
   if (!message) throw new ApiError(422, 'invalid_request', 'پیام لازم است (حداکثر ۵۰۰ نویسه).');
+  if (claims.seller_role==='staff') {
+    const reply='برای ثبت فروش، درخواست بدون خرید یا جست‌وجوی مشتری از منوی فروشگاه استفاده کنید. گزارش‌های مدیریتی برای این حساب در دسترس نیست.';
+    return {reply,speak:{text:reply,lang:'fa-IR'},mode:'rules',tools:[],actions:[],fallback_reason:'staff_access'};
+  }
   const input = (body.input ?? {}) as { mode?: unknown; transcript_confidence?: unknown };
   const mode = input.mode === 'voice' ? 'voice' : 'text';
   const confidence = typeof input.transcript_confidence === 'number' ? input.transcript_confidence : null;

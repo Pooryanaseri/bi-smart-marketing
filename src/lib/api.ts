@@ -83,6 +83,8 @@ async function authenticate(req: NextRequest): Promise<{ claims: TenantClaims; v
   const access=await liveAccess(claims);
   if (!apiAllowed(access.blocked,req.nextUrl.pathname)) throw new ApiError(403,'blocked','مالک این دسترسی را بسته است.');
   if (access.restricted) throw new ApiError(403, 'pos_only', 'این حساب فقط برای ثبت فروش است.');
+  if (access.role==='staff' && !/^\/api\/v1\/(?:customers(?:\/[\da-f-]{36}(?:\/(?:consent|archive-marketing))?)?|wallet\/debit|assistant\/chat|loyalty\/tiers)\/?$/i.test(req.nextUrl.pathname))
+    throw new ApiError(403,'forbidden','دسترسی کارمند محدود به فروش و پیگیری مشتریان است.');
   return { claims:{...claims,seller_role:access.role}, viaCookie: !bearer };
 }
 

@@ -2,7 +2,7 @@
 import pg from 'pg';
 import { readFile } from 'node:fs/promises';
 import { databaseUrl } from './lib/db-guard.mjs';
-import { loadMigrations, ensureLedger, applied, inTx } from './migrate.mjs';
+import { compatibleMigration, loadMigrations, ensureLedger, applied, inTx } from './migrate.mjs';
 
 const marker = 'app_meta.kimia_postgres_install';
 const reserved = [
@@ -74,7 +74,7 @@ async function install() {
     const history = await applied(db);
     for (const [i, d] of history.entries()) {
       const m = all[i];
-      if (!m || d.version !== m.version || d.checksum !== m.checksum || d.name !== m.name)
+      if (!compatibleMigration(m,d,all))
         throw new Error('Unexpected migration history at ' + d.version + '. Review before upgrading.');
     }
     for (const m of all.slice(history.length)) {

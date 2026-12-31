@@ -58,6 +58,23 @@ export async function loadMigrations() {
   return out;
 }
 
+// Verified historical releases 0d29428 and cf91e90. Never change stored checksums.
+// The named forward migration restores both review functions and the renewal guard.
+const previousReleases = new Map([
+  ['20261229000001', ['coach_reviews','25d28cbda423e3e5c6b79500db59363540f61e2da0300f3331e2a569459f9142',
+    '162274791bc6f88cd2ba0a08342124af2b4eb05ddb2e217cce6a27ce50a259ee']],
+  ['20261231000001', ['audit','507bddaa0b0b146fd14d7463380ce961336b3e8ab104c471badbc1d010157dd4',
+    '17cce03f66b7d2d0d184f19ddeb2d201de7548bd6330addbc01f26c80bbcb420']],
+]);
+export function compatibleMigration(expected, recorded, release) {
+  if (!expected || !recorded || expected.version !== recorded.version || expected.name !== recorded.name) return false;
+  if (expected.checksum === recorded.checksum) return true;
+  const pair=previousReleases.get(expected.version);
+  return !!pair && expected.name===pair[0] && recorded.checksum===pair[1] && expected.checksum===pair[2]
+    && release.some(m=>m.version==='20261231000005' && m.name==='review_reconciliation'
+      && m.checksum==='7cf93c9fe71f61e20ba2b34cdb1ed18df55811b09aba2b94106719df96ea9692');
+}
+
 export async function ensureLedger(client) {
   await client.query(`
     CREATE SCHEMA IF NOT EXISTS app_meta;
@@ -107,7 +124,10 @@ async function main() {
 
     for (const m of all) {
       const d = doneSet.get(m.version);
-      if (d && d.checksum !== m.checksum) {
+      if (d && d.checksum !== m.checksum && compatibleMigration(m,d,all)) {
+        const ready=compatibleMigration(all.find(x=>x.version==='20261231000005'),doneSet.get('20261231000005'),all);
+        console.log(m.file + (ready ? ': historical release reconciled by 20261231000005' : ': historical release needs 20261231000005'));
+      } else if (d && d.checksum !== m.checksum) {
         console.warn(`⚠ ${m.file}: changed after it was applied (checksum mismatch)`);
       }
     }

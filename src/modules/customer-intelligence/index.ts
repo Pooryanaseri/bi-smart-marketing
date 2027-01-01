@@ -57,7 +57,7 @@ const SNAPSHOT_SELECT = `
   FROM public.customer_metrics_daily m
   JOIN public.customers cu ON cu.seller_id = m.seller_id AND cu.id = m.customer_id`;
 const SNAPSHOT_SQL = `${SNAPSHOT_SELECT}
-  WHERE m.as_of = (SELECT max(as_of) FROM public.customer_metrics_daily WHERE as_of <= $1::date)
+  WHERE m.as_of = (SELECT max(as_of) FROM public.customer_metrics_daily WHERE as_of <= $1::date AND NOT EXISTS(SELECT FROM app.customer_matches l WHERE l.reviewed_at>=customer_metrics_daily.computed_at))
   ORDER BY m.monetary DESC, cu.code`;
 
 export interface SegmentSummary { segment: Segment; customers: number; monetary: number; netProfit: number; contactable: number }
@@ -70,7 +70,7 @@ export interface SegmentSummary { segment: Segment; customers: number; monetary:
 export async function getCustomerOverview(db: PoolClient, asOf: string, segment: Segment | null, includeTop = true):
   Promise<{ segments: SegmentSummary[]; total: number; top: RfmRow[]; source: AnalyticsSource }> {
   const { rows: [snap] } = await db.query<{ as_of: string | null }>(
-    'SELECT max(as_of)::text AS as_of FROM public.customer_metrics_daily WHERE as_of <= $1::date', [asOf]);
+    'SELECT max(as_of)::text AS as_of FROM public.customer_metrics_daily WHERE as_of <= $1::date AND NOT EXISTS(SELECT FROM app.customer_matches l WHERE l.reviewed_at>=customer_metrics_daily.computed_at)', [asOf]);
   if (!snap?.as_of && includeTop) {
     const live = await getCustomerRfm(db, asOf);
     const segments = summarizeSegments(live.rows);
@@ -228,8 +228,8 @@ export function explainSegment(
   const rule: Record<Segment, string> = {
     VIP: 'زیاد و سنگین می‌خرد (به اندازه مشتریان پرتکرار صنف شما و در بالای خرید فروشگاه) و هنوز دیر نکرده',
     Opportunity: 'فعال است ولی هنوز پرتکرار و پرخرید نیست؛ جای رشد دارد',
-    'At Risk': 'بیشتر از مرز «در خطر» فروشگاه شما گذشته و نیامده',
-    Churned: 'بیشتر از مرز «رفته» فروشگاه شما گذشته و نیامده',
+    'At Risk': 'بیشتر از مرز «در خطر» این مشتری گذشته و نیامده',
+    Churned: 'بیشتر از مرز «رفته» این مشتری گذشته و نیامده',
     New: 'اولین یا دومین خرید را کرده و هنوز دیر نکرده',
     Regular: 'گروه‌بندی قبلی',
     Dormant: 'گروه‌بندی قبلی',

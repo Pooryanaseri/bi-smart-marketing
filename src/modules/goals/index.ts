@@ -349,7 +349,7 @@ export async function goalPreview(db: PoolClient, day: string) {
       $4::date-$1::date+1 total, $2::date-$1::date+1 elapsed
     FROM amounts a LEFT JOIN public.profit_goals p ON p.horizon_months=$3 AND p.month_start=$1::date
   `,[start,day,horizon,end]);
-  return {name,horizon,days_total:Number(a.total),days_elapsed:Number(a.elapsed),days_left:a.total-a.elapsed,
+  return {name,horizon,month_start:start,days_total:Number(a.total),days_elapsed:Number(a.elapsed),days_left:a.total-a.elapsed,
     time_pct:100*a.elapsed/a.total,profit_so_far:Number(a.profit),achieved_pct:a.progress as number|null,
     goal:a.target_profit==null?null:{target:Number(a.target_profit)},
     revenue:{actual:Number(a.actual),target:a.target as number|null,covered:a.covered as number|null,available}};

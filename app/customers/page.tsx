@@ -1,3 +1,5 @@
+import {Identities} from './identity';
+import {pairs} from '@/modules/customer-intelligence/identity';
 import {RealGrowth} from '../real-growth';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -18,14 +20,16 @@ export const dynamic = 'force-dynamic';
 const fmt = (n: number | null) => faDec(n);
 
 /** Customers (moved from the dashboard): find one by name, code or phone; the groups (RFM) and who is in each, with why. */
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ segment?: string; notice?: string; q?: string; all?: string}> }) {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ identity?:string;pairs?:string;segment?: string; notice?: string; q?: string; all?: string}> }) {
   const claims = await getSessionClaims('/customers');
   if (!claims) redirect('/');
   const asOf = analyticsAsOf();
-  const { segment: segParam, notice, q: qParam, all } = await searchParams;
+  const { identity,pairs:pairPage,segment: segParam, notice, q: qParam, all } = await searchParams;
+  const page=Math.max(1,Math.min(1000000,Math.floor(Number(pairPage)||1)));
   const activeSegment = SEGMENT_ORDER.find((s) => s === segParam) ?? null;
   const q = qParam?.trim().slice(0, 60) || null;
   const data = await withTenant(claims, async (db) => ({
+    pairs:claims.seller_role==="owner"?await pairs(db,page):[],
     adaptive:claims.seller_role==="owner"?await model(db,asOf):null,rfmResult: await getCustomerOverview(db, asOf, activeSegment),
     hits: q ? await searchCustomers(db, q) : null,
     // 0166: the store's own boundaries decide the groups (from its kind of store, then its own sales)
@@ -48,6 +52,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <div className="muted">{faInt(data.rfmResult.total)} مشتری خریدار · تاریخ مبنای تحلیل {faDate(data.rfmResult.source.kind === 'snapshot' ? data.rfmResult.source.asOf : asOf)}</div>
         </div>
       </header>
+      {claims.seller_role==="owner"&&<Identities rows={data.pairs} notice={identity} page={page}/>}
       <RealGrowth claims={claims} mode="customers" />
 
       {data.adaptive&&<Adaptive m={data.adaptive}/>}
@@ -104,7 +109,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               {activeSegment ? SEGMENT_META[activeSegment].action : 'روی هر گروه بزنید تا مشتریانش و دلیل قرارگیری‌شان را ببینید.'}
             </p>
             <p className="muted" style={{ margin: 0 }} data-no-clamp>
-              مرزهای فروشگاه شما: «در حال رفتن» بعد از {faInt(data.bounds.at_risk)} روز بی‌خریدی، «رفته» بعد از {faInt(data.bounds.churned)} روز؛
+              مرزهای پایه در نبود الگوی معتبر شخصی، کالایی یا گروه مشابه · «در حال رفتن» بعد از {faInt(data.bounds.at_risk)} روز بی‌خریدی، «رفته» بعد از {faInt(data.bounds.churned)} روز؛
               «مشتری ویژه» از {faInt(data.bounds.f_high)} خرید و جزو {faInt(data.bounds.top)}٪ بالای خرید؛ «تازه‌وارد» تا {faInt(data.bounds.new_max)} خرید.
               {' '}{claims.seller_role!=='staff' && <Link href="/customers/groups">تنظیم گروه‌ها با خودتان</Link>}
             </p>
@@ -154,7 +159,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                           <details className="evidence">
                             <summary>{explainSegment(c, fmt)}</summary>
                             <ul>
-                              <li>میانگین فاصله خرید: {faDec(c.ipiDays)} روز{c.evidence.values.ipi_is_seller_median_fallback ? ' (میانه فروشگاه، چون یک خرید دارد)' : ''}</li>
+                              <li>فاصله برآوردی خرید {faDec(c.ipiDays)} روز · {({personal:'الگوی خود مشتری',product:'چرخه کالا',peers:'خریداران گروه مشابه',store:'الگوی فروشگاه'} as Record<string,string>)[String(c.evidence.values.cycle_basis)]??'فروشگاه'}</li>
+                              <li>مرز بررسی تأخیر {faInt(c.evidence.thresholds.r_at_risk_days)} روز · مرز رفتن مشتری {faInt(c.evidence.thresholds.r_churned_days)} روز</li>
                               <li>خرید بعدی مورد انتظار: {faDate(c.expectedNextPurchase)}</li>
                               <li>میانگین سبد: {faTomanCompact(c.aov)}{claims.seller_role!=='staff' && <> · سود حاصل از فروش سال {faTomanCompact(c.netProfit)}</>}</li>
                               {claims.seller_role!=='staff' && <li>ارزش عمر تخمینی (با فرض ادامه رابطه) {faTomanCompact(c.clv)}</li>}

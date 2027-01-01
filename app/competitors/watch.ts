@@ -69,6 +69,18 @@ export async function changeSource(store: string, op: string, form: FormData) {
       const link = marketLink(row.url);
       const tracks = (await db.query(`SELECT t.id FROM public.competitor_tracking t JOIN public.competitor_connectors c USING(seller_id,source)
         WHERE t.source_url=$1 AND t.status<>'removed' AND c.adapter='web_page'`,[row.url])).rows;
+      async function verifyMatch(track:string){
+        if(field('same')!=='yes')throw Error('مشخصات کالا را بررسی کنید.');
+        const changed=await db.query(`UPDATE public.market_sources m SET matched_id=t.id,matched_at=now(),matched_name=p.name,matched_sku=p.sku
+          FROM public.competitor_tracking t JOIN public.products p ON p.id=t.product_id AND p.seller_id=t.seller_id
+          WHERE m.id=$1 AND t.id=$2 AND m.url=t.source_url AND m.seller_id=t.seller_id AND t.status='active' AND p.is_active`,[row.id,track]);
+        if(!changed.rowCount)throw Error('اتصال تغییر کرده است. صفحه را تازه کنید.');
+      }
+      if(op==='verify'){
+        if(tracks.length!==1||tracks[0].id!==field('track'))throw Error('ابتدا اتصال یکتای کالا را بررسی کنید.');
+        await verifyMatch(tracks[0].id);
+        return row.id;
+      }
       if (op === 'remove' && claims.seller_role === 'owner') {
         for (const t of tracks) await setTrackingStatus(db,t.id,'removed');
         await db.query('DELETE FROM public.market_sources WHERE id=$1',[row.id]);
@@ -90,7 +102,8 @@ export async function changeSource(store: string, op: string, form: FormData) {
       }
       if(!(await db.query('SELECT id FROM public.products WHERE id=$1 AND is_active',[field('product')])).rowCount)
         throw Error('کالای فعال را انتخاب کنید.');
-      await trackProduct(db,field('product'),rivalName(row),source,link.url,null);
+      const saved=await trackProduct(db,field('product'),rivalName(row),source,link.url,null);
+      await verifyMatch(saved.tracking_id);
       return row.id;
     });
     redirect(id ? '/competitors?focus='+id+'#sources' : '/competitors#sources');

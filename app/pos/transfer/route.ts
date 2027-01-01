@@ -40,9 +40,11 @@ export async function POST(request:Request) {
     if(p.action==='inquiry'){
       if(!uuid.test(p.key)||typeof p.product!=='string'||p.product.trim().length<2||p.product.length>90||
         !['thinking','other','out_of_stock','too_expensive'].includes(p.reason))return reply({error:'درخواست معتبر نیست.'},422);
-      const entry={channel:'in_store',entry_key:p.key,product_text:p.product.trim(),outcome:p.reason,
+      if(typeof p.at!=='string'||!Number.isFinite(Date.parse(p.at))||(p.sms&&!p.phone))return reply({error:'زمان ثبت یا شماره همراه معتبر نیست.'},422);
+      const entry={channel:'in_store',captured_at:new Date(p.at).toISOString(),phone:typeof p.phone==='string'?p.phone.slice(0,20):null,
+        name:typeof p.name==='string'?p.name.trim().slice(0,80):null,sms_permission:p.sms===true,entry_key:p.key,product_text:p.product.trim(),outcome:p.reason,
         asked:p.reason==='out_of_stock'?'availability':p.reason==='too_expensive'?'price':'other',
-        note:'ثبت آفلاین · تاریخ گزارش بر اساس زمان انتقال'};
+        note:'ثبت آفلاین · تاریخ گزارش بر اساس زمان مراجعه'};
       const saved=await withTenant(ctx.claims,async db=>(await db.query('SELECT public.record_inquiry($1::jsonb) r',[entry])).rows[0].r);
       return reply({key:p.key,inquiry:saved.inquiry_id});
     }

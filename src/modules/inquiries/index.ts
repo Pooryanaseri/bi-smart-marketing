@@ -51,10 +51,10 @@ export const updateInquiry = (db: PoolClient, id: string, outcome: Outcome | nul
 export interface InquiryRow {
   id: string; created_at: string; channel: InquiryChannel; product: string; asked: string; outcome: Outcome; status: string;
   quoted_price: number | null; in_stock: boolean | null; contact_handle: string | null; note: string | null; consent_request: string;
-  requested_on?:string; intake?:Record<string,string>; due_now?: boolean; followed_up_at: string | null; customer_id: string | null; customer_name: string | null; phone: string | null; consent_sms: boolean | null;
+  responsible_id?:string;requested_on?:string; intake?:Record<string,string>; due_now?: boolean; followed_up_at: string | null; customer_id: string | null; customer_name: string | null; phone: string | null; consent_sms: boolean | null;
 }
 
-const ROW_SQL = `SELECT to_jsonb(i)->'intake' intake,to_jsonb(i)->>'requested_on' requested_on,case when (to_jsonb(i)->>'requested_on') is not null then i.followed_up_at is null and (to_jsonb(i)->>'requested_on')::date <= (now() at time zone app.business_tz())::date when i.customer_id is null then i.followed_up_at is null else coalesce(f.pending and f.due <= (now() at time zone app.business_tz())::date,false) end due_now, i.id, i.created_at, i.channel, coalesce(p.name, i.product_text) AS product, i.asked, i.outcome, i.status,
+const ROW_SQL = `SELECT (to_jsonb(i)->>'responsible_id')::uuid responsible_id, (c.erased_at is null and not coalesce(c.archived_for_marketing,false)) permitted_contact, to_jsonb(i)->'intake' intake,to_jsonb(i)->>'requested_on' requested_on,case when (to_jsonb(i)->>'requested_on') is not null then i.followed_up_at is null and (to_jsonb(i)->>'requested_on')::date <= (now() at time zone app.business_tz())::date when i.customer_id is null then i.followed_up_at is null else coalesce(f.pending and f.due <= (now() at time zone app.business_tz())::date,false) end due_now, i.id, i.created_at, i.channel, coalesce(p.name, i.product_text) AS product, i.asked, i.outcome, i.status,
     i.quoted_price::float8 AS quoted_price, i.in_stock, i.contact_handle, i.note, i.consent_request, i.followed_up_at, i.customer_id,
     coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''),to_jsonb(i)->>'contact_label') AS customer_name, c.phone, c.consent_sms
   FROM public.inquiries i
@@ -72,7 +72,26 @@ export async function recentInquiries(db: PoolClient, limit = 200): Promise<Inqu
  * (no mobile or no SMS consent), and not already bought.
  */
 export const needsManualFollowUp = (r: InquiryRow, now = Date.now()) =>
-  r.status === 'open' && r.outcome !== 'bought' && (r.due_now ?? !r.followed_up_at) && (!!r.requested_on || (!(r.customer_id && r.consent_sms) && now - Date.parse(r.created_at) < 14 * 86_400_000));
+  !!(r.requested_on||r.contact_handle||r.phone) && r.status === 'open' && r.outcome !== 'bought' && (r.due_now ?? !r.followed_up_at) && (!!r.requested_on || !!r.responsible_id || (!(r.customer_id && r.consent_sms) && now - Date.parse(r.created_at) < 14 * 86_400_000));
+
+export async function followUpTeam(db:PoolClient){
+  if(!(await db.query("select to_regprocedure('app.inquiry_team()') ok")).rows[0].ok)return [];
+  return (await db.query<{person:string;position_key:string;label:string}>('select * from app.inquiry_team() order by position_key,label')).rows;
+}
+export async function inquiryPage(db:PoolClient,kind:'manual'|'consent'|'history',page=1,mine=false,onlyCount=false){
+  const where=kind==='history'?'true':kind==='consent'?"consent_request='pending'":`
+    status='open' AND outcome<>'bought' AND due_now AND
+    (requested_on IS NOT NULL OR (permitted_contact AND (nullif(phone,'') IS NOT NULL OR nullif(contact_handle,'') IS NOT NULL)
+       AND (responsible_id IS NOT NULL OR (created_at>now()-interval '14 days' AND NOT coalesce(consent_sms,false)))))`;
+  const filter=mine?'AND responsible_id=app.current_user_id()':'';
+  const base=`FROM (${ROW_SQL} WHERE i.seller_id=app.current_seller_id()) q WHERE ${where} ${filter}`;
+  const total=(await db.query('select count(*)::int n '+base)).rows[0].n as number;
+  const pages=Math.max(1,Math.ceil(total/50));
+  const current=Math.min(pages,Math.max(1,Number.isSafeInteger(page)?page:1));
+  const order=kind==='manual'?'(responsible_id=app.current_user_id()) desc nulls last,coalesce(requested_on::date,(created_at at time zone app.business_tz())::date),created_at':'created_at desc';
+  const rows=onlyCount?[]:(await db.query<InquiryRow>(`select * ${base} order by ${order},id limit 50 offset $1`,[(current-1)*50])).rows;
+  return {rows,total,pages,current};
+}
 
 export interface Report {
   mature:number;eligible:number;buyers:number;orders:number;same_item:number;alternative:number;late:number;declared:number;

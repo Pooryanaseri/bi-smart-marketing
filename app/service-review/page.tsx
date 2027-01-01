@@ -20,9 +20,9 @@ export default async function ServiceReview() {
   const review = await withTenant(claims, async db => {
     const { rows: [schema] } = await db.query(`SELECT to_regclass('public.service_journeys') IS NOT NULL AND
       to_regprocedure('app.inquiry_matches(timestamptz,timestamptz)') IS NOT NULL AND
-      exists(select from information_schema.columns where table_schema='public' and table_name='service_journeys' and column_name='opened_at') AS ready`);
+      exists(select from information_schema.columns where table_schema='public' and table_name='service_journeys' and column_name='useful_at') AS ready`);
     if (!schema.ready) return null;
-    const journey = (await db.query('SELECT path, started_at, opened_at, external_at, delivered_at, acted_at FROM public.service_journeys WHERE seller_id=app.current_seller_id()')).rows[0];
+    const journey = (await db.query('SELECT path, started_at, opened_at, useful_at, external_at, delivered_at, acted_at FROM public.service_journeys WHERE seller_id=app.current_seller_id()')).rows[0];
     return {journey,available:await evidence(db),rows:await termReview(db)};
   });
   if (!review) return <main className="shell"><h1>شروع همکاری و گزارش دوره</h1>
@@ -44,6 +44,7 @@ export default async function ServiceReview() {
         {journey.opened_at&&<p>اولین باز شدن گزارش از این مسیر · {faDateTime(journey.opened_at)}</p>}
         {journey.external_at?<p>اعلام دریافت تحلیل خارج از اپ · {faDateTime(journey.external_at)}</p>:<details><summary>تحلیل خارج از اپ</summary><form action={journeyAction}><input type="hidden" name="step" value="external"/><button className="btn">نتیجه جلسه را بیرون از اپ دریافت کردم</button></form></details>}
         {journey.delivered_at && <p>اعلام دریافت توسط مالک · {faDateTime(journey.delivered_at)}</p>}
+        {journey.useful_at?<p>اولین تأیید مفید بودن گزارش · {faDateTime(journey.useful_at)}</p>:journey.opened_at&&journey.delivered_at&&<form action={journeyAction}><input type="hidden" name="path" value={journey.path}/><input type="hidden" name="step" value="useful"/><button className="btn">این گزارش به تصمیم من کمک کرد</button></form>}
         {journey.acted_at ? <p>اولین اقدام به گفته مالک · {faDateTime(journey.acted_at)}، {faInt(Math.floor((+new Date(journey.acted_at)- +new Date(journey.started_at))/86400000))} روز پس از شروع مسیر.</p>
           : ready && journey.opened_at && <form action={journeyAction}><input type="hidden" name="path" value={journey.path}/><input type="hidden" name="step" value={journey.delivered_at ? 'acted':'received'}/><button className="btn">{journey.delivered_at ? 'اولین اقدام را بر اساس این خروجی انجام دادم':'اولین خروجی را دریافت و بررسی کردم'}</button></form>}
         <small>اعلام مالک جدا از شواهد فعلی فروشگاه است و اثر اقدام را اثبات نمی‌کند.</small></>}

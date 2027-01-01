@@ -1,4 +1,5 @@
 'use server';
+import {toLatinDigits} from '@/lib/digits.mjs';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
 import { withTenant } from '@/lib/db';
@@ -61,6 +62,12 @@ export async function changeMember(form: FormData) {
       if (field('store')) payload.store = field('store');
     }
     await withTenant(claims, async (db) => {
+      if(op==='capacity'){
+        const value=toLatinDigits(field('capacity'));
+        if(!/^\d{1,6}$/.test(value)||Number(value)>100000)throw Error('ظرفیت را به تعداد فروشگاه وارد کنید.');
+        await db.query('select app.manage_capacity($1,$2)',[field('person'),Number(value)]);
+        return;
+      }
       if (payload.reports && !(await db.query("SELECT public.kimia_team_board()->>'handoff' AS ready")).rows[0].ready)
         throw new Error('ابتدا به‌روزرسانی واگذاری تیم را نصب کنید.');
       await db.query('select public.kimia_team_change($1,$2::jsonb)', [op, JSON.stringify(payload)]);

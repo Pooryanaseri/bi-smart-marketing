@@ -79,6 +79,8 @@ test('site evidence is seller-bound and requires an active matched product with 
       await one("select public.complete_competitor_check($1,true,100,'in_stock')",[job.check_id]);
       await db.query('set local role authenticated');
       await claims(owner);
+      assert.equal(await marketEvidence(db,id,day),null);
+      await one('update public.market_sources set matched_id=$1,matched_at=now(),matched_name=p.name,matched_sku=p.sku from public.products p where market_sources.id=$2 and p.id=$3',[track.tracking_id,id,product.id]);
       assert.equal((await marketEvidence(db,id,day)).kind,'price');
       await claims(ownerOf(seedUuid('seller:arian')));
       assert.equal(await marketEvidence(db,id,day),null);

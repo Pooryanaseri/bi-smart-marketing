@@ -30,6 +30,7 @@ export async function missed(_: string, form: FormData) {
     const back=isoToJalali(requested_on);
     if(back.jy!==y||back.jm!==m||back.jd!==d)return 'تاریخ پیگیری معتبر نیست.';
   }
+  if(v('assignee')&&!requested_on&&!v('phone')&&!v('handle'))return 'برای واگذاری، راه تماس یا موعد مراجعه حضوری لازم است.';
   try {
     await withTenant(c, async (db) => {
       await db.query('select public.record_inquiry($1::jsonb)', [
@@ -43,7 +44,7 @@ export async function missed(_: string, form: FormData) {
           outcome,
           entry_key:v('entry_key'), requested_on,
           need:v('need')||null,barrier:v('barrier')||null,payment:v('payment')||null,capacity:v('capacity')||null,
-          source:v('source')||null,timing:v('timing')||null,assignee:v('assignee')||null,
+          source:v('source')||null,timing:v('timing')||null,responsible:v('assignee')||null,
           phone: v('phone') || null,
           name: v('name') || null,
           handle: v('handle') || null,

@@ -25,7 +25,7 @@ BEGIN
 
   -- ---- customer -----------------------------------------------------------
   WITH done AS (
-    SELECT coalesce(lk.canonical,i.customer_id) customer_id, i.purchased_at FROM public.v_valid_invoices i LEFT JOIN app.confirmed_customers() lk ON lk.sid=i.seller_id AND lk.alias_id=i.customer_id
+    SELECT coalesce(lk.canonical,iv.customer_id) customer_id, iv.purchased_at FROM public.v_valid_invoices iv LEFT JOIN app.confirmed_customers() lk ON lk.sid=iv.seller_id AND lk.alias_id=iv.customer_id
      WHERE status = 'completed' AND customer_id IS NOT NULL AND purchased_at < v_end
   ), life AS (SELECT customer_id, count(*) AS n, min(purchased_at) AS first_at FROM done GROUP BY customer_id),
   cur AS (SELECT DISTINCT customer_id FROM done WHERE purchased_at >= v_start),
@@ -62,7 +62,7 @@ BEGIN
 
   -- ---- sales and profit ------------------------------------------------------
   WITH cur AS (
-    SELECT i.*,coalesce(lk.canonical,i.customer_id) person FROM public.v_valid_invoices i LEFT JOIN app.confirmed_customers() lk ON lk.sid=i.seller_id AND lk.alias_id=i.customer_id WHERE status = 'completed' AND purchased_at >= v_start AND purchased_at < v_end
+    SELECT iv.*,coalesce(lk.canonical,iv.customer_id) person FROM public.v_valid_invoices iv LEFT JOIN app.confirmed_customers() lk ON lk.sid=iv.seller_id AND lk.alias_id=iv.customer_id WHERE status = 'completed' AND purchased_at >= v_start AND purchased_at < v_end
   ), lines AS (
     SELECT it.invoice_id, it.quantity, p2.category_id,
            it.quantity * it.unit_price - coalesce(it.discount_amount, 0) AS line_revenue,

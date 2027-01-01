@@ -150,7 +150,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Suspense fallback={<section className={home.card} aria-busy="true"><h2>هدف درآمد فروش</h2><p role="status">در حال محاسبهٔ پیشرفت هدف…</p></section>}>
         <ProfitProgress period={preview} owner={owner} />
       </Suspense>
-      <RealGrowth claims={claims} mode="today" />
+      <RealGrowth claims={claims} start={preview.then(p=>p.active.month_start)} mode="today" />
 
       <nav className={home.quick} aria-label="ثبت سریع">
         <Link href={data.hasProducts?'/sell':'/sell#first-product'} className="btn btn-primary">{data.hasProducts?'ثبت فروش':'افزودن اولین کالا'}</Link>

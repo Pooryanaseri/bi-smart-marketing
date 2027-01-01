@@ -97,7 +97,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
-      <RealGrowth claims={claims} mode="goal" />
+      <RealGrowth claims={claims} start={s.month_start} mode="goal" />
       {owner&&trial&&<LaunchCard g={trial} day={asOf} store={claims.seller_id}/>}
        {owner && pick!==undefined && <details className="home-more"><summary>تغییر دوره اصلی مربی رشد</summary>
        <section className="card card-body">

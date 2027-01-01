@@ -1,3 +1,4 @@
+import {labels as confidenceLabels,guidance as confidenceAdvice} from '@/modules/kpi/confidence';
 import {RealGrowth} from '../real-growth';
 import { FilterLink } from '../filter-link';
 import { Picker } from './picker';
@@ -565,6 +566,7 @@ export async function Panel({
                       <details key={a.title}>
                         <summary>{a.title}</summary>
                         <p>{a.example}</p>
+                        {a.level&&<p>{confidenceLabels[a.level]} · {confidenceAdvice[a.level]}</p>}
                         <p>{a.action}</p>
                         {same.map((r) => (
                           <p key={r.id}>

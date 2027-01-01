@@ -1,3 +1,4 @@
+import {labels,rateLevel} from '@/modules/kpi/confidence';
 import Link from 'next/link';
 import { Details, Finding, Findings } from '../finding';
 import { redirect } from 'next/navigation';
@@ -253,6 +254,8 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           <p id="conversion-data" style={{ marginBlock: 0 }}>
             {faInt(report.inquiries)} درخواست تا پیش از {faDate(asOf)} · {faInt(report.inquiries-report.mature)} در انتظار تکمیل ۱۴ روز
             <br/>پوشش تطبیق در درخواست‌های با فرصت کامل · {faInt(report.eligible)} از {faInt(report.mature)} {report.mature>0&&faPct(report.eligible/report.mature)}<br/>از درخواست‌های قابل تطبیق، {faInt(report.converted)} مورد طی ۱۴ روز به خرید مستند رسید ({report.eligible?faPct(report.converted/report.eligible):'نرخ قابل محاسبه نیست'}).
+            <br/>{(()=>{const e=rateLevel(report.converted,report.eligible,report.mature?report.eligible/report.mature:0);
+              return <>اعتبار نرخ تبدیل · {labels[e.level]}{e.lo!=null&&<> · بازه تقریبی ۹۵٪ از {faPct(e.lo)} تا {faPct(e.hi)}</>}</>})()}
             <br/>{faInt(report.buyers)} خریدار یکتا · {faInt(report.orders)} فاکتور متمایز در تطبیق‌ها
             <br/>همان کالا {faInt(report.same_item)} · سایر کالاها {faInt(report.alternative)} · کالای بدون شناسه {faInt(report.converted-report.same_item-report.alternative)}
             <br/>خرید دیرهنگام مرتبط {faInt(report.late)} · خرید اعلامی بدون تطبیق {faInt(report.declared)} · خارج از نرخ ۱۴روزه

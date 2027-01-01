@@ -1,3 +1,4 @@
+import {rateLevel,type Level} from '../kpi/confidence.ts';
 import {recentVolume} from '../kpi/volume.ts';
 import type { PoolClient } from 'pg';
 import type { Finding } from './finding';
@@ -12,6 +13,7 @@ type Period = {
   margin: number | null;
 };
 export type Warning = {
+  level?:Level;
   topic: Finding['topic'];
   title: string;
   example: string;
@@ -107,10 +109,10 @@ export async function diagnose(db: PoolClient, day: string) {
     `
 WITH sales AS (
  SELECT i.purchased_at>=app.day_start($1::date-28) recent,
- (i.purchased_at at time zone 'Asia/Tehran')::date d, i.customer_id,
+ (i.purchased_at at time zone 'Asia/Tehran')::date d, coalesce(lk.canonical,i.customer_id) customer_id,
  i.subtotal-i.discount_amount amount,i.net_profit,
  (select bool_and(it.cost_price>0) from public.invoice_items it where it.invoice_id=i.id and it.seller_id=i.seller_id) costed
- FROM public.v_valid_invoices i WHERE i.seller_id=app.current_seller_id() AND i.status='completed'
+ FROM public.v_valid_invoices i LEFT JOIN app.confirmed_customers() lk ON lk.sid=i.seller_id AND lk.alias_id=i.customer_id WHERE i.seller_id=app.current_seller_id() AND i.status='completed'
  AND i.purchased_at>=app.day_start($1::date-56) AND i.purchased_at<app.day_start($1::date)
 ), buyers AS (
  select recent,customer_id,count(*) n,sum(amount) amount from sales where customer_id is not null group by 1,2
@@ -128,5 +130,16 @@ from (values(false),(true)) p(recent) left join sales s using(recent) group by p
   const result=assess(rows[0], rows[1], rows[0].history);
   if(result.level!=='comparable')return result;
   const r=await recentVolume(db,day);
-  return r.changed||r.price==null?result:assess(rows[0],rows[1],true,r.price);
+  const checked=r.changed||r.price==null?result:assess(rows[0],rows[1],true,r.price);
+  if(r.a.restock!=null&&r.a.restock<0)checked.alerts.unshift({topic:'margin',title:'زیان در تأمین مجدد',example:'سود با بهای جایگزینی در ۲۸ روز اخیر '+fmt(r.a.restock)+' تومان',action:'قیمت تأمین را پیش از تخفیف بازبینی کنید.',metric:'سود با بهای جایگزینی'});
+  if(r.level==='mixed')checked.alerts.unshift({topic:'sales',title:'اختلاف در نشانه‌های رشد',example:'تغییر مبلغ فروش با ترکیب شعب، تعداد یا فاکتورهای عادی سازگار نیست.',action:'پیش از اقدام، سفارش‌های بزرگ و شعب مشترک را بررسی کنید.',metric:'تغییر فروش عادی'});
+  for(const alert of checked.alerts){
+    if(alert.topic==='return'){
+      const [a,b]=rows.map(p=>rateLevel(p.repeat,p.buyers,p.identified/p.n));
+      alert.level=a.lo==null||b.hi==null?'insufficient':a.lo>b.hi&&a.level==='ready'&&b.level==='ready'?'ready':'early';
+    }else if(alert.title==='زیان در تأمین مجدد')alert.level='ready';
+    else if(alert.topic==='sales'||alert.topic==='basket')alert.level=r.level;
+    else alert.level=rows.every(p=>p.n>=30&&p.days>=10)?'ready':'early';
+  }
+  return checked;
 }

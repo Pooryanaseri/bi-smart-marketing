@@ -45,7 +45,7 @@ BEGIN
  INSERT INTO app.coach_samples(actor,sample,store,category,seconds,ok)
  VALUES(app.current_user_id(),token,app.current_seller_id(),kind_no,duration_seconds,successful) ON CONFLICT DO NOTHING;
 END $$;
-CREATE FUNCTION app.capacity_list() RETURNS TABLE(person uuid,maximum int,used int,samples jsonb)
+CREATE FUNCTION app.capacity_list() RETURNS TABLE(person uuid,maximum int,used int,samples jsonb,coach_label text,store_label text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  WITH people AS (
  SELECT user_id FROM app.kimia_team WHERE kind='agent' AND removed_at IS NULL AND
@@ -53,7 +53,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  UNION SELECT user_id FROM public.seller_members WHERE role='support' AND status='active' AND public.support_role_live()='admin')
  SELECT p.user_id,c.maximum,(SELECT count(*)::int FROM public.seller_members WHERE user_id=p.user_id AND status='active' AND role='support'),
  (SELECT jsonb_agg(to_jsonb(q)) FROM (SELECT category,count(*) n,sum(seconds) seconds,count(*) filter(where ok) done
- FROM app.coach_samples WHERE actor=p.user_id AND logged>=now()-interval '30 days' GROUP BY category ORDER BY category) q)
+ FROM app.coach_samples WHERE actor=p.user_id AND logged>=now()-interval '30 days' GROUP BY category ORDER BY category) q),
+ (SELECT max(nullif(btrim(m.display_name),'')) FROM public.seller_members m WHERE m.user_id=p.user_id AND m.status='active' AND m.role='support'),
+ (SELECT s.name FROM public.seller_members m JOIN public.sellers s ON s.id=m.seller_id
+  WHERE m.user_id=p.user_id AND m.status='active' AND m.role='support' ORDER BY s.name,s.id LIMIT 1)
  FROM people p LEFT JOIN app.coach_limits c ON c.person=p.user_id
 $$;
 ALTER TABLE public.service_journeys ADD COLUMN useful_at timestamptz,

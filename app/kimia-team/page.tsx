@@ -27,7 +27,7 @@ type Member = {
   tasks: number;
   stores: (Store & { active: boolean; paused: boolean })[] | null;
 };
-type CapacityRow={person:string;maximum:number|null;used:number;samples:{category:number;n:number;seconds:number;done:number}[]|null};
+type CapacityRow={coach_label:string|null;store_label:string|null;person:string;maximum:number|null;used:number;samples:{category:number;n:number;seconds:number;done:number}[]|null};
 type Board = {
   loads?: CapacityRow[];
   shared?:Awaited<ReturnType<typeof cases>>;
@@ -301,7 +301,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         <small>سقف تعداد فروشگاه با عضویت فعال را مدیر اپ تعیین می‌کند. صفر یعنی توقف واگذاری جدید. کاهش سقف دسترسی‌های قبلی را لغو نمی‌کند. تا تعیین سقف محدودیتی اعمال نمی‌شود.</small>
         {data.loads.map(l=>{
           const person=people.find(p=>p.id===l.person);
-          return <details key={l.person}><summary>{person?.name??'مربی فروشگاه · '+l.person.slice(0,8)} · {faInt(l.used)} فعال · {l.maximum===null?'سقف تعیین نشده':'سقف '+faInt(l.maximum)+(l.used>l.maximum?' · بالاتر از ظرفیت':l.used===l.maximum?' · تکمیل':' · '+faInt(l.maximum-l.used)+' جای آزاد')}</summary>
+          return <details key={l.person}><summary>{person?.name??l.coach_label??'مربی فروشگاه'}{l.store_label&&' · '+l.store_label} · <bdi>{l.person.slice(-8)}</bdi> · {faInt(l.used)} فعال · {l.maximum===null?'سقف تعیین نشده':'سقف '+faInt(l.maximum)+(l.used>l.maximum?' · بالاتر از ظرفیت':l.used===l.maximum?' · تکمیل':' · '+faInt(l.maximum-l.used)+' جای آزاد')}</summary>
           {admin&&<InviteForm action={changeMember} className={css.line}>
             <input type="hidden" name="op" value="capacity"/><input type="hidden" name="person" value={l.person}/>
             <label>حداکثر فروشگاه فعال<input required className="input" name="capacity" inputMode="numeric" defaultValue={l.maximum??''}/></label>

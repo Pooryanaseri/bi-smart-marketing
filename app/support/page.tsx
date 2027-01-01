@@ -1,4 +1,5 @@
 import {installed,context,people,plans} from '@/modules/support/reviews';
+import {inquiryPage} from '@/modules/inquiries';
 import Form from '../decisions/audience-form';
 import {change} from '../decisions/actions';
 import SolarDate from '../solar-date';
@@ -66,7 +67,8 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
       from public.support_task_log where seller_id=app.current_seller_id() and done_by=app.current_user_id()
       and done_at>=app.day_start(app.week_start($1::date)) and done_at<app.day_start(app.week_start($1::date)+7)`,[asOf])).rows[0];
     const batch=pending && ctx && review===s.seller_id ? {ctx,pool:await people(db,businessToday()),rows:(await plans(db)).filter(r=>r.state==='pending')}:null;
-    return {work,queue,pending,batch,route:await road(db,businessToday()),blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
+    const assigned=access.support_data&&!blocked.includes('tasks')&&permitted(blocked,'/inquiries')?(await inquiryPage(db,'manual',1,true,true)).total:0;
+    return {assigned,work,queue,pending,batch,route:await road(db,businessToday()),blocked,summary,shared:await cases(db,'agent'),questions:await coachInbox(db),
     store: s, tasks, week: blocked.includes('tasks') ? {week:asOf,tasks:0,minutes:0} : await supportWeekSummary(db, asOf),
     period: blocked.includes('tasks') || !permitted(blocked,'/service-review') ? null : (await db.query(`SELECT b.contract,t.* FROM public.service_review_period() b
       CROSS JOIN LATERAL (SELECT count(*) AS tasks, count(minutes) AS timed, sum(minutes) AS minutes FROM public.support_task_log
@@ -75,7 +77,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
   for(let i=0;i<stores.length;i+=4) desk.push(...await Promise.all(stores.slice(i,i+4).map(loadStore)));
   const live=desk.filter((d):d is NonNullable<typeof d>=>d!==null);
   const summaries=live.flatMap(d=>d.summary?[{...scoredStore(d.summary,d.tasks.tasks.filter(t=>!t.done&&t.priority<=1).length),d}]:[]).sort(comparePortfolio);
-  const attention=live.filter(d=>d.pending||d.questions?.length||Number(d.summary?.due)>0||d.tasks.tasks.some(t=>!t.done&&t.priority<=1)||(d.summary&&portfolioSignal(d.summary).priority>=2));
+  const attention=live.filter(d=>d.assigned||d.pending||d.questions?.length||Number(d.summary?.due)>0||d.tasks.tasks.some(t=>!t.done&&t.priority<=1)||(d.summary&&portfolioSignal(d.summary).priority>=2));
   const urgency=(d:typeof live[number])=>Math.max(d.summary?portfolioSignal(d.summary).priority:0,d.questions?.length||Number(d.summary?.due)>0?3:d.pending?2:1);
   attention.sort((a,b)=>urgency(b)-urgency(a)||Number(b.queue?.hours??0)-Number(a.queue?.hours??0)||b.pending-a.pending);
   const work=live.flatMap(d=>d.work?[d.work]:[]);
@@ -113,6 +115,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         {!attention.length&&<p>مورد فوری یا پیشنهادی برای بررسی ندارید.</p>}
         {attention.map(d=><div className="agile-row" key={d.store.seller_id}>
           <strong>{d.store.name} · {urgency(d)>=3?'فوری':'پیگیری'}</strong>
+          {!!d.assigned&&<form action={switchStoreAction}><input type="hidden" name="seller" value={d.store.seller_id}/><input type="hidden" name="mine" value="1"/><button className="btn" name="destination" value="/inquiries">پیگیری‌های من · {faInt(d.assigned)}</button></form>}
           {!!d.pending&&<a className="btn" href={'/support?review='+d.store.seller_id+'#queue'}>بررسی {faInt(d.pending)} برنامه</a>}
           {!!d.questions?.length&&<a href="#questions">پاسخ به مالک</a>}
           <a href={'/support?route='+d.store.seller_id+'#roads'}>{Number(d.summary?.due)>0?'موعد پیگیری':d.tasks.tasks.filter(t=>!t.done).sort((a,b)=>a.priority-b.priority)[0]?.title||'مرور پرونده'}</a>

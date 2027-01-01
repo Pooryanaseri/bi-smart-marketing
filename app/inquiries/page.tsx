@@ -6,7 +6,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDateTime, faInt, faPct, faTomanCompact } from '@/lib/format';
 import {
-  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, needsManualFollowUp, OUTCOME_FA, OUTCOMES, productChoices, recentInquiries,
+  ASKED, ASKED_FA, CHANNEL_FA, CHANNELS, getOfferSettings, getReport, inquiryPage, OUTCOME_FA, OUTCOMES, productChoices,
   STATUS_FA, type InquiryRow,
 } from '@/modules/inquiries';
 import { inquiryAction, inquiryConsentAction, inquiryOfferAction, inquiryUpdateAction, storefrontAction } from '../actions';
@@ -32,11 +32,11 @@ const OK: Record<string, string> = {
   storefront: 'تنظیم ویترین ثبت شد.',
 };
 
-function Who({ r }: { r: InquiryRow }) {
+function Who({ r,currentUser }: { r: InquiryRow;currentUser:string }) {
   return (
     <>
       {r.customer_id ? <Link href={`/customers/${r.customer_id}`}>{r.customer_name ?? r.phone ?? 'مشتری'}</Link> : r.customer_name || '—'}
-      {r.requested_on&&<div>موعد {faDate(r.requested_on)}</div>}
+      {r.responsible_id&&<small>مسئول · {r.responsible_id===currentUser?'شما':r.responsible_id.slice(0,6)}</small>}{r.requested_on&&!r.contact_handle&&!r.phone&&<b>یادآور حضوری</b>}{r.requested_on&&<div>موعد {faDate(r.requested_on)}</div>}
       {r.intake&&<small>{Object.values(r.intake).filter(Boolean).join(' · ')}</small>}
       {r.contact_handle && <div className="muted" style={{ fontSize: 12 }}><bdi dir="ltr">@{r.contact_handle}</bdi></div>}
     </>
@@ -44,20 +44,25 @@ function Who({ r }: { r: InquiryRow }) {
 }
 
 /** People who asked about a product and did not buy: record, follow up, measure (migration 0087). */
-export default async function InquiriesPage({ searchParams }: { searchParams: Promise<{ days?: string; err?: string; ok?: string }> }) {
+export default async function InquiriesPage({ searchParams }: { searchParams: Promise<{ manual?:string; history?:string; consent?:string; mine?:string; days?: string; err?: string; ok?: string }> }) {
   const claims = await getSessionClaims('/inquiries');
   if (!claims) redirect('/');
   const owner = claims.seller_role === 'owner';
   const sp = await searchParams;
   const days = DAYS.includes(Number(sp.days)) ? Number(sp.days) : 90;
   const asOf = analyticsAsOf();
-  const { choices, rows, report, offer, shop } = await withTenant(claims, async (db) => ({
-    choices: await productChoices(db), rows: await recentInquiries(db), report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
+  const mine=sp.mine==='1';
+  const { choices, history, queue, consent, report, offer, shop } = await withTenant(claims, async (db) => ({
+    choices: await productChoices(db), history:await inquiryPage(db,'history',Number(sp.history)),queue:await inquiryPage(db,'manual',Number(sp.manual),mine),consent:owner?await inquiryPage(db,'consent',Number(sp.consent)):null, report: await getReport(db, asOf, days), offer: await getOfferSettings(db),
     shop: await getStorefront(db),
   }));
   const shopUrl = shop.code ? `${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/s/${shop.code}` : null;
-  const pending = rows.filter((r) => r.consent_request === 'pending');
-  const manual = rows.filter((r) => needsManualFollowUp(r));
+  const rows=history.rows, pending=consent?.rows??[], manual=queue.rows;
+  const nav=(kind:'manual'|'history'|'consent',info:typeof queue|null,anchor:string)=>{
+    if(!info||info.pages<=1)return null;
+    const url=(n:number)=>'/inquiries?days='+days+'&mine='+Number(mine)+'&'+kind+'='+n+'#'+anchor;
+    return <nav className="inline-form">{info.current>1&&<FilterLink href={url(info.current-1)}>قبلی</FilterLink>} صفحه {faInt(info.current)} از {faInt(info.pages)} {info.current<info.pages&&<FilterLink href={url(info.current+1)}>بعدی</FilterLink>}</nav>
+  };
   const err = ERR[sp.err ?? ''] ?? null;
   const ok = OK[sp.ok ?? ''] ?? null;
   const lost = report.products.filter((p) => p.out_of_stock > 0).sort((a, b) => b.out_of_stock - a.out_of_stock);
@@ -75,7 +80,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       </header>
 
       {owner && <Link className="btn" href="/acquisition/plan#responses">صف پاسخ و آزمایش جذب مشتری</Link>}
-      <nav className="inline-form" aria-label="دسترسی سریع استعلام">{claims.seller_role==='support'?<a className="btn" href="#new-h">ثبت استعلام</a>:<Link className="btn" href="/sell#missed">ثبت سریع عدم خرید</Link>}<a className="btn" href="#manual-h">صف پیگیری · {faInt(manual.length)}</a><a className="btn" href="#conversion-data">گزارش تبدیل</a></nav>
+      <nav className="inline-form" aria-label="دسترسی سریع استعلام">{claims.seller_role==='support'?<a className="btn" href="#new-h">ثبت استعلام</a>:<Link className="btn" href="/sell#missed">ثبت سریع عدم خرید</Link>}<a className="btn" href="#manual-h">صف پیگیری · {faInt(queue.total)}</a><a className="btn" href="#conversion-data">گزارش تبدیل</a></nav>
       <details className="details-block">
         <summary>بررسی موجودی و قیمت · {faInt(lost.length)} کالا با گزارش کمبود و {faInt(pricey.length)} کالا با اعتراض به قیمت</summary>
       <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
@@ -164,13 +169,13 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       </section>
 
       {owner && pending.length > 0 && (
-        <section className="section" aria-labelledby="consent-h">
-          <div className="section-head"><h2 id="consent-h">اجازه پیامک در انتظار تأیید</h2><span className="muted">{faInt(pending.length)} مورد</span></div>
+        <section className="section" aria-labelledby="consent-h">{nav('consent',consent,'consent-h')}
+          <div className="section-head"><h2 id="consent-h">اجازه پیامک در انتظار تأیید</h2><span className="muted">{faInt(consent?.total??0)} مورد</span></div>
           <div className="card"><div className="table-wrap"><table className="table-stack">
             <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th /></tr></thead>
             <tbody>{pending.map((r) => (
               <tr key={r.id}>
-                <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td><td className="wrap">{r.product}</td><td>{CHANNEL_FA[r.channel]}</td>
+                <td>{faDateTime(r.created_at)}</td><td><Who r={r} currentUser={claims.sub} /></td><td className="wrap">{r.product}</td><td>{CHANNEL_FA[r.channel]}</td>
                 <td>
                   {/* one form per decision: the choice travels in a field of its own, never in the clicked button */}
                   <div className="inline-form" style={{ flexWrap: 'nowrap' }}>
@@ -192,14 +197,15 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
 
       <section className="section" aria-labelledby="manual-h">
         <div className="section-head"><h2 id="manual-h">پیگیری دستی</h2>
-          <span className="muted">موعدهای رسیده و درخواست‌های فاقد امکان پیامک در ۱۴ روز اخیر · فقط با اجازه تماس بگیرید</span></div>
+          <span className="muted">فقط با اجازه تماس بگیرید. درخواست بدون راه تماس و موعد، فقط در تحلیل تقاضا و سوابق می‌آید.</span></div>
+          <div className="inline-form"><FilterLink href={'/inquiries?days='+days+'&mine='+(mine?'0':'1')+'#manual-h'}>{mine?'نمایش کل صف':'فقط پیگیری‌های من'}</FilterLink> {mine?'صف من':'کل صف'} · {faInt(queue.total)}</div>{nav('manual',queue,'manual-h')}
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>نتیجه</th><th /></tr></thead>
           <tbody>
             {manual.length === 0 && <tr><td colSpan={6} className="muted">موردی برای پیگیری دستی نیست.</td></tr>}
             {manual.map((r) => (
               <tr key={r.id}>
-                <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td>
+                <td>{faDateTime(r.created_at)}</td><td><Who r={r} currentUser={claims.sub} /></td>
                 <td className="wrap">{r.product}{r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}</td>
                 <td>{CHANNEL_FA[r.channel]}</td><td>{OUTCOME_FA[r.outcome]}</td>
                 <td>
@@ -287,14 +293,14 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
         <p className="muted">هر استعلام ناموجود لزوماً به خرید منتهی نمی‌شد. پیش از سفارش، درخواست‌های تکراری و خرید جایگزین را بررسی کنید. اعتراض به قیمت به‌تنهایی برای تصمیم تخفیف کافی نیست.</p>
       </Details>
 
-      <Details id="list-h" title="استعلام‌های اخیر">
+      <Details id="list-h" open={!!sp.history} title="همه استعلام‌ها و تقاضای ناشناس">{nav('history',history,'list-h')}
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>زمان</th><th>فرد</th><th>کالا</th><th>کانال</th><th>وضعیت</th><th>نتیجه</th></tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={6} className="muted">هنوز استعلامی ثبت نشده است.</td></tr>}
-            {rows.slice(0, 50).map((r) => (
+            {rows.map((r) => (
               <tr key={r.id}>
-                <td>{faDateTime(r.created_at)}</td><td><Who r={r} /></td>
+                <td>{faDateTime(r.created_at)}</td><td><Who r={r} currentUser={claims.sub} /></td>
                 <td className="wrap">{r.product}<div className="muted" style={{ fontSize: 12 }}>{ASKED_FA[r.asked as keyof typeof ASKED_FA]}{r.quoted_price !== null && ` · ${faTomanCompact(r.quoted_price)}`}</div></td>
                 <td>{CHANNEL_FA[r.channel]}</td><td>{STATUS_FA[r.status]}</td>
                 <td>

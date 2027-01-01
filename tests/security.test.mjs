@@ -222,7 +222,19 @@ test('F1: SECURITY DEFINER functions are owned by a role that cannot bypass RLS'
       assert.equal(guard.ok,true,r.fn);
       continue;
     }
-    if (['store_classification(uuid,jsonb)','owner_growth_pulse()','growth_read(text)','growth_write(text,integer,jsonb)','growth_team(uuid,boolean)',
+    // The membership trigger enforces a global limit across stores. Never expose it as an RPC.
+    if (r.fn==='app.capacity_guard()') {
+      const {rows:[guard]}=await db.query(`SELECT p.proowner=(SELECT relowner FROM pg_class WHERE oid='app.kimia_team'::regclass)
+        AND p.proconfig @> ARRAY['search_path=""'] AND p.prorettype='trigger'::regtype
+        AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('app_public_actions',p.oid,'EXECUTE')
+        AS ok FROM pg_proc p WHERE oid=$1::regprocedure`,[r.fn]);
+      assert.equal(guard.ok,true,r.fn);
+      continue;
+    }
+    if (['app.manage_capacity(uuid,integer)','app.capacity_list()','app.coach_sample(uuid,integer,integer,boolean)','app.pilot_evidence(uuid[],date)',
+         'store_classification(uuid,jsonb)','owner_growth_pulse()','growth_read(text)','growth_write(text,integer,jsonb)','growth_team(uuid,boolean)',
          // Only the private directory owner may read assignments across tenants. Both entry
          // points also enforce live assignment, explicit consent and team scope (growth-strategy).
          'coach_cases(text)','coach_case_change(text,uuid,text,uuid,integer)',

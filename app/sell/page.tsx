@@ -1,4 +1,5 @@
 import {CounterWork} from '../support/shop-road';
+import {followUpTeam} from '@/modules/inquiries';
 import Missed from '../sell/missed';
 import { Suspense } from 'react';
 import { randomUUID } from 'node:crypto';
@@ -28,8 +29,8 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
   const q=await searchParams;
  const industry=await withTenant(claims,async db=>(await db.query("select coalesce(b.industry_key,s.industry,'other') k from public.sellers s left join public.business_profiles b on b.seller_id=s.id where s.id=app.current_seller_id()")).rows[0]?.k??'other');
   const asOf = analyticsAsOf();
-  const { products, addons, facts } = await withTenant(claims, async (db) => ({
-    facts: await getCounterFacts(db), products: await listSellProducts(db), addons: await listTillAddons(db),
+  const { products, addons, facts, team } = await withTenant(claims, async (db) => ({
+    team:await followUpTeam(db), facts: await getCounterFacts(db), products: await listSellProducts(db), addons: await listTillAddons(db),
   }));
   const ok = q.ok && /^[A-Z]-\d{6}$/.test(q.ok) ? q.ok : null;
   const pitch = counterPitch(facts);
@@ -54,7 +55,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
         </p>
       )}
 
-      {claims.seller_role!=='support' && <><CounterWork claims={claims}/><Missed products={products} industry={industry}/><div id="purchase"/></>}
+      {claims.seller_role!=='support' && <><CounterWork claims={claims}/><Missed team={team} products={products} industry={industry}/><div id="purchase"/></>}
       {products.length === 0 ? (
         <p className="notice">هنوز کالایی تعریف نشده است. {owner ? <><a href="#first-product">افزودن اولین کالا</a> یا <Link href="/import">ورود فایل کالاها</Link></> : 'از مالک بخواهید کالاها را اضافه کند.'}</p>
       ) : (

@@ -26,6 +26,10 @@ export async function journeyAction(form: FormData) {
         ON CONFLICT (seller_id) DO UPDATE SET path=EXCLUDED.path,opened_at=case when service_journeys.path=EXCLUDED.path then service_journeys.opened_at end WHERE service_journeys.delivered_at IS NULL`,[path]);
       return;
     }
+    if(step==='useful'){
+      await db.query('update public.service_journeys set useful_at=now() where seller_id=app.current_seller_id() and opened_at is not null and delivered_at is not null and useful_at is null and path=$1',[path]);
+      return;
+    }
     if (step==='external') {
       await db.query('update public.service_journeys set external_at=now() where seller_id=app.current_seller_id() and external_at is null');
       return;

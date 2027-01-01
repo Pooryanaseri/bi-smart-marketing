@@ -1,3 +1,4 @@
+import {sampleNames} from '@/lib/sample-names';
 import { InviteForm } from '../invite-form';
 import { Cases } from '../growth/handoff';
 import { cases } from '@/modules/coaching/cases';
@@ -22,10 +23,13 @@ type Member = {
   enabled: boolean;
   kind: 'lead' | 'agent';
   last: string | null;
+  full?:boolean;
   tasks: number;
   stores: (Store & { active: boolean; paused: boolean })[] | null;
 };
+type CapacityRow={coach_label:string|null;store_label:string|null;person:string;maximum:number|null;used:number;samples:{category:number;n:number;seconds:number;done:number}[]|null};
 type Board = {
+  loads?: CapacityRow[];
   shared?:Awaited<ReturnType<typeof cases>>;
   hierarchy: boolean;
   handoff?: boolean;
@@ -121,7 +125,8 @@ function MemberCard({
               )}
             </InviteForm>
           ))}
-          {p.enabled && available.length > 0 && (
+          {p.enabled && p.full && <p>ظرفیت تکمیل است. برای تخصیص تازه، ظرفیت آزاد لازم است.</p>}
+          {p.enabled && !p.full && available.length > 0 && (
             <InviteForm action={changeMember} className={css.line}>
               <input type="hidden" name="person" value={p.id} />
               <select
@@ -227,6 +232,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     const level = (await db.query('SELECT public.support_role_live() AS role')).rows[0].role;
     if (!['lead', 'admin'].includes(level)) return null;
     const result: Board = (await db.query('select public.kimia_team_board() as board')).rows[0].board;
+    if((await db.query("select to_regprocedure('app.capacity_list()') is not null ready")).rows[0].ready){
+      result.loads=(await db.query<CapacityRow>('select * from app.capacity_list() order by person')).rows;
+      for(const person of result.people??[]){
+        const l=result.loads.find(x=>x.person===person.id);
+        person.full=l?.maximum!=null&&l.used>=l.maximum;
+      }
+    }
     result.shared=await cases(db,'team');
     return result.hierarchy ? result : ('install' as const);
   });
@@ -285,6 +297,20 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           {logout}
         </nav>
       </header>
+      {!!data.loads?.length&&<section className="card card-body"><h2>ظرفیت مربیان</h2>
+        <small>سقف تعداد فروشگاه با عضویت فعال را مدیر اپ تعیین می‌کند. صفر یعنی توقف واگذاری جدید. کاهش سقف دسترسی‌های قبلی را لغو نمی‌کند. تا تعیین سقف محدودیتی اعمال نمی‌شود.</small>
+        {data.loads.map(l=>{
+          const person=people.find(p=>p.id===l.person);
+          return <details key={l.person}><summary>{person?.name??l.coach_label??'مربی فروشگاه'}{l.store_label&&' · '+l.store_label} · <bdi>{l.person.slice(-8)}</bdi> · {faInt(l.used)} فعال · {l.maximum===null?'سقف تعیین نشده':'سقف '+faInt(l.maximum)+(l.used>l.maximum?' · بالاتر از ظرفیت':l.used===l.maximum?' · تکمیل':' · '+faInt(l.maximum-l.used)+' جای آزاد')}</summary>
+          {admin&&<InviteForm action={changeMember} className={css.line}>
+            <input type="hidden" name="op" value="capacity"/><input type="hidden" name="person" value={l.person}/>
+            <label>حداکثر فروشگاه فعال<input required className="input" name="capacity" inputMode="numeric" defaultValue={l.maximum??''}/></label>
+            <button className="btn">ذخیره ظرفیت</button>
+          </InviteForm>}
+          <p>نمونه‌های اختیاری ۳۰ روز گذشته · جدا از مجموع زمان کار و حقوق</p>
+          {l.samples?.map(s=><p key={s.category}>{sampleNames[s.category]} · {faInt(s.done)} موفق از {faInt(s.n)} تلاش · {faInt(Math.round(s.seconds/60))} دقیقه</p>)??'نمونه‌ای ثبت نشده است.'}
+          </details>
+        })}</section>}
       <div id="coach-cases"><Cases rows={data.shared??null} admin={admin} names={Object.fromEntries(agents.map(p=>[p.id,p.name]))}/></div>
       {done && (
         <p role="status" className="notice">

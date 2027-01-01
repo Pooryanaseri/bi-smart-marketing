@@ -1,4 +1,3 @@
-import { Capacity } from './capacity';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -81,9 +80,12 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
         [month + '-01', ids],
       )
     ).rows;
+    const evidenceRows=(await db.query("select to_regprocedure('app.pilot_evidence(uuid[],date)') ready")).rows[0].ready?
+      (await db.query(`select * from app.pilot_evidence($1,least(($2::date+interval '1 month')::date,$3::date+1))`,[ids,month+'-01',businessToday()])).rows:[];
     const metrics = stores.map((s) => {
       const h = stats.find((x) => x.seller_id === s.id);
       return {
+        events:evidenceRows.find(x=>x.store_id===s.id),
         store_id: s.id,
         minutes: s.service_minutes?.[month] ?? null,
         starts: s.service_terms?.[month]?.starts ?? 0,
@@ -134,7 +136,7 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
           فقط نتایج همین فهرست، حداکثر ۲۰۰ مورد، بدون فروشگاه نمونه. برای ماه جاری ارقام تا امروز را ثبت کنید.
           مبالغ تومان هستند. پرداخت خارج از اپ انجام می‌شود.
         </p>
-        <Capacity/>
+        <Link href="/kimia-team">تعیین ظرفیت واقعی هر مربی در مدیریت تیم</Link>
         {rows.length > 0 && (
           <>
             <p>
@@ -157,12 +159,12 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
           {n(cohort.filter((m) => m.previous_days && m.active_days).length)} فروشگاه با ثبت در ۲۸ روز قبل و
           ماه انتخابی ·{' '}
           {delays.length
-            ? 'میانگین زمان از اولین ثبت تا اولین گزارش مفید ' +
+            ? 'میانگین فاصله اولین ثبت رشد تا اولین بازخورد مفید مالک ' +
               n(delays.reduce((a, b) => a + b, 0) / delays.length) +
               ' روز برای ' +
               n(delays.length) +
               ' فروشگاه'
-            : 'زمان اولین گزارش مفید نامشخص'}{' '}
+            : 'زمان اولین بازخورد مفید نامشخص'}{' '}
           ·{n(pilotStats.length)} فروشگاه با ثبت اقدام · {n(pilotStats.filter((s) => s.first).length)} با
           گزارش مفید مالک · {n(pilot.filter((s) => s.renewal === 'renewed').length)} تمدید. این اعداد اثر قطعی
           بر فروش را نشان نمی‌دهند.
@@ -186,9 +188,10 @@ export default async function Pilot({ searchParams }: { searchParams: Promise<Re
               وضعیت فعلی · {n(s.invoices_30d)} فاکتور در ۳۰ روز اخیر · پایان دوره{' '}
               {s.ends_at ? faDate(s.ends_at) : 'نامشخص'}
             </p>
+            {measured?.events&&<p>تا پایان بازه · {Object.entries({started:'شروع همکاری',first_sale:'اولین فروش معتبر',opened:'باز شدن گزارش',external_delivery:'تحلیل بیرون اپ',received:'اعلام دریافت',useful:'تأیید مفید بودن گزارش',acted:'اعلام اولین اقدام',first_result:'اولین نتیجه ثبت‌شده برنامه'}).map(([k,title])=><span key={k}>{title} {measured.events[k]?faDate(measured.events[k]):'ثبت نشده'} · </span>)} باز شدن صفحه، اثبات مفید بودن گزارش یا اثر مالی نیست.</p>}
             <p>
               ماه انتخابی · {n(a?.days ?? 0)} روز ثبت · {n(a?.blocked ?? 0)} مانع · {n(a?.useful ?? 0)} گزارش
-              مفید {a?.first && ' · اولین گزارش مفید ماه ' + faDate(a.first)}
+              مفید {a?.first && ' · اولین بازخورد مفید ماه ' + faDate(a.first)}
             </p>
             <p>
               زمان حضور مربی در بازدیدهای بسته‌شده ·{' '}

@@ -42,7 +42,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
     const sources = ready ? (await db.query(`SELECT q.*,exists(select from public.competitor_tracking t where t.seller_id=q.seller_id and t.source_url=q.url and t.status='active' and t.product_id is not null) linked, exists(
       select from public.competitor_tracking t join public.products p on p.seller_id=t.seller_id and p.id=t.product_id
       join public.competitor_price_observations o on o.seller_id=t.seller_id and o.tracking_id=t.id and o.observed_at=t.checked_at
-      where t.seller_id=q.seller_id and t.source_url=q.url and t.status='active' and t.error_count=0
+      where t.seller_id=q.seller_id and t.source_url=q.url and t.status='active' and t.error_count=0 and app.market_allowed(t.id)
         and t.checked_at between now()-interval '7 days' and now() and t.availability='in_stock'
         and o.origin like 'adapter:%' and o.price=t.current_price and o.price>0 and p.is_active and p.sale_price>0
     ) auto_price, (SELECT industry_key FROM public.business_profiles LIMIT 1) industry FROM (${latestSource}) q ORDER BY added_at DESC`)).rows : [];
@@ -100,7 +100,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
             const seen=recent.filter(s=>s.kind===kind).length;
             return links.length?<p key={kind}>{{web:'سایت',instagram:'اینستاگرام',telegram:'تلگرام'}[kind]} · {faInt(links.length)} نشانی، {faInt(links.length-seen)} بدون شاهد تازه، {faInt(seen)} بررسی یا مشاهده، {faInt(links.filter(s=>s.linked).length)} متصل به کالا، {faInt(links.filter(s=>s.auto_price).length)} دارای قیمت قابل مقایسه</p>:null;
           })}
-          <small>هر نشانی یک بار شمارش می‌شود. فقط قیمت خودکار تازه برای کالای موجود متصل به محصول قیمت‌دار فروشگاه محاسبه می‌شود. متن و عکس نیازمند تطبیق‌اند.</small>
+          <small>هر نشانی یک بار شمارش می‌شود. فقط قیمت خودکار تازه برای کالای موجود با مشخصات تأییدشده و قیمت فروشگاه محاسبه می‌شود. متن و عکس نیازمند تطبیق‌اند.</small>
           {d.impact&&<p>نشانی‌های دارای برنامه در ۷ روز اخیر · {faInt(+d.impact.used)}، شامل برنامه‌های تازه یا به‌روزشده · {faInt(+d.impact.plans)} برنامه، {faInt(+d.impact.accepted)} آماده یا اجراشده، {faInt(+d.impact.results)} نتیجه ثبت‌شده</p>}
         </details>}
         {!d.sources.length && <small>نشانی سایت، پیج یا کانال کافی است. لینک به‌تنهایی مجوز دریافت خودکار نیست.</small>}
@@ -115,6 +115,8 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           const status = !web ? (s.latest_at ? 'شاهد دریافتی · '+faDateTime(s.latest_at) : tg && s.post_id ? 'آخرین پست دریافتی' : s.observed_at?'مشاهده ثبت شده':'فقط لینک') :
             !t ? 'بدون اتصال به کالا' : t.status==='error' ? 'خطا در دریافت' : t.status!=='active'||!source||!crawler ? 'بررسی خاموش' :
             t.error_count ? 'خطا در دریافت' : !t.checked_at ? 'در انتظار بررسی' : 'بررسی در '+faDateTime(t.checked_at);
+          const paired=t&&t.id===s.matched_id&&s.matched_name===t.product_name&&s.matched_sku===t.sku&&s.matched_at&&Date.now()-Number(new Date(s.matched_at))<=30*86400000;
+          const matchLabel=s.industry==='beauty'?'برند، نوع محصول، غلظت یا فرمول، اصالت و حجم یکسان است.':s.industry==='fashion'?'مدل، جنس و سایز یکسان است.':s.industry==='cafe'?'ترکیب، اندازه سرو و اقلام همراه یکسان است.':'مدل، مشخصات، تعداد و واحد کالا یکسان است.';
           const signal = evidence(s,t && source && t.status==='active' && !t.error_count ?
             d.alerts.find(a=>a.tracking_id===t.id) : undefined);
           const focus = query.focus===s.id;
@@ -170,11 +172,15 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
                   <small>تا ۴ مگابایت، بدون اطلاعات شخصی. خود عکس ذخیره نمی‌شود.</small>
                   <button className="btn">استخراج اطلاعات</button>
                 </form></details>}
+              {web&&t&&t.status==='active'&&(paired?<p>تطابق مشخصات در {faDateTime(s.matched_at)} تأیید شده است.</p>:<form action={save.bind(null,'verify')}>
+                <input type="hidden" name="id" value={s.id}/><input type="hidden" name="track" value={t.id}/>
+                <p>تا تأیید تطابق با {t.product_name}، قیمت این صفحه وارد پیشنهاد نمی‌شود.</p><label><input type="checkbox" required name="same" value="yes"/>{matchLabel}</label>
+                <button className="btn">تأیید تطابق برای ۳۰ روز</button></form>)}
               {web && !t && !s.catalog && (
                 !d.products.length ? <p>ابتدا کالا را در فروشگاه ثبت کنید.</p> :
                 <form action={save.bind(null,'pair')} style={{display:'grid',gap:8,minWidth:0}}>
                   <input type="hidden" name="id" value={s.id}/>
-                  <label>فقط صفحه یک کالا با مدل، حجم یا اندازه یکسان را وصل کنید.</label>
+                  <label><input type="checkbox" name="same" value="yes" required/>{matchLabel} اعتبار بررسی ۳۰ روز است.</label>
                   <select name="product" aria-label="کالای یکسان" defaultValue="" required style={{width:'100%',minWidth:0}}>
                     <option value="" disabled>انتخاب کالای فروشگاه</option>
                     {d.products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}

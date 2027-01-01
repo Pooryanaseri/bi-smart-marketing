@@ -56,7 +56,7 @@ async function switchStoreAction_(formData: FormData) {
   const valid=['/','/goal','/report','/support','/customers','/products','/status','/content','/acquisition/hub','/team','/replenishment','/basket','/pricing','/inquiries','/accounting'];
   const target=valid.includes(requested)&&permitted(blocked,requested)?requested:valid.find(p=>permitted(blocked,p))??'/support';
   revalidatePath('/', 'layout');
-  redirect(target);
+  redirect(target==='/inquiries'&&formData.get('mine')==='1'?'/inquiries?mine=1#manual-h':target);
 }
 
 export async function taskDoneAction(formData: FormData) { return guarded(() => taskDoneAction_(formData)); }

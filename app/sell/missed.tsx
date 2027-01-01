@@ -4,9 +4,9 @@ import { useState, useEffect, useRef } from 'react';
 import { missed } from './missed-action';
 export default function Missed({
   products,
-  industry,
+  industry,team,
 }: {
-  industry: string;
+  industry: string;team:{person:string;position_key:string;label:string}[];
   products: { id: string; name: string }[];
 }) {
   const box = useRef<HTMLDetailsElement>(null);
@@ -147,7 +147,7 @@ export default function Missed({
               <input name="timing" maxLength={32} placeholder="مثلاً عصر، ساعت ۱۷" />
             </label>
             <label>تاریخ شمسی پیگیری (اختیاری)<input name="date" dir="ltr" placeholder="۱۴۰۵/۱۰/۱۵" maxLength={10}/></label>
-            <label>مسئول پیگیری<select name="assignee"><option>مالک</option><option>فروشنده</option><option>مربی</option></select>
+            <label>مسئول پیگیری<select name="assignee"><option value="">بدون ارجاع</option>{team.map(t=><option key={t.person} value={t.person}>{t.position_key==='owner'?'مالک':t.position_key==='staff'?'فروشنده':'مربی'} · {t.label}</option>)}</select>
             </label>
             <label>
               مسیر آشنایی

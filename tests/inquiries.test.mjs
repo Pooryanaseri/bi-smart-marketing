@@ -212,10 +212,36 @@ test('audit: retry, identity, acquisition source and one buyer across two mature
       const request=await rec({...contact,phone:k<2?contact.phone:null});
       await backdate(request.inquiry_id,20);
     }
+    await nightly(ownerOf(A));
+    assert.equal(+(await q1("select count(*) n from inquiries where status='converted' and customer_id=$1",[b.customer_id])).n,1);
     const coverage=await report();
     assert.deepEqual([coverage.mature,coverage.eligible,coverage.converted],[10,4,1]);
     const attributed=await q1(`select count(*) filter(where x.conv) conversions,count(*) filter(where x.mature and i.customer_id is not null) linked
       from app.inquiry_matches(app.day_start($1::date-30),app.day_start($1::date)) x join public.inquiries i on i.id=x.request_id`,[SEED_ANCHOR]);
     assert.deepEqual([+attributed.linked,+attributed.conversions],[4,1]);
+  });
+});
+
+test('assigned follow-up stays visible beyond 200 anonymous entries, preserves offline time and excludes anonymous opportunities',async()=>{
+  const {inquiryPage,followUpTeam}=await import('../src/modules/inquiries/index.ts');
+  const owner=ownerOf(A);
+  await asClaims(db,owner,async()=>{
+    assert.ok((await followUpTeam(db)).some(x=>x.person===owner.sub));
+    const at=new Date(Date.now()-86400000);
+    const first=await rec({channel:'instagram_dm',handle:'example_shop',product_text:'کیف',responsible:owner.sub,captured_at:at.toISOString()});
+    const saved=await inquiry(first.inquiry_id);
+    assert.equal(+saved.created_at,+at);
+    assert.equal(saved.responsible_id,owner.sub);
+    await admin(()=>db.query(`insert into public.inquiries(seller_id,created_by,channel,product_text,asked,outcome,status)
+      select $1,$2,'in_store','کفش','price','too_expensive','open' from generate_series(1,205)`,[A,owner.sub]));
+    const personal=await inquiryPage(db,'manual',1,true);
+    assert.equal(personal.rows[0].id,first.inquiry_id);
+    assert.equal((await inquiryPage(db,'manual')).total,1);
+    assert.equal((await inquiryPage(db,'history',5)).rows.length,6);
+    const r=await q1("select public.inquiry_report((now() at time zone app.business_tz())::date+1,90) r");
+    assert.equal(r.r.recoverable,1);
+    await db.query('select public.update_inquiry($1,null,true)',[first.inquiry_id]);
+    assert.equal((await inquiryPage(db,'manual',1,true)).total,0);
+    await expectSqlError(db,"select public.record_inquiry($1)",[{channel:'in_store',product_text:'مورد',responsible:ownerOf(B).sub}],'22023');
   });
 });

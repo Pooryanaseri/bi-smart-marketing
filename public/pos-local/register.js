@@ -155,8 +155,10 @@ $('miss').onsubmit=async e=>{
   e.preventDefault();
   const product=$('asked').value.trim(), button=e.target.querySelector('button');
   if(product.length<2||!key||button.disabled)return;
+  const phone=normalized($('missPhone').value.trim()),sms=$('missConsent').checked;
+  if((phone||sms)&&!/^\+989\d{9}$/.test(phone)){say('شماره همراه معتبر وارد کنید.');return;}
   button.disabled=true;
-  const entry={scope,key:crypto.randomUUID(),action:'inquiry',at:new Date().toISOString(),product,reason:$('reason').value};
+  const entry={scope,key:crypto.randomUUID(),action:'inquiry',phone,name:$('missName').value.trim(),sms,at:new Date().toISOString(),product,reason:$('reason').value};
   try{
     await record('put',prefix()+entry.key,await seal(entry));
     e.target.reset();say('درخواست بدون خرید ذخیره شد.');await refresh();await sync();

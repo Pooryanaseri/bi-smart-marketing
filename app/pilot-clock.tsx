@@ -1,8 +1,8 @@
 'use client';
 import {useState,useEffect} from 'react';
 import {usePathname} from 'next/navigation';
-const tasks=['فروش به مشتری قبلی','فروش به مشتری تازه','عدم خرید','هزینه','عارضه‌یابی','بررسی برنامه','رسیدگی به فروشگاه'];
-const goals=[10,20,15,10,null,null,300];
+const tasks=['فروش به مشتری قبلی','فروش به مشتری تازه','عدم خرید','هزینه','عارضه‌یابی','بررسی برنامه','رسیدگی به فروشگاه','جلسه مربی و مالک','آماده‌سازی و مرور','پاسخ به مالک','پیگیری مربی','کار خارج از اپ','راه‌اندازی فروشگاه'];
+const goals=[10,20,15,10,null,null,300,null,null,null,null,null,null];
 type Sample={task:number;seconds:number;ok:boolean;day:string};
 type Session={rows:Sample[];active?:{task:number;start:number}};
 export function PilotClock({scope}:{scope:string}){
@@ -28,7 +28,7 @@ export function PilotClock({scope}:{scope:string}){
  <button type="button" className="btn" onClick={()=>stop(false)}>ناموفق</button>
  <button type="button" className="btn" onClick={()=>save({rows:s.rows})}>لغو زمان‌گیری</button>
  </div>:<>
- <p>پس از شروع، کار را در همین تب انجام دهید و نتیجه را ثبت کنید. زمان انتظار هم محاسبه می‌شود. فقط روز، نوع کار، مدت و نتیجه در این تب می‌ماند. پیش از بستن تب خروجی بگیرید.</p>
+ <p>پس از شروع، کار را در همین تب انجام دهید و نتیجه را ثبت کنید. زمان انتظار هم محاسبه می‌شود. فقط روز، نوع کار، مدت و نتیجه در این تب می‌ماند. پیش از بستن تب خروجی بگیرید. زمان هر کار را فقط در یک دسته ثبت کنید. این نمونه‌ها به زمان ماهانه اضافه نمی‌شوند.</p>
  <label>فعالیت<select value={task} onChange={e=>pick(Number(e.target.value))}>{tasks.map((t,i)=><option key={t} value={i}>{t}</option>)}</select></label>
  <button type="button" className="btn" onClick={()=>save({...s,active:{task,start:Date.now()}})}>شروع زمان‌گیری</button>
  </>}
@@ -36,7 +36,7 @@ export function PilotClock({scope}:{scope:string}){
    const all=s.rows.filter(r=>r.task===i),ok=all.filter(r=>r.ok).map(r=>r.seconds).sort((a,b)=>a-b);
    if(!all.length)return null;
    const mid=(ok[Math.floor((ok.length-1)/2)]+ok[Math.floor(ok.length/2)])/2;
-   return <p key={i}>{t} · {ok.length} موفق از {all.length} {ok.length?' · میانه موفق‌ها '+mid.toFixed(1)+' ثانیه':''}{goals[i]?' · هدف زیر '+goals[i]+' ثانیه':''}</p>
+   return <p key={i}>{t} · {ok.length} موفق از {all.length} · جمع زمان با تلاش‌های ناموفق {(all.reduce((sum,r)=>sum+r.seconds,0)/60).toFixed(1)} دقیقه {ok.length?' · میانه موفق‌ها '+mid.toFixed(1)+' ثانیه':''}{goals[i]?' · هدف زیر '+goals[i]+' ثانیه':''}</p>
  })}
  {!!s.rows.length&&<a download="pilot.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent('\uFEFF'+csv)}>خروجی سنجش این تب</a>}
  </details>

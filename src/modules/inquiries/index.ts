@@ -75,7 +75,7 @@ export const needsManualFollowUp = (r: InquiryRow, now = Date.now()) =>
   r.status === 'open' && r.outcome !== 'bought' && (r.due_now ?? !r.followed_up_at) && (!!r.requested_on || (!(r.customer_id && r.consent_sms) && now - Date.parse(r.created_at) < 14 * 86_400_000));
 
 export interface Report {
-  eligible:number;buyers:number;orders:number;same_item:number;alternative:number;late:number;declared:number;
+  mature:number;eligible:number;buyers:number;orders:number;same_item:number;alternative:number;late:number;declared:number;
   inquiries: number; converted: number; with_contact: number; open: number;
   by: { dimension: 'channel' | 'outcome'; key: string; inquiries: number; converted: number; rate: number; lo: number; hi: number }[];
   products: { product: string; product_id: string | null; asked: number; out_of_stock: number; too_expensive: number; converted: number;

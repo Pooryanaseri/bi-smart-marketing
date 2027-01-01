@@ -1,3 +1,4 @@
+import { Opened } from '../service-review/opened';
 import {ownerApprovals} from '@/modules/support/reviews';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -37,12 +38,12 @@ const INV_FIRST = 40;
 
 /** The store report (/report): everything the dashboard showed — sales, suggestions, campaigns, stock, basket, audit.
  *  The daily page is the home («امروز»); customers have their own page (/customers). */
-export default async function ReportPage({ searchParams }: { searchParams: Promise<{ notice?: string; inv?: string }> }) {
+export default async function ReportPage({ searchParams }: { searchParams: Promise<{ journey?:string; notice?: string; inv?: string }> }) {
   const claims = await getSessionClaims('/report');
   if (!claims) redirect('/');
 
   const asOf = analyticsAsOf();
-  const { notice, inv: invParam } = await searchParams;
+  const { journey:fromJourney, notice, inv: invParam } = await searchParams;
 
   // the two slowest reads (the benchmark, the second-purchase journey) on their own connection, at the same time as the rest
   const slow = withTenant(claims, async (db) => ({ benchmark: await getBenchmark(db, asOf), journey: await getJourney(db, asOf) }));
@@ -87,7 +88,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   );
 
   return (
-    <main className="shell">
+    <main className="shell">{fromJourney==='1'&&<Opened path="new"/>}
       <header className="topbar">
         <div>
           <h1>گزارش فروشگاه {data.sellerName}</h1>

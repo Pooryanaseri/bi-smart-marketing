@@ -14,17 +14,24 @@ export async function termReview(db) {
  (select count(*) from public.inquiries where seller_id=app.current_seller_id() and created_at>=a and created_at<z) requests,
  (select count(*) from public.support_task_log where seller_id=app.current_seller_id() and done_at>=a and done_at<z) tasks,
  (select coalesce(sum(minutes),0) from public.support_task_log where seller_id=app.current_seller_id() and done_at>=a and done_at<z) minutes,
- (select count(*) from public.inquiries iq where iq.seller_id=app.current_seller_id() and iq.created_at>=a and iq.created_at+interval '14 days'<=z) mature,
- (select count(*) from public.inquiries iq where iq.seller_id=app.current_seller_id() and iq.created_at>=a and iq.created_at+interval '14 days'<=z
-  and exists(select from public.v_valid_invoices v where v.seller_id=iq.seller_id and v.customer_id=iq.customer_id and v.status='completed'
-  and v.purchased_at>=iq.created_at and v.purchased_at<iq.created_at+interval '14 days')) converted,
+ matches.*,
+ (select count(minutes) from public.support_task_log where seller_id=app.current_seller_id() and done_at>=a and done_at<z) timed,
+ (select count(*) from public.call_logs where seller_id=app.current_seller_id() and called_at>=a and called_at<z) contacts,
  (select jsonb_agg(jsonb_build_object('month',m,'sales',coalesce((select sum(subtotal-discount_amount) from public.v_valid_invoices
    where seller_id=app.current_seller_id() and status='completed' and purchased_at>=m and purchased_at<least(z,m+interval '1 month')),0)) order by m)
   from generate_series(a,z-interval '1 microsecond',interval '1 month') m) trend,
- sales.*,reviews.* from windows cross join lateral (
- select count(*) orders,coalesce(sum(subtotal-discount_amount),0) revenue,sum(net_profit) profit
+ sales.*,effects.*,reviews.* from windows cross join lateral (
+ select count(customer_id) identified,count(*) orders,coalesce(sum(subtotal-discount_amount),0) revenue,sum(net_profit) profit
  from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=a and purchased_at<z
  ) sales cross join lateral (
+ select count(*) mature,count(i.customer_id) trackable,count(*) filter(where x.conv) converted,
+ count(*) filter(where x.conv and x.exact_item) same_item
+ from app.inquiry_matches(a,z) x join public.inquiries i on i.id=x.request_id and i.seller_id=app.current_seller_id() where x.mature
+ ) matches cross join lateral (
+ select count(realized_delta) measured,sum(realized_delta) delta
+ from public.expectation_vs_realized((z at time zone 'Asia/Tehran')::date + 1)
+ where starts_at>=a and starts_at<z
+ ) effects cross join lateral (
  select count(*) programs,count(*) filter(where state='done') finished,count(*) filter(where state in ('pending','info','consent','ready')) waiting,
  sum(case when state='done' and body#>>'{result,cost}' ~ '^[0-9]{1,12}$' then (body#>>'{result,cost}')::numeric end) costs,
  jsonb_agg(jsonb_build_object('source',body#>>'{finding,source}','issue',body->>'issue','state',state,'action',body->>'action','person',body->>'person','end',body->>'end','result',body#>>'{result,note}') order by modified desc) items

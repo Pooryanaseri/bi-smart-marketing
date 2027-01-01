@@ -153,7 +153,7 @@ async function TradeCheck({ claims }: { claims: TenantClaims }) {
     return (
       await db.query(
         `select (select state from public.trade_checks where seller_id=app.current_seller_id() and day=$1::date-1 order by checked desc limit 1) state,
- exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=app.day_start($1::date-1) and purchased_at<app.day_start($1::date)) sales`,
+ exists(select from public.v_valid_invoices where seller_id=app.current_seller_id() and status='completed' and purchased_at>=app.day_start($1::date-1) and purchased_at<app.day_start($1::date)) sales from public.sellers where id=app.current_seller_id() and created_at<app.day_start($1::date)`,
         [day],
       )
     ).rows[0];

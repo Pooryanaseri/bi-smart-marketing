@@ -1,3 +1,4 @@
+import { Opened } from '../service-review/opened';
 import { mayPrepare } from '@/modules/team';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -22,10 +23,10 @@ const ERRORS: Record<string, string> = {
   empty: 'فایل ردیف داده‌ای ندارد.',
 };
 
-export default async function ImportPage({ searchParams }: { searchParams: Promise<{ batch?: string; error?: string; reused?: string }> }) {
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ journey?:string; batch?: string; error?: string; reused?: string }> }) {
   const claims = await getSessionClaims('/import');
   if (!claims) redirect('/');
-  const { batch, error, reused } = await searchParams;
+  const { journey:fromJourney, batch, error, reused } = await searchParams;
   const isOwner = claims.seller_role === 'owner';
   const prep = await withTenant(claims, (db) => mayPrepare(db, claims.seller_role));   // 0186: the supporter imports too (not the books)
   const selected = batch && UUID_RE.test(batch) ? batch : null;
@@ -116,7 +117,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       )}
 
       <section className="section" aria-labelledby="health-h">
-        <div className="section-head"><h2 id="health-h">سلامت داده</h2><span className="muted">تحلیل‌ها فقط به اندازه داده‌ها درست‌اند</span></div>
+        <div className="section-head"><h2 id="health-h">سلامت داده</h2>{fromJourney==='1'&&<Opened path="partial"/>}<span className="muted">تحلیل‌ها فقط به اندازه داده‌ها درست‌اند</span></div>
         <div className="card"><div className="table-wrap"><table className="table-stack">
           <thead><tr><th>مورد</th><th>وضعیت</th><th>یعنی چه</th></tr></thead>
           <tbody>

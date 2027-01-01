@@ -7,7 +7,7 @@ export function termReview(
     b: Date;
     ended: boolean;
     meetings: string;
-    mature: string; converted: string; trend: {month:string; sales:number}[];
+    trackable:string; identified:string; timed:string; contacts:string; same_item:string; measured:string; delta:string|null; mature: string; converted: string; trend: {month:string; sales:number}[];
     requests: string;
     tasks: string;
     minutes: string;

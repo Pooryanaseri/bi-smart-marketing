@@ -56,7 +56,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
 
       {claims.seller_role!=='support' && <><CounterWork claims={claims}/><Missed products={products} industry={industry}/><div id="purchase"/></>}
       {products.length === 0 ? (
-        <p className="notice">هنوز کالایی تعریف نشده است. {owner ? 'اولین کالا را از پایین اضافه کنید، یا فهرست را از ' : 'از مالک بخواهید کالاها را اضافه کند ('}<Link href="/import">ورود داده</Link>{owner ? ' وارد کنید.' : ').'}</p>
+        <p className="notice">هنوز کالایی تعریف نشده است. {owner ? <><a href="#first-product">افزودن اولین کالا</a> یا <Link href="/import">ورود فایل کالاها</Link></> : 'از مالک بخواهید کالاها را اضافه کند.'}</p>
       ) : (
         <QuickSaleForm key={ok ?? 'new'} products={products} addons={addons} preselect={q.product} defaultChannel="" pitch={pitch.say} />
       )}
@@ -82,7 +82,7 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
       {claims.seller_role!=='staff' && <Suspense fallback={null}><SaleReview claims={claims} asOf={asOf}/></Suspense>}
 
       {owner && (
-        <details className="card sell-new" open={products.length === 0 || undefined}>
+        <details id="first-product" className="card sell-new" open={products.length === 0 || undefined}>
           <summary className="card-body"><strong>کالای تازه</strong></summary>
           <form action={quickProductAction} className="card-body sell-form" style={{ paddingBlockStart: 0 }}>
             <input type="hidden" name="key" value={randomUUID()} />

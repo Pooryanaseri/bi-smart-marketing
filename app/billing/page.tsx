@@ -1,5 +1,6 @@
 import {renewalRequests} from '@/lib/renewals';
 import {termReview} from '@/lib/term-review.mjs';
+import {evidence} from '../service-review/evidence';
 import {TermReport} from './report';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -23,7 +24,7 @@ export default async function BillingPage() {
   const requests=await withTenant(claims,db=>renewalRequests(db));
   const request=requests?.[0];
   const sub = await withTenant(claims, getSubscription);
-  const rows=await withTenant(claims,termReview);
+  const {rows,available}=await withTenant(claims,async db=>({rows:(await db.query("select to_regprocedure('app.inquiry_matches(timestamptz,timestamptz)') is not null ok")).rows[0].ok ? await termReview(db):null,available:await evidence(db)}));
   const days = sub.ends_at ? Math.max(0, Math.ceil((Date.parse(sub.ends_at)-Date.now())/86400000)) : null;
   return <main className="shell">
     <header className="topbar"><h1>اشتراک</h1><Link className="btn" href="/settings">تنظیمات</Link></header>
@@ -38,6 +39,6 @@ export default async function BillingPage() {
       {sub.state === 'grace' && sub.stops_at && <p>در صورت تمدید نکردن، کارهای خودکار از {faDate(sub.stops_at)} متوقف می‌شوند.</p>}
       {sub.state === 'expired' && <p>کارهای خودکار متوقف شده‌اند. اطلاعات فروشگاه محفوظ است.</p>}
     </section>
-    <TermReport rows={rows}/>
+    {rows?<TermReport rows={rows} available={available}/>:<p>گزارش دوره پس از به‌روزرسانی پایگاه داده در دسترس است.</p>}
   </main>;
 }

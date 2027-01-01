@@ -1,3 +1,4 @@
+import { Opened } from './service-review/opened';
 import {FilterLink} from './filter-link';
 import {duePlans} from "@/modules/support/reviews";
 import {approvedIssues} from '@/modules/support/confirmation';
@@ -57,18 +58,18 @@ const DONE: Record<string, string> = {
   winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
 };
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string; goal?: string; demo?: string; follow?: string; more?: string; why?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ journey?:string; done?: string; goal?: string; demo?: string; follow?: string; more?: string; why?: string }> }) {
   const claims = await getSessionClaims('/');
   if (!claims) { const sp = await searchParams; return <SignedOut demo={sp.demo} why={sp.why} />; }
   const asOf = analyticsAsOf();
   if (claims.seller_role==='staff') return <main className="shell">
     <h1>امروز</h1><p>فروش و پیگیری مشتریان</p>
     <Link className="btn btn-primary" href="/sell">ثبت فروش</Link>{' '}
-    <Link className="btn" href="/inquiries">ثبت عدم خرید و پیگیری</Link>{' '}
+    <Link className="btn" href="/sell#missed">ثبت عدم خرید</Link>{' '}<Link className="btn" href="/inquiries#manual-h">صف پیگیری</Link>{' '}
     <Link className="btn" href="/customers">جست‌وجوی مشتری</Link>
   </main>;
   const owner = claims.seller_role === 'owner';
-  const { done, goal, more, follow } = await searchParams;
+  const { journey:fromJourney, done, goal, more, follow } = await searchParams;
   const expanded = !owner || !!goal || more === '1';
   const main = withTenant(claims, async (db) => {
     const growth = expanded && owner ? await readJournal(db, true) : null;
@@ -78,6 +79,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const issues=owner?await approvedIssues(db):[];
     const canMessage = owner && !limits?.contacts && !limits?.noSms;
     return {
+    hasProducts: !owner || (await db.query("select exists(select from public.products where seller_id=app.current_seller_id() and is_active) ok")).rows[0].ok,
     focus:issues[0]??null,
     meeting:owner?(await db.query("select answers->>'nextMeeting' as day,answers->>'nextTime' as clock from public.store_interviews where seller_id=app.current_seller_id() order by started desc,id desc limit 1")).rows[0]:null,
     reviewed:owner?await duePlans(db,asOf,issues):[],
@@ -149,7 +151,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </Suspense>
 
       <nav className={home.quick} aria-label="ثبت سریع">
-        <Link href="/sell" className="btn btn-primary">ثبت فروش</Link>
+        <Link href={data.hasProducts?'/sell':'/sell#first-product'} className="btn btn-primary">{data.hasProducts?'ثبت فروش':'افزودن اولین کالا'}</Link>
         {claims.seller_role!=='support'&&<Link href="/sell#missed" className="btn">عدم خرید</Link>}
         {owner?<><Link href="/accounting?tab=money#expense" className="btn">هزینه</Link><Link href="/accounting?tab=money#receipt" className="btn">دریافت</Link></>:<Link href="/inquiries" className="btn">درخواست مشتری</Link>}
       </nav>
@@ -157,13 +159,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
        <h2 id="work-today">کارهای امروز</h2>
        {actions.slice(0,3).map(task)}
        {actions.length>3&&<details><summary>{faInt(actions.length-3)} کار دیگر</summary>{actions.slice(3).map(task)}</details>}
-       {!actions.length&&(review&&!review.started?<Link className="btn" href="/growth/diagnosis">شروع عارضه‌یابی با مربی</Link>:<Link href="/decisions">مشاهده پیشنهادها و وضعیت تأیید</Link>)}
+       {!actions.length&&!data.quality.last_purchase_at&&<p>اگر سابقه داری، <Link href="/import">فایل فروش را وارد کن</Link>. <Link href="/service-review">انتخاب مسیر شروع</Link></p>}
+       {!actions.length&&!!data.quality.last_purchase_at&&(review&&!review.started?<Link className="btn" href="/growth/diagnosis">شروع عارضه‌یابی با مربی</Link>:<Link href="/decisions">مشاهده پیشنهادها و وضعیت تأیید</Link>)}
        {goalCard ? <div id="day-details"><details className="home-more" open>
 
         <summary>برنامه روزانه و جزئیات هدف</summary>
         <Suspense fallback={<GoalWaiting />}><GoalSection goalCard={goalCard} owner={owner} flash={goal} target={data.target!} calls={data.calls!.list.length} waiting={waiting}/></Suspense>
        </details>
-       <details className="home-more"><summary>پیگیری جذب مشتری</summary><Suspense fallback={null}>{goalPeriod!.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense><Link href="/acquisition">برنامه جذب مشتری</Link></details></div> : <FilterLink href="/?more=1#day-details">برنامه روزانه و پیگیری جذب مشتری</FilterLink>}
+       <details className="home-more"><summary>پیگیری جذب مشتری</summary><Suspense fallback={null}>{goalPeriod!.then(({active})=><AcquisitionToday claims={claims} day={asOf} goal={active}/>)}</Suspense><Link href="/acquisition">برنامه جذب مشتری</Link></details></div> : <details><summary>سایر کارها</summary><p><FilterLink href="/?more=1#day-details">برنامه روزانه و پیگیری جذب مشتری</FilterLink></p><Link href="/growth/diagnosis">عارضه‌یابی با مربی</Link></details>}
       </section>}
       <section className={home.block}><h2>نیازمند توجه</h2>
       {data.meeting?.day>=asOf&&<Link className={home.review} href="/growth#human">جلسه با مربی · {faDate(data.meeting.day)} {data.meeting.clock}</Link>}
@@ -179,11 +182,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <QualityNotice q={data.quality} /></details>
 
 
-      {!data.quality.last_purchase_at && <Link href="/import" className="btn">ورود فایل فروش</Link>}
+
       <details id="follow-up" className="home-more" open={!owner || !!done || follow==='1'}>
         <summary>پیگیری مشتریان {data.calls&&faInt(data.calls.list.length)} و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls?<>{data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
-        <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} /></>:<FilterLink id="load-calls" href="/?follow=1#follow-up">نمایش فهرست تماس و نتیجه پیگیری</FilterLink>}
+        {fromJourney==='1'&&data.calls.list.length>0&&<Opened path="history"/>}<CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} /></>:<FilterLink id="load-calls" href="/?follow=1#follow-up">نمایش فهرست تماس و نتیجه پیگیری</FilterLink>}
       {data.items.length > 0 && <Inbox coached={data.coached} items={data.items} owner={owner} part="decisions" />}
       </details>
       <Suspense fallback={null}><HomeAlerts claims={claims} asOf={asOf} owner={owner} /></Suspense>

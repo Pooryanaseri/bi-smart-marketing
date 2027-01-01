@@ -117,7 +117,7 @@ export default function Missed({
             </select>
           </label>
           <details>
-            <summary>اطلاعات پیگیری با اجازه متقاضی</summary>
+            <summary>اطلاعات پیگیری با اجازه متقاضی</summary><small>با اجازه متقاضی راه تماس را ثبت کنید. بدون راه تماس، تاریخ فقط یادآور مراجعه حضوری است.</small>
             <label>
               نام
               <input name="name" maxLength={80} />

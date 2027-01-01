@@ -68,14 +68,14 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
       <header className="topbar">
         <div>
           <h1>استعلام‌ها</h1>
-          <div className="inline-form"><Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>
+          <div className="inline-form">{claims.seller_role!=='staff'&&<Link href="/settings/coach-copy">کارگاه پیامک برای مربی و تیم مجاز</Link>}
           {owner && <Link href="/acquisition/hub">اولویت پیگیری تا اولین خرید</Link>}</div>
           <div className="muted">کسانی که از موجودی یا قیمت پرسیدند؛ ثبت، پیگیری و سنجش تبدیل به مشتری</div>
         </div>
       </header>
 
       {owner && <Link className="btn" href="/acquisition/plan#responses">صف پاسخ و آزمایش جذب مشتری</Link>}
-      <nav className="inline-form" aria-label="دسترسی سریع استعلام"><a className="btn" href="#new-h">ثبت سریع</a><a className="btn" href="#manual-h">صف پیگیری · {faInt(manual.length)}</a><a className="btn" href="#conversion-data">گزارش تبدیل</a></nav>
+      <nav className="inline-form" aria-label="دسترسی سریع استعلام">{claims.seller_role==='support'?<a className="btn" href="#new-h">ثبت استعلام</a>:<Link className="btn" href="/sell#missed">ثبت سریع عدم خرید</Link>}<a className="btn" href="#manual-h">صف پیگیری · {faInt(manual.length)}</a><a className="btn" href="#conversion-data">گزارش تبدیل</a></nav>
       <details className="details-block">
         <summary>بررسی موجودی و قیمت · {faInt(lost.length)} کالا با گزارش کمبود و {faInt(pricey.length)} کالا با اعتراض به قیمت</summary>
       <Findings id="find-h" empty="از استعلام‌ها نکته‌ای که کاری لازم داشته باشد پیدا نشد.">
@@ -126,6 +126,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
         <div className="card"><div className="card-body">
           {err && <p className="notice danger-notice" role="alert">{err}</p>}
           {ok && <p className="notice" role="status">{ok}</p>}
+          <details open={!!err||claims.seller_role==='support'}><summary>ثبت با جزئیات کانال، قیمت یا خرید حضوری</summary>
           <form action={inquiryAction} className="stack-form">
             <fieldset className="inline-form" style={{ border: 0, padding: 0 }}>
               <legend className="muted">کانال</legend>
@@ -158,7 +159,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
           <p className="muted">
             با شماره همراه، فرد به مشتری فروشگاه وصل یا به‌عنوان مشتری بالقوه ثبت می‌شود. پرسیدن قیمت رضایت پیامک نیست: فقط اگر خودش اجازه داد
             علامت بزنید؛ {owner ? 'چون مالک هستید، رضایت همین حالا با این استعلام به‌عنوان مدرک ثبت می‌شود.' : 'رضایت پس از تأیید مالک فعال می‌شود.'}
-          </p>
+          </p></details>
         </div></div>
       </section>
 
@@ -242,14 +243,14 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
             ))}
           </nav></>}>
         <div className="card"><div className="card-body">
-          {report.eligible==null?<p id="conversion-data">گزارش خرید مستند پس از به‌روزرسانی پایگاه داده توسط مدیر در دسترس است.</p>:<>
+          {report.mature==null?<p id="conversion-data">گزارش خرید مستند پس از به‌روزرسانی پایگاه داده توسط مدیر در دسترس است.</p>:<>
           <p id="conversion-data" style={{ marginBlock: 0 }}>
-            {faInt(report.inquiries)} درخواست تا پیش از {faDate(asOf)} · {faInt(report.inquiries-report.eligible)} در انتظار تکمیل ۱۴ روز
-            <br/>از {faInt(report.eligible)} درخواست با فرصت کامل، {faInt(report.converted)} مورد طی ۱۴ روز به خرید مستند رسید ({report.eligible?faPct(report.converted/report.eligible):'—'}).
+            {faInt(report.inquiries)} درخواست تا پیش از {faDate(asOf)} · {faInt(report.inquiries-report.mature)} در انتظار تکمیل ۱۴ روز
+            <br/>پوشش تطبیق در درخواست‌های با فرصت کامل · {faInt(report.eligible)} از {faInt(report.mature)} {report.mature>0&&faPct(report.eligible/report.mature)}<br/>از درخواست‌های قابل تطبیق، {faInt(report.converted)} مورد طی ۱۴ روز به خرید مستند رسید ({report.eligible?faPct(report.converted/report.eligible):'نرخ قابل محاسبه نیست'}).
             <br/>{faInt(report.buyers)} خریدار یکتا · {faInt(report.orders)} فاکتور متمایز در تطبیق‌ها
             <br/>همان کالا {faInt(report.same_item)} · سایر کالاها {faInt(report.alternative)} · کالای بدون شناسه {faInt(report.converted-report.same_item-report.alternative)}
             <br/>خرید دیرهنگام مرتبط {faInt(report.late)} · خرید اعلامی بدون تطبیق {faInt(report.declared)} · خارج از نرخ ۱۴روزه
-            <br/>هر فاکتور ممکن است به چند استعلام مربوط باشد. جدول زیر فقط درخواست‌های با فرصت کامل را می‌شمارد.
+            <br/>هر فاکتور فقط یک بار شمرده می‌شود. نرخ‌ها فقط برای درخواست‌های دارای شناسه مشتری با فرصت کامل هستند. خرید بعدی لزوماً خرید کالای درخواستی نیست.
           </p>
           {report.by.length > 0 && (
             <div className="table-wrap" style={{ marginBlockStart: 12 }}><table className="table-stack">
@@ -258,7 +259,7 @@ export default async function InquiriesPage({ searchParams }: { searchParams: Pr
                 <tr key={`${b.dimension}:${b.key}`}>
                   <td>{b.dimension === 'channel' ? CHANNEL_FA[b.key as keyof typeof CHANNEL_FA] : `نتیجه: ${OUTCOME_FA[b.key as keyof typeof OUTCOME_FA]}`}</td>
                   <td className="num">{faInt(b.inquiries)}</td><td className="num">{faInt(b.converted)}</td>
-                  <td className="num">{faPct(b.rate)}<div className="muted" style={{ fontSize: 12 }}>{faPct(b.lo)} تا {faPct(b.hi)}</div></td>
+                  <td className="num">{b.inquiries===0?'—':<>{faPct(b.rate)}<div className="muted" style={{ fontSize: 12 }}>{faPct(b.lo)} تا {faPct(b.hi)}</div></>}</td>
                 </tr>
               ))}</tbody>
             </table></div>

@@ -96,7 +96,7 @@ export default async function SupportDesk({ searchParams }: { searchParams: Prom
         {!!live.length&&<details><summary>زمان کار و انتظار تصمیم</summary>
           <p>این هفته در {faInt(work.length)} فروشگاه قابل مشاهده، زمان {faInt(timed)} از {faInt(total)} کار خودت ثبت شده است · {timed?faInt(work.reduce((n,w)=>n+Number(w.minutes),0))+' دقیقه':'زمان نامشخص'}</p>
           <p>زمان ثبت کارها با حضور در اپ و گزارش ماهانه جمع نمی‌شود. برنامه‌های منتظر تصمیم ممکن است جزو کارهای باز هم باشند.</p>
-          {live.filter(d=>d.pending||d.queue?.owners).map(d=><p key={d.store.seller_id}>{d.store.name} · منتظر مربی {faInt(d.pending)} {d.pending>0&&'· قدیمی‌ترین انتظار حدود '+faInt(Math.max(0,Math.floor(+d.queue.hours)))+' ساعت'} · منتظر تأیید مالک {faInt(d.queue.owners)}</p>)}
+          {live.filter(d=>d.pending||d.queue?.owners).map(d=><p key={d.store.seller_id}>{d.store.name} · {d.summary?.followups.filter(f=>!f.completed_at).map(f=>f.due_date).sort().slice(0,1).map(day=><span key={day}>موعد پیگیری {faDate(day)} · </span>)}منتظر مربی {faInt(d.pending)} {d.pending>0&&'· قدیمی‌ترین انتظار حدود '+faInt(Math.max(0,Math.floor(+d.queue.hours)))+' ساعت'} · منتظر تأیید مالک {faInt(d.queue.owners)}</p>)}
         </details>}
         {!!live.length&&<form className={deskStyle.pick} action="/support/diagnosis">
           <label htmlFor="diagnosis-store">پرونده کسب‌وکار</label>

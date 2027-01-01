@@ -39,7 +39,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
   const d = await withTenant(claims, async (db) => {
     const prep = await mayPrepare(db, claims.seller_role);
     const ready = prep && (await db.query("SELECT to_regclass('public.market_events') IS NOT NULL ok")).rows[0].ok;
-    const sources = ready ? (await db.query(`SELECT q.*, exists(
+    const sources = ready ? (await db.query(`SELECT q.*,exists(select from public.competitor_tracking t where t.seller_id=q.seller_id and t.source_url=q.url and t.status='active' and t.product_id is not null) linked, exists(
       select from public.competitor_tracking t join public.products p on p.seller_id=t.seller_id and p.id=t.product_id
       join public.competitor_price_observations o on o.seller_id=t.seller_id and o.tracking_id=t.id and o.observed_at=t.checked_at
       where t.seller_id=q.seller_id and t.source_url=q.url and t.status='active' and t.error_count=0
@@ -48,7 +48,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
     ) auto_price, (SELECT industry_key FROM public.business_profiles LIMIT 1) industry FROM (${latestSource}) q ORDER BY added_at DESC`)).rows : [];
     const focus=sources.find(s=>s.id===query.focus);
     const events=focus ? await history(db,focus.id,focus.url,offset) : [];
-    const impact=ready && sources.length ? (await db.query(`select count(*) plans,count(*) filter(where state in ('ready','done')) accepted,
+    const impact=ready && sources.length ? (await db.query(`select count(distinct body->'market'->>'id') used,count(*) plans,count(*) filter(where state in ('ready','done')) accepted,
       count(*) filter(where state='done' and body->'result' is not null) results
       from public.coach_reviews where seller_id=app.current_seller_id() and kind='plan' and body->'market'->>'id'=any($1::text[])
       and modified between now()-interval '7 days' and now()`,[sources.map(s=>s.id)])).rows[0]:null;
@@ -98,10 +98,10 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           {(['web','instagram','telegram'] as const).map(kind=>{
             const links=d.sources.filter(s=>s.kind===kind);
             const seen=recent.filter(s=>s.kind===kind).length;
-            return links.length?<p key={kind}>{{web:'سایت',instagram:'اینستاگرام',telegram:'تلگرام'}[kind]} · {faInt(links.length)} نشانی، {faInt(links.length-seen)} بدون شاهد تازه، {faInt(seen)} بررسی یا مشاهده، {faInt(links.filter(s=>s.auto_price).length)} قیمت قابل مقایسه</p>:null;
+            return links.length?<p key={kind}>{{web:'سایت',instagram:'اینستاگرام',telegram:'تلگرام'}[kind]} · {faInt(links.length)} نشانی، {faInt(links.length-seen)} بدون شاهد تازه، {faInt(seen)} بررسی یا مشاهده، {faInt(links.filter(s=>s.linked).length)} متصل به کالا، {faInt(links.filter(s=>s.auto_price).length)} دارای قیمت قابل مقایسه</p>:null;
           })}
           <small>هر نشانی یک بار شمارش می‌شود. فقط قیمت خودکار تازه برای کالای موجود متصل به محصول قیمت‌دار فروشگاه محاسبه می‌شود. متن و عکس نیازمند تطبیق‌اند.</small>
-          {d.impact&&<p>برنامه‌های مرتبط که این هفته تغییر کرده‌اند · {faInt(+d.impact.plans)} برنامه، {faInt(+d.impact.accepted)} آماده یا اجراشده، {faInt(+d.impact.results)} نتیجه ثبت‌شده</p>}
+          {d.impact&&<p>نشانی‌های دارای برنامه در ۷ روز اخیر · {faInt(+d.impact.used)}، شامل برنامه‌های تازه یا به‌روزشده · {faInt(+d.impact.plans)} برنامه، {faInt(+d.impact.accepted)} آماده یا اجراشده، {faInt(+d.impact.results)} نتیجه ثبت‌شده</p>}
         </details>}
         {!d.sources.length && <small>نشانی سایت، پیج یا کانال کافی است. لینک به‌تنهایی مجوز دریافت خودکار نیست.</small>}
         {[...profiles].map(([name,list])=><details key={name} open={list.some(s=>s.id===query.focus)} style={{minWidth:0,overflowWrap:'anywhere'}}>
@@ -122,7 +122,7 @@ export default async function CompetitorsPage({searchParams}: {searchParams: Pro
           if(!focus) return <div key={s.id} style={{marginBlock:10}}>
             <FilterLink href={'/competitors?focus='+s.id+'#sources'}>
               {web?'سایت':tg?'تلگرام':'اینستاگرام'} · <bdi>{t?.product_name||link.label}</bdi> · {status}
-              {s.catalog && ' · جست‌وجوی کالا'} {signal && ' · بررسی پیشنهاد'}
+              {s.catalog && ' · جست‌وجوی کالا'} {signal && (signal.kind==='verify'?' · نیازمند تطبیق':' · بررسی پیشنهاد')} {signal && (signal.kind==='price'?t?.checked_at:(s.latest_at??s.observed_at??s.post_at)) && faDateTime(signal.kind==='price'?t.checked_at:s.latest_at??s.observed_at??s.post_at)}
             </FilterLink>
           </div>;
           return <details key={s.id} open={focus} style={{overflowWrap:'anywhere',minWidth:0}}>

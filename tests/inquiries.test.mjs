@@ -207,5 +207,15 @@ test('audit: retry, identity, acquisition source and one buyer across two mature
     await invoice('1 day');
     const r=await report();
     assert.deepEqual([r.inquiries,r.eligible,r.converted,r.buyers,r.orders],[3,2,1,1,1]);
+    // Four identified requests and six anonymous ones. Only one valid receipt within the window.
+    for (let k=0;k<8;k++){
+      const request=await rec({...contact,phone:k<2?contact.phone:null});
+      await backdate(request.inquiry_id,20);
+    }
+    const coverage=await report();
+    assert.deepEqual([coverage.mature,coverage.eligible,coverage.converted],[10,4,1]);
+    const attributed=await q1(`select count(*) filter(where x.conv) conversions,count(*) filter(where x.mature and i.customer_id is not null) linked
+      from app.inquiry_matches(app.day_start($1::date-30),app.day_start($1::date)) x join public.inquiries i on i.id=x.request_id`,[SEED_ANCHOR]);
+    assert.deepEqual([+attributed.linked,+attributed.conversions],[4,1]);
   });
 });

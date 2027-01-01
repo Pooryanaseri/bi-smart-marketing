@@ -1,3 +1,4 @@
+import { Opened } from './service-review/opened';
 import {FilterLink} from './filter-link';
 import {duePlans} from "@/modules/support/reviews";
 import {approvedIssues} from '@/modules/support/confirmation';
@@ -57,7 +58,7 @@ const DONE: Record<string, string> = {
   winback_waiting: 'پیام بازگشت قبلاً آماده شده و پایین همین صفحه منتظر تأیید شماست.',
 };
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ done?: string; goal?: string; demo?: string; follow?: string; more?: string; why?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ journey?:string; done?: string; goal?: string; demo?: string; follow?: string; more?: string; why?: string }> }) {
   const claims = await getSessionClaims('/');
   if (!claims) { const sp = await searchParams; return <SignedOut demo={sp.demo} why={sp.why} />; }
   const asOf = analyticsAsOf();
@@ -68,7 +69,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <Link className="btn" href="/customers">جست‌وجوی مشتری</Link>
   </main>;
   const owner = claims.seller_role === 'owner';
-  const { done, goal, more, follow } = await searchParams;
+  const { journey:fromJourney, done, goal, more, follow } = await searchParams;
   const expanded = !owner || !!goal || more === '1';
   const main = withTenant(claims, async (db) => {
     const growth = expanded && owner ? await readJournal(db, true) : null;
@@ -185,7 +186,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <details id="follow-up" className="home-more" open={!owner || !!done || follow==='1'}>
         <summary>پیگیری مشتریان {data.calls&&faInt(data.calls.list.length)} و تصمیم‌های منتظر تأیید ({faInt(waiting)})</summary>
         {data.calls?<>{data.calls.list.length === 0 && <p id={data.calls.results.calls === 0 && data.calls.results.messages === 0 ? 'calls-h' : undefined} className="muted">امروز مشتری‌ای برای پیگیری پیشنهاد نشده است.</p>}
-        <CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} /></>:<FilterLink id="load-calls" href="/?follow=1#follow-up">نمایش فهرست تماس و نتیجه پیگیری</FilterLink>}
+        {fromJourney==='1'&&data.calls.list.length>0&&<Opened path="history"/>}<CallsCard list={data.calls.list} results={data.calls.results} store={data.sellerName} own={data.personal} /></>:<FilterLink id="load-calls" href="/?follow=1#follow-up">نمایش فهرست تماس و نتیجه پیگیری</FilterLink>}
       {data.items.length > 0 && <Inbox coached={data.coached} items={data.items} owner={owner} part="decisions" />}
       </details>
       <Suspense fallback={null}><HomeAlerts claims={claims} asOf={asOf} owner={owner} /></Suspense>

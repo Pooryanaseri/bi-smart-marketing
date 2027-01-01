@@ -8,11 +8,11 @@ export async function evidence(db: PoolClient) {
   const {limits} = await todayContext(db,day);
   const calls = limits.contacts || limits.noSms ? [] : await getCallList(db,day);
   const row = (await db.query(`select
-    exists(select from public.v_valid_invoices where seller_id=app.current_seller_id()
+    (select min(purchased_at) from public.v_valid_invoices where seller_id=app.current_seller_id()
       and status='completed' and purchased_at<=now()) sale,
-    exists(select from public.import_batches where seller_id=app.current_seller_id()
-      and status in ('completed','completed_with_errors') and finished_at<=now() and summary is not null) imported`)).rows[0];
-  return {new:Boolean(row.sale),partial:Boolean(row.imported),history:calls.some(c=>!!c.phone?.trim())};
+    (select min(finished_at) from public.import_batches where seller_id=app.current_seller_id()
+      and status in ('completed','completed_with_errors') and finished_at<=now() and coalesce((summary->>'inserted')::int,0)+coalesce((summary->>'updated')::int,0)>0) imported`)).rows[0];
+  return {saleAt:row.sale as Date|null,importAt:row.imported as Date|null,new:Boolean(row.sale),partial:Boolean(row.imported),history:calls.some(c=>!!c.phone?.trim())};
 }
 
 export function nextStep(e: Awaited<ReturnType<typeof evidence>>) {

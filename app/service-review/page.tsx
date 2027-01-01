@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -32,6 +33,8 @@ export default async function ServiceReview() {
   const path = paths[journey?.path as keyof typeof paths];
   const ready=available[journey?.path as keyof typeof paths];
   return <main className="shell"><h1>شروع همکاری و گزارش دوره</h1>
+
+      <RealGrowth claims={claims} mode="coach" />
     <section className="card"><div className="card-body"><h2>اولین خروجی فروشگاه</h2>
       {!journey?.delivered_at && <form action={journeyAction}><input type="hidden" name="step" value="start"/>
         <label>کدام وضعیت به فروشگاهت نزدیک است؟ <select name="path" required defaultValue={journey?.path ?? ''}><option value="" disabled>مسیر را انتخاب کن</option>

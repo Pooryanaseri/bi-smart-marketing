@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import { forecastGate } from '@/lib/growth-evidence';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -108,6 +109,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="topbar-actions"><Link href="/models" className="btn">مدل‌ها</Link></div>
       </header>
+      <RealGrowth claims={claims} mode="forecast" />
 
       {run && <section className="card card-body"><strong>اعتبار پیش‌بینی چهار هفته</strong>
         {['revenue','net_profit','units'].map(m=><p key={m}>{METRIC_FA[m]} · {gate(m) || 'قابل بررسی برای برنامه‌ریزی'} · خطای گذشته {chosen('seller',m)?.wape==null?'نامشخص':faPct(chosen('seller',m)!.wape)}</p>)}

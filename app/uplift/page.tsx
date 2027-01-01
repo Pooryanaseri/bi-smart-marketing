@@ -1,3 +1,4 @@
+import {campaignVolume} from '@/modules/kpi/volume';
 import Link from 'next/link';
 import { Help } from '../help';
 import { redirect } from 'next/navigation';
@@ -28,6 +29,7 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
   const asOf = analyticsAsOf();
   const owner = claims.seller_role === 'owner';
   const d = await withTenant(claims, async (db) => ({
+    real: owner||claims.seller_role==='support'?await campaignVolume(db,asOf):[],
     overall: (await getUplift(db, asOf, 'overall'))[0], rows: await getUplift(db, asOf, dim),
     exp: await getExpectationVsRealized(db, asOf), corr: await getCorrections(db), hold: await getHoldoutEffect(db, asOf, 30),
     efficiency: view === 'efficiency' ? await getCampaignEfficiency(db) : null, score: await getScoreboard(db), insights: await getOpenInsights(db),
@@ -45,6 +47,12 @@ export default async function UpliftPage({ searchParams }: { searchParams: Promi
         </div>
         <div className="topbar-actions"><Link href="/kpi" className="btn">عددهای مهم</Link></div>
       </header>
+      {!!d.real.length&&<details className="card card-body"><summary>فروش افزایشی هر مخاطب به قیمت ثابت</summary>
+        <p>اختلاف میانگین فروش گروه دریافت‌کننده و شاهد در مهلت هر کمپین، با شاخص ۳۰روزه قیمت فهرست تا آخرین روز کامل. حداکثر ۱۲ کمپین اخیر در ۳۶۰ روز. این اعداد فروش هستند و هزینه اجرا از آن‌ها کسر نشده است.</p>
+        {d.real.map(row=><p key={row.campaign}>کمپین {row.title} · دریافت‌کننده {faInt(row.treated)} · شاهد {faInt(row.control)} · اختلاف اسمی {faTomanCompact(row.nominal)} ·
+          {row.estimate==null||row.uncertainty==null?' داده قیمت یا اندازه گروه کافی نیست':<> تعدیل‌شده {faTomanCompact(row.estimate)} · بازه تقریبی ۹۵٪ از {faTomanCompact(row.estimate-row.uncertainty)} تا {faTomanCompact(row.estimate+row.uncertainty)}{Math.abs(row.estimate)<=row.uncertainty&&' · جهت اثر روشن نیست'}</>}</p>)}
+        <small>حداقل ۱۰ نفر در هر گروه. تفسیر علّی نیاز به تخصیص تصادفی دارد. ارقام کمپین‌ها را با هم جمع نکنید.</small>
+      </details>}
 
       <Findings id="find-h" empty="هنوز کمپینی با گروه مقایسه آن‌قدر سنجیده نشده که بشود درباره‌اش نتیجه گرفت.">
         {[

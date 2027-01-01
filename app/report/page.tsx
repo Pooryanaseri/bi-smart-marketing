@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import { Opened } from '../service-review/opened';
 import {ownerApprovals} from '@/modules/support/reviews';
 import Link from 'next/link';
@@ -101,6 +102,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         </div>
         <div className="topbar-actions"><Link href="/inquiries" className="btn">ثبت استعلام</Link></div>
       </header>
+      <RealGrowth claims={claims} mode="detail" />
 
       <QualityNotice q={data.quality} />
 

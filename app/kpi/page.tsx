@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -5,7 +6,7 @@ import { withTenant } from '@/lib/db';
 import { analyticsAsOf } from '@/lib/as-of';
 import { faDate, faDec, faInt, faPct, faTomanCompact } from '@/lib/format';
 import { Details, Finding, Findings } from '../finding';
-import { getFeedbackSummary, getIdentifiedRate, getKpiSummary, getRealSales, realGrowth, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, LOWER_IS_BETTER, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
+import { getFeedbackSummary, getIdentifiedRate, getKpiSummary, getRealSales, KPI_DEF_FA, RECORDER_FA, KPI_LABEL, LOWER_IS_BETTER, type KpiSection, type KpiValue, reasonFa, SECTION_META } from '@/modules/kpi';
 import { judge, type Tone } from '@/lib/explain.mjs';
 import { FilterLink } from '../filter-link';
 
@@ -95,10 +96,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     const parts = [good.length ? `${faInt(good.length)} مورد بهتر شد` : '', bad.length ? `${faInt(bad.length)} مورد بدتر شد (${bad.slice(0, 2).map(([n]) => label(sec, n)).join('، ')})` : ''].filter(Boolean);
     return parts.join(' · ');
   };
-  const growth = realGrowth(real);
+
   const hero = k.profit.net_profit;
-  // a real-growth claim only on a price index measured in most of the year's periods
-  const realOk = growth && growth.measuredPeriods >= 9;
   const lowIdr = idr.recent.invoices >= 30 && (idr.recent.rate ?? 1) < 0.6;
   const fbOk = fb.answered >= 10 && fb.average != null;
 
@@ -123,6 +122,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
           
         </div>
       </header>
+      <RealGrowth claims={claims} mode="detail" />
 
       <section className="section kpi-hero" aria-label="سود فروش پیش از هزینه‌های عملیاتی دوره">
         <div className="kpi-label">سود فروش پیش از هزینه‌های عملیاتی {faInt(days)} روز</div>
@@ -135,13 +135,6 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
 
       <Findings id="find-h" empty="عددهای مهم نکته‌ای که کاری لازم داشته باشد ندارند.">
         {[
-          realOk && (
-            <Finding key="real" tone={growth!.real < 0 ? 'bad' : 'good'} title={growth!.real < 0 ? 'فروش واقعی کم شده است' : 'فروش واقعی رشد کرده است'}
-              data={`فروش ۹۰ روز اخیر ${faTomanCompact(growth!.now)} · همین ۹۰ روز پارسال ${faTomanCompact(growth!.then)}`}
-              analysis={`با قیمت‌های امروز، فروش پارسال ${faTomanCompact(growth!.thenReal)} می‌شد؛ پس رشد واقعی ${faPct(growth!.real)} است${growth!.nominal > 0 && growth!.real < 0 ? '، هرچند عدد فروش بالا رفته' : ''}.`}
-              action={growth!.real < 0 ? 'مشتری‌های در خطر را برگردانید و کالاهایی که فروششان افتاده را بررسی کنید' : 'کاری لازم نیست'}
-              link={growth!.real < 0 ? '/forecast' : undefined} />
-          ),
           lowIdr && (
             <Finding key="idr" tone="warn" title="بیشتر خریدها بی‌نام ثبت می‌شود"
               data={`${faInt(idr.recent.identified)} فاکتور از ${faInt(idr.recent.invoices)} در ۹۰ روز اخیر مشتری مشخص دارد`}
@@ -158,16 +151,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         ]}
       </Findings>
 
-      <Details id="k-real" title="رشد واقعی فروش (بدون اثر تورم)" extra={<><span className="muted">شاخص قیمت از کالاهای خود فروشگاه</span></>}>
+      <Details id="k-real" title="سوابق فروش و شاخص قیمت ۳۰ روزه" extra={<><span className="muted">شاخص قیمت از کالاهای خود فروشگاه</span></>}>
         <div className="card"><div className="card-body" style={{ display: 'grid', gap: 12 }}>
-          {!growth ? <p className="muted" style={{ margin: 0 }}>برای مقایسه با پارسال هنوز یک سال فروش ثبت نشده است.</p> : (
-            <p style={{ margin: 0 }}>
-              فروش ۹۰ روز اخیر {faTomanCompact(growth.now)} است و همین ۹۰ روز پارسال {faTomanCompact(growth.then)}:
-              {' '}رشد اسمی <b>{faPct(growth.nominal)}</b>.
-              {growth.priceRise != null && <> قیمت کالاهای خودتان در این یک سال {faPct(growth.priceRise)} بالا رفته است؛ </>}
-              با قیمت‌های امروز، فروش پارسال {faTomanCompact(growth.thenReal)} می‌شد، پس رشد واقعی <b>{faPct(growth.real)}</b> است.
-            </p>
-          )}
           <div className="table-wrap"><table className="table-stack">
             <caption className="muted">فروش هر ۳۰ روز، اسمی و به قیمت امروز</caption>
             <thead><tr><th scope="col">۳۰ روز تا</th><th scope="col">فروش</th><th scope="col">به قیمت امروز</th><th scope="col">تغییر قیمت تا دوره بعد</th><th scope="col">کالای مقایسه‌شده</th></tr></thead>
@@ -177,8 +162,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             ))}</tbody>
           </table></div>
           <p className="muted" style={{ margin: 0 }}>
-            تغییر قیمت هر دوره میانه تغییر قیمت فهرست (پیش از تخفیف) کالاهایی است که هم در آن دوره و هم در دوره بعد فروخته شده‌اند؛
-            اگر کمتر از ۳ کالا مشترک باشد، تغییری فرض نمی‌شود («—»). فقط فاکتورهای معتبر. برای اینکه تحلیل مشتری (گروه‌بندی مشتریان و ارزش عمر) هم به قیمت امروز حساب شود،
+            تغییر قیمت هر دوره شاخص وزنی تغییر قیمت فهرست (پیش از تخفیف) کالاهایی است که هم در آن دوره و هم در دوره بعد فروخته شده‌اند؛
+            با کمتر از ۳ کالا یا پوشش زیر ۶۰٪، زنجیره تعدیل قطع می‌شود و مبلغ تعدیل‌شده نامشخص است («—»). فقط فاکتورهای معتبر. برای اینکه تحلیل مشتری (گروه‌بندی مشتریان و ارزش عمر) هم به قیمت امروز حساب شود،
             در <Link href="/settings#infl-h">تنظیمات</Link> «حذف اثر تورم» را روشن کنید.
           </p>
         </div></div>

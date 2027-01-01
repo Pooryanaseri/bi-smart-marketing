@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import {LaunchCard} from '../launch';
 import {launch} from '@/modules/acquisition/launch';
 import { goalChoice } from '@/modules/goals';
@@ -96,6 +97,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </div>
         <div className="topbar-actions"><Link href="/" className="btn">امروز</Link></div>
       </header>
+      <RealGrowth claims={claims} mode="goal" />
       {owner&&trial&&<LaunchCard g={trial} day={asOf} store={claims.seller_id}/>}
        {owner && pick!==undefined && <details className="home-more"><summary>تغییر دوره اصلی مربی رشد</summary>
        <section className="card card-body">
@@ -152,7 +154,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
           <div className="muted">از {faDate(s.month_start)} تا {faDate(s.month_end)} · {faInt(s.days_elapsed)} روز گذشته، {faInt(s.days_left)} روز مانده</div>
           {s.goal ? (
             <>
-              <p style={{ margin: 0, fontSize: 18 }}>هدف: <strong>{toman(s.goal.target)}</strong> سود حاصل از فروش{s.goal.growth_pct != null && <> · رشد {pct(s.goal.growth_pct)} نسبت به روند معمول</>}</p>
+              <p style={{ margin: 0, fontSize: 18 }}>هدف: <strong>{toman(s.goal.target)}</strong> سود حاصل از فروش{s.goal.growth_pct != null && <> · رشد اسمی {pct(s.goal.growth_pct)} نسبت به روند معمول</>}</p>
               {fit && <p className={`goal-fit ${fit.tone}`} style={{ margin: 0 }}><strong>این هدف: {fit.title}.</strong> {fit.detail}</p>}
               {/* 0189: the committed figure kept with the goal: what the app stands behind (and the guarantee is judged on) */}
               {s.goal.evidence?.committed != null && (
@@ -174,7 +176,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
                   <div className="kpis goal-kpis">
                     <div className="kpi primary"><div className="kpi-label">تحقق هدف سود</div><div className="kpi-value">{pct(s.achieved_pct)}</div><div className="kpi-note">{pct(s.time_pct)} زمان گذشته</div></div>
                     <div className="kpi info"><div className="kpi-label">با همین روند تا پایان {span}</div><div className="kpi-value">{v.projectedPct != null ? pct(v.projectedPct) : '—'}</div><div className="kpi-note">{v.projection != null ? toman(v.projection) : 'هنوز زود است'}</div></div>
-                    <div className="kpi success"><div className="kpi-label">رشد با روند فعلی</div><div className="kpi-value">{v.projection != null ? pct(s.growth_so_far_pct) : '—'}</div><div className="kpi-note">هدف: {pct(s.goal.growth_pct)}</div></div>
+                    <div className="kpi success"><div className="kpi-label">رشد اسمی با روند فعلی</div><div className="kpi-value">{v.projection != null ? pct(s.growth_so_far_pct) : '—'}</div><div className="kpi-note">هدف: {pct(s.goal.growth_pct)}</div></div>
                   </div>
                   <p style={{ margin: 0 }}>{v.headline}</p>
                   {v.detail && <p className="muted" style={{ margin: 0 }}>{v.detail}</p>}
@@ -184,7 +186,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
             </>
           ) : <p style={{ margin: 0 }}>هنوز هدف سود برای این دوره ثبت نشده است.
             {p.committed != null && <> هدف تعهدی: <strong>{toman(p.committed)}</strong>{p.committed_reach?.reached != null && <> (در {faInt(p.committed_reach.reached)} از {faInt(p.committed_reach.of)} دوره گذشته رسیدید)</>}؛ اپ پشت این عدد است.</>}
-            {p.proposed != null && <> با اجرای کامل برنامه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد {pct(p.growth_pct)})</>}.</>}</p>}
+            {p.proposed != null && <> با اجرای کامل برنامه: <strong>{toman(p.proposed)}</strong>{p.growth_pct != null && <> (رشد اسمی {pct(p.growth_pct)})</>}.</>}</p>}
           <p className="muted" style={{ margin: 0 }}>سود حاصل از فروش یعنی فروش پس از کسر بهای کالا، تخفیف‌ها و اعتبار کیف پول مصرف‌شده، فقط از فاکتورهای معتبر (لغوشده و نامعتبر حساب نمی‌شود). «رشد» یعنی نسبت به سود معمول همین مدت با روند ۹۰ روز اخیر{p.season_basis === 'last_year' ? ' و فصل پارسال' : ''}.</p>
           {owner ? (
             <form action={profitGoalAction} className="inline-form">
@@ -438,7 +440,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
         </p>
         {wins.map((w) => (
           <article key={w.goal_id} className="card"><div className="card-body" style={{ display: 'grid', gap: 8 }}>
-            <strong>{w.horizon === 1 ? jalaliName(w.start) : `${jalaliName(w.start)} تا ${jalaliName(w.end)}`}: {pct(w.achieved_pct)} هدف{w.growth_pct != null && <> · رشد {pct(w.growth_pct)} نسبت به روند</>}</strong>
+            <strong>{w.horizon === 1 ? jalaliName(w.start) : `${jalaliName(w.start)} تا ${jalaliName(w.end)}`}: {pct(w.achieved_pct)} هدف{w.growth_pct != null && <> · رشد اسمی {pct(w.growth_pct)} نسبت به روند</>}</strong>
             {w.card && !w.card.revoked ? (
               <>
                 <p className="story-text" dir="ltr" style={{ textAlign: 'start', margin: 0 }}>{`${(process.env.APP_BASE_URL ?? '').replace(/\/$/, '')}/w/${w.card.code}`}</p>
@@ -470,7 +472,7 @@ export default async function GoalPage({ searchParams }: { searchParams: Promise
                 <li key={x.month_start} className="card-body" style={{ borderBlockEnd: '1px solid var(--border)' }}>
                   <strong>{h === 1 ? jalaliName(x.month_start) : `${jalaliName(x.month_start)} تا ${jalaliName(x.month_end)}`}</strong>: هدف {toman(x.target)} · واقعی {toman(x.actual)}{' '}
                   <span className={`badge ${hit ? 'success' : 'warning'}`}>{hit ? 'رسید' : `${pct(x.achieved_pct)} هدف`}</span>
-                  {x.growth_pct != null && <span className="muted"> · رشد واقعی {pct(x.growth_pct)}</span>}
+                  {x.growth_pct != null && <span className="muted"> · تغییر اسمی سود {pct(x.growth_pct)}</span>}
                 </li>
               );
             })}

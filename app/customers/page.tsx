@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionClaims } from '@/lib/auth';
@@ -47,6 +48,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <div className="muted">{faInt(data.rfmResult.total)} مشتری خریدار · تاریخ مبنای تحلیل {faDate(data.rfmResult.source.kind === 'snapshot' ? data.rfmResult.source.asOf : asOf)}</div>
         </div>
       </header>
+      <RealGrowth claims={claims} mode="customers" />
 
       {data.adaptive&&<Adaptive m={data.adaptive}/>}
       <nav className="topbar-actions" aria-label="کارهای مشتریان">

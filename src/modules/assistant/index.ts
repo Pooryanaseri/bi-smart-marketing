@@ -1,3 +1,5 @@
+import {faDate as growthDate} from '@/lib/format';
+import {volume,advice} from '../kpi/volume';
 import { revenuePath, revenueScenarios } from '@/lib/revenue-path.mjs';
 import { guidanceTopic, requestGuidance } from '@/lib/assistant-guidance.mjs';
 import 'server-only';
@@ -100,6 +102,13 @@ export async function runTool(run: Run, name: string, asOf: string, question = '
     case 'app_guide': return guideTopic(question);
     case 'sales_report':
       return run(async db => {
+        if(/رشد واقعی|تورم|قیمت ثابت|اثر قیمت|افت پنهان|شش ماه|۶ ماه|6 ماه/.test(question)){
+          const {prior,year}=await volume(db,asOf);
+          const r=/پارسال|سال قبل|سال گذشته/.test(question)?year:prior;
+          return {realSales:true,from:growthDate(r.w.from),until:r.w.until,base:growthDate(r.base.from),baseUntil:r.base.until,
+            sales:r.a.sales,priorSales:r.b.sales,nominal:r.nominal,real:r.real,price:r.price==null?null:r.price-1,
+            source:r.source??null,note:r===prior?advice(prior,year):'مقایسه با همان ماه‌های سال پیش است.'};
+        }
         // The report's upper boundary is exclusive; include today's invoices only when asked.
         const period = salesPeriod(question, asOf, periodDays(question) ?? 30, reportEnd(question, asOf));
         const end = period.end;
@@ -117,7 +126,7 @@ export async function runTool(run: Run, name: string, asOf: string, question = '
           const other = await getSalesSummary(db, end, windows[1]);
           return { as_of, days, current, previous: other.current, windows, basis: warning };
         }
-        return { as_of, days, current, previous, basis: warning + ' کل فروشگاه · مبلغ نهایی فاکتورها · ' + period.label + ' · فاکتورهای ثبت‌شده، مقایسه با بازه هم‌طول پیشین', top_categories: top_categories?.slice(0, 5) };
+        return { as_of, days, current, previous, basis: warning + ' تغییر مبلغ اسمی است و رشد واقعی یا اثر مربی را ثابت نمی‌کند. کل فروشگاه · مبلغ نهایی فاکتورها · ' + period.label + ' · فاکتورهای ثبت‌شده، مقایسه با بازه هم‌طول پیشین', top_categories: top_categories?.slice(0, 5) };
       });
     case 'performance':
       return run(async db => {

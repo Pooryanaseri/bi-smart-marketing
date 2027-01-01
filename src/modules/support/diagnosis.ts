@@ -1,3 +1,4 @@
+import {recentVolume} from '../kpi/volume.ts';
 import type { PoolClient } from 'pg';
 import type { Finding } from './finding';
 type Period = {
@@ -18,7 +19,7 @@ export type Warning = {
   metric: string;
 };
 const fmt = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
-export function assess(previous: Period, current: Period, history: boolean) {
+export function assess(previous: Period, current: Period, history: boolean, price:number|null=null) {
   const alerts: Warning[] = [];
   const level = !history
     ? 'empty'
@@ -45,23 +46,24 @@ export function assess(previous: Period, current: Period, history: boolean) {
     };
     const a = previous,
       b = current;
-    if (b.sales <= a.sales * 0.8)
+    const comparable=b.sales/(price??1);
+    if (comparable <= a.sales * 0.8)
       add(
         'sales',
-        'افت درآمد فروش',
+        price==null?'افت درآمد اسمی فروش':b.sales>=a.sales?'افت پنهان فروش با افزایش قیمت':'افت فروش به قیمت ثابت',
         a.sales,
-        b.sales,
-        'تومان',
+        comparable,
+        price==null?'تومان':'تومان به قیمت دوره قبل',
         'کامل بودن ثبت فروش و روزهای تعطیل را بررسی کنید.',
-        'درآمد فروش در دوره مشابه',
+        price==null?'درآمد اسمی فروش در دوره مشابه':'فروش به قیمت ثابت و تعداد فاکتور',
       );
-    if (b.sales / b.n <= (a.sales / a.n) * 0.8)
+    if (comparable / b.n <= (a.sales / a.n) * 0.8)
       add(
         'basket',
-        'افت میانگین مبلغ فاکتور',
+        price==null?'افت میانگین مبلغ اسمی فاکتور':'افت سبد خرید به قیمت ثابت',
         a.sales / a.n,
-        b.sales / b.n,
-        'تومان',
+        comparable / b.n,
+        price==null?'تومان':'تومان به قیمت دوره قبل',
         'تعداد اقلام و تخفیف فاکتورهای دو دوره را مقایسه کنید.',
         'میانگین مبلغ فاکتور',
       );
@@ -123,5 +125,8 @@ exists(select from public.v_valid_invoices where seller_id=app.current_seller_id
 from (values(false),(true)) p(recent) left join sales s using(recent) group by p.recent order by p.recent`,
     [day],
   );
-  return assess(rows[0], rows[1], rows[0].history);
+  const result=assess(rows[0], rows[1], rows[0].history);
+  if(result.level!=='comparable')return result;
+  const r=await recentVolume(db,day);
+  return r.changed||r.price==null?result:assess(rows[0],rows[1],true,r.price);
 }

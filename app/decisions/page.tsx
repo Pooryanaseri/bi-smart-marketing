@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import { marketEvidence, responseFor } from '@/modules/competitors/response';
 import {connected} from '@/modules/support/economic';
 import Evidence from './evidence';
@@ -209,6 +210,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           دارند. ثبت برنامه به‌تنهایی پیامی نمی‌فرستد و قیمت را تغییر نمی‌دهد.
         </small>
       </header>
+      <RealGrowth claims={c.seller_role==='owner'?c:claimsFor(c,store)} mode="decision" />
       {owner && authority === 'support' && !data.hasCoach && (
         <div className={s.hint} role="status">
           <strong>منتظر تعیین مربی مجاز</strong>

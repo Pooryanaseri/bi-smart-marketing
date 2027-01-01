@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import {Plan} from "../support/plan";
 import {LaunchCard} from '../launch';
 import {TeamValue} from '../support/shop-road';
@@ -56,6 +57,7 @@ export default async function Value({ searchParams }: { searchParams: Promise<{ 
   return (
     <main className="shell">
       <h1>ارزش اقتصادی برای فروشگاه</h1>
+      <RealGrowth claims={c} mode="coach" />
       <Link href="/">امروز</Link>
       {teamRoad?.f.session&&<section className="card card-body"><h2>از جلسه {faDate(teamRoad.f.session.day)} تا امروز</h2>
       <p>{teamRoad.f.session.answers.product} · {faInt(teamRoad.f.session.requests)} درخواست و {faInt(teamRoad.f.session.followed)} پیگیری</p>

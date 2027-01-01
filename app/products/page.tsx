@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import { mayPrepare } from '@/modules/team';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
@@ -151,6 +152,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <div><h1>کالاها</h1><div className="muted">{faInt(rows.length)} کالا{q ? ` برای «${q}»` : ''}{low ? ` · ${faInt(low)} کالا به نقطه سفارش رسیده` : ''}</div></div>
         <div className="topbar-actions"><Link href="/accounting?tab=purchase" className="btn">ثبت خرید (جنس رسیده)</Link><Link href="/import" className="btn">ورود از فایل</Link></div>
       </header>
+      <RealGrowth claims={claims} mode="products" />
 
       {sp.saved && <p className="notice" role="status">کالا ذخیره شد.</p>}
       {noCost > 0 && <p className="notice danger-notice">{faInt(noCost)} کالای فعال قیمت خرید ندارد؛ بدون آن سود و هیچ پیشنهاد تخفیفی حساب نمی‌شود.</p>}

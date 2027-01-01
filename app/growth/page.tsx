@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import {Brief} from "../diagnosis-ui/panel";
 import {Focus} from '../focus';
 import {focus as growthFocus} from '@/modules/acquisition/focus';
@@ -176,6 +177,7 @@ const acquisition=plan&&facts&&cap?acquisitionCoach(plan.spec,facts,plan.days,pl
           امروز
         </Link>
       </header>
+      <RealGrowth claims={c} mode="coach" />
       <Brief claims={c}/>
 
       {data.priority&&<Focus data={data.priority}/>}

@@ -1,3 +1,4 @@
+import {RealGrowth} from '../real-growth';
 import { FilterLink } from '../filter-link';
 import { Picker } from './picker';
 import { catalog, type Key } from '@/modules/support/topics';
@@ -495,6 +496,7 @@ export async function Panel({
           <Link href="/growth">بازگشت به پرونده رشد</Link>
         )}
       </header>
+      {id&&<RealGrowth claims={coach?claimsFor(c,id):c} mode="decision" />}
       {id &&
         (!data ? (
           <p>برای فعال شدن پرونده، پایگاه داده باید به‌روز شود.</p>

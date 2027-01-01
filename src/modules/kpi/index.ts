@@ -157,7 +157,7 @@ export const RECORDER_FA: Record<IdentifiedRate['by_recorder'][number]['kind'], 
 };
 
 /** Sales by 30-day period in toman and in today's toman, by the store's own price index (migration 0097). */
-export interface RealSalesRow { period: number; period_end: string; revenue: number; real_revenue: number; matched: number; price_change: number | null; to_today: number }
+export interface RealSalesRow { period: number; period_end: string; revenue: number; real_revenue: number|null; matched: number; price_change: number | null; to_today: number|null }
 
 export async function getRealSales(db: PoolClient, asOf: string): Promise<RealSalesRow[]> {
   return (await db.query(`SELECT period, period_end::text, revenue::float8 AS revenue, real_revenue::float8 AS real_revenue, matched,

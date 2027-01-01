@@ -204,6 +204,7 @@ export function ruleIntent(text) {
   const s = norm(text);
   if (/هوا(?:ی|شناسی)? .*چطور|آب و هوا/.test(s)) return 'clarify';
   if (/بهترین مشتری/.test(s)) return /سود|مبلغ|تکرار|تعداد/.test(s) ? 'customer_ranking' : 'customer_criterion';
+  if (/رشد واقعی|اثر تورم|قیمت ثابت|افت پنهان/.test(s)) return 'sales_report';
   if (/سودم|سود (?:این|امروز|دیروز|هفته|ماه)/.test(s) && !/کالا|محصول|مشتری|کمپین/.test(s)) return 'sales_report';
   if (/فایل.*(?:xls|اکسل)|اکسل.*(?:خطا|نمی|نمیشه)|فاکتور.*(?:ابطال|باطل)/.test(s)) return 'app_guide';
   if (salesItem(s)) return 'product_sales';
@@ -243,6 +244,10 @@ export function ruleAnswer(tool, r, question = '') {
     case 'performance':
       return r.items?.length ? r.items.map(item => item.label + ' — ' + item.display + (/تعریف|یعنی|چطور حساب|چگونه محاسبه/.test(question) && item.definition ? '؛ ' + item.definition : '')).join('\n') : 'اسم شاخص را بگو؛ مثلاً نرخ خرید دوم، گردش موجودی یا بازگشت هزینه کمپین.';
     case 'sales_report': {
+      if(r.realSales){
+        const pct=x=>x==null?'نامشخص':new Intl.NumberFormat('fa-IR',{style:'percent',maximumFractionDigits:1}).format(x);
+        return 'شش ماه کامل شمسی از '+r.from+' در مقایسه با شش ماه از '+r.base+'، فروش از '+n(r.priorSales)+' به '+n(r.sales)+' تومان رسید. تغییر اسمی '+pct(r.nominal)+'، تغییر قیمت '+pct(r.price)+' و تغییر واقعی '+pct(r.real)+'. '+(r.source?'برآورد صنفی از '+r.source+'. ':'')+r.note;
+      }
       const { current, previous, days, as_of } = r;
       const fields = [
         ['new_customers', 'مشتریان تازه', /جدید|تازه/], ['returning_customers', 'مشتریان بازگشتی', /بازگشتی|قدیمی/],

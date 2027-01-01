@@ -79,7 +79,7 @@ CREATE INDEX inquiry_by_responsible ON public.inquiries(seller_id,responsible_id
 CREATE INDEX inquiry_by_invoice ON public.inquiries(seller_id,converted_invoice_id) WHERE converted_invoice_id IS NOT NULL;
 CREATE FUNCTION app.inquiry_team() RETURNS TABLE(person uuid,position_key text,label text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT m.user_id,m.role::text,coalesce(nullif(m.display_name,''),(select label from app.kimia_team t where t.user_id=m.user_id),left(m.user_id::text,6)) FROM public.seller_members m
+ SELECT m.user_id,m.role::text,coalesce(nullif(m.display_name,''),left(m.user_id::text,6)) FROM public.seller_members m
  WHERE m.seller_id=app.current_seller_id() AND m.status='active'
  AND EXISTS(SELECT FROM public.seller_members a WHERE a.seller_id=m.seller_id AND a.user_id=app.current_user_id() AND a.status='active' AND a.role IN ('owner','staff'))
  AND (m.role='owner' OR (m.role='staff' AND NOT m.pos_only) OR
@@ -112,6 +112,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
 $$;
 REVOKE ALL ON FUNCTION app.market_allowed(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION app.market_allowed(uuid) TO authenticated,app_definer,app_worker;
+GRANT SELECT(seller_id,url,kind,matched_id,matched_at,matched_name,matched_sku) ON public.market_sources TO app_definer;
+CREATE POLICY market_match_tenant ON public.market_sources FOR SELECT TO app_definer USING(seller_id=(SELECT app.current_seller_id()));
+GRANT CREATE ON SCHEMA app TO app_definer;
+ALTER FUNCTION app.market_allowed(uuid) OWNER TO app_definer;
+ALTER FUNCTION app.inquiry_team() OWNER TO app_definer;
+REVOKE CREATE ON SCHEMA app FROM app_definer;
 CREATE OR REPLACE FUNCTION public.competitor_alerts(p_as_of date)
  RETURNS TABLE(tracking_id uuid, product_id uuid, sku text, product_name text, competitor_name text, source text, our_price numeric, cost_price numeric, competitor_price numeric, previous_price numeric, gap_pct numeric, change_pct numeric, availability text, checked_at timestamp with time zone, alert text, recommendation text, margin_if_matched numeric, evidence jsonb)
  LANGUAGE sql
@@ -2552,6 +2558,8 @@ END
 $function$;
 
 DROP FUNCTION app.market_allowed(uuid);
+DROP POLICY market_match_tenant ON public.market_sources;
+REVOKE SELECT(seller_id,url,kind,matched_id,matched_at,matched_name,matched_sku) ON public.market_sources FROM app_definer;
 ALTER TABLE public.market_sources DROP COLUMN matched_id,DROP COLUMN matched_at,DROP COLUMN matched_name,DROP COLUMN matched_sku;
 
 ALTER TABLE public.service_journeys DROP COLUMN useful_at;

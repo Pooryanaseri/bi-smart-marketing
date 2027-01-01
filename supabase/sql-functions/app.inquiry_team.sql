@@ -3,7 +3,7 @@
 
 CREATE OR REPLACE FUNCTION app.inquiry_team() RETURNS TABLE(person uuid,position_key text,label text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT m.user_id,m.role::text,coalesce(nullif(m.display_name,''),(select label from app.kimia_team t where t.user_id=m.user_id),left(m.user_id::text,6)) FROM public.seller_members m
+ SELECT m.user_id,m.role::text,coalesce(nullif(m.display_name,''),left(m.user_id::text,6)) FROM public.seller_members m
  WHERE m.seller_id=app.current_seller_id() AND m.status='active'
  AND EXISTS(SELECT FROM public.seller_members a WHERE a.seller_id=m.seller_id AND a.user_id=app.current_user_id() AND a.status='active' AND a.role IN ('owner','staff'))
  AND (m.role='owner' OR (m.role='staff' AND NOT m.pos_only) OR
